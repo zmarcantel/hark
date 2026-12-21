@@ -100,10 +100,16 @@ jobs:
           pattern: wheel-*
           merge-multiple: true
           path: dist
+      # uv, as the README says first: pipx upgrades its own pip before installing, and with only these wheels to
+      # look in, it can't, as macOS's runner showed.
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false
       - name: Install and use it
         shell: bash
         run: |
-          pipx install --verbose hark-tasks --pip-args="--no-index --find-links=dist"
+          uv tool install hark-tasks --no-index --no-build --find-links dist
+          export PATH="$(uv tool dir --bin):$PATH"
           git config --global user.name "hark release"
           git config --global user.email "release@hark.invalid"
           git init -q -b main "$RUNNER_TEMP/demo"

@@ -244,7 +244,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - run: pipx install hark
+      - run: pipx install hark-tasks
       - run: hark check
 ```
 
