@@ -80,6 +80,8 @@ mod tests {
             Err(LockError::Busy(_))
         ));
         drop(held);
-        assert!(acquire(dir.path(), Duration::ZERO).is_ok());
+        // The second's thread is still in the kernel's line, and may hold it for a moment before it sees that no one
+        // waits for it any more: so this waits too.
+        assert!(acquire(dir.path(), Duration::from_secs(5)).is_ok());
     }
 }
