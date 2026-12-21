@@ -2,21 +2,22 @@
 id: T00009
 title: Try it as a stranger would
 kind: task
-status: todo
+status: done
 parent: T00001
 labels: [release]
 assignees: [zach]
 requires: [T00008]
+finished: 2026-12-21
 ---
 
 # T00009: Try it as a stranger would
 
 On a machine, or an account, that has never had hark:
 
-- [ ] `uvx hark-tasks --version`
-- [ ] `uv tool install hark-tasks`, then the README's quick start, word for word
-- [ ] `cargo install --locked hark-tasks`
-- [ ] The plugin, installed in Claude Code, answering "what should I work on next?"
+- [x] `uvx hark-tasks --version`
+- [x] `uv tool install hark-tasks`, then the README's quick start, word for word
+- [x] `cargo install --locked hark-tasks`
+- [x] The plugin, installed in Claude Code, answering "what should I work on next?"
 
 ## Links
 

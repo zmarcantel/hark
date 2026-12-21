@@ -2,8 +2,9 @@
 id: T00001
 title: "Release: v0.1"
 kind: milestone
-status: todo
+status: done
 labels: [release]
+finished: 2026-12-21
 ---
 
 # T00001: Release: v0.1

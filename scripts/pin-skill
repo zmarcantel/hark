@@ -33,17 +33,18 @@ PLATFORMS = [
 
 
 def served(version):
+    # PyPI lists a release's files as it catches up, some before others: wait for a wheel for every platform.
     url = f"https://pypi.org/pypi/hark-tasks/{version}/json"
     for _ in range(30):
         try:
             with urllib.request.urlopen(url, timeout=30) as reply:
                 files = json.load(reply)["urls"]
-            if any(f["filename"].endswith(".whl") for f in files):
+            if all(any(f["filename"].endswith(end) for f in files) for end, _ in PLATFORMS):
                 return files
         except OSError:
             pass
         time.sleep(10)
-    sys.exit(f"PyPI doesn't list hark {version}'s wheels")
+    sys.exit(f"PyPI doesn't list a wheel of hark {version} for every platform")
 
 
 def main():
@@ -55,8 +56,9 @@ def main():
         for wheel in pathlib.Path(sys.argv[2]).glob("*.whl"):
             built[wheel.name] = hashlib.sha256(wheel.read_bytes()).hexdigest()
     lines = [f"version {version}"]
+    files = served(version)
     for end, name in PLATFORMS:
-        found = [f for f in served(version) if f["filename"].endswith(end)]
+        found = [f for f in files if f["filename"].endswith(end)]
         if len(found) != 1:
             sys.exit(f"PyPI has {len(found)} wheels ending {end}, not one")
         wheel = found[0]
