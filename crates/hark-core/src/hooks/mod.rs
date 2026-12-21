@@ -64,6 +64,18 @@ pub enum HookError {
         token: String,
         example: ItemId,
     },
+    #[error("'{line}': {commit} comes after the item it's for, like {example} {commit}")]
+    NoItemBefore {
+        line: String,
+        commit: String,
+        example: ItemId,
+    },
+    #[error("{trailer}: {item} {commit}: there's no commit {commit} in this branch's history")]
+    NoCommit {
+        trailer: String,
+        item: ItemId,
+        commit: String,
+    },
     #[error("{trailer}: {item} is archived; to work on it again: {name} unarchive {item}", name = crate::NAME)]
     Archived { trailer: String, item: ItemId },
     #[error("{trailer}: {item} is not in the plan")]
@@ -281,9 +293,13 @@ fn write_text(path: &Path, text: &str) -> Result<()> {
 struct Want {
     /// As written, for messages.
     trailer: String,
+    /// Which of the message's trailers it's from.
+    line: usize,
     item: ItemId,
     /// None: only to mention it.
     status: Option<Status>,
+    /// The commits that it was seen to hold in, as written.
+    as_of: Vec<String>,
 }
 
 /// The plan's trailers in a commit message. Git decides what counts as a trailer, so this agrees with
@@ -297,7 +313,7 @@ fn trailers(message: &str, config: &Config, ids: &Ids) -> Result<Vec<Want>> {
     )?;
     let known: HashMap<String, Option<Status>> = config.trailers().into_iter().collect();
     let mut wants = Vec::new();
-    for (name, value) in gitlog::trailer_lines(&found) {
+    for (at, (name, value)) in gitlog::trailer_lines(&found).enumerate() {
         let Some(status) = known.get(&name.to_lowercase()) else {
             continue;
         };
@@ -311,7 +327,19 @@ fn trailers(message: &str, config: &Config, ids: &Ids) -> Result<Vec<Want>> {
         }
         for token in tokens {
             // Any case, the prefix's hyphen or not, as people type it.
-            let item = ids.parse(token).ok_or_else(|| HookError::NotAnId {
+            let item = ids.parse(token);
+            if item.is_none() && name.eq_ignore_ascii_case(gitlog::VERIFIED) && gitlog::is_hash(token) {
+                let Some(want) = wants.last_mut().filter(|w: &&mut Want| w.line == at) else {
+                    return Err(HookError::NoItemBefore {
+                        line,
+                        commit: token.to_owned(),
+                        example: ids.format(0x12),
+                    });
+                };
+                want.as_of.push(token.to_owned());
+                continue;
+            }
+            let item = item.ok_or_else(|| HookError::NotAnId {
                 line: line.clone(),
                 token: token.to_owned(),
                 example: ids.format(0x12),
@@ -320,6 +348,8 @@ fn trailers(message: &str, config: &Config, ids: &Ids) -> Result<Vec<Want>> {
                 trailer: name.to_owned(),
                 item,
                 status: *status,
+                as_of: Vec::new(),
+                line: at,
             });
         }
     }
@@ -335,6 +365,7 @@ fn changes<'p>(plan: &'p Plan, wants: &[Want]) -> Result<Vec<(&'p Item, Status)>
         trailer,
         item: id,
         status,
+        ..
     } in wants
     {
         let Some(item) = plan.get(id) else {

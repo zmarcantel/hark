@@ -204,9 +204,16 @@ They act on commit trailers, one id or several (`Fixes: T00012, T00027`):
 
 | Trailer | Effect |
 | --- | --- |
-| `Fixes:` or `Closes:` | marks the items `done` |
+| `Fixes:` or `Closes:` | marks the items `done`: this commit finishes the work |
+| `Verified:` | marks the items `done`: the work was in earlier commits, and has now been seen to hold |
 | `Starts:` | marks `todo` items `in-progress` |
 | `Refs:` or `See:` | nothing, but the ids must exist |
+
+Use `Verified:` for an item that waited on a check, such as a CI run that has since passed, in whichever commit comes
+next: `Fixes:` there would say that commit did the work. One commit can have both, for different items.
+Name the commit that was checked after the item, if you know it: `Verified: T00012 79c137a, T00027 4be01d2`. The item
+then lists it as `Verified as of:`. It has to be in the branch's history already, and a squash or rebase would change its
+hash, so prefer one that's on the main branch.
 
 `commit-msg` checks the plan as staged: it refuses errors the commit would add, and any trailer whose change would be
 refused (an unknown id, open children, unfinished requirements, a decision with no outcome, unstaged edits in its
@@ -224,7 +231,7 @@ id_prefix: T                   # fixed once the plan has ids
 random_length: 2               # of the random part of new files' names; 0 for none
 stale_days: 14
 releases: "v*"                 # which tags are releases
-trailers: {fixes: done, closes: done, starts: in-progress, refs: null, see: null}
+trailers: {fixes: done, closes: done, verified: done, starts: in-progress, refs: null, see: null}
 work: {hours_per_day: 8, days: [mon, tue, wed, thu, fri]}   # what 1d and 1w are
 gantt: {workers: 1}
 graph: {direction: TB, detail: false, theme: light}

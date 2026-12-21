@@ -7,9 +7,9 @@ use crate::{
     NAME,
     format::item::{ItemId, Status},
     format::units::days_after,
-    history::Revert,
-    history::gitlog::{ids_in, start_of},
+    history::gitlog::{VERIFIED, ids_in, start_of},
     history::merged,
+    history::{Mention, Revert},
     plan::report::{Part, Report},
     plan::{Item, Plan},
     text,
@@ -33,10 +33,21 @@ pub(crate) fn questions(plan: &Plan) -> Vec<(&Item, String)> {
             ),
         ));
     }
-    for RevertedFinish { id, fix, revert } in reverted {
+    for RevertedFinish {
+        id,
+        fix,
+        revert,
+        verified,
+    } in reverted
+    {
         if let Some(item) = plan.get(&id) {
             let why = format!(
-                "done, but {revert} reverted {fix}, the commit that finished it. Reopen it? {NAME} status in-progress {id}"
+                "done, but {revert} reverted {fix}, the commit {}. Reopen it? {NAME} status in-progress {id}",
+                if verified {
+                    "it was verified as of"
+                } else {
+                    "that finished it"
+                }
             );
             out.push((item, why));
         }
@@ -158,6 +169,8 @@ pub(crate) struct RevertedFinish {
     /// The finishing commit, and the revert, short.
     pub fix: String,
     pub revert: String,
+    /// Whether it only holds what was verified, and another says so.
+    pub verified: bool,
 }
 
 /// Done items whose every finishing commit was reverted. Reverts are looked for in the last
@@ -173,7 +186,12 @@ pub(crate) fn reverted_finishes(plan: &Plan) -> (Vec<RevertedFinish>, BTreeSet<I
         .filter(|(_, e)| *e == Some(Status::Done))
         .map(|(n, _)| n)
         .collect();
+    let targets: Vec<&str> = undone.keys().copied().collect();
+    let verifying = plan.history.verifying(&plan.ids, &targets);
     let mut named: Vec<(&str, ItemId)> = Vec::new();
+    if done.contains(VERIFIED) {
+        named.extend(verifying.iter().map(|(sha, id)| (sha.as_str(), id.clone())));
+    }
     for target in undone.keys() {
         let trailers = plan.history.trailers(target);
         let finishing = trailers.iter().filter(|t| done.contains(&t.name.to_lowercase()));
@@ -190,16 +208,27 @@ pub(crate) fn reverted_finishes(plan: &Plan) -> (Vec<RevertedFinish>, BTreeSet<I
     let answer = |id: ItemId| {
         let mut fixes = plan.history.mentions(plan.known(), &id, 50);
         fixes.retain(|m| m.trailer.as_ref().is_some_and(|t| done.contains(&t.to_lowercase())));
-        let first = fixes.first()?;
-        let revert = undone.get(first.sha.as_str())?;
-        fixes
-            .iter()
-            .all(|m| undone.contains_key(m.sha.as_str()))
-            .then(|| RevertedFinish {
-                id,
-                fix: first.short.clone(),
-                revert: text::slice_to(revert, 7).to_owned(),
-            })
+        // By its own revert, or by those of all that it says were verified.
+        let undoing = |m: &Mention| -> Option<(String, &str, bool)> {
+            if let Some(revert) = undone.get(m.sha.as_str()) {
+                return Some((m.short.clone(), revert, false));
+            }
+            let verified: Option<Vec<(&str, &str)>> = m
+                .as_of
+                .iter()
+                .map(|a| a.sha.as_deref().and_then(|sha| Some((sha, *undone.get(sha)?))))
+                .collect();
+            let (sha, revert) = *verified?.first()?;
+            Some((text::slice_to(sha, 7).to_owned(), revert, true))
+        };
+        let all: Option<Vec<_>> = fixes.iter().map(undoing).collect();
+        let (fix, revert, verified) = all?.into_iter().next()?;
+        Some(RevertedFinish {
+            id,
+            fix,
+            revert: text::slice_to(revert, 7).to_owned(),
+            verified,
+        })
     };
     (finished.into_iter().filter_map(answer).collect(), reopened)
 }

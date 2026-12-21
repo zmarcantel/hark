@@ -187,8 +187,10 @@ impl Setting {
             Setting::IdPrefix => word("T"),
             Setting::RandomLength => Value::Int(2),
             Setting::StaleDays => Value::Int(14),
-            Setting::Trailers => yaml::load("{fixes: done, closes: done, starts: in-progress, refs: null, see: null}")
-                .unwrap_or(Value::Null),
+            Setting::Trailers => {
+                yaml::load("{fixes: done, closes: done, verified: done, starts: in-progress, refs: null, see: null}")
+                    .unwrap_or(Value::Null)
+            }
             Setting::BranchesWindowDays => Value::Int(90),
             Setting::BranchesTrailer => Value::Bool(true),
             Setting::BranchesPattern => word("{me}/{id}-{slug}"),

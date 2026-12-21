@@ -84,6 +84,9 @@ pub trait History: fmt::Debug + Send + Sync {
     /// What a commit says of itself in lines like `Fixes: T00012`, names as written.
     fn trailers(&self, commit: &str) -> Vec<Trailer>;
 
+    /// What says that an item was verified as of any of these commits: each by its name, with the item's id then.
+    fn verifying(&self, ids: &Ids, commits: &[&str]) -> Vec<(String, ItemId)>;
+
     /// Work under way, or lately merged, and the items it's for. None if it isn't kept apart from the plan.
     fn branches(&self, known: Known<'_>) -> Result<Option<Branches>>;
 
@@ -150,6 +153,19 @@ pub struct Mention {
     pub subject: String,
     /// "Fixes", "Starts" and so on; None for a mention in prose.
     pub trailer: Option<String>,
+    /// The commits it says the item was seen to hold in, with `Verified: T00012 abc1234`.
+    pub as_of: Vec<AsOf>,
+    /// Whether another says so of this one.
+    pub verified: bool,
+}
+
+/// A commit that another says an item was verified as of.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AsOf {
+    /// As it's written.
+    pub commit: String,
+    /// In full; None if it's not in the history here, as after a rebase.
+    pub sha: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -330,6 +346,10 @@ impl History for Nothing {
     }
 
     fn trailers(&self, _commit: &str) -> Vec<Trailer> {
+        Vec::new()
+    }
+
+    fn verifying(&self, _ids: &Ids, _commits: &[&str]) -> Vec<(String, ItemId)> {
         Vec::new()
     }
 

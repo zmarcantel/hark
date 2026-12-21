@@ -922,6 +922,150 @@ fn trailers_are_the_plans_to_name() {
     assert_eq!(status(&repo, 1), "done");
 }
 
+/// What was done before and only now seen to hold is recorded by whichever commit comes next, beside what that one
+/// does, and the history tells the two apart. It's as strict as any that finishes an item.
+#[test]
+fn a_commit_can_say_that_earlier_work_holds() {
+    let repo = more();
+    let did = repo.commit("Next\n\nFixes: T00001\nVerified: T00002, T00003");
+    assert!(did.err.contains("T00001 done, T00002 done, T00003 done"), "{did:?}");
+    assert_eq!([1, 2, 3].map(|n| status(&repo, n)), ["done", "done", "done"]);
+    assert!(repo.run(&["show", "T1"]).fine().out.contains("Fixes: Next"));
+    assert!(repo.run(&["show", "T2"]).fine().out.contains("Verified: Next"));
+
+    let did = tries(&repo, &["-m", "x\n\nVerified: T00007"]);
+    let why = "T00007 can't be done before what's under it: T00008";
+    assert!(did.code != 0 && did.err.contains(why), "{did:?}");
+}
+
+/// The start of a hash.
+fn start(sha: &str, long: usize) -> &str {
+    sha.get(..long).unwrap()
+}
+
+/// It can say which commit was seen to hold too, which the item then leads to, in git's order among the others.
+#[test]
+fn a_commit_can_name_the_one_that_holds() {
+    let repo = more();
+    let made = |message: &str| {
+        repo.commit(message);
+        repo.git(&["rev-parse", "HEAD"]).out.trim().to_owned()
+    };
+    let earlier = made("Earlier, for T00001");
+    let work = made("The work");
+    let other = made("More\n\nStarts: T00002");
+    let (work7, other7) = (start(&work, 7), start(&other, 7));
+    let gone = "0123456789";
+
+    let before = repo.files();
+    for (trailer, why) in [
+        (
+            format!("Verified: T00001 {gone}"),
+            format!("there's no commit {gone} in this branch's history"),
+        ),
+        (
+            format!("Verified: {work7} T00001"),
+            format!("{work7} comes after the item it's for"),
+        ),
+        (
+            format!("Verified: T00001\nVerified: {work7}"),
+            format!("{work7} comes after the item it's for"),
+        ),
+        (
+            format!("Verified: T00001 {}", start(&work, 6)),
+            "is not an item id".to_owned(),
+        ),
+        (format!("Fixes: T00001 {work7}"), "is not an item id".to_owned()),
+    ] {
+        let did = tries(&repo, &["-m", &format!("x\n\n{trailer}")]);
+        assert!(did.code != 0 && did.err.contains(&why), "{trailer}: {did:?}");
+    }
+    repo.git(&["switch", "-q", "-c", "aside"]);
+    let aside = made("Aside");
+    repo.git(&["switch", "-q", "main"]);
+    let did = tries(&repo, &["-m", &format!("x\n\nVerified: T00001 {aside}")]);
+    assert!(did.code != 0 && did.err.contains("in this branch's history"), "{did:?}");
+    assert_eq!(repo.files(), before);
+
+    let said = made(&format!(
+        "Next\n\nVerified: T00001 {}, T00002 {other7} T00003",
+        work7.to_uppercase()
+    ));
+    assert_eq!([1, 2, 3].map(|n| status(&repo, n)), ["done", "done", "done"]);
+    let commits = |id: &str| -> Vec<(String, String)> {
+        let shown = repo.run(&["show", id]).fine().out;
+        let listed = shown.split_once("Commits\n").unwrap().1.lines();
+        let parts = listed.filter_map(|l| {
+            let (sha, rest) = l.trim().split_once("  ")?;
+            Some((sha.to_owned(), rest.split_once("  ")?.1.to_owned()))
+        });
+        parts.collect()
+    };
+    let lines = |these: &[(&str, &str)]| -> Vec<(String, String)> {
+        these
+            .iter()
+            .map(|(sha, what)| (start(sha, 7).to_owned(), (*what).to_owned()))
+            .collect()
+    };
+    let first = [
+        (said.as_str(), "Verified: Next"),
+        (&work, "Verified as of: The work"),
+        (&earlier, "Earlier, for T00001"),
+    ];
+    assert_eq!(commits("T1"), lines(&first));
+    let second = [
+        (said.as_str(), "Verified: Next"),
+        (&other, "Starts, verified as of: More"),
+    ];
+    assert_eq!(commits("T2"), lines(&second));
+    assert_eq!(commits("T3"), lines(&[(&said, "Verified: Next")]));
+
+    let json: serde_json::Value =
+        serde_json::from_str(&repo.run(&["show", "T1", "--format", "json"]).fine().out).unwrap();
+    assert_eq!(json["commits"][0]["as_of"][0]["sha"], work.as_str());
+    assert_eq!(json["commits"][1]["verified"], true);
+
+    // Rewritten since, as by a squash: what's written is all that's left, and that's no fault in the plan.
+    repo.git(&[
+        "commit",
+        "-qn",
+        "--allow-empty",
+        "-m",
+        &format!("Late\n\nVerified: T00006 {gone}"),
+    ]);
+    let shown = repo.run(&["show", "T6"]).fine().out;
+    assert!(
+        shown.contains("Verified as of 0123456789, not in this history: Late"),
+        "{shown}"
+    );
+    repo.run(&["check"]).fine();
+}
+
+/// When what was seen to hold is undone, that's asked about, as when what fixed it is.
+#[test]
+fn undoing_what_was_verified_is_asked_about() {
+    let repo = more();
+    repo.write("a.txt", "a\n");
+    repo.commit("The work");
+    let work = repo.git(&["rev-parse", "HEAD"]).out.trim().to_owned();
+    repo.commit(&format!("Next\n\nVerified: T00001 {}, T00002", start(&work, 9)));
+    let checked = || {
+        let did = repo.run(&["check"]).fine();
+        did.out.clone() + &did.err
+    };
+    let asks = || checked().contains("it was verified as of");
+    assert!(!asks());
+    repo.git(&["revert", "--no-edit", &work]);
+    let said = checked();
+    let want = format!(
+        "reverted {}, the commit it was verified as of. Reopen it? hark status in-progress T00001",
+        start(&work, 7)
+    );
+    assert!(said.contains(&want) && !said.contains("in-progress T00002"), "{said}");
+    repo.git(&["revert", "--no-edit", "HEAD"]);
+    assert!(!asks(), "the revert was reverted");
+}
+
 /// What else was staged stays so, and a revert of several reopens each.
 #[test]
 fn a_revert_of_several_reopens_each() {

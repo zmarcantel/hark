@@ -20,7 +20,7 @@ use crate::{
     format::place::Place,
     format::place::{ARCHIVE, TASKS},
     git::{self, GitError},
-    history::{History, Known, Mention, Revert},
+    history::{AsOf, History, Known, Mention, Revert},
     plan::Overlay,
     storage::files,
     text,
@@ -52,6 +52,62 @@ pub(crate) fn trailer_lines(text: &str) -> impl Iterator<Item = (&str, &str)> {
     text.lines()
         .filter_map(|l| l.split_once(':'))
         .map(|(k, v)| (k.trim(), v.trim()))
+}
+
+/// The trailer that can name the commit that an item was seen to hold in, after the item, in lower case.
+pub(crate) const VERIFIED: &str = "verified";
+
+/// Whether this could be a commit's hash, or the start of one that's long enough to go by.
+pub(crate) fn is_hash(word: &str) -> bool {
+    (7..=64).contains(&word.len()) && word.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Each item in what follows `Verified:`, with the commits named after it, as they're written.
+fn verified_as_of(ids: &Ids, value: &str) -> Vec<(ItemId, Vec<String>)> {
+    let mut out: Vec<(ItemId, Vec<String>)> = Vec::new();
+    for word in value.split(|c: char| c == ',' || c.is_whitespace()) {
+        if let Some(id) = ids.parse(word) {
+            out.push((id, Vec::new()));
+        } else if let Some((_, commits)) = out.last_mut().filter(|_| is_hash(word)) {
+            commits.push(word.to_owned());
+        }
+    }
+    out
+}
+
+/// The commit that this names, if it's HEAD or one that it comes from.
+pub(crate) fn in_history(root: &Path, commit: &str) -> Option<String> {
+    let name = format!("{commit}^{{commit}}");
+    let sha = git::output(Some(root), &["rev-parse", "--verify", "--quiet", &name]).ok()?;
+    let sha = sha.trim();
+    comes_before(root, sha, "HEAD").then(|| sha.to_owned())
+}
+
+/// Whether one commit is the other, or one that it comes from.
+fn comes_before(root: &Path, commit: &str, other: &str) -> bool {
+    git::output(Some(root), &["merge-base", "--is-ancestor", commit, other]).is_ok()
+}
+
+/// The commits that say an item was verified as of any of these, each with the id it had then.
+pub(crate) fn verifying(root: &Path, ids: &Ids, commits: &[&str]) -> Vec<(String, ItemId)> {
+    if commits.is_empty() {
+        return Vec::new();
+    }
+    let starts = text::join(commits.iter().map(|c| text::slice_to(c, 7)), "|");
+    let grep = format!("--grep=^{VERIFIED}[[:space:]]*:.*({starts})");
+    let field = field();
+    let format = format!("--format=%H{field}{TRAILERS_FORMAT}%x00");
+    let args = ["log", "--regexp-ignore-case", "--extended-regexp", &grep, &format];
+    let log = git::output(Some(root), &args).unwrap_or_default();
+    let is_one = |named: &String| commits.iter().any(|c| c.starts_with(&named.to_lowercase()));
+    let mut out = Vec::new();
+    for (sha, said) in log.split(RECORD).filter_map(|r| r.trim_matches('\n').split_once(field)) {
+        let verified = trailer_lines(said).filter(|(name, _)| name.eq_ignore_ascii_case(VERIFIED));
+        let each = verified.flat_map(|(_, value)| verified_as_of(ids, value));
+        let named = each.filter(|(_, commits)| commits.iter().any(is_one));
+        out.extend(named.map(|(id, _)| (sha.to_owned(), id)));
+    }
+    out
 }
 
 /// Where every ref and HEAD are: while this stays the same, so do the branches and commits.
@@ -197,16 +253,16 @@ pub fn mentions(
         text::join(its.iter().map(|id| plan.ids.any_spelling(id)), "|")
     );
     let field = field();
-    let format = format!("--format=%H{field}%h{field}%at{field}%s{field}{TRAILERS_FORMAT}{field}%B%x00");
+    let format = format!("--format=%ct{field}%H{field}%h{field}%at{field}%s{field}{TRAILERS_FORMAT}{field}%B%x00");
     let args = ["log", "--regexp-ignore-case", "--extended-regexp", &grep, &format];
     let Ok(out) = git::output(Some(root), &args) else {
         return Vec::new();
     };
-    let records: Vec<[&str; 6]> = out
+    let records: Vec<[&str; 7]> = out
         .split(RECORD)
         .filter_map(|r| {
             r.trim_matches('\n')
-                .splitn(6, field)
+                .splitn(7, field)
                 .collect::<Vec<_>>()
                 .try_into()
                 .ok()
@@ -221,7 +277,7 @@ pub fn mentions(
     };
     let asked: Vec<(&str, ItemId)> = records
         .iter()
-        .flat_map(|[sha, .., body]| named(body).into_iter().map(|i| (*sha, i)))
+        .flat_map(|[_, sha, .., body]| named(body).into_iter().map(|i| (*sha, i)))
         .collect();
     let mut meant: HashMap<&str, HashSet<ItemId>> = HashMap::new();
     for ((sha, was), now) in asked.iter().zip(history.meant(plan, &asked)) {
@@ -229,22 +285,90 @@ pub fn mentions(
             meant.entry(sha).or_default().insert(was.clone());
         }
     }
-    let found = records.into_iter().filter_map(|[sha, short, date, subject, named, _]| {
-        let its = meant.get(sha)?;
-        let trailer = trailer_lines(named)
-            .find(|(name, value)| {
-                known.contains(&name.to_lowercase()) && !its.is_disjoint(&ids_in(plan.ids, value).into_iter().collect())
+    let as_of = |its: &HashSet<ItemId>, trailers: &str| -> Vec<AsOf> {
+        let verified =
+            trailer_lines(trailers).filter(|(name, _)| known.contains(VERIFIED) && name.eq_ignore_ascii_case(VERIFIED));
+        let each = verified.flat_map(|(_, value)| verified_as_of(plan.ids, value));
+        let commits = each.filter(|(id, _)| its.contains(id)).flat_map(|(_, commits)| commits);
+        commits
+            .map(|commit| AsOf {
+                sha: in_history(root, &commit),
+                commit,
             })
-            .map(|(name, _)| capitalized(name));
-        Some(Mention {
-            sha: sha.into(),
-            short: short.into(),
-            date: day_of(date, plan.zone),
-            subject: subject.into(),
-            trailer,
-        })
-    });
-    found.take(limit).collect()
+            .collect()
+    };
+    let found = records
+        .into_iter()
+        .filter_map(|[made, sha, short, date, subject, named, _]| {
+            let its = meant.get(sha)?;
+            let trailer = trailer_lines(named)
+                .find(|(name, value)| {
+                    known.contains(&name.to_lowercase())
+                        && !its.is_disjoint(&ids_in(plan.ids, value).into_iter().collect())
+                })
+                .map(|(name, _)| capitalized(name));
+            let mention = Mention {
+                sha: sha.into(),
+                short: short.into(),
+                date: day_of(date, plan.zone),
+                subject: subject.into(),
+                trailer,
+                as_of: as_of(its, named),
+                verified: false,
+            };
+            Some((seconds(made), mention))
+        });
+    with_verified(root, plan.zone, found.take(limit).collect())
+}
+
+fn seconds(time: &str) -> i64 {
+    time.trim().parse().unwrap_or_default()
+}
+
+/// The same with the commits that some of them name as verified, which may not mention the item themselves: in
+/// git's order, by when each was committed, and after those that name it. Each comes with that time.
+fn with_verified(root: &Path, zone: &TimeZone, mut found: Vec<(i64, Mention)>) -> Vec<Mention> {
+    let named = found.iter().flat_map(|(_, m)| &m.as_of).filter_map(|a| a.sha.clone());
+    for sha in named.collect::<BTreeSet<String>>() {
+        if let Some((_, mention)) = found.iter_mut().find(|(_, m)| m.sha == sha) {
+            mention.verified = true;
+            continue;
+        }
+        let field = field();
+        let format = format!("--format=%ct{field}%h{field}%at{field}%s");
+        let said = git::output(Some(root), &["log", "-1", &format, &sha]).unwrap_or_default();
+        let parts: Vec<&str> = said.trim_end().splitn(4, field).collect();
+        let [made, short, date, subject] = parts.as_slice() else {
+            continue;
+        };
+        let (made, mention) = (
+            seconds(made),
+            Mention {
+                short: (*short).into(),
+                date: day_of(date, zone),
+                subject: (*subject).into(),
+                trailer: None,
+                as_of: Vec::new(),
+                verified: true,
+                sha,
+            },
+        );
+        let after = found
+            .iter()
+            .rposition(|(_, m)| names(m, &mention.sha))
+            .map_or(0, |at| at + 1);
+        let older = found.iter().skip(after).position(|(then, m)| {
+            // Several can be made in one second.
+            *then < made || (*then == made && comes_before(root, &m.sha, &mention.sha))
+        });
+        found.insert(older.map_or(found.len(), |at| after + at), (made, mention));
+    }
+    found.into_iter().map(|(_, m)| m).collect()
+}
+
+/// Whether one says that an item was verified as of the other.
+fn names(mention: &Mention, sha: &str) -> bool {
+    mention.as_of.iter().any(|a| a.sha.as_deref() == Some(sha))
 }
 
 /// The names of the files that had an id in a commit, for each commit and id asked about; none where no file
@@ -716,6 +840,8 @@ pub(crate) fn authored(root: &Path, zone: &TimeZone, emails: &[String], days: u3
             date: day_of(&next()?, zone),
             subject: next()?,
             trailer: None,
+            as_of: Vec::new(),
+            verified: false,
         })
     });
     found.collect()

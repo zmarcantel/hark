@@ -147,6 +147,15 @@ impl Hook<'_> {
             }
         }
         let wanted = changes(plan, &wants)?;
+        for want in &wants {
+            if let Some(commit) = want.as_of.iter().find(|c| gitlog::in_history(&self.top, c).is_none()) {
+                return Err(HookError::NoCommit {
+                    trailer: want.trailer.clone(),
+                    item: want.item.clone(),
+                    commit: commit.clone(),
+                });
+            }
+        }
         let paths = self.files_of(&wanted);
         if !paths.is_empty() {
             let unstaged = ask(&[&["diff", "--name-only", "--"], strs(&paths).as_slice()].concat())?;

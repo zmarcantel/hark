@@ -164,6 +164,10 @@ impl History for Git {
             .collect()
     }
 
+    fn verifying(&self, ids: &Ids, commits: &[&str]) -> Vec<(String, ItemId)> {
+        gitlog::verifying(&self.root, ids, commits)
+    }
+
     fn branches(&self, known: Known<'_>) -> Result<Option<Branches>> {
         Ok(branches::read(&self.root, self, known)?)
     }

@@ -198,7 +198,10 @@ What they do:
   have two, and one of them gets a new id. If they're the same work, `hark drop --duplicate-of T0002A T0002B` leaves it
   to one of them.
 - **Act on commit messages.** `Fixes: T00012` in a commit marks the item done, in the same commit, and `Starts:`
-  marks it in progress. When you write a message in your editor, the hooks offer the items you're working on.
+  marks it in progress. `Verified: T00009` marks an item done too, but says that earlier commits did the work, and it
+  has now been seen to hold: a CI run passed, say. `Verified: T00009 79c137a` names the commit that was checked, and
+  `hark show` lists both. When you write a message in your editor, the hooks offer the items
+  you're working on.
 - **Refuse what would break the plan**: a commit that adds errors, a trailer that names an item that can't be
   finished, or a push of two items with one id.
 

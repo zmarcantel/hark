@@ -304,7 +304,22 @@ pub fn dates(week: &WorkWeek, item: &Item) -> String {
 
 /// A commit that mentions an item, as plain text.
 pub fn mention_line(m: &Mention) -> String {
-    let how = m.trailer.as_ref().map(|t| format!("{t}: ")).unwrap_or_default();
+    let gone: Vec<&str> = m
+        .as_of
+        .iter()
+        .filter(|a| a.sha.is_none())
+        .map(|a| a.commit.as_str())
+        .collect();
+    let said = m.trailer.as_ref().map(|t| match gone.as_slice() {
+        [] => t.clone(),
+        gone => format!("{t} as of {}, not in this history", gone.join(", ")),
+    });
+    let how = match (said, m.verified) {
+        (Some(said), true) => format!("{said}, verified as of: "),
+        (None, true) => "Verified as of: ".to_owned(),
+        (Some(said), false) => format!("{said}: "),
+        (None, false) => String::new(),
+    };
     format!("{}  {}  {how}{}", m.short, m.date, m.subject)
 }
 
