@@ -1,0 +1,11 @@
+exit 0
+○ T00004  Check what was written  ‹31›blocked by T00003, T00005‹0›  ‹2›1d/1d‹0›  ‹1;31›overdue 2026-12-18 from T00001‹0›  ‹34›@ana @ben‹0›  ‹2›ink‹0›
+    ‹2›task, todo, .plan/tasks/000/T00004-x.md‹0›
+    in: T00001 Record
+    estimate: 1d left of 1d
+    due: ‹1;31›2026-12-18 (from T00001), overdue‹0›
+    people: assigned ana, ben
+
+‹1›Requires‹0›
+    ‹33›◐ T00003  Write it down‹0›  ‹2›1d4h/3d‹0›  ‹1;31›overdue 2026-12-15‹0›  ‹34›@ana‹0›  ‹2›ink paper‹0›
+    ○ T00005  Which ink?  ‹35›decision‹0›  ‹1;31›overdue 2026-12-18 from T00001‹0›  ‹34›@ben‹0›

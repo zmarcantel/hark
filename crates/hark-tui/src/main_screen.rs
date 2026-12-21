@@ -1,0 +1,339 @@
+//! The screen everything else is in front of: the plan's views, on tabs.
+
+use ratatui::{
+    layout::Rect,
+    style::{Modifier, Style as Drawn},
+};
+
+use super::{
+    canvas::{Canvas, Hit, cells},
+    dialogs::{Ask, Search},
+    frame::{EDITS, Tell, frame},
+    jobs::{Found, Work},
+    keys::Key,
+    state::{State, Wheel},
+    views::{Browse, Coverage, Decisions, Gantt, Mine, Now, Outline, Stack, View},
+};
+use hark_core::{
+    config::{Setting, Tab, Workers},
+    format::item::ItemId,
+    keys::{Action, Global, Look},
+    plan::report::Severity,
+    show::style::{Color, Line, Style},
+    text,
+};
+
+/// Finding things, then order and time, then reference. Problems aren't a view but a status, so they're
+/// in a dialog.
+/// Each tab, the action that shows it, and how its view is made: the one list of them.
+const TABS: [(Tab, Look, Made); 8] = [
+    (Tab::ForMe, Look::ForMe, new::<Mine>),
+    (Tab::Now, Look::Now, new::<Now>),
+    (Tab::Outline, Look::Outline, new::<Outline>),
+    (Tab::Browse, Look::Browse, new::<Browse>),
+    (Tab::Stack, Look::Stack, new::<Stack>),
+    (Tab::Gantt, Look::Gantt, new::<Gantt>),
+    (Tab::Decisions, Look::Decisions, new::<Decisions>),
+    (Tab::Coverage, Look::Coverage, new::<Coverage>),
+];
+
+type Made = fn() -> Box<dyn View>;
+
+fn new<V: View + Default + 'static>() -> Box<dyn View> {
+    Box::new(V::default())
+}
+
+pub struct MainScreen {
+    /// In the order of `TABS`.
+    views: Vec<Pane>,
+    tab: usize,
+}
+
+struct Pane {
+    view: Box<dyn View>,
+    /// For which state of things it was last made. Most are hidden at any moment, and some are costly in a
+    /// large plan: each is made again when it's next shown.
+    made: u64,
+}
+
+/// Whether this screen deals with an action itself.
+/// What leads here from any other screen.
+pub fn leads_here(look: Look) -> bool {
+    look == Look::Search || TABS.iter().any(|(_, l, _)| *l == look)
+}
+
+impl MainScreen {
+    pub fn new(state: &State) -> MainScreen {
+        // The tab in your config; or, by default, For me if something open involves you, and else Now.
+        let chosen = state
+            .plan()
+            .config
+            .text(Setting::TuiOpeningTab)
+            .and_then(Tab::parse)
+            .unwrap_or(Tab::Auto);
+        let involved = || {
+            state
+                .me()
+                .is_ok_and(|me| state.plan().involving(&me, false).values().any(|i| !i.is_empty()))
+        };
+        let chosen = match chosen {
+            Tab::Auto if involved() => Tab::ForMe,
+            Tab::Auto => Tab::Now,
+            chosen => chosen,
+        };
+        let views = TABS.iter().map(|(_, _, new)| Pane { view: new(), made: 0 }).collect();
+        MainScreen {
+            views,
+            tab: TABS.iter().position(|(name, _, _)| *name == chosen).unwrap_or(1),
+        }
+    }
+
+    fn view(&mut self) -> Option<&mut Box<dyn View>> {
+        self.views.get_mut(self.tab).map(|t| &mut t.view)
+    }
+
+    /// Make the view on show again, if what it shows may have changed.
+    pub fn refresh(&mut self, state: &mut State) {
+        let Some(tab) = self.views.get_mut(self.tab) else {
+            return;
+        };
+        if std::mem::replace(&mut tab.made, state.version) != state.version {
+            tab.view.refresh(state);
+        }
+    }
+
+    pub fn current(&self, state: &State) -> Option<ItemId> {
+        self.views.get(self.tab)?.view.current(state)
+    }
+
+    pub fn arrived(&mut self, state: &mut State, found: &Found) {
+        // One that's out of date asks again when it's shown.
+        let now = state.version;
+        for tab in self.views.iter_mut().filter(|t| t.made == now) {
+            tab.view.arrived(state, found);
+        }
+    }
+
+    fn status(state: &State) -> Line {
+        let mut parts = vec![Line::styled(Style::BOLD, state.root_label())];
+        let accent = Style {
+            bold: true,
+            ..Style::color(Color::Yellow)
+        };
+        if let Some(turning) = state.spinner(Work::Reading) {
+            parts.push(Line::styled(accent, format!("{turning} reloading…")));
+        }
+        if !state.query.is_empty() {
+            parts.push(Line::plain("search ").with(accent, &state.query));
+        }
+        if state.hide_done {
+            parts.push(Line::plain("open items only"));
+        }
+        let (errors, warnings) = (
+            state.plan().count(Severity::Error),
+            state.plan().count(Severity::Warning) + state.questions.count(Severity::Warning),
+        );
+        let problems = state.key_for(Global::Problems);
+        if errors > 0 {
+            parts.push(Line::styled(
+                Style::WARN,
+                format!("{}: {problems}", text::count(errors, "error")),
+            ));
+        } else if warnings > 0 {
+            parts.push(Line::styled(
+                Style::color(Color::Yellow),
+                format!("{}: {problems}", text::count(warnings, "warning")),
+            ));
+        }
+        if state.messages.unread > 0 {
+            let many = text::count(state.messages.unread, "unread message");
+            parts.push(Line::styled(
+                accent,
+                format!("{many}: {}", state.key_for(Global::Messages)),
+            ));
+        }
+        let [first, last, search, keys] = [
+            Action::Look(Look::ForMe),
+            Action::Look(Look::Coverage),
+            Action::Look(Look::Search),
+            Action::Global(Global::Keys),
+        ]
+        .map(|a| state.key_for(a));
+        parts.push(Line::dim(format!(
+            "{first}-{last} views, {search} search, ctrl+p commands, {keys} keys"
+        )));
+        parts
+            .into_iter()
+            .reduce(|one, two| one.and("   ").join(two))
+            .unwrap_or_default()
+    }
+
+    fn draw_tabs(&self, state: &State, canvas: &mut Canvas<'_>, area: Rect) {
+        let theme = canvas.theme;
+        // All of them, with their keys if there's room; else from where the one on show can be seen.
+        let names: Vec<(String, &str)> = TABS.iter().map(|(_, a, _)| (state.key_for(*a), a.title())).collect();
+        let long: usize = names.iter().map(|(k, n)| text::width(k) + text::width(n) + 4).sum();
+        let keyed = long <= usize::from(area.width);
+        let wide = |(key, name): &(String, &str)| text::width(name) + 3 + if keyed { text::width(key) + 1 } else { 0 };
+        let mut first = 0;
+        while names.iter().take(self.tab + 1).skip(first).map(wide).sum::<usize>() > usize::from(area.width)
+            && first < self.tab
+        {
+            first += 1;
+        }
+        canvas.text(
+            area.x,
+            area.y + 1,
+            area.width,
+            &"─".repeat(area.width.into()),
+            theme.lined(),
+        );
+        let mut x = area.x + 1;
+        for (n, (key, name)) in names.iter().enumerate().skip(first) {
+            let on = n == self.tab;
+            let start = x;
+            if keyed {
+                x += canvas.text(
+                    x,
+                    area.y,
+                    area.right().saturating_sub(x),
+                    &format!("{key} "),
+                    Drawn::new().fg(theme.dim),
+                );
+            }
+            let style = if on {
+                theme.strong(theme.accent)
+            } else {
+                Drawn::new().fg(theme.text)
+            };
+            x += canvas.text(x, area.y, area.right().saturating_sub(x), name, style);
+            if on {
+                let style = theme.strong(theme.accent).remove_modifier(Modifier::UNDERLINED);
+                canvas.text(start, area.y + 1, x - start, &"━".repeat(usize::from(x - start)), style);
+            }
+            canvas.hit(
+                Rect {
+                    x: start,
+                    width: x - start,
+                    height: 2,
+                    ..area
+                },
+                Hit::Do(Action::Look(TABS.get(n).map_or(Look::Now, |(_, l, _)| *l))),
+            );
+            x += 3;
+            if x >= area.right() {
+                break;
+            }
+        }
+    }
+
+    pub fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>) {
+        let keys = [
+            Action::Global(Global::Keys),
+            Action::Look(Look::RootHere),
+            Action::Look(Look::HideDone),
+            Action::Look(Look::Search),
+        ]
+        .map(Tell::Do);
+        let keys: Vec<Tell> = keys
+            .into_iter()
+            .chain(EDITS)
+            .chain([Tell::Do(Action::Global(Global::Quit))])
+            .collect();
+        let area = frame(state, canvas, &state.root_label(), "", &keys);
+        let status = Self::status(state).wrapped(area.width.saturating_sub(2).into());
+        let high = cells(status.len()).min(3);
+        canvas.fill(Rect { height: high, ..area }, canvas.theme.raised);
+        for (y, line) in (area.y..area.y + high).zip(status) {
+            canvas.line(area.x + 1, y, area.width.saturating_sub(2), line);
+        }
+        let tabs = Rect {
+            y: area.y + high,
+            height: 2,
+            ..area
+        };
+        self.draw_tabs(state, canvas, tabs);
+        let rest = Rect {
+            y: tabs.bottom(),
+            height: area.bottom().saturating_sub(tabs.bottom()),
+            ..area
+        };
+        if let Some(view) = self.view() {
+            view.draw(state, canvas, rest);
+        }
+    }
+
+    /// Whether the key meant something here.
+    pub fn key(&mut self, state: &mut State, key: Key) -> bool {
+        if let Some(Action::Look(look)) = state.keymap.action(key, |a| matches!(a, Action::Look(_))) {
+            self.act(state, look);
+            return true;
+        }
+        self.view().is_some_and(|v| v.key(state, key))
+    }
+
+    pub fn act(&mut self, state: &mut State, look: Look) {
+        match look {
+            Look::ForMe
+            | Look::Now
+            | Look::Outline
+            | Look::Browse
+            | Look::Stack
+            | Look::Gantt
+            | Look::Decisions
+            | Look::Coverage => {
+                if let Some(tab) = TABS.iter().position(|(_, l, _)| *l == look) {
+                    self.tab = tab;
+                }
+            }
+            Look::RootHere => {
+                if let Some(id) = self.current(state) {
+                    state.set_root(Some(id));
+                }
+            }
+            Look::WholePlan => state.set_root(None),
+            Look::HideDone => {
+                state.hide_done = !state.hide_done;
+                state.reshow();
+            }
+            Look::Search => {
+                let search = Search::new(state);
+                state.open(search);
+            }
+            Look::Workers => ask_workers(state),
+            // Only the chart depends on these, and it looks at them when it's drawn.
+            Look::ZoomIn => state.zoom = (state.zoom + 1).min(8),
+            Look::ZoomOut => state.zoom = state.zoom.saturating_sub(1).max(1),
+        }
+    }
+
+    pub fn click(&mut self, state: &mut State, hit: &Hit) {
+        self.view().into_iter().for_each(|v| v.click(state, hit));
+    }
+
+    pub fn wheel(&mut self, state: &mut State, down: bool, at: Wheel) {
+        self.view().into_iter().for_each(|v| v.wheel(state, down, at));
+    }
+}
+
+fn ask_workers(state: &mut State) {
+    let now = match state.workers() {
+        Workers::All => "all".to_owned(),
+        Workers::Limit(n) => n.to_string(),
+    };
+    let hint = "A whole number, or all for as many as the work allows. For now only: gantt.workers in your config is what it \
+                starts from.";
+    state.open(Ask::new("How many people work at once?", &now, hint, |state, typed| {
+        let typed = typed.trim().to_lowercase();
+        state.told_workers = Some(match typed.parse::<usize>() {
+            _ if typed == "all" => Workers::All,
+            Ok(n) if n > 0 && typed.bytes().all(|b| b.is_ascii_digit()) => Workers::Limit(n),
+            _ => {
+                state.warn("Give a whole number above 0, or all.");
+                return false;
+            }
+        });
+        state.reshow();
+        true
+    }));
+}

@@ -1,0 +1,247 @@
+//! How an item's status changes: starting, finishing, settling and dropping.
+
+use super::*;
+
+/// The outcomes of decisions.
+pub(crate) type Answers<'a> = [(&'a Item, &'a str)];
+
+/// Mark items done; with `cascade`, everything unfinished under them too. Refused as `Unanswered` for
+/// any decision among them that still needs an outcome and has none in `answers`.
+/// `day`: when it happened.
+pub(crate) fn finish(plan: &Plan, items: &[&Item], cascade: bool, answers: &Answers<'_>, day: Date) -> Result<Change> {
+    let mut going = Vec::new();
+    for item in items {
+        if cascade {
+            let under = plan
+                .descendants(item)
+                .into_iter()
+                .filter_map(|r| plan.at(r))
+                .filter(|i| i.is_open());
+            going.extend(under.map(|i| (i, Status::Done)));
+        }
+        going.push((item, Status::Done));
+    }
+    set_statuses(plan, &going, answers, day)
+}
+
+/// Give items these statuses, together: what matters is how the plan stands afterwards, so one may be
+/// finished along with what it was waiting for. `day`: when it happened, which is today unless someone says
+/// otherwise; what starts or finishes is recorded as of then.
+pub(crate) fn set_statuses(
+    plan: &Plan,
+    wanted: &[(&Item, Status)],
+    answers: &Answers<'_>,
+    day: Date,
+) -> Result<Change> {
+    if day > plan.today {
+        return Err(EditError::Later(day));
+    }
+    let mut going: Vec<(&Item, Status)> = Vec::new();
+    for (item, status) in wanted {
+        if *status == Status::Dropped {
+            return Err(EditError::DropWithStatus);
+        }
+        match going.iter_mut().find(|(i, _)| i.row == item.row) {
+            Some((_, already)) => *already = *status,
+            None => going.push((item, *status)),
+        }
+    }
+    let finishing = |item: &Item| going.iter().any(|(i, s)| i.row == item.row && *s == Status::Done);
+    let mut given: BTreeMap<ItemId, &str> = BTreeMap::new();
+    for (item, answer) in answers {
+        if !item.is_decision() || !finishing(item) {
+            return Err(EditError::AnswerToNothing(item.id.clone()));
+        }
+        if answer.trim().is_empty() {
+            return Err(EditError::EmptyAnswer(item.id.clone()));
+        }
+        if has_outcome(plan, item) {
+            return Err(EditError::Answered(item.id.clone()));
+        }
+        given.insert(item.id.clone(), answer.trim());
+    }
+    for (item, _) in going.iter().filter(|(_, s)| *s == Status::Done) {
+        let id = || item.id.clone();
+        // A decision is made before the work under it.
+        let under: Vec<String> = plan
+            .open_children(item)
+            .into_iter()
+            .filter(|c| !item.is_decision() && !finishing(c))
+            .map(|c| c.id.to_string())
+            .collect();
+        if !under.is_empty() {
+            return Err(EditError::OpenBelow { id: id(), under });
+        }
+        let waiting = plan.blockers(item).into_iter().filter(|r| !finishing(r));
+        let state = |r: &Item| {
+            if r.is_decision() && r.is_open() {
+                "undecided".to_owned()
+            } else {
+                r.status.to_string()
+            }
+        };
+        let waiting: Vec<String> = waiting.map(|r| format!("{} ({})", r.id, state(r))).collect();
+        if !waiting.is_empty() {
+            return Err(EditError::Waiting { id: id(), waiting });
+        }
+    }
+    let unanswered = going.iter().filter(|(i, s)| *s == Status::Done && i.is_decision());
+    let unanswered: Vec<ItemId> = unanswered
+        .filter(|(i, _)| !given.contains_key(&i.id) && !has_outcome(plan, i))
+        .map(|(i, _)| i.id.clone())
+        .collect();
+    if !unanswered.is_empty() {
+        return Err(EditError::Unanswered(unanswered));
+    }
+    together(
+        going
+            .iter()
+            .map(|(i, s)| status_change(plan, i, *s, given.get(&i.id).copied(), day))
+            .collect::<Result<_>>()?,
+    )
+}
+
+pub(crate) fn has_outcome(plan: &Plan, decision: &Item) -> bool {
+    section_of(&plan.body(decision), "Outcome").is_some_and(|o| !o.trim().is_empty())
+}
+
+/// What a decision asks, besides its title: the text before its first section.
+pub fn question(plan: &Plan, decision: &Item) -> String {
+    let body = plan.body(decision);
+    let intro = body.split("\n## ").next().unwrap_or_default();
+    let text = text::join(intro.lines().filter(|l| !l.starts_with("# ")), "\n")
+        .trim()
+        .to_owned();
+    if text.starts_with("TODO:") { String::new() } else { text }
+}
+
+fn status_change(plan: &Plan, item: &Item, status: Status, answer: Option<&str>, day: Date) -> Result<Change> {
+    let mut doc = doc_to_change(plan, item)?;
+    doc.set(Entry::Status(status));
+    doc.set(Entry::Duplicate(None)); // which only what's dropped is
+    // Record when work started and finished, so estimates can be compared with what happened. Going
+    // back clears what no longer holds; an earlier start is kept when an item is reopened.
+    match status {
+        Status::Todo => doc.set(Entry::Started(None)),
+        Status::InProgress if item.started.is_none() => doc.set(Entry::Started(Some(day))),
+        _ => {}
+    }
+    match status {
+        Status::Done if item.status == Status::Done => {}
+        Status::Done => {
+            if let Some(started) = item.started.filter(|s| *s > day) {
+                let id = item.id.clone();
+                return Err(EditError::BeforeStart { id, started, day });
+            }
+            doc.set(Entry::Finished(Some(day)));
+        }
+        _ => doc.set(Entry::Finished(None)),
+    }
+    if let Some(answer) = answer {
+        doc.set_section("Outcome", answer, true)?;
+    }
+    Ok(Change::from_docs(
+        [doc],
+        format!("{}: status {} → {status}", item.id, item.status),
+    ))
+}
+
+/// Drop an item, saying why. `along_with`: what's being dropped in the same change.
+pub(crate) fn drop_item(plan: &Plan, item: &Item, reason: &str, along_with: &[&Item]) -> Result<Change> {
+    let reason = reason.trim();
+    check_droppable(plan, item, along_with)?;
+    if reason.is_empty() {
+        return Err(EditError::NoReason);
+    }
+    // Dropping breaks whatever names the item in its own `requires`, so say so before writing.
+    let by: Vec<ItemId> = requiring(plan, item, along_with).map(|i| i.id.clone()).collect();
+    if !by.is_empty() {
+        return Err(EditError::Required {
+            id: item.id.clone(),
+            by,
+        });
+    }
+    let doc = dropped(plan, item, reason)?;
+    Ok(Change::from_docs([doc], format!("{}: dropped", item.id)))
+}
+
+/// Drop items as duplicates of another. What required them requires that one instead.
+pub(crate) fn drop_duplicates(plan: &Plan, items: &[&Item], of: &Item) -> Result<Change> {
+    let is_one = |id: &str| items.iter().any(|i| *i.id == *id);
+    if is_one(&of.id) {
+        return Err(EditError::DuplicateOfItself(of.id.clone()));
+    }
+    if !of.is_live() {
+        return Err(EditError::DuplicateOfDropped(of.id.clone()));
+    }
+    let (mut docs, mut summary) = (Vec::new(), Vec::new());
+    let mut requirers: BTreeMap<Row, &Item> = BTreeMap::new();
+    for item in items {
+        check_droppable(plan, item, items)?;
+        requirers.extend(requiring(plan, item, items).map(|i| (i.row, i)));
+        let from = item.place.rsplit_once('/').map_or("", |(directory, _)| directory);
+        let link = format!("[{}]({})", of.id, relative(&of.place, from));
+        let mut doc = dropped(plan, item, &format!("a duplicate of {link}"))?;
+        doc.set(Entry::Duplicate(Some(of.id.to_string())));
+        docs.push(doc);
+        summary.push(format!("{}: dropped, a duplicate of {}", item.id, of.id));
+    }
+    for item in requirers.into_values() {
+        let mut doc = doc_to_change(plan, item)?;
+        let was = doc.list(Field::Requires);
+        // Whatever the original itself required of them, it doesn't any more.
+        let now = was
+            .into_iter()
+            .map(|id| if is_one(&id) { of.id.to_string() } else { id })
+            .filter(|id| *id != *item.id);
+        let now = unique(now);
+        summary.push(match now.as_slice() {
+            [] => format!("{}: requires nothing", item.id),
+            some => format!("{}: now requires {}", item.id, some.join(", ")),
+        });
+        set_requires(plan, &mut doc, now);
+        docs.push(doc);
+    }
+    Ok(Change::from_docs(docs, summary.join("\n")))
+}
+
+/// Refuse to drop what's finished, dropped already, or has open work under it that stays.
+fn check_droppable(plan: &Plan, item: &Item, along_with: &[&Item]) -> Result<()> {
+    match item.status {
+        Status::Dropped => return Err(EditError::Dropped(item.id.clone())),
+        Status::Done => return Err(EditError::DropDone(item.id.clone())),
+        _ => {}
+    }
+    let open: Vec<ItemId> = plan
+        .open_children(item)
+        .into_iter()
+        .filter(|i| !is_among(i, along_with))
+        .map(|i| i.id.clone())
+        .collect();
+    if open.is_empty() {
+        Ok(())
+    } else {
+        Err(EditError::OpenChildren {
+            id: item.id.clone(),
+            open,
+        })
+    }
+}
+
+fn is_among(item: &Item, items: &[&Item]) -> bool {
+    items.iter().any(|i| i.row == item.row)
+}
+
+/// What requires an item, of what isn't dropped, or about to be.
+fn requiring<'p>(plan: &'p Plan, item: &Item, along_with: &[&Item]) -> impl Iterator<Item = &'p Item> {
+    plan.required_by(item)
+        .filter(|i| i.is_live() && !is_among(i, along_with))
+}
+
+/// The item's file, dropped today for this reason.
+fn dropped(plan: &Plan, item: &Item, reason: &str) -> Result<Doc> {
+    let mut doc = doc_to_change(plan, item)?;
+    doc.set(Entry::Status(Status::Dropped));
+    doc.append_to_section("Notes", &format!("Dropped on {}: {reason}", plan.today), true)?;
+    Ok(doc)
+}

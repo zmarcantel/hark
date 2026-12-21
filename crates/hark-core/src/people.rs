@@ -1,0 +1,805 @@
+//! People: who owns, does and watches the work, and who is mentioned in it.
+//!
+//! People are defined once, in `.plan/people.yml`, under short handles:
+//!
+//! ```yaml
+//! zach:
+//!   name: Zach Marcantel
+//!   emails: [zach@work.example, 12345+zach@users.noreply.github.com]
+//!   username: {github: zmarcantel, slack: zach.m}
+//! ```
+//!
+//! Items name people by handle, in `owner`, `assignees` and `watchers`, and in their bodies as
+//! `@zach`. A handle is stable where an email isn't: people have several, and change them. Emails are
+//! only how a person is recognised, as the one running hark (from git's user.email) or as the
+//! author of a commit. Usernames, what they're called in other software, are only for finding them by.
+
+use std::{
+    collections::{BTreeSet, HashMap},
+    fmt,
+};
+
+use thiserror::Error;
+
+use crate::{
+    NAME,
+    config::{Config, Env},
+    format::characters::line_problem,
+    format::item::Handle,
+    format::parse,
+    format::yaml::{self, Value},
+    history::{History, Identity},
+    storage::Storage,
+    text,
+};
+
+pub const PEOPLE_FILE: &str = "people.yml";
+/// In commands and searches, whoever is running hark.
+pub const ME: &str = "me";
+/// What a search says of a role: that nobody has it, or someone does.
+pub(crate) const NOBODY: &str = "none";
+pub(crate) const ANYBODY: &str = "any";
+/// Words that can't be anyone's handle, as they mean something else wherever a handle can be typed.
+const TAKEN: [&str; 3] = [ME, NOBODY, ANYBODY];
+
+fn meaning(word: &str) -> String {
+    match word {
+        ME => format!("it means whoever is running {NAME}"),
+        _ => format!("a search such as assignee:{word} means it"),
+    }
+}
+const ME_VARIABLE: &str = crate::variable!("ME");
+const FIELDS: [&str; 3] = ["name", "emails", "username"];
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Person {
+    pub handle: String,
+    pub name: String,
+    pub emails: Vec<String>,
+    pub usernames: Vec<Username>,
+}
+
+/// What someone is called in other software: in the one that's named, or, if none is, wherever they have a name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Username {
+    pub service: Option<String>,
+    pub name: String,
+}
+
+impl Username {
+    /// Whether the two could be the same account.
+    fn is_also(&self, other: &Username) -> bool {
+        let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
+        let services = self.service.as_ref().zip(other.service.as_ref());
+        same(&self.name, &other.name) && services.is_none_or(|(a, b)| same(a, b))
+    }
+
+    /// As it's typed: `github=zmarcantel`, or `zmarcantel`.
+    pub fn typed(&self) -> String {
+        match &self.service {
+            Some(service) => format!("{service}={}", self.name),
+            None => self.name.clone(),
+        }
+    }
+
+    /// Whether it, or a word in it, starts with this, in lower case.
+    fn starts_with(&self, start: &str) -> bool {
+        let name = self.name.to_lowercase();
+        name.starts_with(start) || name.split(|c: char| !c.is_alphanumeric()).any(|w| w.starts_with(start))
+    }
+}
+
+impl fmt::Display for Username {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.service.as_deref().unwrap_or("username"), self.name)
+    }
+}
+
+/// Usernames as typed, each `NAME` or `SERVICE=NAME`; the empty ones are none.
+pub fn parse_usernames<T: AsRef<str>>(typed: &[T]) -> Result<Vec<Username>, PersonError> {
+    let typed = typed.iter().map(|t| t.as_ref().trim()).filter(|t| !t.is_empty());
+    let usernames = typed.map(|t| match t.split_once('=') {
+        Some((service, name)) => Username {
+            service: Some(service.trim().to_owned()),
+            name: name.trim().to_owned(),
+        },
+        None => Username {
+            service: None,
+            name: t.to_owned(),
+        },
+    });
+    let usernames: Vec<Username> = usernames.collect();
+    check_usernames(&usernames)?;
+    Ok(usernames)
+}
+
+/// One that's for everything, or one for each of several services.
+fn check_usernames(usernames: &[Username]) -> Result<(), PersonError> {
+    let empty = |u: &Username| u.name.is_empty() || u.service.as_ref().is_some_and(String::is_empty);
+    if usernames.iter().any(empty) {
+        return Err(PersonError::Usernames);
+    }
+    if usernames.len() > 1 && usernames.iter().any(|u| u.service.is_none()) {
+        return Err(PersonError::WhichService);
+    }
+    let mut services = BTreeSet::new();
+    for service in usernames.iter().filter_map(|u| u.service.as_ref()) {
+        if !services.insert(service.to_lowercase()) {
+            return Err(PersonError::ServiceTwice(service.clone()));
+        }
+    }
+    Ok(())
+}
+
+/// Usernames as a file has them: one name, or a name by service.
+fn usernames_in(value: Option<&Value>) -> Result<Vec<Username>, PersonError> {
+    let usernames = match value {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Str(name)) if name.trim().is_empty() => Vec::new(),
+        Some(Value::Str(name)) => vec![Username {
+            service: None,
+            name: name.trim().to_owned(),
+        }],
+        Some(Value::Map(services)) => services
+            .iter()
+            .map(|(service, name)| {
+                Some(Username {
+                    service: Some(service.as_str()?.to_owned()),
+                    name: name.as_str()?.trim().to_owned(),
+                })
+            })
+            .collect::<Option<_>>()
+            .ok_or(PersonError::Usernames)?,
+        Some(_) => return Err(PersonError::Usernames),
+    };
+    check_usernames(&usernames)?;
+    Ok(usernames)
+}
+
+/// Usernames as they're written in a file.
+fn render_usernames(usernames: &[Username]) -> String {
+    match usernames {
+        [] => String::new(),
+        [Username { service: None, name }] => yaml::render_str(name, false),
+        _ => {
+            let each = usernames.iter().map(|u| {
+                let service = yaml::render_str(u.service.as_deref().unwrap_or_default(), true);
+                format!("{service}: {}", yaml::render_str(&u.name, true))
+            });
+            format!("{{{}}}", text::join(each, ", "))
+        }
+    }
+}
+
+/// Someone found by what was typed, and the username that it was, if it wasn't their handle or name.
+#[derive(Debug, Clone, Copy)]
+pub struct Found<'p> {
+    pub person: &'p Person,
+    pub by: Option<&'p Username>,
+}
+
+impl Found<'_> {
+    /// Who that is, and why they were found: `Zach Marcantel, github: zmarcantel`.
+    pub fn hint(&self) -> String {
+        let name = Some(self.person.name.clone()).filter(|n| !n.is_empty());
+        text::join(name.into_iter().chain(self.by.map(ToString::to_string)), ", ")
+    }
+}
+
+impl Person {
+    /// What of theirs isn't one line that can be seen, and why.
+    fn line_problems(&self) -> impl Iterator<Item = (&'static str, String)> + '_ {
+        let services = self.usernames.iter().filter_map(|u| u.service.as_ref());
+        let usernames = self.usernames.iter().map(|u| &u.name).chain(services);
+        let all = [("name", &self.name)]
+            .into_iter()
+            .chain(self.emails.iter().map(|e| ("emails", e)))
+            .chain(usernames.map(|u| ("username", u)));
+        all.filter_map(|(field, said)| Some((field, line_problem(said)?)))
+    }
+
+    /// `ana (Ana Ruiz)`.
+    pub fn label(&self) -> String {
+        if self.name.is_empty() {
+            self.handle.clone()
+        } else {
+            format!("{} ({})", self.handle, self.name)
+        }
+    }
+
+    pub(crate) fn has_email(&self, email: &str) -> bool {
+        self.emails.iter().any(|e| e.to_lowercase() == email.to_lowercase())
+    }
+}
+
+/// The people in a plan, in the order its file has them.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct People(Vec<Person>);
+
+impl People {
+    pub fn get(&self, handle: &str) -> Option<&Person> {
+        self.0.iter().find(|p| p.handle == handle)
+    }
+
+    pub fn contains(&self, handle: &str) -> bool {
+        self.get(handle).is_some()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &Person> {
+        self.0.iter()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Everyone whose handle, a word of whose name, or one of whose usernames starts with this. Those found by a
+    /// username come last, and say which.
+    pub fn like(&self, start: &str) -> Vec<Found<'_>> {
+        let start = start.to_lowercase();
+        let named = |p: &&Person| {
+            p.handle.starts_with(&start) || p.name.to_lowercase().split_whitespace().any(|w| w.starts_with(&start))
+        };
+        let (by_name, others): (Vec<_>, Vec<_>) = self.0.iter().partition(named);
+        let by_username = others.into_iter().filter_map(|person| {
+            let by = person.usernames.iter().find(|u| u.starts_with(&start))?;
+            Some(Found { person, by: Some(by) })
+        });
+        let by_name = by_name.into_iter().map(|person| Found { person, by: None });
+        let mut out: Vec<Found<'_>> = by_name.chain(by_username).collect();
+        out.sort_by_key(|f| (f.by.is_some(), &f.person.handle));
+        out
+    }
+
+    /// Whoever has exactly this username, on any service.
+    pub(crate) fn by_username(&self, name: &str) -> Option<(&Person, &Username)> {
+        let is = |u: &&Username| u.name.to_lowercase() == name.to_lowercase();
+        self.0.iter().find_map(|p| Some((p, p.usernames.iter().find(is)?)))
+    }
+
+    /// Each known email, lowercased, and whose it is: how a commit's author becomes a handle.
+    pub(crate) fn by_email(&self) -> HashMap<String, Handle> {
+        self.0
+            .iter()
+            .flat_map(|p| {
+                p.emails
+                    .iter()
+                    .map(|e| (e.to_lowercase(), Handle::from(p.handle.as_str())))
+            })
+            .collect()
+    }
+}
+
+/// Whether this can be a handle: lowercase letters, digits, - and _, starting with a letter or digit.
+pub(crate) fn is_handle(text: &str) -> bool {
+    text.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit()) && text.bytes().all(in_handle)
+}
+
+fn in_handle(b: u8) -> bool {
+    b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-')
+}
+
+/// A body in pieces, in order, all of it: each with whether it's code, as Markdown has it: in backticks,
+/// fenced or indented.
+fn pieces(body: &str) -> Vec<(bool, &str)> {
+    use pulldown_cmark::{Event, Parser, Tag};
+    let code = Parser::new(body)
+        .into_offset_iter()
+        .filter(|(event, _)| matches!(event, Event::Code(_) | Event::Start(Tag::CodeBlock(_))))
+        .map(|(_, at)| at);
+    let mut out = Vec::new();
+    let mut at = 0;
+    for range in code {
+        if range.start < at {
+            continue; // inside a block already taken
+        }
+        out.push((false, text::slice(body, at, range.start)));
+        out.push((true, text::slice(body, range.start, range.end)));
+        at = range.end;
+    }
+    out.push((false, text::slice_from(body, at)));
+    out
+}
+
+/// Where each `@handle` is in prose, and the handle: not in an email address or a path.
+fn at_handles(prose: &str) -> impl Iterator<Item = (usize, &str)> {
+    prose.match_indices('@').filter_map(|(at, _)| {
+        let before = text::slice_to(prose, at).chars().next_back();
+        if before.is_some_and(|c| text::is_word(c) || matches!(c, '@' | '.' | '/' | '`' | '-')) {
+            return None;
+        }
+        let rest = text::slice_from(prose, at + 1);
+        let length = rest.bytes().take_while(|b| in_handle(*b)).count();
+        let after = text::slice_from(rest, length).chars().next();
+        let handle = text::slice_to(rest, length).trim_end_matches('-');
+        (is_handle(handle) && !after.is_some_and(|c| text::is_word(c) || c == '@')).then_some((at, handle))
+    })
+}
+
+/// The handles a body mentions as @handle, outside code.
+pub fn mentions(body: &str) -> BTreeSet<Handle> {
+    if !body.contains('@') {
+        return BTreeSet::new();
+    }
+    pieces(body)
+        .into_iter()
+        .filter(|(code, _)| !code)
+        .flat_map(|(_, prose)| at_handles(prose))
+        .map(|(_, h)| Handle::from(h))
+        .collect()
+}
+
+/// The people in a plan, and problems with the file. None when the plan has no people file, which is
+/// fine until something names a person.
+pub(crate) fn load(storage: &dyn Storage) -> (Option<People>, Vec<String>) {
+    let (people, problems) = match storage.text(PEOPLE_FILE) {
+        None => return (None, Vec::new()),
+        Some(Ok(text)) => parse(&text),
+        Some(Err(why)) => (People::default(), vec![format!("can't read it: {why}")]),
+    };
+    (Some(people), problems)
+}
+
+/// The people in a people file's text, and problems with it.
+pub fn parse(text: &str) -> (People, Vec<String>) {
+    let mut people = People::default();
+    let mut problems = Vec::new();
+    let data = match yaml::load(text) {
+        Ok(data) => match data.to_map() {
+            Some(map) => map,
+            None => {
+                return (people, vec!["must be a mapping of handles to people".to_owned()]);
+            }
+        },
+        Err(e) => return (people, vec![format!("not valid YAML: {e}")]),
+    };
+    let mut owners: HashMap<String, String> = HashMap::new();
+    let mut accounts: HashMap<String, Vec<(String, Username)>> = HashMap::new();
+    for (handle, info) in data.iter() {
+        let handle = handle.to_string();
+        if !is_handle(&handle) {
+            problems.push(not_a_handle(&handle));
+            continue;
+        }
+        if TAKEN.contains(&handle.as_str()) {
+            problems.push(PersonError::Taken(TAKEN.iter().find(|t| **t == handle).copied().unwrap_or(ME)).to_string());
+            continue;
+        }
+        let Some(info) = info.to_map() else {
+            problems.push(format!("{handle}: must be a mapping, with name, emails, and username"));
+            continue;
+        };
+        for key in info.unknown_keys(&FIELDS) {
+            problems.push(format!(
+                "{handle}: unknown field '{key}'; fields are {}",
+                FIELDS.join(", ")
+            ));
+        }
+        let given = |key| info.get(key).filter(|v| **v != Value::Null);
+        if given("name").is_some_and(|v| v.as_str().is_none()) {
+            problems.push(format!("{handle}: 'name' must be text"));
+        }
+        let text = |key| {
+            given(key)
+                .and_then(Value::as_str)
+                .filter(|t| !t.is_empty())
+                .map(str::to_owned)
+        };
+        let emails: Vec<String> = match given("emails").map(Value::as_strings) {
+            None => Vec::new(),
+            Some(Some(emails)) => emails.into_iter().map(str::to_owned).collect(),
+            Some(None) => {
+                problems.push(format!("{handle}: 'emails' must be a list, like [ana@example.com]"));
+                Vec::new()
+            }
+        };
+        for email in &emails {
+            let owner = owners.entry(email.to_lowercase()).or_insert_with(|| handle.clone());
+            if *owner != handle {
+                problems.push(format!("{handle}: {email} is also {owner}'s"));
+            }
+        }
+        let usernames = usernames_in(given("username")).unwrap_or_else(|why| {
+            problems.push(format!("{handle}: {why}"));
+            Vec::new()
+        });
+        for username in &usernames {
+            let known = accounts.entry(username.name.to_lowercase()).or_default();
+            if let Some((owner, other)) = known.iter().find(|(o, u)| *o != handle && u.is_also(username)) {
+                problems.push(shared_username(&handle, username, owner, other));
+            }
+            known.push((handle.clone(), username.clone()));
+        }
+        let person = Person {
+            name: text("name").unwrap_or_default(),
+            usernames,
+            handle,
+            emails,
+        };
+        problems.extend(
+            person
+                .line_problems()
+                .map(|(field, why)| format!("{}: '{field}' {why}", person.handle)),
+        );
+        people.0.push(person);
+    }
+    (people, problems)
+}
+
+/// Two people with one username. If either doesn't say where it's theirs, saying so may be all it needs.
+fn shared_username(handle: &str, username: &Username, owner: &str, other: &Username) -> String {
+    let on = |u: &Username| u.service.as_ref().map(|s| format!(" on {s}")).unwrap_or_default();
+    let said = format!(
+        "{handle}: {}{} is also {owner}'s{}",
+        username.name,
+        on(username),
+        on(other)
+    );
+    if username.service.is_some() && other.service.is_some() {
+        said
+    } else {
+        format!(
+            "{said}; say which service each is on, like {{github: {}}}",
+            username.name
+        )
+    }
+}
+
+fn not_a_handle(handle: &str) -> String {
+    PersonError::NotAHandle(handle.to_owned()).to_string()
+}
+
+/// A start for adding yourself: your name and email from history, a handle from your first name, and
+/// whatever `base` already has.
+pub fn me_from(history: &dyn History, base: Person) -> Person {
+    let Identity { name, email } = history.me();
+    let guess = name
+        .split_whitespace()
+        .next()
+        .or_else(|| email.as_deref()?.split('@').next())
+        .unwrap_or_default()
+        .to_lowercase();
+    Person {
+        handle: if base.handle.is_empty() {
+            guess.chars().filter(|c| c.is_ascii() && in_handle(*c as u8)).collect()
+        } else {
+            base.handle
+        },
+        name: if base.name.is_empty() { name } else { base.name },
+        emails: if base.emails.is_empty() {
+            email.into_iter().collect()
+        } else {
+            base.emails
+        },
+        usernames: base.usernames,
+    }
+}
+
+/// Why hark can't tell who is running it. The message is for the user.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum Unknown {
+    #[error("no one is defined yet: add yourself to .plan/people.yml")]
+    Nobody,
+    #[error("{ME_VARIABLE} is {0}, who isn't in people.yml")]
+    Environment(String),
+    #[error("your config says me: {0}, who isn't in people.yml")]
+    Configured(String),
+    #[error("git has no user.email here, so {NAME} can't tell who you are; set me: in your config")]
+    NoEmail,
+    #[error("no one in people.yml has your email, {0}; add it to your entry")]
+    Email(String),
+}
+
+/// The handle of whoever is running hark. HARK_ME names a handle directly; otherwise the
+/// personal config's `me`, or git's user.email, looked up among people's emails.
+pub(crate) fn whoami(
+    history: &dyn History,
+    people: Option<&People>,
+    env: &Env,
+    config: &Config,
+) -> Result<Handle, Unknown> {
+    let people = people.filter(|p| !p.is_empty()).ok_or(Unknown::Nobody)?;
+    if let Some(forced) = &env.me {
+        return people
+            .get(forced)
+            .map(|p| Handle::from(p.handle.as_str()))
+            .ok_or_else(|| Unknown::Environment(forced.clone()));
+    }
+    if let Some(me) = config.me() {
+        return people
+            .get(&me)
+            .map(|p| Handle::from(p.handle.as_str()))
+            .ok_or(Unknown::Configured(me));
+    }
+    let email = history.me().email.ok_or(Unknown::NoEmail)?;
+    people
+        .iter()
+        .find(|p| p.has_email(&email))
+        .map(|p| Handle::from(p.handle.as_str()))
+        .ok_or(Unknown::Email(email))
+}
+
+// -- editing people.yml ---------------------------------------------------------------------------
+//
+// People are edited as text, an entry at a time, so the rest of the file keeps its order, spacing and
+// comments.
+
+/// What's wrong with a person someone typed. The message is for the user.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum PersonError {
+    #[error("not valid YAML: {0}")]
+    Yaml(#[from] yaml::YamlError),
+    #[error("expected handle:, name:, emails:, and username: lines")]
+    Shape,
+    #[error("unknown field '{0}'; fields are handle, name, emails, username")]
+    UnknownField(String),
+    #[error("a handle is needed: what items call them, like ana")]
+    NoHandle,
+    #[error("'{0}' isn't a handle: lowercase letters, digits, -, and _, like ana or j-smith")]
+    NotAHandle(String),
+    #[error("'{0}' can't be a handle: {why}", why = meaning(.0))]
+    Taken(&'static str),
+    #[error("their {0} {1}")]
+    NotALine(&'static str, String),
+    #[error("emails are addresses, like [ana@example.com]")]
+    Emails,
+    #[error("'username' must be a name, or a name for each service, like {{github: ana, slack: ana.r}}")]
+    Usernames,
+    #[error("with several usernames, each has to say which service it's on, like github")]
+    WhichService,
+    #[error("two usernames for {0}: one each")]
+    ServiceTwice(String),
+}
+
+const FORM_HELP: &str = concat!(
+    "# A person in .plan/people.yml. Save and close to keep it; empty the file to cancel.\n",
+    "# handle: what items call them, as owner, assignee, or @mention: lowercase letters, digits, -, and _.\n",
+    "# emails: the addresses they commit with. ",
+    crate::name!(),
+    " knows who you are from git's user.email.\n",
+    "# username: what they're called elsewhere, to find them by: ana, or {github: ana, slack: ana.r}.\n",
+);
+
+fn email_list(emails: &[String]) -> String {
+    format!(
+        "[{}]",
+        text::join(emails.iter().map(|e| yaml::render_str(e, true)), ", ")
+    )
+}
+
+/// A person as an editable form, for $EDITOR or stdin.
+pub fn form(person: &Person) -> String {
+    let line = |key: &str, value: String| format!("{key}: {value}"); // with a space to type after
+    let name = if person.name.is_empty() {
+        String::new()
+    } else {
+        yaml::render_str(&person.name, false)
+    };
+    format!(
+        "{FORM_HELP}\n{}\n{}\n{}\n{}\n",
+        line("handle", person.handle.clone()),
+        line("name", name),
+        line("emails", email_list(&person.emails)),
+        line("username", render_usernames(&person.usernames)),
+    )
+}
+
+/// A person from a form, or None if it was emptied, which cancels.
+pub fn parse_form(form: &str) -> Result<Option<Person>, PersonError> {
+    if form
+        .lines()
+        .all(|l| l.trim().is_empty() || l.trim_start().starts_with('#'))
+    {
+        return Ok(None);
+    }
+    let data = yaml::load(form)?;
+    let data = data.as_map().ok_or(PersonError::Shape)?;
+    if let Some(unknown) = data
+        .unknown_keys(&["handle", "name", "emails", "username"])
+        .into_iter()
+        .next()
+    {
+        return Err(PersonError::UnknownField(unknown));
+    }
+    let text = |key| {
+        data.get(key)
+            .and_then(Value::as_str)
+            .map(|t| t.trim().to_owned())
+            .filter(|t| !t.is_empty())
+    };
+    let handle = text("handle")
+        .unwrap_or_default()
+        .trim_start_matches('@')
+        .to_lowercase();
+    check_handle(&handle)?;
+    let emails: Vec<String> = match data.get("emails") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Str(several)) => several
+            .split([',', ' ', '\t', '\n'])
+            .filter(|e| !e.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        Some(list) => list
+            .as_strings()
+            .ok_or(PersonError::Emails)?
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
+    };
+    if !emails.iter().all(|e| e.contains('@')) {
+        return Err(PersonError::Emails);
+    }
+    let person = Person {
+        handle,
+        name: text("name").unwrap_or_default(),
+        emails,
+        usernames: usernames_in(data.get("username"))?,
+    };
+    let wrong = person.line_problems().next();
+    match wrong {
+        Some((field, why)) => Err(PersonError::NotALine(field, why)),
+        None => Ok(Some(person)),
+    }
+}
+
+pub(crate) fn check_handle(handle: &str) -> Result<(), PersonError> {
+    match handle {
+        "" => Err(PersonError::NoHandle),
+        _ if TAKEN.contains(&handle) => Err(PersonError::Taken(
+            TAKEN.iter().find(|t| **t == handle).copied().unwrap_or(ME),
+        )),
+        _ if !is_handle(handle) => Err(PersonError::NotAHandle(handle.to_owned())),
+        _ => Ok(()),
+    }
+}
+
+/// A person's lines in people.yml.
+pub fn entry(person: &Person) -> String {
+    let mut out = format!("{}:\n", yaml::render_str(&person.handle, false));
+    if !person.name.is_empty() {
+        out += &format!("  name: {}\n", yaml::render_str(&person.name, false));
+    }
+    if !person.emails.is_empty() {
+        out += &format!("  emails: {}\n", email_list(&person.emails));
+    }
+    if !person.usernames.is_empty() {
+        out += &format!("  username: {}\n", render_usernames(&person.usernames));
+    }
+    out
+}
+
+/// `text` with the entry for `handle` replaced by `new`, or removed if `new` is None, or `new` added
+/// at the end if there is no such entry.
+pub(crate) fn replace_entry(text: &str, handle: &str, new: Option<&str>) -> String {
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let starts = |line: &str| {
+        !line.starts_with([' ', '\t', '#', '\n', '\r'])
+            && line
+                .split_once(':')
+                .is_some_and(|(key, _)| key.trim().trim_matches(['"', '\'']) == handle)
+    };
+    let Some(start) = lines.iter().position(|l| starts(l)) else {
+        let gap = if text.is_empty() || text.ends_with('\n') {
+            ""
+        } else {
+            "\n"
+        };
+        return new.map_or_else(|| text.to_owned(), |new| format!("{text}{gap}{new}"));
+    };
+    let held = lines
+        .iter()
+        .skip(start + 1)
+        .take_while(|l| l.trim().is_empty() || l.starts_with([' ', '\t']))
+        .count();
+    // Blank lines between entries stay where they are.
+    let blank = lines
+        .iter()
+        .take(start + 1 + held)
+        .skip(start + 1)
+        .rev()
+        .take_while(|l| l.trim().is_empty())
+        .count();
+    let end = start + 1 + held - blank;
+    let before = lines.iter().take(start).copied();
+    before.chain(new).chain(lines.iter().skip(end).copied()).collect()
+}
+
+/// An item file with a handle renamed: in owner, assignees and watchers, and @mentions outside code.
+pub(crate) fn rename_in_item(file: &str, old: &str, new: &str) -> String {
+    let Some((_, body)) = parse::parts(file) else {
+        return file.to_owned();
+    };
+    let end = file.len() - body.len();
+    let mut out = String::with_capacity(file.len());
+    let mut naming = false; // in a field that names people, which may go on over lines of its own
+    for line in text::slice_to(file, end).split_inclusive('\n') {
+        let mut value_at = 0;
+        if !line.starts_with([' ', '\t', '-']) {
+            let key = line.split(':').next().unwrap_or_default();
+            naming = matches!(key, "owner" | "assignees" | "watchers");
+            value_at = key.len();
+        }
+        out.push_str(text::slice_to(line, value_at));
+        let value = text::slice_from(line, value_at);
+        if naming {
+            out.push_str(&replace_word(value, old, new))
+        } else {
+            out.push_str(value)
+        }
+    }
+    for (code, piece) in pieces(text::slice_from(file, end)) {
+        let mut at = 0;
+        for (n, _) in at_handles(piece).filter(|(_, h)| !code && *h == old) {
+            out.push_str(text::slice(piece, at, n + 1));
+            out.push_str(new);
+            at = n + 1 + old.len();
+        }
+        out.push_str(text::slice_from(piece, at));
+    }
+    out
+}
+
+fn replace_word(text: &str, old: &str, new: &str) -> String {
+    let within = |c: Option<char>| c.is_some_and(|c| text::is_word(c) || c == '-');
+    let mut out = String::new();
+    let mut at = 0;
+    for (n, _) in text.match_indices(old) {
+        if n >= at
+            && !within(text::slice_to(text, n).chars().next_back())
+            && !within(text::slice_from(text, n + old.len()).chars().next())
+        {
+            out.push_str(text::slice(text, at, n));
+            out.push_str(new);
+            at = n + old.len();
+        }
+    }
+    out.push_str(text::slice_from(text, at));
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    #[test]
+    fn mentions_leave_out_code_addresses_and_paths() {
+        let body = "@ana and (@bo-b), not x@y.org or a/@c or `@d` or ```\n@e\n```, @f. @ana- @G @h@i `open @j\n\n    \
+                    @k indented is code\n\nand \\` @l \\` isn't";
+        assert_eq!(
+            mentions(body).iter().map(|h| h.to_string()).collect::<Vec<_>>(),
+            ["ana", "bo-b", "f", "j", "l"]
+        );
+    }
+
+    #[test]
+    fn entries_are_replaced_in_place() {
+        let text = "# who\nana:\n  name: Ana\n\n# then\nbo:\n  name: Bo\n";
+        assert_eq!(
+            replace_entry(text, "ana", Some("cy:\n")),
+            "# who\ncy:\n\n# then\nbo:\n  name: Bo\n"
+        );
+        assert_eq!(replace_entry(text, "bo", None), "# who\nana:\n  name: Ana\n\n# then\n");
+        assert_eq!(replace_entry("a:", "z", Some("z:\n")), "a:\nz:\n");
+    }
+
+    #[test]
+    fn a_rename_reaches_fields_and_mentions_only() {
+        let file = "---\nid: T00001\ntitle: ana\nowner: ana\nassignees: [ana, joana]\nwatchers:\n- ana\nlabels: [ana]\n---\nana @ana @ana-b `@ana`\n";
+        let want = "---\nid: T00001\ntitle: ana\nowner: di\nassignees: [di, joana]\nwatchers:\n- di\nlabels: [ana]\n---\nana @di @ana-b `@ana`\n";
+        assert_eq!(rename_in_item(file, "ana", "di"), want);
+    }
+
+    #[test]
+    fn a_form_reads_back() {
+        let person = Person {
+            handle: "007".into(),
+            name: "Yes".into(),
+            emails: vec!["a@b.c".into()],
+            usernames: parse_usernames(&["git hub=1:30", "slack=no, #really"]).unwrap(),
+        };
+        assert_eq!(parse_form(&form(&person)).unwrap().unwrap(), person);
+        assert_eq!(parse_form("# x\n\n").unwrap(), None);
+        assert_eq!(parse(&entry(&person)).0.get("007").unwrap(), &person);
+    }
+}

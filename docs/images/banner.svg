@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="340" viewBox="0 0 1280 340" xml:space="preserve" role="img" aria-label="hark: your project's plan, in your repository">
+  <style>
+    text { font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", "DejaVu Sans Mono", monospace; }
+    .word { font-size: 100px; font-weight: 700; fill: #f9b45b; letter-spacing: -1px; }
+    .tag { font-size: 24px; fill: #e6e6e6; }
+    .sub { font-size: 19px; fill: #9a9a9a; }
+    .row { font-size: 19px; fill: #d8d8d8; white-space: pre; }
+    .head { fill: #e6e6e6; font-weight: 700; }
+    .dim { fill: #8a8a8a; }
+    .busy { fill: #f9a03c; }
+    .ready { fill: #5fc8d8; }
+    .warn { fill: #f0386b; }
+    .who { fill: #a97ef0; }
+  </style>
+  <rect width="1280" height="340" rx="18" fill="#141414"/>
+  <rect x="0.5" y="0.5" width="1279" height="339" rx="18" fill="none" stroke="#2c2c2c"/>
+
+  <!-- The name, and what it is. -->
+  <text class="word" x="64" y="150">hark</text>
+  <text class="tag" x="68" y="200">Your project's plan, in your repository.</text>
+  <text class="sub" x="68" y="236">One Markdown file per item. Read, checked, and</text>
+  <text class="sub" x="68" y="262">changed by people and coding agents alike.</text>
+
+  <!-- A plan, as hark shows it. -->
+  <rect x="664" y="56" width="584" height="228" rx="10" fill="#1d1d1d" stroke="#2c2c2c"/>
+  <text class="row dim" x="688" y="90">$ hark next</text>
+  <text class="row head" x="688" y="122">In progress <tspan class="dim">(1)</tspan></text>
+  <text class="row" x="704" y="148"><tspan class="busy">◐ T00006</tspan>  Download queue  <tspan class="dim">1d/3d</tspan>  <tspan class="who">@ana</tspan></text>
+  <text class="row head" x="688" y="180">Ready <tspan class="dim">(1)</tspan></text>
+  <text class="row" x="704" y="206">○ T00016  Playback controls  <tspan class="ready">ready</tspan>  <tspan class="who">@chi</tspan></text>
+  <text class="row head" x="688" y="238">Waiting on a decision <tspan class="dim">(1)</tspan></text>
+  <text class="row" x="704" y="264">○ T00009  Where do they go?  <tspan class="dim">holds up 2 items</tspan></text>
+</svg>

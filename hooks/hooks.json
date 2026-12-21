@@ -1,0 +1,17 @@
+{
+  "description": "In a repository with a plan, bring a big plan's store up to date as a session starts, fetching the skill's hark first if it hasn't been",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh \"${CLAUDE_PLUGIN_ROOT}/hooks/index.sh\"",
+            "async": true
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,2239 @@
+//! The terminal UI, driven with keys and read off the screen.
+#![allow(
+    clippy::disallowed_methods,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::string_slice
+)]
+
+mod common;
+#[path = "common/screen.rs"]
+mod screen;
+
+use std::{
+    fs,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use common::Repo;
+use hark_core::{
+    change::workspace::Loaded,
+    config::Env,
+    format::item::{Handle, Status},
+    plan::Plan,
+};
+use hark_tui::{App, DARK, LIGHT, MessageLevel};
+use ratatui::{
+    crossterm::event::{Event, MouseEventKind},
+    style::Modifier,
+};
+use screen::{Screen, env};
+
+/// A milestone, tasks, a subtask, a decision, and a design doc to link into.
+fn plan() -> Repo {
+    let repo = Repo::new();
+    let part = |n: u32| format!("## Part {n}\n\n{}", "Text.\n\n".repeat(30));
+    repo.write(
+        "docs/design.md",
+        &format!("# Design\n\nIntro.\n\n{}{}{}", part(1), part(2), part(3)),
+    );
+    repo.item("T00001", "title: Milestone\nkind: milestone\nstatus: todo", "");
+    repo.item(
+        "T00002",
+        "title: First\nkind: task\nstatus: todo\nparent: T00001\nestimate: {total: 2d}",
+        "\nSee [the design](../../../docs/design.md#part-2).\n\n## Links\n",
+    );
+    repo.item(
+        "T00003",
+        "title: Second\nkind: task\nstatus: todo\nparent: T00001\nrequires: [T00002]",
+        "\nAfter [the first](T00002-x.md).\n\n## Notes\n\n## Links\n\n- Requires: [T00002: First](T00002-x.md)\n",
+    );
+    repo.item("T00004", "title: Sub\nkind: task\nstatus: todo\nparent: T00003", "");
+    repo.item(
+        "T00005",
+        "title: Which way?\nkind: decision\nstatus: todo\nparent: T00001",
+        "\n## Outcome\n\n## Links\n",
+    );
+    repo
+}
+
+fn open(repo: &Repo, item: &str) -> Screen {
+    Screen::at(&repo.plan(), None, Some(item))
+}
+
+fn main(repo: &Repo) -> Screen {
+    Screen::of(&repo.plan())
+}
+
+fn place(id: &str) -> String {
+    format!(".plan/tasks/000/{id}-x.md")
+}
+
+fn swap(repo: &Repo, id: &str, from: &str, to: &str) {
+    let text = repo.read(&place(id));
+    assert!(text.contains(from), "{text}");
+    repo.write(&place(id), &text.replacen(from, to, 1));
+}
+
+fn until(screen: &mut Screen, what: &str, mut done: impl FnMut(&Screen) -> bool) {
+    let began = Instant::now();
+    while !done(screen) {
+        assert!(
+            began.elapsed() < Duration::from_secs(20),
+            "waited for {what}:\n{}",
+            screen.text()
+        );
+        screen.app.work(Duration::from_millis(10));
+        screen.draw();
+    }
+}
+
+/// The finished plan has nothing wrong with it.
+fn sound(repo: &Repo) {
+    assert_eq!(Plan::load(&repo.plan(), &env(None)).full_report().errors().len(), 0);
+}
+
+// -- views and getting about ------------------------------------------------------------------------
+
+#[test]
+fn every_view_shows_and_opens_an_item() {
+    let repo = plan();
+    let mut s = main(&repo);
+    for key in ["1", "2", "3", "4", "5", "6", "7", "8"] {
+        s.press(key).sees("1 For me").sees("8 Coverage");
+    }
+    for key in ["2", "3", "5", "6", "7"] {
+        s.press(key);
+        let at = s.current();
+        assert!(!at.is_empty(), "{key} is on nothing");
+        s.press("enter").sees("esc Back").sees(&format!("{at} — "));
+        s.press("escape").sees("1 For me");
+    }
+}
+
+#[test]
+fn an_item_lists_its_relations() {
+    let repo = plan();
+    let mut s = open(&repo, "T00003");
+    s.sees("Requires")
+        .sees("Unblocks")
+        .sees("Children")
+        .sees("Branches")
+        .sees("Commits")
+        .sees("T00004  Sub");
+    assert_eq!(s.current(), "T00003");
+    s.press("[").sees("T00002  First").press("enter").sees("T00002 — task");
+    s.press("escape").press("escape").sees("T00003 — task");
+    open(&repo, "T00002").press("]").sees("T00003  Second");
+}
+
+#[test]
+fn a_list_beside_an_item_opens_what_it_lists() {
+    let repo = plan();
+    let mut s = open(&repo, "T00003");
+    s.press("tab enter").sees("T00002 — task").press("escape");
+    s.click("T00004  Sub").click("T00004  Sub").sees("T00004 — task");
+}
+
+#[test]
+fn links_are_followed_here() {
+    let repo = plan();
+    let mut s = open(&repo, "T00003");
+    s.click("the first").sees("T00002 — task");
+    s.click("the design")
+        .sees("docs/design.md")
+        .sees("Contents")
+        .sees("Linked from");
+    s.sees("Part 2").misses("Intro.").sees("#part-2"); // at its part, not the top
+    s.press("c").press("home enter").sees("Intro.");
+    s.press("tab tab enter").sees("T00002 — task");
+    s.press("escape").press("escape").press("escape").sees("T00003 — task");
+}
+
+fn no_browser(address: &str) -> std::io::Result<()> {
+    Err(std::io::Error::other(format!("asked for {address}")))
+}
+
+#[test]
+fn a_web_page_opens_outside_and_nothing_else_does() {
+    let repo = plan();
+    repo.item(
+        "T00006",
+        "title: Links\nkind: task\nstatus: todo",
+        "\n[web](https://example.com/a) [odd](file:///etc/passwd) [out](../../../../../x.md)\n",
+    );
+    let env = env(None);
+    let app = App::new(Loaded::load(&repo.plan(), &env), DARK, None, Some("T00006".into()));
+    let mut s = Screen::started(app.with(no_browser, |_, _, _| panic!("no editor")), (160, 50));
+    s.click("web");
+    assert!(s.said().contains("asked for https://example.com/a"), "{}", s.said());
+    s.press("ctrl+d").click("odd");
+    assert!(!s.said().contains("asked for file"), "{}", s.said());
+    s.click("out");
+    assert!(!s.said().contains("asked for ../"), "{}", s.said());
+}
+
+#[test]
+fn colon_goes_to_an_id() {
+    let repo = plan();
+    let mut s = main(&repo);
+    s.press(":").say("4").press("enter").sees("T00004 — task");
+    s.press(":").say("99").press("enter");
+    assert!(s.said().contains("No item T00099"));
+    s.press("escape").sees("T00004 — task");
+}
+
+#[test]
+fn colon_goes_to_words_from_an_item() {
+    let repo = plan();
+    repo.item(
+        "T00006",
+        "title: Reconcile ids\nkind: task\nstatus: todo",
+        "\nAfter a rebase.\n",
+    );
+    let mut s = main(&repo);
+    s.press(":")
+        .say("rebas")
+        .sees("T00006  Reconcile ids")
+        .press("enter")
+        .sees("T00006 — task")
+        .press("escape");
+    s.press(":")
+        .say("reconsile")
+        .sees("T00006  Reconcile ids")
+        .press("enter")
+        .sees("T00006 — task");
+    s.press(":").press("enter").sees("T00006 — task"); // nothing typed, nothing done
+}
+
+#[test]
+fn the_mouse_chooses_opens_and_scrolls() {
+    let repo = plan();
+    let mut s = main(&repo);
+    s.click("Outline").sees("▾");
+    s.click("T00004  Sub");
+    assert_eq!(s.current(), "T00004");
+    s.click("T00004  Sub").sees("T00004 — task");
+    s.press("escape").click("Keys").sees("open the selected item");
+    s.mouse(MouseEventKind::ScrollDown, (80, 25)).press("escape");
+    let mut doc = open(&repo, "T00002");
+    doc.click("the design").misses("Intro.");
+    for _ in 0..40 {
+        doc.mouse(MouseEventKind::ScrollUp, (80, 20));
+    }
+    doc.sees("Intro.");
+}
+
+fn flat(many: usize) -> Repo {
+    let repo = Repo::new();
+    (1..=many).for_each(|n| drop(repo.task(&format!("T{n:05X}"))));
+    repo
+}
+
+/// In a narrow window the list on the left is narrower, and the wheel turns the one that's under it.
+#[test]
+fn the_wheel_turns_the_list_its_over() {
+    let repo = flat(60);
+    let mut s = Screen::with(&repo.plan(), &Arc::new(Env::default()), (60, 20));
+    s.press("4");
+    let first = s.current();
+    for _ in 0..5 {
+        s.mouse(MouseEventKind::ScrollDown, (5, 10));
+    }
+    assert_eq!(s.current(), first, "that's over the facets");
+    for _ in 0..5 {
+        s.mouse(MouseEventKind::ScrollDown, (25, 10));
+    }
+    assert_ne!(s.current(), first);
+}
+
+/// When the item chosen goes, the one that took its place is chosen, not the first of all.
+#[test]
+fn a_list_stays_about_where_it_was() {
+    let repo = flat(30);
+    let mut s = main(&repo);
+    s.press("4").press("down down down down down");
+    let (there, next) = (s.current(), "T00007");
+    assert_eq!(there, "T00006");
+    s.press("/").say("-id:T00006").press("enter");
+    assert_eq!(s.current(), next);
+    s.press("end")
+        .press("/ ctrl+u")
+        .say("id:T00001 or id:T00002")
+        .press("enter");
+    assert_eq!(s.current(), "T00002", "the last, when there are fewer");
+}
+
+#[test]
+fn opens_at_an_item_or_a_root() {
+    let repo = plan();
+    open(&repo, "T00004")
+        .sees("T00004 — task")
+        .press("escape")
+        .sees("Whole plan");
+    let mut s = Screen::at(&repo.plan(), Some("T00003"), None);
+    s.press("3").sees("T00004  Sub").misses("T00002  First").sees("T00003");
+    s.press("Z").sees("T00002  First").sees("Whole plan");
+}
+
+#[test]
+fn z_shows_only_what_is_under_an_item() {
+    let repo = plan();
+    let mut s = main(&repo);
+    s.press("3 down down");
+    assert_eq!(s.current(), "T00003");
+    s.press("z").sees("T00004  Sub").misses("T00002  First");
+    s.press("Z").press("3 end");
+    let last = s.current();
+    s.press("z"); // nothing is under it
+    assert!(s.said().contains(&last), "{}", s.said());
+    s.press("Z").sees("T00002  First");
+}
+
+#[test]
+fn every_view_keeps_to_what_is_under_the_item() {
+    let repo = plan();
+    repo.write(".plan/people.yml", "ana:\n  name: Ana\n");
+    for (id, title) in [("T00006", "Apart"), ("T00007", "Elsewhere?")] {
+        let kind = if id == "T00006" { "task" } else { "decision" };
+        let body = "\nSee [the design](../../../docs/design.md#part-1).\n";
+        repo.item(
+            id,
+            &format!("title: {title}\nkind: {kind}\nstatus: todo\nowner: ana\nestimate: {{total: 1d}}"),
+            body,
+        );
+    }
+    let env = env(Some("ana"));
+    let mut all = Screen::with(&repo.plan(), &env, (160, 50));
+    let app = App::new(Loaded::load(&repo.plan(), &env), DARK, Some("T00001".into()), None);
+    let mut under = Screen::started(app, (160, 50));
+    for (key, title) in [
+        ("1", "Apart"),
+        ("2", "Apart"),
+        ("3", "Apart"),
+        ("4", "Apart"),
+        ("5", "Apart"),
+        ("6", "Apart"),
+        ("7", "Elsewhere?"),
+    ] {
+        all.press(key).sees(title);
+        under.press(key).misses(title);
+    }
+    all.press("8 end").sees("Part 1");
+}
+
+// -- the outline ------------------------------------------------------------------------------------
+
+#[test]
+fn the_outline_folds() {
+    let repo = plan();
+    let mut s = main(&repo);
+    s.press("3")
+        .sees("T00004  Sub")
+        .press("home space")
+        .misses("T00002  First")
+        .sees("▸");
+    s.press("space").sees("T00002  First").sees("T00004  Sub");
+    s.press("down down left")
+        .misses("T00004  Sub")
+        .sees("T00003  Second")
+        .press("right")
+        .sees("T00004  Sub");
+    s.press("down shift+left");
+    assert_eq!(s.current(), "T00003");
+    s.press("home shift+space")
+        .misses("T00003  Second")
+        .press("shift+space")
+        .sees("T00004  Sub");
+}
+
+#[test]
+fn the_outline_keeps_its_place_when_files_change() {
+    let repo = plan();
+    let mut s = main(&repo);
+    s.press("3 down down");
+    assert_eq!(s.current(), "T00003");
+    repo.item("T00000", "title: Earlier\nkind: milestone\nstatus: todo", "");
+    s.app.changed([place("T00000").replace(".plan/", "")]);
+    s.settle();
+    s.sees("Earlier");
+    assert_eq!(s.current(), "T00003");
+}
+
+#[test]
+fn finished_items_can_be_hidden() {
+    let repo = plan();
+    repo.item("T00006", "title: Finished\nkind: task\nstatus: done", "");
+    let mut s = main(&repo);
+    s.press("3")
+        .sees("Finished")
+        .press(".")
+        .misses("Finished")
+        .sees("T00002  First")
+        .press(".")
+        .sees("Finished");
+}
+
+// -- search and browse ------------------------------------------------------------------------------
+
+#[test]
+fn a_search_filters_every_view() {
+    let repo = plan();
+    let mut s = main(&repo);
+    s.press("/")
+        .say("kind:dec")
+        .sees("decision")
+        .press("tab")
+        .sees("kind:decision")
+        .sees("1 item match");
+    s.press("enter").press("4").sees("T00005").misses("T00002  First");
+    s.press("3").sees("T00001").sees("T00005").misses("T00002  First"); // what it's in, for context
+    s.press("/ ctrl+u enter").sees("T00002  First");
+}
+
+#[test]
+fn completions_list_every_choice() {
+    let repo = plan();
+    let mut s = main(&repo);
+    s.press("/")
+        .say("-kind:")
+        .sees("milestone")
+        .sees("task")
+        .press("down down tab")
+        .sees("-kind:decision");
+    s.say(" sta")
+        .press("tab")
+        .sees("-kind:decision status:")
+        .sees("in-progress")
+        .sees("dropped")
+        .sees("open");
+}
+
+#[test]
+fn a_bad_search_is_not_used() {
+    let repo = plan();
+    let mut s = main(&repo);
+    s.press("/").say("(label:x").press("enter").sees("never closed");
+    s.press("escape").press("3").sees("T00002  First");
+    s.press("/")
+        .say("kind:")
+        .sees("tab picks")
+        .misses("must be one of")
+        .press("enter")
+        .sees("must be one of");
+}
+
+#[test]
+fn facets_add_and_take_out_terms() {
+    let repo = plan();
+    let mut s = main(&repo);
+    s.press("4")
+        .sees("Labels")
+        .sees("Status")
+        .sees("Kind")
+        .misses("in-progress");
+    s.sees("5 items match")
+        .press("tab end enter")
+        .sees("1 item matches")
+        .sees("kind:decision");
+    s.sees("T00005").misses("T00002  First").misses("milestone  "); // counted from what the search leaves
+    s.press("enter").sees("5 items match");
+}
+
+// -- the Gantt, the steps, coverage -----------------------------------------------------------------
+
+#[test]
+fn the_gantt_reaches_a_due_date_and_is_set_by_keys() {
+    let repo = plan();
+    let due = jiff::ZonedDateTime::now()
+        .date()
+        .checked_add(jiff::Span::new().days(90))
+        .unwrap();
+    swap(&repo, "T00001", "status: todo", &format!("status: todo\ndue: {due}"));
+    let mut s = main(&repo);
+    s.press("6").sees("◆").sees("1 worker").sees("workers");
+    let on_chart = |s: &Screen| s.lines()[usize::from(s.find("T00001").unwrap().1)].contains('◆');
+    s.press("-");
+    assert!(on_chart(&s), "{}", s.text());
+    s.press("+ right right right right right right right right");
+    assert!(on_chart(&s), "{}", s.text());
+    s.press("left left left left left left left left");
+    s.press("W").answer("0");
+    assert_eq!(
+        s.app.messages().next_back().unwrap().0,
+        MessageLevel::Warning,
+        "{}",
+        s.text()
+    );
+    s.press("escape ctrl+d");
+    s.press("W")
+        .answer("7")
+        .sees("7 workers")
+        .press("W")
+        .answer("all")
+        .misses("7 workers")
+        .misses("1 worker");
+    let before = s.text();
+    s.press("+");
+    assert_ne!(before, s.text());
+    s.press("-");
+    assert_eq!(before, s.text());
+}
+
+#[test]
+fn a_due_date_never_hides_a_one_day_bar() {
+    let repo = plan();
+    let today = hark_core::format::units::WorkWeek::default().first_day(jiff::ZonedDateTime::now().date());
+    swap(
+        &repo,
+        "T00002",
+        "estimate: {total: 2d}",
+        &format!("estimate: {{total: 1d}}\ndue: {today}"),
+    );
+    let mut s = main(&repo);
+    s.press("6");
+    let row = |s: &Screen| s.lines()[usize::from(s.find("T00002").unwrap().1)].clone();
+    assert!(row(&s).contains("█◆"), "{}", s.text());
+    s.press("-");
+    assert!(row(&s).contains('◆') && !row(&s).contains('█'), "{}", s.text());
+    let at = row(&s).chars().position(|c| c == '◆').unwrap();
+    let cell = s.buffer[(u16::try_from(at).unwrap(), s.find("T00002").unwrap().1)].clone();
+    assert!(cell.bg != s.buffer[(u16::try_from(at + 3).unwrap(), 30)].bg || cell.modifier.contains(Modifier::REVERSED)); // filled, as the bar is
+}
+
+#[test]
+fn at_risk_is_the_same_whatever_the_gantt_is_set_to() {
+    let repo = plan();
+    let due = jiff::ZonedDateTime::now()
+        .date()
+        .checked_add(jiff::Span::new().days(16))
+        .unwrap();
+    // Two of two weeks each: one person can't do both in time, and two could.
+    swap(
+        &repo,
+        "T00002",
+        "estimate: {total: 2d}",
+        &format!("estimate: {{total: 2w}}\ndue: {due}"),
+    );
+    swap(&repo, "T00003", "\nrequires: [T00002]", "");
+    swap(&repo, "T00003", "\n- Requires: [T00002: First](T00002-x.md)", "");
+    swap(
+        &repo,
+        "T00004",
+        "status: todo",
+        &format!("status: todo\nestimate: {{total: 2w}}\ndue: {due}"),
+    );
+    let mut s = main(&repo);
+    s.press("2")
+        .sees("Overdue or at risk (1)")
+        .press("6 W")
+        .answer("all")
+        .press("2")
+        .sees("Overdue or at risk (1)");
+}
+
+#[test]
+fn the_steps_cursor_is_always_on_an_item() {
+    let repo = plan();
+    repo.run(&["require", "--on", "T2", "T4"]).fine(); // a second step
+    let mut s = main(&repo);
+    s.press("5").sees("Step 1").sees("Step 2");
+    for key in [
+        "down", "down", "down", "right", "down", "end", "right", "left", "pagedown", "right", "home", "up",
+    ] {
+        s.press(key);
+        assert!(!s.current().is_empty(), "{key}");
+    }
+}
+
+#[test]
+fn coverage_counts_items_and_reads_the_archive() {
+    let repo = plan();
+    swap(
+        &repo,
+        "T00002",
+        "## Links\n",
+        "Again: [it](../../../docs/design.md#part-2).\n\n## Links\n",
+    );
+    repo.write(
+        ".plan/archive/000/T00050-old.md",
+        "---\nid: T00050\ntitle: Old\nkind: task\nstatus: done\n---\n\n# T00050: Old\n\n[d](../../../docs/design.md#part-3)\n",
+    );
+    let mut s = main(&repo);
+    s.press("8").sees("docs/design.md");
+    let count = |s: &Screen, part: &str| {
+        let line = s.lines()[usize::from(s.find(part).unwrap().1)].clone();
+        line.split('│')
+            .next()
+            .unwrap()
+            .split_whitespace()
+            .last()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(
+        (count(&s, "Part 2"), count(&s, "Part 3")),
+        ("1".to_owned(), "1".to_owned())
+    );
+    s.press("down down down").sees("T00002  First");
+    s.press("tab enter").sees("T00002 — task");
+}
+
+// -- changes ----------------------------------------------------------------------------------------
+
+#[test]
+fn status_from_the_keyboard() {
+    let repo = plan();
+    let mut s = open(&repo, "T00002");
+    s.press("s").sees("Status of T00002").press("down enter");
+    assert!(repo.read(&place("T00002")).contains("status: in-progress"));
+    assert_eq!(s.app.plan().get("T00002").unwrap().status, Status::InProgress);
+}
+
+#[test]
+fn a_refused_change_writes_nothing() {
+    let repo = plan();
+    let before = repo.files();
+    let mut s = open(&repo, "T00002");
+    s.press("r")
+        .say("T00003")
+        .press("enter")
+        .sees("cycle")
+        .sees("T00002 requires"); // and the dialog is still there
+    assert_eq!(repo.files(), before);
+}
+
+#[test]
+fn estimate_and_due() {
+    let repo = plan();
+    let mut s = open(&repo, "T00002");
+    s.press("p").answer("3d/1d").press("d").answer("2027-02-26");
+    let text = repo.read(&place("T00002"));
+    assert!(
+        text.contains("estimate: {total: 3d, remaining: 1d}") && text.contains("due: 2027-02-26"),
+        "{text}"
+    );
+    s.press("p").answer("/4h");
+    assert!(
+        repo.read(&place("T00002"))
+            .contains("estimate: {total: 3d, remaining: 4h}")
+    );
+    s.press("p").answer("").press("d").answer("");
+    let text = repo.read(&place("T00002"));
+    assert!(!text.contains("estimate:") && !text.contains("due:"), "{text}");
+}
+
+#[test]
+fn dropping_records_why() {
+    let repo = plan();
+    open(&repo, "T00004").press("x").say("not needed").press("enter");
+    let text = repo.read(&place("T00004"));
+    assert!(
+        text.contains("status: dropped") && text.contains("not needed"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_new_item_goes_under_this_one() {
+    let repo = plan();
+    open(&repo, "T00001")
+        .press("n")
+        .say("Third")
+        .press("enter")
+        .sees("T00006 — task")
+        .sees("Third");
+    let made = fs::read_to_string(repo.plan().join("tasks/000/T00006-third.md")).unwrap();
+    assert!(made.contains("parent: T00001"), "{made}");
+}
+
+#[test]
+fn a_new_item_with_everything_known() {
+    let repo = plan();
+    repo.write(".plan/people.yml", "sam: {name: Sam, emails: [sam@example.com]}\n");
+    let mut s = open(&repo, "T00001");
+    s.press("n")
+        .say("Whole")
+        .press("tab right")
+        .sees("milestone")
+        .press("left tab tab");
+    s.say("3d")
+        .press("tab")
+        .say("2031-02-03")
+        .press("tab")
+        .say("io, net")
+        .press("tab")
+        .say("T00002")
+        .press("tab")
+        .say("sam")
+        .press("tab");
+    s.say("nobody").press("ctrl+s").sees("nobody").sees("New item"); // refused, and all of it still there
+    s.press("ctrl+u").say("sam").press("ctrl+s").sees("T00006 — task");
+    let text = fs::read_to_string(repo.plan().join("tasks/000/T00006-whole.md")).unwrap();
+    for line in [
+        "parent: T00001",
+        "labels: [io, net]",
+        "requires: [T00002]",
+        "estimate: {total: 3d}",
+        "due: 2031-02-03",
+        "assignees: [sam]",
+        "owner: sam",
+    ] {
+        assert!(text.contains(line), "no {line} in {text}");
+    }
+}
+
+#[test]
+fn choosing_a_parent_by_words() {
+    let repo = plan();
+    repo.item("T00006", "title: Ship the beta\nkind: milestone\nstatus: todo", "");
+    repo.item("T00007", "title: Ship the alpha\nkind: milestone\nstatus: done", "");
+    let mut s = open(&repo, "T00004");
+    s.press("n")
+        .say("Docs")
+        .press("tab tab")
+        .sees("T00006  Ship the beta")
+        .misses("Ship the alpha")
+        .misses("Which way?");
+    s.say("ship")
+        .sees("T00006  Ship the beta")
+        .sees("T00007  Ship the alpha")
+        .press("enter")
+        .sees("T00006  Ship the beta");
+    s.press("enter").sees("T00008 — task");
+    assert!(
+        fs::read_to_string(repo.plan().join("tasks/000/T00008-docs.md"))
+            .unwrap()
+            .contains("parent: T00006")
+    );
+}
+
+#[test]
+fn moving_never_offers_what_is_inside() {
+    let repo = plan();
+    let mut s = open(&repo, "T00003");
+    s.press("m").sees("Move T00003 under");
+    let (from, to) = (s.find("Move T00003 under").unwrap().1, s.find("↑↓ choose").unwrap().1);
+    let dialog = s.lines()[usize::from(from) + 1..usize::from(to)].join("\n");
+    assert!(dialog.contains("T00001") && !dialog.contains("T00004"), "{dialog}");
+    s.press("ctrl+u enter");
+    assert!(s.app.plan().get("T00003").unwrap().parent.is_none());
+    sound(&repo);
+}
+
+#[test]
+fn a_new_title_offers_to_change_links() {
+    let repo = plan();
+    swap(&repo, "T00003", "[the first]", "[T00002: First]");
+    let mut s = open(&repo, "T00002");
+    s.press("t")
+        .answer("Primary")
+        .sees("Update the links in T00003 too?")
+        .press("y");
+    assert_eq!(s.app.plan().get("T00002").unwrap().title, "Primary");
+    assert!(
+        repo.read(&place("T00003"))
+            .contains("After [T00002: Primary](T00002-x.md)"),
+        "{}",
+        repo.read(&place("T00003"))
+    );
+}
+
+#[test]
+fn a_title_changed_elsewhere_meanwhile_is_kept() {
+    let repo = plan();
+    let mut s = open(&repo, "T00002");
+    s.press("t");
+    repo.run(&["title", "T00002", "Theirs"]).fine();
+    s.answer("Mine").sees("Mine");
+    assert!(
+        s.said()
+            .contains("someone changed the title of T00002 meanwhile, to 'Theirs'"),
+        "{}",
+        s.said()
+    );
+    assert!(repo.read(&place("T00002")).contains("title: Theirs"));
+}
+
+#[test]
+fn requirements_labels_and_moves() {
+    let repo = plan();
+    let mut s = open(&repo, "T00003");
+    s.press("R").sees("Remove a requirement from T00003").press("enter");
+    assert!(s.app.plan().get("T00003").unwrap().requires.is_empty());
+    s.press("l").answer("io  net");
+    assert!(repo.read(&place("T00003")).contains("labels: [io, net]"));
+    s.press("l").answer("net");
+    assert!(repo.read(&place("T00003")).contains("labels: [net]"));
+    s.press("R");
+    assert!(s.said().contains("requires nothing"));
+    s.press("r").say("T00002").press("enter");
+    assert!(repo.read(&place("T00003")).contains("requires: [T00002]"));
+    sound(&repo);
+}
+
+#[test]
+fn a_refused_answer_stays_in_its_dialog() {
+    let repo = plan();
+    for (key, typed, says) in [
+        ("d", "2027-2-3", "is not a date"),
+        ("p", "3 days", "is not a duration"),
+        ("r", "T0FFFF", "no item"),
+        ("x", " ", "why"),
+        ("t", " ", "title"),
+        ("l", "Foo", "lower case"),
+    ] {
+        let before = repo.files();
+        let mut s = open(&repo, "T00004");
+        s.press(key).answer(typed);
+        let said = s.said();
+        assert!(said.contains(says), "{key}: {said}");
+        assert!(typed == " " || s.shows(typed), "{key}\n{}", s.text());
+        s.press("escape").press("ctrl+d").sees("T00004 — task");
+        assert_eq!(repo.files(), before);
+    }
+}
+
+#[test]
+fn finishing_everything_under_an_item() {
+    let repo = plan();
+    let mut s = open(&repo, "T00001");
+    let before = repo.files();
+    s.press("s")
+        .sees("done, with everything under it")
+        .press("end enter")
+        .sees("Which way?")
+        .press("enter")
+        .sees("What was decided?");
+    s.press("escape").misses("What was decided?");
+    assert_eq!(repo.files(), before);
+    s.press("s end enter").say("Left").press("enter");
+    assert!(s.app.plan().items().all(|i| i.status == Status::Done), "{}", s.text());
+    assert!(repo.read(&place("T00005")).contains("## Outcome\n\nLeft\n"));
+}
+
+// -- undo ---------------------------------------------------------------------------------------------
+
+#[test]
+fn undo_and_redo() {
+    let repo = plan();
+    let mut s = open(&repo, "T00004");
+    let mut seen = vec![repo.files()];
+    s.press("d").answer("2031-01-01");
+    seen.push(repo.files());
+    s.press(":")
+        .say("2")
+        .press("enter")
+        .press("t")
+        .answer("Other")
+        .press("y");
+    seen.push(repo.files());
+    s.press("n").say("New one").press("enter").sees("T00006 — task");
+    seen.push(repo.files());
+    for state in seen[..3].iter().rev() {
+        s.press("u");
+        assert!(repo.files() == *state, "{}", s.said());
+    }
+    s.press("u");
+    assert_eq!(s.said(), "Nothing to undo.");
+    for state in &seen[1..] {
+        s.press("ctrl+r");
+        assert!(repo.files() == *state, "{}", s.said());
+    }
+    s.press("ctrl+r");
+    assert_eq!(s.said(), "Nothing to redo.");
+    s.press("u").press("home l").answer("new"); // a new change leaves nothing to redo
+    s.press("ctrl+r");
+    assert_eq!(s.said(), "Nothing to redo.");
+}
+
+#[test]
+fn undo_never_loses_a_later_change() {
+    let repo = plan();
+    let mut s = open(&repo, "T00004");
+    s.press("d").answer("2031-01-01");
+    let text = repo.read(&place("T00004")) + "\nAdded since.\n";
+    repo.write(&place("T00004"), &text);
+    s.press("u");
+    assert_eq!(repo.read(&place("T00004")), text);
+    assert!(s.said().contains("changed on disk since"), "{}", s.said());
+}
+
+#[test]
+fn undo_that_would_break_the_plan_is_refused() {
+    let repo = plan();
+    let mut s = main(&repo);
+    s.press("n").say("New one").press("enter");
+    swap(&repo, "T00004", "parent: T00003", "parent: T00006");
+    s.app.changed([place("T00004").replace(".plan/", "")]);
+    s.settle();
+    let before = repo.files();
+    s.press("u");
+    assert_eq!(repo.files(), before);
+    assert!(s.said().contains("would make the plan invalid"), "{}", s.said());
+}
+
+// -- the body -----------------------------------------------------------------------------------------
+
+const ALL: &str = "ctrl+home ctrl+shift+end backspace";
+
+#[test]
+fn the_editor_saves_the_body_and_keeps_what_is_written_from_fields() {
+    let repo = plan();
+    let mut s = open(&repo, "T00003");
+    s.press("e")
+        .sees("Editing T00003")
+        .press(ALL)
+        .say("A new body, without a heading or links.")
+        .press("ctrl+s");
+    let text = repo.read(&place("T00003"));
+    for part in [
+        "A new body, without a heading or links.",
+        "# T00003: Second",
+        "- Requires: [T00002: First](T00002-x.md)",
+    ] {
+        assert!(text.contains(part), "{text}");
+    }
+}
+
+#[test]
+fn a_heading_changed_in_the_editor_is_put_back() {
+    let repo = plan();
+    let mut s = open(&repo, "T00002");
+    s.press("e ctrl+home end")
+        .say("ly")
+        .sees("Firstly")
+        .press("ctrl+s")
+        .misses("Firstly");
+    assert!(
+        s.app.messages().any(|(_, m)| m.contains("change it with")),
+        "{}",
+        s.said()
+    );
+    s.press("escape").sees("T00002 — task"); // nothing left to discard
+}
+
+#[test]
+fn leaving_the_editor_with_changes_asks() {
+    let repo = plan();
+    let mut s = open(&repo, "T00002");
+    let before = repo.files();
+    s.press("e")
+        .say("x")
+        .press("escape")
+        .sees("Close without saving?")
+        .press("n")
+        .sees("Editing T00002")
+        .press("escape y")
+        .sees("T00002 — task");
+    assert_eq!(repo.files(), before);
+}
+
+#[test]
+fn text_pasted_goes_in_whole() {
+    let repo = plan();
+    let mut s = open(&repo, "T00004");
+    s.press("e ctrl+end");
+    s.app.event(&Event::Paste("\none\r\ntwo\u{1b}[31m\n".to_owned()));
+    s.settle();
+    s.press("ctrl+s");
+    let text = repo.read(&place("T00004"));
+    assert!(
+        text.contains("one\ntwo") && !text.contains('\u{1b}') && !text.contains('\r'),
+        "{text:?}"
+    );
+}
+
+/// In a Makefile, or a diff, a tab isn't four spaces.
+#[test]
+fn pasted_tabs_stay_tabs() {
+    let repo = plan();
+    let mut s = open(&repo, "T00004");
+    s.press("e ctrl+end");
+    s.app.event(&Event::Paste("\nall:\n\tcargo build\n".to_owned()));
+    s.settle();
+    s.sees("cargo build").press("ctrl+s");
+    assert!(repo.read(&place("T00004")).contains("all:\n\tcargo build\n"));
+    s.press("escape t");
+    s.app.event(&Event::Paste(" a\tb".to_owned()));
+    s.settle();
+    s.press("enter");
+    assert!(s.app.plan().get("T00004").unwrap().title.ends_with("a b"));
+}
+
+const PARTS: &str = "\n## Scope\n\nOne.\n\n## Middle\n\nLeft alone.\n\n## Notes\n\nTwo.\n\n## Links\n";
+
+/// Change `One.` to `Mine.` in the editor while something else changes the file, and save.
+fn save_over(repo: &Repo, from: &str, to: &str) -> Screen {
+    repo.item("T00006", "title: Both\nkind: task\nstatus: todo", PARTS);
+    let mut s = open(repo, "T00006");
+    s.press("e ctrl+home");
+    while !s.lines()[usize::from(s.typing.unwrap().y)].contains("One.") {
+        s.press("down");
+    }
+    s.press("home delete delete delete delete").say("Mine.").sees("Mine.");
+    swap(repo, "T00006", from, to);
+    s.press("ctrl+s");
+    s
+}
+
+#[test]
+fn a_change_elsewhere_in_the_file_is_merged() {
+    let repo = plan();
+    save_over(&repo, "Two.", "Theirs.");
+    let text = repo.read(&place("T00006"));
+    assert!(
+        text.contains("Mine.") && text.contains("Theirs.") && !text.contains("<<<<"),
+        "{text}"
+    );
+    save_over(&repo, "status: todo", "status: in-progress");
+    let text = repo.read(&place("T00006"));
+    assert!(text.contains("Mine.") && text.contains("status: in-progress"), "{text}");
+}
+
+#[test]
+fn two_changes_to_one_place_are_chosen_between() {
+    let repo = plan();
+    for (down, saved, gone) in [(1, "Mine.", "Theirs."), (2, "Theirs.", "Mine.")] {
+        let mut s = save_over(&repo, "One.", "Theirs.");
+        assert!(!repo.read(&place("T00006")).contains("Mine."));
+        for _ in 0..down {
+            s.press("down");
+        }
+        s.press("enter");
+        let text = repo.read(&place("T00006"));
+        assert!(
+            text.contains(saved) && !text.contains(gone),
+            "{down} {text}\n{}",
+            s.text()
+        );
+    }
+}
+
+#[test]
+fn both_versions_must_be_settled_before_saving() {
+    let repo = plan();
+    let mut s = save_over(&repo, "One.", "Theirs.");
+    s.press("enter").sees("<<<").sees("Mine.").sees("Theirs.");
+    let before = repo.files();
+    s.press("ctrl+s").sees("<<<");
+    assert_eq!(repo.files(), before);
+    for marker in ["<<<", "===", ">>>"] {
+        s.press("ctrl+home");
+        while !s.lines()[usize::from(s.typing.unwrap().y)].contains(marker) {
+            s.press("down");
+        }
+        s.press("home ctrl+k ctrl+k");
+    }
+    s.press("ctrl+s");
+    let text = repo.read(&place("T00006"));
+    assert!(
+        text.contains("Mine.") && text.contains("Theirs.") && !text.contains("<<<"),
+        "{text}"
+    );
+}
+
+#[test]
+fn the_whole_file_can_be_edited_outside() {
+    use hark_core::editor::Written;
+    let repo = plan();
+    let env = env(None);
+    fn given(text: String) -> Result<Written, hark_core::editor::EditorError> {
+        Ok(Written {
+            text,
+            path: std::env::temp_dir().join("no such file"),
+        })
+    }
+    let start = |edit| {
+        let app = App::new(Loaded::load(&repo.plan(), &env), DARK, None, Some("T00004".into()));
+        Screen::started(app.with(no_browser, edit), (160, 50))
+    };
+    let mut s = start(|text, _, _| given(text.replace("title: Sub", "title: Under").replace(": Sub", ": Under")));
+    s.press("E").sees("Under");
+    assert_eq!(s.app.plan().get("T00004").unwrap().title, "Under");
+    let before = repo.files();
+    let mut s = start(|text, _, _| given(text.replace("status: todo", "status: nonsense")));
+    s.press("E").sees("nonsense");
+    assert_eq!(repo.files(), before);
+}
+
+/// A file whose lines end as Windows ends them is edited like any other, and keeps them.
+#[test]
+fn windows_line_endings_are_edited_and_kept() {
+    use hark_core::editor::Written;
+    let repo = plan();
+    let path = place("T00002");
+    repo.write(&path, &repo.read(&path).replace('\n', "\r\n"));
+    let whole = |text: &str| text.contains("\r\n") && !text.replace("\r\n", "").contains(['\r', '\n']);
+    let mut s = open(&repo, "T00002");
+    s.press("e")
+        .sees("See [the design]")
+        .press("down down")
+        .say("Mine. ")
+        .press("ctrl+s");
+    let text = repo.read(&path);
+    assert!(
+        text.contains("Mine. ") && text.contains("See [the design]") && whole(&text),
+        "{text:?}"
+    );
+
+    // Changed elsewhere meanwhile, it's merged.
+    repo.write(&path, &text.replace("title: First", "title: Third"));
+    s.say("More. ").press("ctrl+s");
+    let text = repo.read(&path);
+    assert!(
+        text.contains("Mine. More. ") && text.contains("title: Third") && whole(&text),
+        "{text:?}"
+    );
+
+    let env = env(None);
+    fn edit(text: &str, _: &str, _: &str) -> Result<Written, hark_core::editor::EditorError> {
+        assert!(!text.contains('\r'));
+        Ok(Written {
+            text: text.replace("title: Third", "title: Fourth"),
+            path: std::env::temp_dir().join("no such file"),
+        })
+    }
+    let app = App::new(Loaded::load(&repo.plan(), &env), DARK, None, Some("T00002".into()));
+    Screen::started(app.with(no_browser, edit), (160, 50))
+        .press("E")
+        .sees("Fourth");
+    let text = repo.read(&path);
+    assert!(
+        text.contains("title: Fourth") && text.contains("Mine. More. ") && whole(&text),
+        "{text:?}"
+    );
+}
+
+// -- keys, messages and problems ----------------------------------------------------------------------
+
+#[test]
+fn the_keys_toggle_and_scroll() {
+    let repo = plan();
+    let mut s = main(&repo);
+    s.press("?")
+        .sees("open the selected item")
+        .press("?")
+        .misses("open the selected item");
+    s.press("? escape").misses("open the selected item").sees("1 For me");
+    let mut small = Screen::with(&repo.plan(), &env(None), (80, 24));
+    small
+        .press("?")
+        .sees("open the selected item")
+        .misses("ctrl+q")
+        .press("end")
+        .misses("open the selected item");
+}
+
+#[test]
+fn messages_replace_each_other_but_an_error_stays() {
+    let repo = plan();
+    let mut s = open(&repo, "T00002");
+    s.press("u")
+        .sees("Nothing to undo.")
+        .press("ctrl+r")
+        .sees("Nothing to redo.")
+        .misses("Nothing to undo.");
+    s.press("ctrl+d").misses("Nothing to redo.");
+    s.press("R u ctrl+d r")
+        .say("T00003")
+        .press("enter")
+        .sees("cycle")
+        .press("escape u")
+        .sees("cycle")
+        .misses("Nothing to undo.");
+    s.press("escape").sees("1 unread message");
+    s.press("M")
+        .sees("Nothing to undo.")
+        .sees("requires nothing")
+        .press("M")
+        .misses("unread");
+    s.press("ctrl+d").misses("cycle").press("u").sees("Nothing to undo.");
+}
+
+#[test]
+fn problems_are_counted_and_listed() {
+    let repo = plan();
+    let long = "title: Bad\nkind: task\nstatus: todo\nrequires: [T00099]";
+    repo.write(
+        ".plan/tasks/000/T00006-a-long-name-for-a-file-that-goes-on-and-on-for-longer-than-a-narrow-window.md",
+        &format!("---\nid: T00006\n{long}\n---\n\n# T00006: Bad\n"),
+    );
+    let mut s = main(&repo);
+    for key in ["1", "2", "3", "4", "5", "6", "7", "8"] {
+        s.press(key).sees("error");
+    }
+    s.press("!")
+        .sees("T00099")
+        .press("enter")
+        .sees("T00006 — task")
+        .press("escape")
+        .press("!")
+        .press("!")
+        .misses("T00099");
+    let mut small = Screen::with(&repo.plan(), &env(None), (80, 24));
+    small
+        .press("!")
+        .sees("T00006")
+        .sees("requires")
+        .sees("a-long-name-for-a-file")
+        .sees("T00099");
+}
+
+#[test]
+fn it_counts_what_check_counts() {
+    let repo = Repo::with_git();
+    repo.item(
+        "T00001",
+        "title: Old\nkind: task\nstatus: in-progress\nstarted: 2020-01-01",
+        "",
+    );
+    repo.git(&["add", "-A"]);
+    let mut commit = repo.command("git");
+    commit
+        .args(["commit", "-qm", "start", "--date=2020-01-01T00:00:00"])
+        .env("GIT_COMMITTER_DATE", "2020-01-01T00:00:00");
+    assert!(commit.status().unwrap().success());
+    let said = repo.run(&["check"]).fine().out;
+    let count = said
+        .split(" warning")
+        .next()
+        .unwrap()
+        .rsplit(' ')
+        .next()
+        .unwrap()
+        .to_owned();
+    main(&repo)
+        .sees(&format!("{count} warning"))
+        .press("!")
+        .sees("nothing has touched it");
+}
+
+// -- people ---------------------------------------------------------------------------------------------
+
+fn people() -> Repo {
+    let repo = Repo::with_git();
+    repo.write(
+        ".plan/people.yml",
+        "zach: {name: Zach M, emails: [zach@example.com]}\nana: {name: Ana Silva, emails: [ana@example.com]}\nmeg: {name: Meg, emails: [meg@example.com]}\n",
+    );
+    repo.item(
+        "T00001",
+        "title: M\nkind: milestone\nstatus: in-progress\nowner: zach",
+        "",
+    );
+    repo.item(
+        "T00002",
+        "title: A\nkind: task\nstatus: in-progress\nparent: T00001\nassignees: [zach]",
+        "",
+    );
+    repo.item(
+        "T00003",
+        "title: B\nkind: task\nstatus: todo\nparent: T00001",
+        "\nAsk @zach.\n",
+    );
+    repo.git(&["config", "user.email", "zach@example.com"]);
+    repo
+}
+
+fn assignees(s: &Screen, id: &str) -> Vec<String> {
+    s.app
+        .plan()
+        .get(id)
+        .unwrap()
+        .assignees
+        .iter()
+        .map(Handle::to_string)
+        .collect()
+}
+
+#[test]
+fn for_me_shows_what_is_mine() {
+    let repo = people();
+    repo.item(
+        "T00004",
+        "title: Finished\nkind: task\nstatus: done\nparent: T00001\nassignees: [zach]",
+        "",
+    );
+    let mut s = main(&repo); // which it opens on, as it's known who you are
+    s.sees("You are zach (Zach M)")
+        .sees("Assigned to you (1)")
+        .sees("You own (1)")
+        .sees("Mentioning you (1)")
+        .misses("Finished");
+    s.press("enter").sees("T00002 — task");
+}
+
+#[test]
+fn a_stranger_is_told_how_to_be_known() {
+    let repo = people();
+    repo.git(&["config", "user.email", "x@y"]);
+    let mut s = main(&repo);
+    s.sees("In progress")
+        .press("1")
+        .sees("no one in people.yml has your email, x@y")
+        .sees("ctrl+p: Add yourself");
+}
+
+#[test]
+fn assignees_are_chosen_with_completion() {
+    let repo = people();
+    let mut s = open(&repo, "T00003");
+    s.press("o")
+        .sees("Owner")
+        .sees("Assignees")
+        .sees("Watchers")
+        .press("down enter")
+        .sees("Assignees of T00003");
+    s.say("si")
+        .sees("Ana Silva")
+        .misses("Meg")
+        .press("tab")
+        .say("m")
+        .press("tab")
+        .sees("ana me")
+        .press("enter");
+    assert_eq!(assignees(&s, "T00003"), ["ana", "zach"]);
+    s.press("a")
+        .sees("Assignees of T00003")
+        .press("ctrl+u")
+        .say("meg")
+        .press("enter");
+    assert_eq!(assignees(&s, "T00003"), ["meg"]);
+}
+
+/// Someone is found by any of their names elsewhere, which is said, wherever people are suggested. What's put in is
+/// their handle.
+#[test]
+fn people_are_found_by_their_usernames() {
+    let repo = people();
+    repo.write(
+        ".plan/people.yml",
+        "zach: {name: Zach M, emails: [zach@example.com], username: {github: qmarc, slack: z.quill}}\nana: {name: Ana Silva, username: quito}\nqi: {name: Qi}\n",
+    );
+    let mut s = open(&repo, "T00003");
+    s.press("a")
+        .say("q")
+        .sees("Zach M, github: qmarc")
+        .sees("Ana Silva, username: quito");
+    let text = s.text();
+    let at = |what: &str| text.lines().position(|l| l.contains(what)).unwrap();
+    assert!(
+        at(" Qi ") < at("Ana Silva"),
+        "one whose handle it is comes first:\n{text}"
+    );
+    s.press("ctrl+u")
+        .say("quill")
+        .sees("Zach M, slack: z.quill")
+        .press("tab enter");
+    assert_eq!(assignees(&s, "T00003"), ["zach"]);
+
+    let mut s = main(&repo);
+    s.press("/")
+        .say("assignee:qm")
+        .sees("assignee:zach")
+        .sees("Zach M, github: qmarc");
+    s.press("tab enter").sees("T00002").press("escape");
+
+    let mut s = main(&repo);
+    s.press("n").say("New").press("tab");
+    s.press("tab tab tab tab tab tab")
+        .say("qm")
+        .sees("→ zach (Zach M, github: qmarc)");
+    s.press("right").misses("qmarc").press("ctrl+s").sees("T00004 — task");
+    assert_eq!(assignees(&s, "T00004"), ["zach"]);
+}
+
+/// Usernames in the form are typed as on the command line, and one that isn't touched stays as it was.
+#[test]
+fn usernames_are_edited_in_the_form() {
+    let repo = people();
+    let file = ".plan/people.yml";
+    repo.write(file, "ana:\n  name: Ana\n  username: {chat: \"Silva, Ana\"}\n");
+    let mut s = main(&repo);
+    let edit = |s: &mut Screen| {
+        command(s, "Edit a person");
+        s.say("ana").press("enter").sees("Edit ana");
+    };
+    edit(&mut s);
+    s.press("ctrl+u").say("Ana S").press("ctrl+s");
+    let held = repo.read(file);
+    assert!(held.contains("Ana S\n") && held.contains("Silva, Ana"), "{held}");
+    edit(&mut s);
+    s.press("tab tab ctrl+u").say("anas, github=ana").press("ctrl+s");
+    s.sees("each has to say which service").press("ctrl+u");
+    s.say("slack=anas, github=ana").press("ctrl+s");
+    assert!(
+        repo.read(file).contains("username: {slack: anas, github: ana}"),
+        "{}",
+        repo.read(file)
+    );
+}
+
+#[test]
+fn an_unknown_handle_is_refused_once_it_is_whole() {
+    let repo = people();
+    let mut s = open(&repo, "T00003");
+    s.press("o enter")
+        .say("an")
+        .sees("tab picks")
+        .misses("no one called")
+        .press("enter")
+        .sees("no one called an");
+    s.press("ctrl+u")
+        .say("zed")
+        .press("enter")
+        .sees("no one called zed")
+        .sees("Owner of T00003");
+}
+
+#[test]
+fn watching_is_a_key() {
+    let repo = people();
+    let mut s = open(&repo, "T00003");
+    s.press("w");
+    assert_eq!(s.app.plan().get("T00003").unwrap().watchers.len(), 1);
+    s.press("w");
+    assert_eq!(s.app.plan().get("T00003").unwrap().watchers.len(), 0);
+}
+
+#[test]
+fn mentions_are_completed_in_the_editor() {
+    let repo = people();
+    let mut s = open(&repo, "T00003");
+    s.press("e ctrl+end")
+        .say("Over to @a")
+        .sees("Ana Silva")
+        .press("tab")
+        .sees("Over to @ana")
+        .misses("Ana Silva")
+        .press("ctrl+s");
+    assert!(repo.read(&place("T00003")).contains("Over to @ana"));
+    assert!(s.app.plan().get("T00003").unwrap().mentions.iter().any(|h| h == "ana"));
+}
+
+/// Nothing is made an emoji unless it's chosen, and the file has the character itself.
+#[test]
+fn emoji_are_chosen_by_name_in_the_editor() {
+    let repo = people();
+    let mut s = open(&repo, "T00003");
+    s.press("e ctrl+end")
+        .say("Shipped :tad")
+        .sees("🎉")
+        .sees(":tada:")
+        .press("tab")
+        .misses(":tada:")
+        .say(" at 12:30, ");
+    s.say(":thumbsu")
+        .sees("👍")
+        .press("down up tab")
+        .say(" :rokcet")
+        .sees("🚀")
+        .press("tab");
+    s.say(" and :tada: as typed, std::io, a:bug")
+        .misses("🐛")
+        .press("ctrl+s");
+    let text = repo.read(&place("T00003"));
+    assert!(
+        text.contains("Shipped 🎉 at 12:30, 👍 🚀 and :tada: as typed, std::io, a:bug"),
+        "{text}"
+    );
+}
+
+// -- the palette -----------------------------------------------------------------------------------------
+
+fn command(s: &mut Screen, name: &str) {
+    s.press("ctrl+p").say(name).sees(name).press("enter");
+}
+
+#[test]
+fn the_palette_lists_every_command() {
+    let repo = people();
+    let mut s = main(&repo);
+    s.press("ctrl+p");
+    for name in [
+        "Install git hooks",
+        "Uninstall git hooks",
+        "Archive finished work",
+        "Unarchive an item",
+        "Renumber items",
+        "Find stale work",
+        "Add a person",
+        "Add yourself",
+        "Edit a person",
+        "Remove a person",
+        "Change the theme",
+        "Keys",
+        "Save a screenshot",
+    ] {
+        s.sees(name);
+    }
+    s.press("escape").sees("You are");
+}
+
+#[test]
+fn git_hooks_from_the_palette() {
+    let repo = people();
+    let hook = repo.path(".git/hooks/commit-msg");
+    let mut s = main(&repo);
+    command(&mut s, "Install git hooks");
+    assert!(
+        fs::read_to_string(&hook).unwrap().contains("hooks commit-msg"),
+        "{}",
+        s.said()
+    );
+    s.press("ctrl+d");
+    command(&mut s, "Uninstall git hooks");
+    assert!(!hook.exists(), "{}", s.said());
+}
+
+#[test]
+fn archiving_and_back() {
+    let repo = Repo::new();
+    repo.item("T00001", "title: Old\nkind: milestone\nstatus: done", "");
+    repo.item("T00002", "title: A\nkind: task\nstatus: done\nparent: T00001", "");
+    repo.item("T00003", "title: Now\nkind: milestone\nstatus: todo", "");
+    let mut s = main(&repo);
+    command(&mut s, "Archive finished work");
+    s.press("n");
+    assert!(!repo.path(".plan/archive").exists());
+    command(&mut s, "Archive finished work");
+    s.press("y");
+    assert!(s.app.plan().get("T00001").is_none() && repo.path(".plan/archive/000/T00002-x.md").exists());
+    assert!(
+        s.app
+            .messages()
+            .any(|(_, m)| m.contains("Archived 2 items: T00001–T00002")),
+        "{}",
+        s.said()
+    );
+    command(&mut s, "Unarchive an item");
+    s.say("T00002").press("enter");
+    assert!(
+        s.app.plan().get("T00001").is_some() && s.app.plan().get("T00002").is_some(),
+        "{}",
+        s.said()
+    ); // its whole tree
+}
+
+#[test]
+fn renumbering_asks_first() {
+    let repo = plan();
+    let mut s = main(&repo);
+    command(&mut s, "Renumber items");
+    s.say("T00004 to T00020").press("enter").sees("T00020").press("n");
+    assert!(s.app.plan().get("T00004").is_some());
+    command(&mut s, "Renumber items");
+    s.say("T00004 to T00020").press("enter y");
+    assert!(
+        s.app.plan().get("T00020").is_some() && s.app.plan().get("T00004").is_none(),
+        "{}",
+        s.said()
+    );
+    // One word names the new id, so what follows it is a slip, not to be passed over.
+    command(&mut s, "Renumber items");
+    s.say("T00020 to T00030 T00005").press("enter");
+    assert!(
+        s.app.plan().get("T00020").is_some() && s.app.plan().get("T00030").is_none(),
+        "{}",
+        s.said()
+    );
+    s.press("escape");
+    command(&mut s, "Renumber items");
+    s.say("T00099").press("enter");
+    assert!(s.said().contains("no item T00099"), "{}", s.said());
+    sound(&repo);
+}
+
+#[test]
+fn stale_work_from_the_palette() {
+    let repo = people();
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-qm", "now"]);
+    let mut s = main(&repo);
+    command(&mut s, "Find stale work");
+    s.sees("is:stale");
+    assert!(s.said().contains("Nothing is stale"), "{}", s.said());
+}
+
+#[test]
+fn people_from_the_palette() {
+    let repo = people();
+    let mut s = main(&repo);
+    command(&mut s, "Add a person");
+    s.say("no good").press("enter").sees("isn't a handle").press("ctrl+u");
+    s.say("bo")
+        .press("tab")
+        .say("Bo Lee")
+        .press("tab")
+        .say("bo@example.com")
+        .press("enter");
+    assert!(repo.read(".plan/people.yml").contains("Bo Lee"), "{}", s.text());
+    command(&mut s, "Edit a person");
+    s.say("zach")
+        .press("enter")
+        .sees("Edit zach")
+        .press("shift+tab ctrl+u")
+        .say("zm")
+        .press("ctrl+s");
+    assert_eq!(assignees(&s, "T00002"), ["zm"], "{}", s.text());
+    assert!(repo.read(&place("T00003")).contains("@zm"));
+    command(&mut s, "Remove a person");
+    s.say("ana").press("enter y");
+    assert!(!repo.read(".plan/people.yml").contains("ana"));
+    command(&mut s, "Remove a person");
+    s.say("zm").press("enter y");
+    assert!(repo.read(".plan/people.yml").contains("zm"));
+    assert!(s.app.messages().any(|(_, m)| m.contains("still named")), "{}", s.said());
+}
+
+/// What someone else changed in a person while their form was open is kept, or the form says so.
+#[test]
+fn a_person_changed_elsewhere_meanwhile_keeps_both() {
+    let repo = people();
+    repo.write(".plan/people.yml", "ana:\n  name: Ana\n  emails: [ana@example.com]\n");
+    let mut s = main(&repo);
+    let edit = |s: &mut Screen, name: &str| {
+        command(s, "Edit a person");
+        s.say("ana").press("enter").sees("Edit ana").press("ctrl+u").say(name);
+    };
+    edit(&mut s, "Ana Silva");
+    repo.run(&["people", "edit", "ana", "--username", "github=anas"]).fine();
+    s.press("ctrl+s");
+    let text = repo.read(".plan/people.yml");
+    assert!(text.contains("Ana Silva") && text.contains("anas"), "{text}");
+
+    edit(&mut s, "Mine");
+    repo.run(&["people", "edit", "ana", "--name", "Theirs"]).fine();
+    s.press("ctrl+s").sees("someone else changed ana's name").sees("Mine");
+    assert!(repo.read(".plan/people.yml").contains("Theirs"));
+}
+
+#[test]
+fn adding_yourself_from_the_palette() {
+    let repo = people();
+    repo.git(&["config", "user.email", "kim@example.com"]);
+    repo.git(&["config", "user.name", "Kim Roe"]);
+    let mut s = main(&repo);
+    command(&mut s, "Add yourself");
+    s.sees("Kim Roe")
+        .sees("kim@example.com")
+        .press("enter")
+        .press("1")
+        .sees("You are kim");
+}
+
+#[test]
+fn the_theme_changes() {
+    let repo = plan();
+    let mut s = main(&repo);
+    let background = |s: &Screen| s.buffer[(5, 30)].bg;
+    let dark = background(&s);
+    command(&mut s, "Change the theme");
+    assert_ne!(background(&s), dark);
+}
+
+// -- changes made elsewhere -------------------------------------------------------------------------------
+
+#[test]
+fn files_changed_elsewhere_show_up() {
+    let repo = plan();
+    let mut s = main(&repo);
+    s.press("3");
+    s.app.watch();
+    swap(&repo, "T00004", "title: Sub", "title: Edited");
+    until(&mut s, "an edit", |s| s.shows("Edited"));
+    let (path, other) = (repo.path(&place("T00004")), repo.path(".plan/tasks/000/T00004-x.tmp"));
+    fs::write(
+        &other,
+        repo.read(&place("T00004")).replace("title: Edited", "title: Replaced"),
+    )
+    .unwrap();
+    fs::rename(&other, &path).unwrap(); // as git and hark's own writes do
+    until(&mut s, "a replacement", |s| s.shows("Replaced"));
+    repo.task("T00077");
+    until(&mut s, "a new file", |s| s.shows("T00077"));
+    fs::remove_file(repo.path(&place("T00077"))).unwrap();
+    until(&mut s, "its removal", |s| !s.shows("T00077"));
+}
+
+#[test]
+fn lost_notices_read_the_whole_plan() {
+    let repo = plan();
+    let mut s = main(&repo);
+    swap(&repo, "T00004", "title: Sub", "title: Missed");
+    s.app.changed([String::new()]); // some were lost, and that's all there is to say
+    s.settle();
+    assert_eq!(s.app.plan().get("T00004").unwrap().title, "Missed");
+}
+
+#[test]
+fn a_command_elsewhere_shows_up_and_undo_still_works() {
+    let repo = plan();
+    let mut s = main(&repo);
+    s.press("3");
+    s.app.watch();
+    s.press(":").say("4").press("enter").press("d").answer("2031-01-01");
+    repo.run(&["new", "From a command"]).fine();
+    repo.run(&["title", "T00002", "Commanded"]).fine();
+    s.press("escape");
+    until(&mut s, "a new item", |s| s.shows("From a command"));
+    s.press("u");
+    assert!(
+        !repo.read(&place("T00004")).contains("due:") && s.shows("From a command"),
+        "{}",
+        s.said()
+    );
+}
+
+#[test]
+fn screens_of_a_removed_item_close_and_others_stay() {
+    let repo = plan();
+    let mut s = open(&repo, "T00002");
+    s.press(":")
+        .say("4")
+        .press("enter")
+        .press(":")
+        .say("2")
+        .press("enter")
+        .sees("T00002 — task");
+    fs::remove_file(repo.path(&place("T00004"))).unwrap();
+    s.app.changed([place("T00004").replace(".plan/", "")]);
+    s.settle();
+    s.sees("T00002 — task")
+        .press("escape")
+        .sees("T00002 — task")
+        .press("escape")
+        .sees("1 For me");
+}
+
+#[test]
+fn commits_show_up_while_an_item_is_open() {
+    let repo = plan();
+    repo.git(&["init", "-q"]);
+    repo.commit("Start");
+    let mut s = open(&repo, "T00002");
+    s.misses("Worked on it");
+    repo.commit("Worked on it\n\nRefs: T00002");
+    until(&mut s, "the commit", |s| s.shows("Worked on it"));
+}
+
+// -- malformed plans, and text that isn't what it seems --------------------------------------------------
+
+#[test]
+fn a_cycle_of_parents_still_shows() {
+    let repo = plan();
+    repo.item("T00100", "title: X\nkind: task\nstatus: todo\nparent: T00101", "");
+    repo.item("T00101", "title: Y\nkind: task\nstatus: todo\nparent: T00100", "");
+    repo.item("T00102", "title: Z\nkind: task\nstatus: todo\nparent: T00100", "");
+    let mut s = main(&repo);
+    for key in ["1", "2", "3", "4", "5", "6", "7", "8"] {
+        s.press(key).sees("error");
+    }
+    open(&repo, "T00102").sees("T00102 — task");
+}
+
+#[test]
+fn files_can_never_send_the_terminal_anything_but_text() {
+    let repo = plan();
+    let bad = "\u{1b}]0;gone\u{7}\u{1b}[31m\u{9b}31m\u{202e}";
+    repo.item(
+        "T00006",
+        "title: Doc [/api/v2]\nkind: task\nstatus: todo",
+        &format!("\n{bad} :bug: [x](y{bad})\n\n```\n{bad}\n```\n"),
+    );
+    repo.item("T00007", "title: \"Doc \\e[31m \\a\"\nkind: task\nstatus: todo", "");
+    repo.write("docs/design.md", &format!("# Design {bad}\n\n{bad}\n"));
+    let mut s = open(&repo, "T00006");
+    for keys in [
+        "e", "escape", "t", "escape", "escape", "1", "2", "3", "4", "5", "6", "7", "8", "8 enter", "!",
+    ] {
+        s.press(keys);
+        for cell in &s.buffer.content {
+            assert!(
+                !cell.symbol().chars().any(char::is_control),
+                "{keys}: {:?}",
+                cell.symbol()
+            );
+        }
+        let svg = s.picture(&DARK);
+        assert!(!svg.chars().any(|c| c.is_control() && c != '\n'), "{keys}");
+    }
+    open(&repo, "T00006").sees("[/api/v2]").sees(":bug:");
+}
+
+#[test]
+fn an_empty_or_unreadable_plan_still_opens() {
+    let repo = Repo::new();
+    let mut s = main(&repo);
+    for key in ["1", "2", "3", "4", "5", "6", "7", "8", "enter", "s", "z", "e", "u", "!"] {
+        s.press(key);
+    }
+    s.press("escape n")
+        .say("The first")
+        .press("enter")
+        .sees("T00001 — task");
+    repo.write(".plan/tasks/000/T00009-x.md", "not an item\n");
+    repo.write(".plan/config.yml", "stale_days: [\n");
+    main(&repo)
+        .sees("error")
+        .press("!")
+        .sees("config.yml")
+        .sees("T00009-x.md");
+}
+
+// -- sizes --------------------------------------------------------------------------------------------------
+
+#[test]
+fn nothing_is_cut_that_should_fit() {
+    let repo = plan();
+    let question = "Which format should the recorder keep its notes in?";
+    repo.item(
+        "T00006",
+        &format!("title: {question}\nkind: decision\nstatus: todo"),
+        "",
+    );
+    Screen::with(&repo.plan(), &env(None), (80, 24))
+        .press("7")
+        .sees(question);
+    repo.write(".plan/people.yml", "sam: {name: Sam, emails: [sam@example.com]}\n");
+    let long = "Long words ".repeat(30);
+    repo.item("T00007", &format!("title: {long}end\nkind: task\nstatus: in-progress\nparent: T00001\nestimate: {{total: 3d}}\ndue: 2031-05-06\nlabels: [storage, network]\nassignees: [sam]"), "");
+    for size in [(80, 24), (160, 50)] {
+        let mut s = Screen::with(&repo.plan(), &env(None), size);
+        for key in ["2", "3", "4"] {
+            s.press(key).sees("T00007").sees("…").sees("2031");
+        }
+        s.press("n");
+        for field in [
+            "Title",
+            "Kind",
+            "Under",
+            "Estimate",
+            "Due",
+            "Labels",
+            "Requires",
+            "Assignees",
+            "Owner",
+            "enter or ctrl+s creates",
+        ] {
+            s.sees(field);
+        }
+    }
+}
+
+#[test]
+fn it_draws_at_any_size() {
+    let repo = people();
+    repo.item(
+        "T00009",
+        "title: 日本語の長い題名と絵文字 👩‍👩‍👧 mixed\nkind: decision\nstatus: todo\nparent: T00001",
+        "\n| a | b |\n|---|---|\n| 1 | 日本 |\n",
+    );
+    for size in [(1, 1), (19, 7), (20, 8), (33, 12), (61, 9), (80, 24), (300, 90)] {
+        let mut s = Screen::with(&repo.plan(), &env(None), size);
+        for keys in "1 2 3 4 5 6 7 8 ? end escape ctrl+p down escape / escape n tab tab escape M escape ! escape : 9 enter e escape o escape [ escape".split(' ') {
+            s.press(keys);
+        }
+    }
+}
+
+#[test]
+fn the_footer_keeps_the_keys_key() {
+    let repo = plan();
+    for width in [40, 60, 80, 200] {
+        let mut s = Screen::with(&repo.plan(), &env(None), (width, 20));
+        let last = s.lines().pop().unwrap();
+        assert!(last.trim_start().starts_with("? Keys"), "{width}: {last}");
+        s.press("q");
+        assert!(s.app.is_over());
+    }
+}
+
+// -- settings -------------------------------------------------------------------------------------------------
+
+#[test]
+fn settings_choose_the_keys_and_the_first_view() {
+    let repo = plan();
+    repo.item("T00006", "title: Finished\nkind: task\nstatus: done", "");
+    let mine = repo.path("mine.yml");
+    fs::write(
+        &mine,
+        "keys: {watch: enter, status: S}\ntui: {opening_tab: outline, hide_done: true}\n",
+    )
+    .unwrap();
+    let env = Arc::new(Env {
+        config: Some(mine),
+        ..Env::default()
+    });
+    let mut s = Screen::with(&repo.plan(), &env, (160, 50));
+    let said: Vec<&str> = s.app.messages().map(|(_, m)| m).collect();
+    assert!(
+        said.iter().any(|m| m.contains("watch") && m.contains("enter")) && !said.iter().any(|m| m.contains("status")),
+        "{said:?}"
+    );
+    s.sees("▾")
+        .misses("Finished")
+        .sees("S Status")
+        .press("S")
+        .sees("Status of");
+}
+
+/// A key that's typed in a dialog is text there, not what it does elsewhere.
+#[test]
+fn keys_in_a_dialog_are_typed() {
+    let repo = plan();
+    let mut s = open(&repo, "T00002");
+    s.press("t ctrl+u")
+        .say("q?!/:u.z1")
+        .sees("q?!/:u.z1")
+        .press("escape")
+        .sees("T00002 — task");
+    assert!(!s.app.is_over());
+}
+
+// -- big plans -------------------------------------------------------------------------------------------------
+
+fn big(many: usize) -> Repo {
+    let repo = Repo::new();
+    for n in 1..=many {
+        let id = format!("T{n:05X}");
+        let bucket = &id[1..4];
+        let parent = if n > 20 {
+            format!("\nparent: T{:05X}", n % 20 + 1)
+        } else {
+            String::new()
+        };
+        let kind = if n <= 20 { "milestone" } else { "task" };
+        repo.write(
+            &format!(".plan/tasks/{bucket}/{id}-x.md"),
+            &format!("---\nid: {id}\ntitle: Item {n}\nkind: {kind}\nstatus: todo{parent}\n---\n\n# {id}: Item {n}\n"),
+        );
+    }
+    repo
+}
+
+#[test]
+fn a_big_plan_is_worked_out_behind_the_screen() {
+    let repo = big(3000);
+    let env = env(None);
+    let app = App::new(Loaded::load(&repo.plan(), &env), DARK, None, None);
+    let mut s = Screen {
+        app,
+        buffer: ratatui::buffer::Buffer::empty(ratatui::layout::Rect::new(0, 0, 120, 40)),
+        typing: None,
+    };
+    let frames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+    let mut spun = false;
+    for key in ["5", "6", "3"] {
+        s.app.key(hark_tui::Key::parse(key).expect("a key"));
+        s.draw();
+        spun |= frames.iter().any(|f| s.shows(f));
+        s.settle();
+        assert!(!frames.iter().any(|f| s.shows(f)), "{key}");
+    }
+    assert!(spun, "nothing was waited for");
+    s.press("home").sees("▸").misses("T00028"); // folded at first, being so many
+    s.press("space").sees("T00028");
+    s.app.key(hark_tui::Key::parse("/").expect("a key"));
+    s.app.work(Duration::ZERO);
+    s.say("item 299")
+        .sees("items match")
+        .press("enter 4")
+        .sees("T00BB7")
+        .misses("T00001  ")
+        .press("/ ctrl+u enter 3");
+    s.press("end pageup");
+    assert!(!s.current().is_empty());
+    s.press(":").say("BB8").press("enter").press("d").answer("2031-01-01");
+    assert!(
+        fs::read_to_string(repo.path(".plan/tasks/00B/T00BB8-x.md"))
+            .unwrap()
+            .contains("due: 2031-01-01")
+    );
+    assert_eq!(
+        s.app.messages().filter(|(how, _)| *how == MessageLevel::Error).count(),
+        0
+    );
+}
+
+// -- pictures -------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_screenshot_is_saved() {
+    let repo = plan();
+    let mut s = main(&repo);
+    command(&mut s, "Save a screenshot");
+    let name = s.said().trim_start_matches("Saved ").trim_end_matches('.').to_owned();
+    let saved = fs::read_to_string(&name).unwrap();
+    fs::remove_file(&name).unwrap();
+    assert!(saved.starts_with("<svg") && saved.contains("Outline") && !saved.contains("Search for commands"));
+}
+
+#[test]
+fn a_picture_is_of_the_screen() {
+    let repo = plan();
+    let mut s = main(&repo);
+    s.press("3");
+    let (dark, light) = (s.picture(&DARK), s.picture(&LIGHT));
+    assert!(dark.starts_with("<svg") && dark.contains("Outline") && dark != light);
+    assert!(s.buffer.content.iter().any(|c| c.modifier.contains(Modifier::BOLD)));
+}
+
+/// Numbers that stand for nothing in particular, the same each time.
+fn scattered(seed: u64) -> impl FnMut(usize) -> usize {
+    let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    move |below| {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        usize::try_from(x >> 33).unwrap() % below
+    }
+}
+
+/// Anything may be pressed, anywhere, at any size, with files changing meanwhile: it never falls over,
+/// and what it has written is always a sound plan.
+#[test]
+fn any_keys_at_all_leave_a_sound_plan() {
+    let keys = "1 2 3 4 5 6 7 8 enter enter escape escape up down left right home end pageup pagedown tab shift+tab space \
+                s n e t x m r R p d l a o w u ctrl+r z Z . / : ? ! M W + - [ ] c y ctrl+s ctrl+p ctrl+d ctrl+u ctrl+k ctrl+z ctrl+y \
+                backspace delete ctrl+left shift+right shift+home ctrl+x ctrl+v @ a 3 d 2 T 0 , ; ctrl+w ctrl+home ctrl+end";
+    let keys: Vec<&str> = keys.split_whitespace().collect();
+    for seed in 1..=std::env::var("SEEDS").map_or(24, |n| n.parse().unwrap()) {
+        let repo = people();
+        repo.item(
+            "T00005",
+            "title: Which?\nkind: decision\nstatus: todo\nparent: T00001",
+            "\n## Outcome\n",
+        );
+        repo.item(
+            "T00006",
+            "title: Over\nkind: task\nstatus: done\nparent: T00001\nfinished: 2026-01-01",
+            "\n[d](../../../docs/d.md#x)\n",
+        );
+        repo.write(
+            "docs/d.md",
+            "# D\n\n## X\n\n- a\n  - b\n\n> quoted `code`\n\n```rust\nfn x() {}\n```\n\n| a | b |\n|---|:-:|\n| 1 | 2 |\n",
+        );
+        let mut any = scattered(seed);
+        let size = (
+            u16::try_from(10 + any(150)).unwrap(),
+            u16::try_from(4 + any(50)).unwrap(),
+        );
+        let env = env(None);
+        let app = App::new(Loaded::load(&repo.plan(), &env), DARK, None, None);
+        let mut s = Screen::started(
+            app.with(no_browser, |_, _, _| {
+                Err(hark_core::editor::EditorError::Scratch(
+                    std::io::ErrorKind::Other.into(),
+                ))
+            })
+            .saving_pictures_in(repo.path("")),
+            size,
+        );
+        let mut pressed = Vec::new();
+        for n in 0..250 {
+            let key = keys[any(keys.len())];
+            pressed.push(key);
+            if std::env::var("TELL").is_ok() {
+                println!("{seed} {size:?} {n} {key}");
+            }
+            s.press(key);
+            if any(12) == 0 {
+                let at = (
+                    u16::try_from(any(size.0.into())).unwrap(),
+                    u16::try_from(any(size.1.into())).unwrap(),
+                );
+                let button = MouseEventKind::Down(ratatui::crossterm::event::MouseButton::Left);
+                s.mouse(
+                    [button, button, MouseEventKind::ScrollDown, MouseEventKind::ScrollUp][any(4)],
+                    at,
+                );
+            }
+            if any(60) == 0 {
+                repo.run(&["label", "add", &format!("l{n}"), "T00003"]);
+                s.app.changed([String::new()]);
+            }
+        }
+        let plan = Plan::load(&repo.plan(), &env);
+        assert_eq!(plan.full_report().errors(), [], "seed {seed}: {}", pressed.join(" "));
+    }
+}
+
+/// A change on disk that's known of, but not read yet, is what an edit starts from.
+#[test]
+fn an_edit_starts_from_whats_on_disk() {
+    let repo = plan();
+    let mut s = main(&repo);
+    s.press("n").say("New one");
+    swap(&repo, "T00003", "status: todo", "status: done\nlabels: [theirs]");
+    swap(&repo, "T00003", "requires: [T00002]\n", "");
+    swap(&repo, "T00003", "- Requires: [T00002: First](T00002-x.md)", "");
+    repo.item("T00006", "title: Theirs\nkind: task\nstatus: todo", "");
+    s.app.changed([
+        place("T00003").replace(".plan/", ""),
+        place("T00006").replace(".plan/", ""),
+    ]);
+    s.press("enter").sees("T00007 — task");
+    assert!(
+        repo.read(".plan/tasks/000/T00007-new-one.md")
+            .contains("title: New one")
+    );
+    assert!(repo.read(&place("T00006")).contains("title: Theirs"));
+}
+
+/// The first thing typed in an editor can be taken back, as any other.
+#[test]
+fn the_first_thing_typed_is_undone_alone() {
+    let repo = plan();
+    let mut s = open(&repo, "T00003");
+    s.press("e").sees("After [the first]").say("Mine").sees("Mine# T00003"); // with no key before it, which would have ended any typing
+    s.press("ctrl+z").misses("Mine").sees("After [the first]");
+}
+
+/// The people to mention are a box beside the text, as wide as names need, with room around it.
+#[test]
+fn the_people_to_mention_fit_any_screen() {
+    let repo = people();
+    for (wide, most) in [(160, 60), (44, 36)] {
+        let mut s = Screen::with(&repo.plan(), &env(None), (wide, 30));
+        s.press(":").say("3").press("enter").press("e").say("@").sees("ana");
+        let row = s.text().lines().position(|l| l.contains("ana")).unwrap();
+        let row = u16::try_from(row).unwrap();
+        let raised: Vec<u16> = (0..wide)
+            .filter(|x| s.buffer[(*x, row)].bg != s.buffer[(0, row)].bg)
+            .collect();
+        assert!(
+            !raised.is_empty() && raised.len() <= most,
+            "{wide}: {raised:?}\n{}",
+            s.text()
+        );
+        assert!(raised.last().unwrap() < &(wide - 2), "{wide}: {raised:?}");
+    }
+}
+
+/// What's kept of a big plan's text is of the files as they were: one changed since is read.
+#[test]
+fn a_search_of_text_sees_a_later_change() {
+    let repo = Repo::with_git();
+    (1..=510).for_each(|n| {
+        drop(repo.item(
+            &format!("T{n:05X}"),
+            &format!("title: Item{n}\nkind: task\nstatus: todo"),
+            "\nzebra\n",
+        ))
+    });
+    std::thread::sleep(Duration::from_millis(2100));
+    repo.run(&["index"]).fine();
+    repo.run(&["list", "--where", "text:zebra"]).fine();
+    let mut s = main(&repo);
+    s.press("/")
+        .say("text:okapi")
+        .press("enter")
+        .misses("T00005")
+        .misses("Item5");
+    swap(&repo, "T00005", "zebra", "okapi");
+    s.app.changed([place("T00005").replace(".plan/", "")]);
+    s.settle();
+    s.sees("T00005")
+        .press("/ ctrl+u")
+        .say("text:zebra")
+        .press("enter")
+        .sees("T00004")
+        .misses("T00005");
+}
+
+// -- an id that becomes another item's ------------------------------------------------------------
+
+/// The fourth item, as someone here knew it, gets another id, and what someone else made has its old one:
+/// as a merge does.
+fn taken_over(repo: &Repo) {
+    let mine = repo.read(".plan/tasks/000/T00004-x.md");
+    fs::remove_file(repo.path(".plan/tasks/000/T00004-x.md")).unwrap();
+    repo.write(".plan/tasks/000/T00009-x.md", &mine.replace("T00004", "T00009"));
+    let theirs = "---\nid: T00004\ntitle: Theirs\nkind: task\nstatus: todo\n---\n\n# T00004: Theirs\n\nTheir words.\n";
+    repo.write(".plan/tasks/000/T00004-theirs.md", theirs);
+}
+
+const THEIRS: &str = ".plan/tasks/000/T00004-theirs.md";
+
+fn told(s: &Screen, text: &str) -> bool {
+    s.app.messages().any(|(_, said)| said.contains(text))
+}
+
+#[test]
+fn a_page_follows_its_item_to_a_new_id() {
+    let repo = plan();
+    let mut s = open(&repo, "T00004");
+    taken_over(&repo);
+    s.app.changed([String::new()]);
+    s.settle();
+    assert!(s.said().contains("T00004 is T00009 now"), "{}", s.said());
+    s.sees("Sub").misses("Their words");
+    assert_eq!(s.current(), "T00009");
+}
+
+/// Whether or not the screen has heard of it yet.
+#[test]
+fn words_never_go_into_another_item() {
+    for heard in [true, false] {
+        let repo = plan();
+        let mut s = open(&repo, "T00004");
+        s.press("e").press("ctrl+end").say("Mine");
+        taken_over(&repo);
+        if heard {
+            s.app.changed([String::new()]);
+            s.settle();
+        }
+        s.press("ctrl+s");
+        assert!(!repo.read(THEIRS).contains("Mine"), "{heard}: {}", repo.read(THEIRS));
+        if !heard {
+            assert!(told(&s, "T00004 is another item now: Theirs"));
+            s.press("ctrl+s"); // it has followed
+        }
+        assert!(
+            repo.read(".plan/tasks/000/T00009-x.md").contains("Mine"),
+            "{heard}: {}",
+            s.said()
+        );
+    }
+}
+
+#[test]
+fn a_status_chosen_for_one_item_isnt_anothers() {
+    let repo = plan();
+    let mut s = open(&repo, "T00004");
+    s.press("s");
+    taken_over(&repo);
+    s.press("down enter");
+    assert!(repo.read(THEIRS).contains("status: todo"), "{}", repo.read(THEIRS));
+    assert!(told(&s, "T00004 is another item now"));
+}
+
+#[test]
+fn search_and_views_open_from_an_items_page() {
+    let repo = plan();
+    let mut s = open(&repo, "T00003");
+    let watched = repo.files();
+    s.press("/").say("who").press("enter");
+    assert_eq!(repo.files(), watched, "{}", s.said());
+    s.press("escape");
+    let mut s = open(&repo, "T00003");
+    s.press("7").sees("Which way?").misses("T00003: Second");
+}
+
+#[test]
+fn a_whole_id_is_that_item_or_none() {
+    let repo = plan();
+    repo.write(".plan/tasks/000/T00006-x.md", "---\nid: T00006\n---\n");
+    let mut s = Screen::of(&repo.plan());
+    s.press(":").say("T00007").press("enter");
+    assert_eq!(s.said(), "No item T00007.");
+    s.press("escape :").say("T00006").press("enter");
+    assert!(s.said().contains("T00006's file has errors"), "{}", s.said());
+    s.press("escape :").say("T00005").press("enter");
+    assert_eq!(s.current(), "T00005");
+}

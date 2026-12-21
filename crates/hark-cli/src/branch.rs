@@ -1,0 +1,298 @@
+//! `branch`: start a branch for an item, link one to it, or list branches and their items.
+
+use std::{path::Path, sync::Arc};
+
+use super::{CliError, Context, Outcome, Result, args::BranchArgs, term::GREEN};
+use hark_core::{
+    NAME,
+    change::ops,
+    change::request::{ItemChange, Items, Who},
+    change::workspace::Workspace,
+    config::Setting,
+    format::item::{Role, Status},
+    git,
+    history::How,
+    history::branches,
+    history::questions,
+    people::{Person, me_from},
+    plan::{Item, Plan},
+    show::style::{Color, Line, Style},
+    storage::WAIT,
+    text,
+};
+
+/// How a branch is for an item, in words.
+pub(super) fn how(how: How) -> &'static str {
+    match how {
+        How::Name => "named for it",
+        How::Trailer => "a commit's trailer",
+        How::Link => "linked",
+    }
+}
+
+fn said<T>(why: impl Into<String>) -> Result<T> {
+    Err(CliError::Said(why.into()))
+}
+
+pub(super) fn branch(c: &mut Context, args: &BranchArgs) -> Result<Outcome> {
+    let plan = c.valid_plan()?;
+    let words: Vec<&str> = args.words.iter().map(String::as_str).collect();
+    match words.as_slice() {
+        [] => list(c, &plan, args.all),
+        ["link", id] => link(c, &plan, id, None),
+        ["link", id, branch] => link(c, &plan, id, Some(branch)),
+        ["unlink", id] => unlink(c, &plan, id, None),
+        ["unlink", id, branch] => unlink(c, &plan, id, Some(branch)),
+        [id] if !matches!(*id, "link" | "unlink") => {
+            start(c, &plan, ops::item(&plan, id)?, args.start.as_deref(), !args.no_claim)
+        }
+        _ => said(format!("{NAME} branch [ID | link ID [BRANCH] | unlink ID [BRANCH]]")),
+    }
+}
+
+fn succeeds(root: &Path, args: &[&str]) -> bool {
+    git::succeeds(Some(root), args)
+}
+
+fn start(c: &mut Context, plan: &Plan, item: &Item, from: Option<&str>, claims: bool) -> Result<Outcome> {
+    if !item.is_open() {
+        return said(format!(
+            "{} is {}; reopen it first if there's more to do: {NAME} status todo {}",
+            item.id, item.status, item.id
+        ));
+    }
+    let name = name_for(plan, item)?;
+    let exists = succeeds(
+        &plan.root,
+        &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{name}")],
+    );
+    let mut args = vec!["switch"];
+    match (exists, from) {
+        (true, Some(_)) => {
+            return said(format!(
+                "{name} exists already, so --from can't apply; switch to it with: git switch {}",
+                text::quoted(&name)
+            ));
+        }
+        (true, None) => args.push(&name),
+        (false, from) => {
+            args.extend(["--create", &name]);
+            args.extend(from);
+        }
+    }
+    let done = git::run(Some(&plan.root), &args, None)?;
+    if !done.status.success() {
+        return said(format!(
+            "git couldn't switch to {name}: {}",
+            String::from_utf8_lossy(&done.stderr).trim()
+        ));
+    }
+    let how = if exists {
+        "switched to "
+    } else {
+        "created and switched to "
+    };
+    c.out.line(Line::plain(how).with(Style::BOLD, &name))?;
+    // An existing branch was claimed when it was made.
+    if exists || !claims {
+        Ok(Outcome::Fine)
+    } else {
+        claim(c, plan, item)
+    }
+}
+
+/// The new branch's first edits, staged for its first commit: you're assigned, and it's in progress.
+/// Anyone already assigned stays. To the plan as that branch has it, which needn't be the one it was
+/// started from.
+fn claim(c: &mut Context, started_from: &Plan, item: &Item) -> Result<Outcome> {
+    let mut space = Workspace::open(&started_from.root, &c.env, WAIT);
+    let plan = Arc::clone(space.plan());
+    let Some(item) = plan.get(&item.id).filter(|i| i.name() == item.name()) else {
+        return said(format!(
+            "the branch is ready, but {} isn't in the plan on it, so it wasn't claimed",
+            item.id
+        ));
+    };
+    let (id, path) = (item.id.clone(), plan.path(item).to_string_lossy().into_owned());
+    let (assignees, status) = (item.assignees.clone(), item.status);
+    let me = plan.me();
+    let mut done = Vec::new();
+    let clean = git::output(Some(&plan.root), &["status", "--porcelain", "--", &path]).is_ok_and(|s| s.is_empty());
+    let failed = |why: String| CliError::Said(format!("the branch is ready, but {id} couldn't be claimed: {why}"));
+    if let Some(me) = me.as_ref().ok().filter(|me| !assignees.contains(me)) {
+        let who = Who::Change {
+            add: me.to_string().into(),
+            remove: String::new().into(),
+        };
+        let request = ItemChange::People {
+            role: Role::Assignee,
+            who,
+        }
+        .to(Items::from(item));
+        space.apply(&request).map_err(|e| failed(e.to_string()))?;
+        done.push(format!("assigned to {me}"));
+    }
+    if status == Status::Todo {
+        let status = Status::InProgress.word().to_owned();
+        let request = ItemChange::Status {
+            status: status.into(),
+            cascade: false,
+            answers: Vec::new(),
+            on: None,
+        }
+        .to(Items::from(item));
+        space.apply(&request).map_err(|e| failed(e.to_string()))?;
+        done.push("in progress".to_owned());
+    }
+    if !done.is_empty() {
+        // Staged, so the first commit takes it along: left unstaged, a commit that says `Fixes:` this
+        // item would be refused for it. Only when the claim is all that's changed in the file.
+        let staged = clean && succeeds(&plan.root, &["add", "--", &path]);
+        let then = if staged {
+            "staged, for your first commit"
+        } else {
+            "commit it with your first change"
+        };
+        c.out.text(format!("{id} is {}; {then}", done.join(" and ")))?;
+    }
+    if let Err(why) = me {
+        c.out.dim(format!("not assigned to anyone: {why}"))?;
+    }
+    Ok(Outcome::Fine)
+}
+
+fn name_for(plan: &Plan, item: &Item) -> Result<String> {
+    let pattern = plan.config.text(Setting::BranchesPattern).unwrap_or_default();
+    let me = if pattern.contains("{me}") {
+        plan.me().map_or_else(
+            |_| me_from(&*plan.history, Person::default()).handle,
+            |me| me.to_string(),
+        )
+    } else {
+        String::new()
+    };
+    let name = pattern
+        .replace("{id}", &item.id)
+        .replace("{slug}", item.slug())
+        .replace("{me}", &me);
+    // Without a handle, `{me}/` leaves an empty part; drop it rather than make a name git refuses.
+    let name = text::join(name.split('/').filter(|p| !p.is_empty()), "/")
+        .trim_matches('-')
+        .to_owned();
+    if !succeeds(&plan.root, &["check-ref-format", "--branch", &name]) {
+        return said(format!(
+            "'{name}' isn't a name git allows for a branch; check branches.pattern in the config"
+        ));
+    }
+    Ok(name)
+}
+
+fn or_current(plan: &Plan, branch: Option<&str>) -> Result<String> {
+    if let Some(branch) = branch {
+        return Ok(branch.to_owned());
+    }
+    match git::output(Some(&plan.root), &["symbolic-ref", "--quiet", "--short", "HEAD"]) {
+        Ok(name) if !name.trim().is_empty() => Ok(name.trim().to_owned()),
+        _ => said(format!(
+            "you're not on a branch; name the branch: {NAME} branch link ID BRANCH"
+        )),
+    }
+}
+
+fn link(c: &mut Context, plan: &Plan, id: &str, branch: Option<&str>) -> Result<Outcome> {
+    let item = ops::item(plan, id)?;
+    let branch = or_current(plan, branch)?;
+    // A branch here or on a remote; a tag or a commit isn't one, and the link would never show.
+    let is = |kind: &str| {
+        succeeds(
+            &plan.root,
+            &["show-ref", "--verify", "--quiet", &format!("refs/{kind}/{branch}")],
+        )
+    };
+    if !is("heads") && !is("remotes") {
+        return said(format!("there's no branch {branch}"));
+    }
+    let already = if branches::link(&plan.root, &branch, &item.id)? {
+        ""
+    } else {
+        " already"
+    };
+    c.out.text(format!("{branch} is for {}{already}", item.id))?;
+    Ok(Outcome::Fine)
+}
+
+fn unlink(c: &mut Context, plan: &Plan, id: &str, branch: Option<&str>) -> Result<Outcome> {
+    let item = ops::item(plan, id)?;
+    let branch = or_current(plan, branch)?;
+    c.out.text(if branches::unlink(&plan.root, &branch, &item.id)? {
+        format!("{branch} is no longer linked to {}", item.id)
+    } else {
+        format!(
+            "{branch} wasn't linked to {}; only links can be undone, not names or trailers",
+            item.id
+        )
+    })?;
+    Ok(Outcome::Fine)
+}
+
+fn list(c: &mut Context, plan: &Plan, everything: bool) -> Result<Outcome> {
+    let Some(branches) = plan.branches() else {
+        return match plan.history.branches(plan.known()) {
+            Err(why) => said(format!("can't read the branches: {why}")),
+            Ok(_) => said("no branches to read: there's no main branch (set branches.main)"),
+        };
+    };
+    if let Some(problem) = &branches.links_problem {
+        c.out.warning(problem)?;
+    }
+    let shown: Vec<_> = branches
+        .all
+        .iter()
+        .filter(|b| everything || !b.items.is_empty() || b.current)
+        .collect();
+    let window = plan.config.window_days();
+    if shown.is_empty() {
+        c.out.text(format!(
+            "no branch with a commit in the last {window} days is for an item"
+        ))?;
+        return Ok(Outcome::Fine);
+    }
+    let rest = format!(
+        " with a commit in the last {window} days, measured from {}",
+        branches.main
+    );
+    c.out.line(Line::styled(Style::BOLD, "Branches").and(rest))?;
+    c.out.blank()?;
+    let asked = questions::perhaps_done(plan);
+    for branch in shown {
+        let mark = if branch.current {
+            Line::styled(GREEN, "* ")
+        } else {
+            Line::plain("  ")
+        };
+        c.out.line(
+            mark.with(Style::BOLD, &branch.name)
+                .and("  ")
+                .with(Style::DIM, branch.state(&plan.zone)),
+        )?;
+        // An id that looks like one of ours, in a name, may be for an item that isn't.
+        for (item, why) in branch.items.iter().filter_map(|(id, why)| Some((plan.get(id)?, why))) {
+            let row = Line::plain(format!("    {} {}  ", item.id, item.shown()))
+                .with(Style::DIM, format!("{}, {}", item.status, how(*why)));
+            let asks = asked.iter().any(|(i, b)| i.row == item.row && *b == branch.name);
+            let hint = if asks {
+                format!("  merged: done? {NAME} status done {}", item.id)
+            } else {
+                String::new()
+            };
+            c.out.line(row.with(Style::color(Color::Yellow), hint))?;
+        }
+        if branch.items.is_empty() {
+            c.out.dim(format!(
+                "    no item: {NAME} branch link ID {}",
+                text::quoted(&branch.name)
+            ))?;
+        }
+    }
+    Ok(Outcome::Fine)
+}

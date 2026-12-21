@@ -1,0 +1,86 @@
+//! Yes or no.
+
+use super::*;
+
+pub struct Confirm {
+    question: String,
+    detail: String,
+    yes: bool,
+    answer: Accept<bool>,
+}
+
+impl Confirm {
+    /// `answer` is told what they said. Escape is a no.
+    pub fn new(
+        question: impl Into<String>,
+        detail: impl Into<String>,
+        answer: impl FnMut(&mut State, bool) + 'static,
+    ) -> Confirm {
+        let mut answer = answer;
+        let answer = move |state: &mut State, yes| {
+            answer(state, yes);
+            true
+        };
+        Confirm {
+            question: question.into(),
+            detail: detail.into(),
+            yes: true,
+            answer: Box::new(answer),
+        }
+    }
+}
+
+impl Layer for Confirm {
+    fn draw(&mut self, _: &State, canvas: &mut Canvas<'_>) {
+        let (question, detail) = (lines_of(&self.question), lines_of(&self.detail));
+        let wide = WIDE.min(canvas.area().width.saturating_sub(2)).saturating_sub(6);
+        let area = canvas.dialog(WIDE, high(&question, wide) + high(&detail, wide) + 3, "");
+        let theme = canvas.theme;
+        let used = said(canvas, area, question, theme.bold());
+        let rest = Rect {
+            y: area.y + used + 1,
+            height: area.height.saturating_sub(used + 3),
+            ..area
+        };
+        said(canvas, rest, detail, theme.faint());
+        let y = area.bottom().saturating_sub(1);
+        let mut x = area.x;
+        for (word, key, yes) in [
+            (" Yes ", Key(Modifiers::NONE, Code::Char('y')), true),
+            (" No ", Key(Modifiers::NONE, Code::Char('n')), false),
+        ] {
+            let style = if yes == self.yes {
+                theme.strong(theme.raised).bg(theme.accent)
+            } else {
+                Drawn::new().fg(theme.text).bg(theme.lines)
+            };
+            let used = canvas.text(x, y, area.width, word, style);
+            canvas.hit(
+                Rect {
+                    x,
+                    y,
+                    width: used,
+                    height: 1,
+                },
+                Hit::Key(key),
+            );
+            x += used + 2;
+        }
+        canvas.text(x, y, area.right().saturating_sub(x), "y or n", theme.faint());
+    }
+
+    fn key(&mut self, state: &mut State, key: Key) -> Step {
+        let yes = match key {
+            Key(Modifiers::NONE, Code::Char('y')) => true,
+            Key(Modifiers::NONE, Code::Char('n')) | Key::ESCAPE => false,
+            Key::ENTER | Key::SPACE => self.yes,
+            Key::LEFT | Key::RIGHT | Key::TAB | Key::BACK_TAB => {
+                self.yes = !self.yes;
+                return Step::Stay;
+            }
+            _ => return Step::Stay,
+        };
+        (self.answer)(state, yes);
+        Step::Close
+    }
+}

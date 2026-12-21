@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Publish the crates to crates.io at the version in Cargo.toml, each after those it needs. One that's there at
+# that version already is passed over, so this can be run again after a failure partway.
+#
+#     scripts/publish-crates [--dry-run]
+#
+# Needs `cargo login`, or CARGO_REGISTRY_TOKEN.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+CRATES="hark-tasks-core hark-tasks-cli hark-tasks-tui hark-tasks"
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+
+if [ "${1:-}" = --dry-run ]; then
+  # Somewhere new each time: cargo keeps what it unpacked by where it was, so in the same place it would try
+  # the crates against the last run's.
+  fresh=$(mktemp -d)
+  trap 'rm -rf "$fresh"' EXIT
+  cargo publish --workspace --exclude xtask --locked --target-dir "$fresh" "$@"
+  exit
+fi
+
+# Whether crates.io has this crate at this version. 404: it has none. Anything else is no answer.
+is_there() {
+  local found status
+  found=$(mktemp)
+  status=$(curl -sS --retry 3 -o "$found" -w '%{http_code}' "https://index.crates.io/${1:0:2}/${1:2:2}/$1")
+  case "$status" in
+    200) grep -qF "\"vers\":\"$version\"" "$found" ;;
+    404) false ;;
+    *) echo "crates.io answered $status about $1" >&2; exit 1 ;;
+  esac
+}
+
+for crate in $CRATES; do
+  if is_there "$crate"; then
+    echo "$crate $version is on crates.io already"
+  else
+    cargo publish --package "$crate" --locked # and waits until the next one can ask for it
+  fi
+done

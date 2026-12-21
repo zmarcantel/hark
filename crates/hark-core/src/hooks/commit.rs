@@ -1,0 +1,616 @@
+//! The hooks around one commit: offering trailers, checking them, and acting on them.
+
+use std::{
+    collections::{BTreeSet, HashSet},
+    path::Path,
+};
+
+use super::{
+    GUARD, Hook, HookError, Result, Tone, Verdict, ask, ask_if, changes, git_path, names, read_text, reconcile,
+    replaying, trailers, work_out, write_text,
+};
+use crate::{
+    NAME,
+    change::renumber::Filed,
+    config::{self, Config},
+    format::front::Field,
+    format::ids::Ids,
+    format::item::{ItemId, Status},
+    format::parse,
+    git,
+    history::gitlog,
+    plan::report::Problem,
+    plan::{Item, PLAN_DIR, Plan},
+    storage::{Disk, PlanLock, Storage, WAIT},
+    text,
+};
+
+/// What a commit's trailer did to an item.
+struct Did {
+    item: ItemId,
+    /// What the trailer asks for.
+    to: Status,
+    /// The item's status before that commit, and in it.
+    from: Option<Status>,
+    left: Option<Status>,
+}
+
+/// In-progress items listed in the commit template; more is noise.
+const TEMPLATE_LIMIT: usize = 15;
+
+impl Hook<'_> {
+    /// Offer trailers in the commit message editor, every one commented out, so using one is
+    /// uncommenting a line and a quick save uses none. Only when the message is being written in the
+    /// editor: `-m`, merges, squashes and amends already have their message.
+    pub(super) fn prepare_commit_msg(&mut self, message: &Path, source: &str) -> Result<()> {
+        if !matches!(source, "" | "template") || replaying()? {
+            return Ok(());
+        }
+        // Comment lines only vanish under git's default "strip" cleanup; under any other mode the offer
+        // would end up in the commit, so make none.
+        if !matches!(
+            ask_if(&["config", "--get", "commit.cleanup"]).as_str(),
+            "" | "default" | "strip"
+        ) {
+            return Ok(());
+        }
+        // The same setting by its two names: git goes by the one said last.
+        let said = ask_if(&["config", "--get-regexp", "^core\\.comment(char|string)$"]);
+        let char = said
+            .lines()
+            .last()
+            .and_then(|l| l.split_once(' '))
+            .map_or("#", |(_, c)| c)
+            .to_owned();
+        if char == "auto" {
+            return Ok(()); // "auto" picks a character per message; play safe
+        }
+        let lines = template(&self.plan(), &char);
+        if lines.is_empty() {
+            return Ok(());
+        }
+        let text = read_text(message)?;
+        // `git commit --cleanup=whitespace` isn't in the config, but git's own comment says so.
+        if text.contains("will be kept") {
+            return Ok(());
+        }
+        // Above git's own comments, after a blank line, so an uncommented line lands in the trailer
+        // block under whatever subject is typed on the first line.
+        let block = format!("\n{}\n{char}\n", lines.join("\n"));
+        let text = match text.split_once(&format!("\n{char}")) {
+            Some((head, rest)) => format!("{}\n{block}{char}{rest}", head.trim_end_matches('\n')),
+            None => format!("{}\n{block}", text.trim_end_matches('\n')),
+        };
+        write_text(message, &text)
+    }
+
+    /// Check the trailers. Stopping aborts the commit, and git keeps the message for a retry.
+    pub(super) fn commit_msg(&mut self, message: &Path) -> Result<Verdict> {
+        if replaying()? {
+            return Ok(Verdict::Proceed);
+        }
+        match self.check_message(message) {
+            Ok(()) => Ok(Verdict::Proceed),
+            Err(why) => {
+                self.say(Tone::Refused, why.to_string());
+                self.say(
+                    Tone::Note,
+                    format!(
+                        "the commit was not made; to retry with your message: git commit -e -F {}",
+                        message.display()
+                    ),
+                );
+                Ok(Verdict::Stop)
+            }
+        }
+    }
+
+    fn check_message(&self, message: &Path) -> Result<()> {
+        let config = config::load(Some(&Disk::at(&self.root)), self.env).config;
+        let wants = trailers(&read_text(message)?, &config, &Ids::new(config.id_prefix()))?;
+        let staged = !ask(&["diff", "--cached", "--name-only", "--", &self.root.to_string_lossy()])?.is_empty();
+        if wants.is_empty() && !staged {
+            return Ok(());
+        }
+        // Check what is staged, which is what the commit will hold, so unstaged edits can't make a
+        // broken plan look fine. Nothing is written, so a refusal leaves nothing behind.
+        let now = self.plan();
+        let staged_plan = self.plan_at(&now, "")?;
+        let plan = staged_plan.as_ref().unwrap_or(&now);
+        // With no plan file staged, the commit changes nothing there to check.
+        let errors = if staged {
+            plan.full_report().errors()
+        } else {
+            Vec::new()
+        };
+        if !errors.is_empty() {
+            // Only errors this commit adds: one already committed isn't this commit's fault.
+            let before: HashSet<Problem> = self
+                .plan_at(&now, "HEAD")?
+                .as_ref()
+                .unwrap_or(&now)
+                .full_report()
+                .errors()
+                .into_iter()
+                .collect();
+            let new: Vec<Problem> = errors.into_iter().filter(|e| !before.contains(e)).collect();
+            if !new.is_empty() {
+                const SHOWN: usize = 10;
+                let more = if new.len() > SHOWN {
+                    format!("\n  and {} more", new.len() - SHOWN)
+                } else {
+                    String::new()
+                };
+                return Err(HookError::Breaks(
+                    text::join(new.iter().take(SHOWN).map(|e| format!("  {e}")), "\n") + &more,
+                ));
+            }
+        }
+        let wanted = changes(plan, &wants)?;
+        let paths = self.files_of(&wanted);
+        if !paths.is_empty() {
+            let unstaged = ask(&[&["diff", "--name-only", "--"], strs(&paths).as_slice()].concat())?;
+            if !unstaged.is_empty() {
+                return Err(HookError::Unstaged(names(&unstaged)));
+            }
+        }
+        work_out(plan, &wanted).map(drop)
+    }
+
+    fn files_of(&self, wanted: &[(&Item, Status)]) -> Vec<String> {
+        wanted
+            .iter()
+            .map(|(i, _)| i.place.on_disk(&self.root).to_string_lossy().into_owned())
+            .collect()
+    }
+
+    /// Apply the trailers and amend the commit to include the plan update. A post-commit hook can't
+    /// stop the commit, so problems are reported and the plan is left as it was.
+    pub(super) fn post_commit(&mut self) -> Result<()> {
+        if replaying()? {
+            if git_path("CHERRY_PICK_HEAD")?.is_file() && !git_path("rebase-merge")?.is_dir() {
+                self.say_collisions("this cherry-pick");
+            }
+            return Ok(());
+        }
+        if ask(&["log", "-1", "--format=%P"])?.split_whitespace().count() > 1 {
+            // A merge that stopped on a conflict ends with this commit, and post-merge never runs.
+            return self.post_merge(false);
+        }
+        if let Err(why) = self.act_on_commit() {
+            self.say(Tone::Warn, format!("{why}; the commit stands without the plan update"));
+        }
+        Ok(())
+    }
+
+    fn act_on_commit(&mut self) -> Result<()> {
+        let config = config::load(Some(&Disk::at(&self.root)), self.env).config;
+        let ids = Ids::new(config.id_prefix());
+        let message = ask(&["log", "-1", "--format=%B"])?;
+        let reverted: Vec<&str> = gitlog::reverts(&message).collect();
+        if !reverted.is_empty() {
+            // What each marked done is worked out before the plan is held.
+            let did = reverted
+                .iter()
+                .flat_map(|sha| self.did(sha, &config, &ids))
+                .filter(|did| did.to == Status::Done);
+            let finished: Vec<ItemId> = did
+                .filter(|did| did.from != Some(Status::Done))
+                .map(|did| did.item)
+                .collect();
+            let held = Disk::at(&self.root).hold(WAIT)?;
+            self.reopen(&finished, &held)?;
+            self.say_collisions("this revert");
+            return Ok(());
+        }
+        let wants = trailers(&message, &config, &ids)?;
+        if wants.is_empty() {
+            return Ok(());
+        }
+        // Held until it's in the commit, so that nobody's edit goes in with it.
+        let held = Disk::at(&self.root).hold(WAIT)?;
+        let plan = self.plan();
+        let wanted = changes(&plan, &wants)?;
+        let Some(amended) = self.put_in_commit(&plan, &wanted, &held)? else {
+            return Ok(());
+        };
+        let summary = text::join(
+            wanted.iter().map(|(item, status)| format!("{} {status}", item.id)),
+            ", ",
+        );
+        if amended {
+            self.say(Tone::Done, format!("{summary}; added to this commit"));
+        } else {
+            self.say(
+                Tone::Warn,
+                format!("{summary}; the files are changed, but amending the commit failed"),
+            );
+        }
+        Ok(())
+    }
+
+    /// Make the changes in the plan's files, all or none, and amend the commit with them: whether that
+    /// worked, or None if there was nothing to change.
+    fn put_in_commit(&self, plan: &Plan, wanted: &[(&Item, Status)], held: &PlanLock) -> Result<Option<bool>> {
+        if wanted.is_empty() {
+            return Ok(None);
+        }
+        // An item whose file holds changes the last commit doesn't: amending it in would take them
+        // along. commit-msg checks this too, but `--no-verify` skips that.
+        let paths = self.files_of(wanted);
+        let changed = ask(&[&["diff", "--name-only", "HEAD", "--"], strs(&paths).as_slice()].concat())?;
+        if !changed.is_empty() {
+            return Err(HookError::Uncommitted(names(&changed)));
+        }
+        let change = work_out(plan, wanted)?;
+        if change.is_empty() {
+            return Ok(None);
+        }
+        change.apply(plan, held)?;
+        // `--only`: anything else staged, as `git commit FILE` leaves it, stays staged. A signed commit
+        // is signed again.
+        let signed = ask(&["cat-file", "commit", "HEAD"])?
+            .lines()
+            .take_while(|l| !l.is_empty())
+            .any(|l| l.starts_with("gpgsig"));
+        let mut amend = git::command(None)?;
+        amend
+            .args(["commit", "--amend", "--no-edit", "--no-verify", "--quiet"])
+            .args(signed.then_some("-S"));
+        amend
+            .args(["--only", "--"])
+            .args(change.files.keys().map(|place| place.on_disk(&self.root)))
+            .env(GUARD, "1");
+        Ok(Some(amend.status().is_ok_and(|s| s.success())))
+    }
+
+    /// What a commit's trailers say it did, to which items here: the ids are read as they were in it.
+    fn did(&self, commit: &str, config: &Config, ids: &Ids) -> Vec<Did> {
+        let message = ask_if(&["log", "-1", "--format=%B", commit]);
+        let wants = trailers(&message, config, ids).unwrap_or_default();
+        let wants: Vec<(ItemId, Status)> = wants.into_iter().filter_map(|w| Some((w.item, w.status?))).collect();
+        let asked: Vec<(&str, ItemId)> = wants.iter().map(|(id, _)| (commit, id.clone())).collect();
+        let files = gitlog::files_with(&self.top, PLAN_DIR, ids, &asked).unwrap_or_default();
+        let plan = self.plan();
+        let status = |rev: &str, id: &ItemId, files: &[String]| -> Option<Status> {
+            let [file] = files else { return None };
+            let held = ask(&["show", &format!("{rev}:{PLAN_DIR}/tasks/{}", ids.place(id, file))]).ok()?;
+            Status::parse(parse::split(&held).ok()?.0.get(Field::Status)?.as_str()?)
+        };
+        let did = wants.iter().zip(&files).filter_map(|((id, to), files)| {
+            let item = plan.names().meant(id, files)?;
+            Some(Did {
+                item,
+                to: *to,
+                from: status(&format!("{commit}^"), id, files),
+                left: status(commit, id, files),
+            })
+        });
+        did.collect()
+    }
+
+    /// After `git commit --amend`: what the trailers of the commit that it replaces did, and the new one's
+    /// don't say, is put back as it was before.
+    pub(super) fn amended(&mut self, before: &str) -> Result<()> {
+        if replaying()? {
+            return Ok(());
+        }
+        let config = config::load(Some(&Disk::at(&self.root)), self.env).config;
+        let ids = Ids::new(config.id_prefix());
+        let said: HashSet<ItemId> = self
+            .did("HEAD", &config, &ids)
+            .into_iter()
+            .map(|did| did.item)
+            .collect();
+        let undo: Vec<Did> = self
+            .did(before, &config, &ids)
+            .into_iter()
+            .filter(|did| !said.contains(&did.item))
+            .collect();
+        if undo.is_empty() {
+            return Ok(());
+        }
+        let held = Disk::at(&self.root).hold(WAIT)?;
+        let plan = self.plan();
+        // Only what that commit changed, and nobody has since.
+        let was = |did: &Did| did.from.filter(|from| *from != did.to && did.left == Some(did.to));
+        let wanted = undo
+            .iter()
+            .filter_map(|did| Some((plan.get(&did.item).filter(|i| i.status == did.to)?, was(did)?)));
+        let wanted: Vec<(&Item, Status)> = wanted.collect();
+        let each = text::join(
+            wanted
+                .iter()
+                .map(|(item, status)| format!("{} is back to {status}", item.id)),
+            "; ",
+        );
+        match self.put_in_commit(&plan, &wanted, &held) {
+            Ok(None) => {}
+            Ok(Some(true)) => self.say(Tone::Done, format!("{each}: the commit no longer says otherwise")),
+            Ok(Some(false)) => self.say(
+                Tone::Warn,
+                format!("{each}; the files are changed, but amending the commit failed"),
+            ),
+            Err(why) => {
+                let which = text::join(wanted.iter().map(|(i, _)| &i.id), ", ");
+                self.say(
+                    Tone::Warn,
+                    format!("{why}; the commit no longer says that it changed {which}, so check their status"),
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// After a rebase: git runs no check on a message that was changed in one, so say what it claims to have
+    /// finished and hasn't.
+    pub(super) fn say_unfinished(&mut self, olds: &[String], news: &[String]) -> Result<()> {
+        let config = config::load(Some(&Disk::at(&self.root)), self.env).config;
+        let ids = Ids::new(config.id_prefix());
+        let messages = |commits: &[String]| -> Result<Vec<String>> {
+            let input: String = commits.iter().flat_map(|c| [c, "\n"]).collect();
+            let format = format!("--format={}%x00", gitlog::TRAILERS_FORMAT);
+            let said = git::output_with_input(
+                None,
+                &["log", "--no-walk=unsorted", "--stdin", &format],
+                Some(input.as_bytes()),
+            )?;
+            Ok(said.split(gitlog::RECORD).map(|m| m.trim().to_owned()).collect())
+        };
+        let finishes = |message: &str| -> Vec<ItemId> {
+            let wants = trailers(&format!("x\n\n{message}\n"), &config, &ids).unwrap_or_default();
+            wants
+                .into_iter()
+                .filter(|w| w.status == Some(Status::Done))
+                .map(|w| w.item)
+                .collect()
+        };
+        let mut added: Vec<ItemId> = Vec::new();
+        for (old, new) in messages(olds)?
+            .iter()
+            .zip(&messages(news)?)
+            .filter(|(old, new)| old != new)
+        {
+            let before = finishes(old);
+            added.extend(finishes(new).into_iter().filter(|id| !before.contains(id)));
+        }
+        if added.is_empty() {
+            return Ok(());
+        }
+        let plan = self.plan();
+        let mut open: Vec<&ItemId> = added
+            .iter()
+            .filter_map(|id| plan.get(id))
+            .filter(|i| i.is_open())
+            .map(|i| &i.id)
+            .collect();
+        open.dedup();
+        if !open.is_empty() {
+            let (which, all) = (text::join(&open, ", "), text::join(&open, " "));
+            self.say(
+                Tone::Warn,
+                format!("a commit you reworded now says it finishes {which}, which a rebase doesn't do: {NAME} status done {all}"),
+            );
+        }
+        Ok(())
+    }
+
+    /// Before a push: whether what would go out has two items of one id that aren't there already.
+    pub(super) fn pre_push(&mut self, pushing: &str) -> Result<Verdict> {
+        let mut doubled: BTreeSet<String> = BTreeSet::new();
+        for line in pushing.lines() {
+            let mut words = line.split(' ');
+            let (_, Some(local), _, remote) = (
+                words.next(),
+                words.next(),
+                words.next(),
+                words.next().unwrap_or_default(),
+            ) else {
+                continue;
+            };
+            let is_none = |sha: &str| sha.bytes().all(|b| b == b'0');
+            if is_none(local) {
+                continue; // a branch being deleted
+            }
+            let pairs = |rev: &str| -> Result<BTreeSet<String>> {
+                let groups = reconcile::collisions(gitlog::tree_blobs(rev, &self.top, PLAN_DIR)?.keys());
+                Ok(groups
+                    .into_iter()
+                    .map(|(id, files)| format!("{id}: {}", text::join(files.iter().map(Filed::name), " and ")))
+                    .collect())
+            };
+            let found = pairs(local)?;
+            // What the remote has already: the branch as it is there, or for a new branch, the commits it starts
+            // from that are on a remote.
+            let there = if found.is_empty() {
+                BTreeSet::new()
+            } else if is_none(remote) {
+                let boundary = ask(&["rev-list", "--boundary", local, "--not", "--remotes"])?;
+                let mut there = BTreeSet::new();
+                for base in boundary.lines().filter_map(|l| l.strip_prefix('-')) {
+                    there.extend(pairs(base).unwrap_or_default());
+                }
+                there
+            } else {
+                pairs(remote).unwrap_or_default()
+            };
+            doubled.extend(found.difference(&there).cloned());
+        }
+        if doubled.is_empty() {
+            return Ok(Verdict::Proceed);
+        }
+        let all = text::join(doubled.iter().take(10).map(|d| format!("  {d}")), "\n");
+        let what = "two items have one id in what you're pushing, and nothing was pushed";
+        self.say(Tone::Refused, format!("{what}:\n{all}"));
+        let how = format!(
+            "commit the renumbering if it's staged, or give the one that isn't pushed another id: {NAME} renumber <file>"
+        );
+        self.say(Tone::Note, how);
+        Ok(Verdict::Stop)
+    }
+
+    /// A revert undoes a commit, so the work that commit finished is unfinished again. The plan change
+    /// was amended into that commit, so the revert has usually put the status back already; if not, as
+    /// when the status was set in another commit, set it here, and say so either way.
+    fn reopen(&mut self, finished: &[ItemId], held: &PlanLock) -> Result<()> {
+        let mut ids: Vec<&ItemId> = Vec::new();
+        finished.iter().for_each(|id| {
+            if !ids.contains(&id) {
+                ids.push(id)
+            }
+        });
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let plan = self.plan();
+        let still_done = ids
+            .iter()
+            .filter_map(|i| plan.get(i))
+            .filter(|i| i.status == Status::Done);
+        let still_done: Vec<(&Item, Status)> = still_done.map(|i| (i, Status::InProgress)).collect();
+        match self.put_in_commit(&plan, &still_done, held) {
+            Err(why) => {
+                let first = still_done.first().map(|(i, _)| i.id.as_str()).unwrap_or_default();
+                let how = format!("{NAME} status in-progress {first}");
+                self.say(
+                    Tone::Warn,
+                    format!("{why}; this reverts the commit that finished it, so reopen it: {how}"),
+                );
+                return Ok(());
+            }
+            Ok(Some(false)) => {
+                let which = text::join(still_done.iter().map(|(i, _)| &i.id), ", ");
+                self.say(
+                    Tone::Warn,
+                    format!("{which} reopened, but amending the commit failed; the files are changed"),
+                );
+                return Ok(());
+            }
+            Ok(_) => {}
+        }
+        let after = self.plan();
+        let back = |id: &&ItemId| match after.get(id)?.status {
+            Status::InProgress => Some(format!("{id} is back in progress")),
+            Status::Todo => Some(format!("{id} is back to todo")),
+            _ => None,
+        };
+        let reopened: Vec<String> = ids.iter().filter_map(back).collect();
+        if !reopened.is_empty() {
+            let them = if reopened.len() == 1 { "it" } else { "them" };
+            self.say(
+                Tone::Done,
+                format!("{}: this reverts the commit that finished {them}", reopened.join("; ")),
+            );
+        }
+        Ok(())
+    }
+
+    /// A revert can undo a renumbering along with what it was committed with, which gives two items one
+    /// id again, and a cherry-pick can bring an item whose id is taken. Git runs no check on either, so it's said here, with how to put it right.
+    fn say_collisions(&mut self, what: &str) {
+        for error in self.plan().duplicates() {
+            self.say(Tone::Warn, format!("after {what}, two items share an id: {error}"));
+        }
+    }
+}
+
+fn strs(all: &[String]) -> Vec<&str> {
+    all.iter().map(String::as_str).collect()
+}
+
+/// The trailers to offer, in sections, all commented out:
+///
+/// ```text
+/// Suggested    for the items this branch is for: Starts if not started, else Refs
+/// Possible     the other step for them: Fixes, to finish one with this commit
+/// Your other work in progress, to finish with Fixes (everyone's, when hark can't tell you)
+/// ```
+///
+/// The names are the plan's: whichever trailer sets each status.
+fn template(plan: &Plan, char: &str) -> Vec<String> {
+    let trailers = plan.config.trailers();
+    let named = |effect: Option<Status>, fallback: &str| {
+        text::capitalized(
+            trailers
+                .iter()
+                .find(|(_, e)| *e == effect)
+                .map_or(fallback, |(name, _)| name),
+        )
+    };
+    let (start, done, mention) = (
+        named(Some(Status::InProgress), "starts"),
+        named(Some(Status::Done), "fixes"),
+        named(None, "refs"),
+    );
+    let offered = plan.config.flag(config::Setting::BranchesTrailer);
+    let branch = plan.branches().filter(|_| offered).and_then(|b| b.current());
+    let for_branch: Vec<&Item> = branch
+        .into_iter()
+        .flat_map(|b| b.items.keys())
+        .filter_map(|i| plan.get(i))
+        .filter(|i| i.is_open())
+        .collect();
+    let me = plan.me().ok();
+    let mine = |it: &Item| me.as_ref().is_none_or(|me| !it.involves(me).is_empty());
+    let started = plan
+        .in_order()
+        .filter(|i| i.status == Status::InProgress && !i.is_milestone());
+    let others: Vec<&Item> = started
+        .filter(|i| mine(i) && !for_branch.iter().any(|b| b.row == i.row))
+        .collect();
+    if for_branch.is_empty() && others.is_empty() {
+        return Vec::new();
+    }
+    let mentions = text::join(
+        trailers
+            .iter()
+            .filter(|(_, e)| e.is_none())
+            .map(|(n, _)| format!("{}:", text::capitalized(n))),
+        " and ",
+    );
+    let mentions = if mentions.is_empty() {
+        ".".to_owned()
+    } else {
+        format!(", {mentions} only mention it.")
+    };
+    let mut lines = vec![format!(
+        "{char} {NAME}: uncomment the lines you want. {done}: marks an item done, {start}: in progress{mentions}"
+    )];
+    if let Some(branch) = branch.filter(|_| !for_branch.is_empty()) {
+        lines.extend([
+            char.to_owned(),
+            format!("{char} Suggested, for this branch ({}):", branch.name),
+        ]);
+        for item in &for_branch {
+            let trailer = if item.status == Status::Todo { &start } else { &mention };
+            lines.extend([
+                format!("{char}   {}", item.shown()),
+                format!("{char} {trailer}: {}", item.id),
+            ]);
+        }
+        lines.extend([char.to_owned(), format!("{char} Possible, if this commit finishes it:")]);
+        lines.extend(for_branch.iter().map(|i| format!("{char} {done}: {}", i.id)));
+    }
+    if !others.is_empty() {
+        let heading = match (me.is_some(), for_branch.is_empty()) {
+            (true, _) => "Your other work in progress",
+            (false, false) => "Other work in progress",
+            (false, true) => "Work in progress",
+        };
+        lines.extend([char.to_owned(), format!("{char} {heading}:")]);
+        for item in others.iter().take(TEMPLATE_LIMIT) {
+            // The title goes on its own line: a trailer holds ids only, so a typo can't slip through.
+            lines.extend([
+                format!("{char}   {}", item.shown()),
+                format!("{char} {done}: {}", item.id),
+            ]);
+        }
+        if others.len() > TEMPLATE_LIMIT {
+            lines.push(format!(
+                "{char} … and {} more in progress: {NAME} next",
+                others.len() - TEMPLATE_LIMIT
+            ));
+        }
+    }
+    lines
+}

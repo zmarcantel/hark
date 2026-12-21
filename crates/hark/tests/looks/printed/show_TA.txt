@@ -1,0 +1,6 @@
+exit 0
+‹32›● T0000A  How loud?‹0›  ‹35›decision‹0›
+    ‹2›decision, done, .plan/tasks/000/T0000A-x.md‹0›
+    in: T00001 Record
+    due: 2026-12-18 (from T00001)
+    ‹2›finished 2026-12-04‹0›

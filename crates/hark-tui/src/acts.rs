@@ -1,0 +1,591 @@
+//! The changes a key makes to an item. Each is built by `ops` and applied through `State`, so that it goes
+//! through the same checks as a command's.
+
+use std::{cell::RefCell, rc::Rc};
+
+use super::{
+    body::BodyEditor,
+    dialogs::{Ask, Choose, Confirm, Pick},
+    forms::{ItemBox, NewForm, PickItem},
+    item::ItemScreen,
+    state::{Outside, State, Want},
+};
+use hark_core::{
+    change::Change,
+    change::ops::{self, Part, words},
+    change::request::{Done, ItemChange, Items, Question, Reply, Request, Who},
+    format::item::{ItemId, Role, Status},
+    keys::{Edit, Global},
+    people::PEOPLE_FILE,
+    plan::{Item, Plan},
+    storage::files,
+    text,
+};
+
+/// Do what a key asks to the item the cursor is on.
+pub fn act(state: &mut State, edit: Edit, current: Option<ItemId>) {
+    match edit {
+        Edit::Undo => state.undo(),
+        Edit::Redo => state.redo(),
+        Edit::Go => go(state),
+        Edit::New => new(state, current),
+        _ => {
+            let plan = state.plan().clone();
+            match current.as_ref().and_then(|i| plan.get(i)) {
+                Some(item) => on_item(state, edit, &plan, item),
+                None => state.warn("Select an item first."),
+            }
+        }
+    }
+}
+
+/// What changes the item the cursor is on.
+fn on_item(state: &mut State, edit: Edit, plan: &Plan, item: &Item) {
+    match edit {
+        Edit::Status => status(state, plan, item),
+        Edit::Body => BodyEditor::open(state, &item.id),
+        Edit::InEditor => match ops::text_of(plan, item, &Part::File) {
+            Ok(text) => state.wants.push(Want::Edit(Outside {
+                item: item.id.clone(),
+                name: item.name().to_owned(),
+                original: text.clone(),
+                text,
+            })),
+            Err(why) => state.error(format!("Can't edit {}: {why}", item.id)),
+        },
+        Edit::Title => retitle(state, item),
+        Edit::Drop => {
+            let items = Items::from(item);
+            ask(
+                state,
+                format!("Drop {}: why?", item.id),
+                "",
+                "Recorded under ## Notes.",
+                move |reason| Some(ItemChange::Drop { reason: reason.into() }.to(items.clone())),
+            );
+        }
+        Edit::Duplicate => {
+            let items = Items::from(item);
+            ask(
+                state,
+                format!("{} is a duplicate of", item.id),
+                "",
+                "An id, like T00003. This one is dropped, and what requires it requires that.",
+                move |of| (!of.is_empty()).then(|| ItemChange::Duplicate { of: of.into() }.to(items.clone())),
+            );
+        }
+        Edit::Move => move_under(state, plan, item),
+        Edit::Require => {
+            let items = Items::from(item);
+            ask(
+                state,
+                format!("{} requires", item.id),
+                "",
+                "One or more ids, like T00003 T00005.",
+                move |on| (!on.is_empty()).then(|| ItemChange::Require { on: on.into() }.to(items.clone())),
+            );
+        }
+        Edit::Unrequire => unrequire(state, plan, item),
+        Edit::Estimate => estimate(state, item),
+        Edit::Due => {
+            let (items, due) = (Items::from(item), item.due.map(|d| d.to_string()).unwrap_or_default());
+            ask(
+                state,
+                format!("Due date for {}", item.id),
+                &due,
+                "Like 2027-02-26. Empty to clear.",
+                move |date| {
+                    let date = (!date.trim().is_empty()).then(|| date.into());
+                    Some(ItemChange::Due { date }.to(items.clone()))
+                },
+            );
+        }
+        Edit::Labels => {
+            let (items, had) = (Items::from(item), item.labels.clone());
+            ask(
+                state,
+                format!("Labels for {}", item.id),
+                &had.join(" "),
+                "Separated by spaces.",
+                move |typed| {
+                    let (add, remove) = difference(&had, &words(typed));
+                    let any = !add.is_empty() || !remove.is_empty();
+                    any.then(|| {
+                        ItemChange::Labels {
+                            add: add.into(),
+                            remove: remove.into(),
+                        }
+                        .to(items.clone())
+                    })
+                },
+            );
+        }
+        Edit::Assign => choose(state, item, Role::Assignee),
+        Edit::People => people(state, item),
+        Edit::Watch => watch(state, item),
+        // Done without an item, before this.
+        Edit::Undo | Edit::Redo | Edit::Go | Edit::New => {}
+    }
+}
+
+/// What was added to a list and what was taken out, to be asked for as that: so that what someone else
+/// adds or takes out meanwhile isn't undone by it.
+fn difference(had: &[String], wanted: &[String]) -> (String, String) {
+    let without = |some: &[String], others: &[String]| text::join(some.iter().filter(|s| !others.contains(s)), " ");
+    (without(wanted, had), without(had, wanted))
+}
+
+/// Ask for a line of text and for the change it means, if any. One that's refused leaves the dialog open,
+/// with the text as it was typed and the reason showing. Left as it was, it asks for nothing: what it
+/// showed may no longer be what's there.
+fn ask(
+    state: &mut State,
+    prompt: String,
+    value: &str,
+    hint: &str,
+    request: impl Fn(&str) -> Option<Request> + 'static,
+) {
+    let shown = value.to_owned();
+    state.open(Ask::new(prompt, value, hint, move |state, typed| {
+        let typed = typed.trim();
+        if !shown.is_empty() && typed == shown {
+            return true;
+        }
+        request(typed).is_none_or(|r| state.apply(&r).is_some())
+    }));
+}
+
+// -- status ----------------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum To {
+    Status(Status),
+    /// Done, with everything under it.
+    All,
+}
+
+fn status(state: &mut State, plan: &Plan, item: &Item) {
+    let settable = [Status::Todo, Status::InProgress, Status::Done];
+    let mut options: Vec<(To, String)> = settable.map(|s| (To::Status(s), s.word().to_owned())).into();
+    if !plan.open_children(item).is_empty() {
+        options.push((To::All, "done, with everything under it".to_owned()));
+    }
+    let items = Items::from(item);
+    state.open(Pick::new(
+        format!("Status of {}", item.id),
+        options,
+        Some(&To::Status(item.status)),
+        move |state, to| {
+            let (status, cascade) = match to {
+                To::Status(status) => (status, false),
+                To::All => (Status::Done, true),
+            };
+            set_status(
+                state,
+                ItemChange::Status {
+                    status: (status.word().to_owned()).into(),
+                    cascade,
+                    answers: Vec::new(),
+                    on: None,
+                }
+                .to(items.clone()),
+            );
+        },
+    ));
+}
+
+/// Set a status, asking first for the answer to each decision that needs one. Nothing is written until
+/// all are answered; leaving any of them leaves everything as it was.
+fn set_status(state: &mut State, request: Request<'static>) {
+    if let Some(Reply::Question(Question::Answers(decisions))) = state.apply(&request) {
+        ask_next(state, request, decisions, Vec::new());
+    }
+}
+
+fn ask_next(state: &mut State, request: Request<'static>, waiting: Vec<ItemId>, answers: Vec<(String, String)>) {
+    let Some(next) = waiting.get(answers.len()).cloned() else {
+        return set_status(state, request.answered(answers));
+    };
+    let plan = state.plan().clone();
+    let Some(decision) = plan.get(&next) else {
+        return state.warn(format!("{next} is gone, so nothing was changed."));
+    };
+    let name = decision.name().to_owned();
+    let place = if waiting.len() > 1 {
+        format!("Decision {} of {}. ", answers.len() + 1, waiting.len())
+    } else {
+        String::new()
+    };
+    let about = ops::question(&plan, decision);
+    let about = if about.is_empty() {
+        about
+    } else {
+        format!("{about}\n\n")
+    };
+    let hint = format!("{about}{place}What was decided? It goes under ## Outcome.");
+    let ask = Ask::new(format!("{next}  {}", decision.title), "", hint, move |state, typed| {
+        let said = !typed.trim().is_empty();
+        if said {
+            let answers = answers.iter().cloned().chain([(name.clone(), typed)]).collect();
+            ask_next(state, request.clone(), waiting.clone(), answers);
+        }
+        said
+    });
+    state.open(ask.or_say("Nothing changed."));
+}
+
+// -- where it is, and what it's called ----------------------------------------------------------------
+
+fn retitle(state: &mut State, item: &Item) {
+    let (id, name, had) = (item.id.clone(), item.name().to_owned(), item.title.clone());
+    state.open(Ask::new(
+        format!("Title of {id}"),
+        &item.title,
+        "The filename stays as it is.",
+        move |state, title| {
+            if title.trim() == had {
+                return true;
+            }
+            let request = |links| Request::Title {
+                item: name.clone().into(),
+                title: title.clone().into(),
+                was: Some(had.clone().into()),
+                links,
+            };
+            let Some(reply) = state.apply(&request(None)) else {
+                return false;
+            };
+            if let Reply::Question(Question::Links(linking)) = reply {
+                let question = format!("Update the links in {} too?", text::join(linking, ", "));
+                let detail = format!("They show it as [{id}: {had}]. The files they point to stay the same.");
+                let either = [request(Some(false)), request(Some(true))];
+                state.open(Confirm::new(question, detail, move |state, yes| {
+                    either
+                        .get(usize::from(yes))
+                        .into_iter()
+                        .for_each(|r| drop(state.apply(r)));
+                }));
+            }
+            true
+        },
+    ));
+}
+
+/// What a new or moved item is likeliest to go under: these, then the open milestones.
+fn parents(plan: &Plan, first: impl IntoIterator<Item = Option<ItemId>>) -> Vec<ItemId> {
+    let milestones = plan
+        .in_order()
+        .filter(|i| i.is_milestone() && i.is_open())
+        .map(|i| i.id.clone());
+    first
+        .into_iter()
+        .flatten()
+        .chain(milestones)
+        .filter(|i| plan.get(i).is_some())
+        .collect()
+}
+
+fn move_under(state: &mut State, plan: &Plan, item: &Item) {
+    let inside = plan.descendants(item);
+    let mut suggested = parents(plan, [item.parent.clone()]);
+    suggested.retain(|i| {
+        plan.get(i)
+            .is_some_and(|i| i.row != item.row && !inside.contains(&i.row))
+    });
+    let found = ItemBox::new(plan, suggested, item.parent.as_ref());
+    let (id, items) = (item.id.clone(), Items::from(item));
+    let hint = "↑↓ choose · enter moves it · empty takes it to the top";
+    let pick = PickItem::new(state, format!("Move {id} under"), hint, found, move |state, parent| {
+        state
+            .apply(
+                &ItemChange::Move {
+                    under: (parent.map(|p| p.to_string())).map(Into::into),
+                }
+                .to(items.clone()),
+            )
+            .is_some()
+    });
+    state.open(pick);
+}
+
+/// `:`, then an item's id, or words from it: open it. As in Vim, where `:` takes a line number.
+fn go(state: &mut State) {
+    let hint = "An item's id, or words from its title, labels, or text · ↑↓ choose · enter opens it";
+    state.open(PickItem::new(
+        state,
+        "Go to".to_owned(),
+        hint,
+        ItemBox::of_all(),
+        |state, typed| {
+            let Some(typed) = typed else { return true };
+            let typed = typed.trim_start_matches(':').trim();
+            let id = state.plan().canonical(typed);
+            if let Some(id) = id.as_ref().filter(|i| state.plan().get(i).is_some()) {
+                state.open(ItemScreen::new(id));
+                return true;
+            }
+            let said = id.map_or_else(|| typed.to_owned(), |i| i.to_string());
+            let archived = state.plan().archived().contains_key(said.as_str());
+            state.warn(match said.as_str() {
+                id if archived => format!("{id} is archived."),
+                id if state.plan().has_file(id) => {
+                    format!(
+                        "{id}'s file has errors, so it can't be opened: {} lists them.",
+                        state.key_for(Global::Problems)
+                    )
+                }
+                id => format!("No item {id}."),
+            });
+            false
+        },
+    ));
+}
+
+fn new(state: &mut State, current: Option<ItemId>) {
+    let plan = state.plan().clone();
+    let here = current.as_ref().and_then(|i| plan.get(i));
+    let parent = here.map(|i| i.id.clone()).or_else(|| state.root.clone());
+    let suggested = parents(
+        &plan,
+        [current.clone(), here.and_then(|i| i.parent.clone()), state.root.clone()],
+    );
+    state.open(NewForm::new(
+        ItemBox::new(&plan, suggested, parent.as_ref()),
+        |state, item| {
+            let Some(reply) = state.apply(&Request::New((vec![item]).into())) else {
+                return false;
+            };
+            if let Reply::Done(Done {
+                change: Change { created, .. },
+                ..
+            }) = &reply
+                && let Some(id) = created.first()
+            {
+                state.open(ItemScreen::new(id));
+            }
+            true
+        },
+    ));
+}
+
+// -- what it needs ---------------------------------------------------------------------------------
+
+fn unrequire(state: &mut State, plan: &Plan, item: &Item) {
+    let (id, items) = (item.id.clone(), Items::from(item));
+    if item.requires.is_empty() {
+        return state.tell(format!("{id} requires nothing."));
+    }
+    let said = |r: &ItemId| {
+        plan.get(r)
+            .map_or_else(|| r.to_string(), |i| format!("{r}  {}", i.title))
+    };
+    let options = item.requires.iter().map(|r| (r.clone(), said(r))).collect();
+    state.open(Pick::new(
+        format!("Remove a requirement from {id}"),
+        options,
+        None,
+        move |state, target| {
+            state.apply(
+                &ItemChange::Unrequire {
+                    on: target.to_string().into(),
+                }
+                .to(items.clone()),
+            );
+        },
+    ));
+}
+
+fn estimate(state: &mut State, item: &Item) {
+    let items = Items::from(item);
+    let had = item.estimate.as_ref().map(|e| match &e.raw_remaining {
+        Some(left) => format!("{}/{left}", e.raw_total),
+        None => e.raw_total.clone(),
+    });
+    let hint = "total, total/remaining, or /remaining: like 3d, 3d/1d4h, /4h. Empty to clear.";
+    ask(
+        state,
+        format!("Estimate for {}", item.id),
+        &had.unwrap_or_default(),
+        hint,
+        move |typed| {
+            Some(
+                ItemChange::Estimate {
+                    total: Some(typed.into()),
+                    remaining: None,
+                }
+                .to(items.clone()),
+            )
+        },
+    );
+}
+
+// -- people ----------------------------------------------------------------------------------------
+
+/// Whether there's anyone to choose.
+fn anyone(state: &mut State) -> bool {
+    let any = state.plan().people.as_ref().is_some_and(|p| !p.is_empty());
+    if !any {
+        state.warn(format!(
+            "No one is defined yet: add people to .plan/{PEOPLE_FILE} first."
+        ));
+    }
+    any
+}
+
+fn people(state: &mut State, item: &Item) {
+    if !anyone(state) {
+        return;
+    }
+    let some = |who: &[hark_core::format::item::Handle]| {
+        if who.is_empty() {
+            "nobody".to_owned()
+        } else {
+            text::join(who, ", ")
+        }
+    };
+    let options = vec![
+        (Role::Owner, format!("Owner: {}", some(item.owner.as_slice()))),
+        (Role::Assignee, format!("Assignees: {}", some(&item.assignees))),
+        (Role::Watcher, format!("Watchers: {}", some(&item.watchers))),
+    ];
+    let id = item.id.clone();
+    state.open(Pick::new(
+        format!("People on {id}"),
+        options,
+        None,
+        move |state, role| {
+            let plan = state.plan().clone();
+            plan.get(&id).into_iter().for_each(|item| choose(state, item, role));
+        },
+    ));
+}
+
+fn choose(state: &mut State, item: &Item, role: Role) {
+    if !anyone(state) {
+        return;
+    }
+    let (word, had) = match role {
+        Role::Owner => ("Owner", item.owner.as_slice()),
+        Role::Watcher => ("Watchers", item.watchers.as_slice()),
+        _ => ("Assignees", item.assignees.as_slice()),
+    };
+    let had: Vec<String> = had.iter().map(ToString::to_string).collect();
+    let (id, items) = (item.id.clone(), Items::from(item));
+    let before = had.clone();
+    let choose = Choose::new(
+        state,
+        format!("{word} of {id}"),
+        &had,
+        role == Role::Owner,
+        move |state, who| {
+            if who == before {
+                return;
+            }
+            let items = items.clone();
+            if role == Role::Owner {
+                state.apply(
+                    &ItemChange::Owner {
+                        who: (who.first().cloned()).map(Into::into),
+                    }
+                    .to(items),
+                );
+                return;
+            }
+            let (add, remove) = difference(&before, &who);
+            if !add.is_empty() || !remove.is_empty() {
+                state.apply(
+                    &ItemChange::People {
+                        role,
+                        who: Who::Change {
+                            add: add.into(),
+                            remove: remove.into(),
+                        },
+                    }
+                    .to(items),
+                );
+            }
+        },
+    );
+    state.open(choose);
+}
+
+fn watch(state: &mut State, item: &Item) {
+    let me = match state.me() {
+        Ok(me) => me,
+        Err(why) => return state.warn(format!("Can't watch: {why}")),
+    };
+    let (add, remove) = if item.watchers.contains(&me) {
+        (String::new(), hark_core::people::ME.to_owned())
+    } else {
+        (hark_core::people::ME.to_owned(), String::new())
+    };
+    state.apply(
+        &ItemChange::People {
+            role: Role::Watcher,
+            who: Who::Change {
+                add: add.into(),
+                remove: remove.into(),
+            },
+        }
+        .to(Items::from(item)),
+    );
+}
+
+// -- an editor of their own ------------------------------------------------------------------------
+
+/// Edit the whole file in $EDITOR, which has the terminal while it runs: `run` sees to that. If what it
+/// gives back is refused, say why and offer it again, so that nothing written is lost.
+pub fn outside(state: &mut State, what: &Outside) {
+    let written = match (state.edit)(&what.text, &what.item, ".md") {
+        Ok(written) => written,
+        Err(why) => return state.error(why.to_string()),
+    };
+    if written.text == what.original {
+        written.done();
+        return state.tell("No change.");
+    }
+    let write = |text: &str, was: &str| Request::Write {
+        item: what.name.as_str().into(),
+        part: Part::File,
+        text: text.to_owned().into(),
+        was: Some(was.to_owned().into()),
+        create: false,
+    };
+    let (why, text, original) = match state.try_apply(&write(&written.text, &what.original)) {
+        Ok(Reply::Question(Question::Versions { both, theirs })) => {
+            let why = "The file changed while you edited it, in the same places. Both versions are marked, to choose between.";
+            (why.to_owned(), both, theirs)
+        }
+        Ok(_) => return written.done(),
+        Err(why) => (why, written.text.clone(), what.original.clone()),
+    };
+    let (item, name, written) = (
+        what.item.clone(),
+        what.name.clone(),
+        Rc::new(RefCell::new(Some(written))),
+    );
+    state.open(Confirm::new(
+        "That edit was refused. Edit again?",
+        why,
+        move |state, yes| {
+            let Some(file) = written.borrow_mut().take() else {
+                return;
+            };
+            if yes {
+                file.done();
+                state.wants.push(Want::Edit(Outside {
+                    item: item.clone(),
+                    name: name.clone(),
+                    original: original.clone(),
+                    text: text.clone(),
+                }));
+                return;
+            }
+            let path = file.path.display().to_string();
+            match files::write_own(&file.path, text.as_bytes()) {
+                Ok(()) => state.warn(format!("Nothing written; your text is in {path}")),
+                Err(e) => state.error(format!("Nothing written, and your text can't be kept in {path}: {e}")),
+            }
+        },
+    ));
+}

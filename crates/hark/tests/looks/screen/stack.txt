@@ -1,0 +1,66 @@
+ hark                                        Whole plan
+ Whole plan   1-8 views, / search, ctrl+p commands, ? keys
+ 1 For me   2 Now   3 Outline   4 Browse   5 Stack   6 Gantt   7 Decisions   8 Coverage
+───────────────────────────────────────────━━━━━━━──────────────────────────────────────────────────
+ Step 1  4                           Step 2  1
+ ◐ T00003  Write it down             ○ T00004  Check what was written
+ ○ T00005  Which ink?
+ ○ T00007  Read it aloud
+ ○ T00009  Tidy the desk, the shel…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ? Keys  z Root here  . Hide done  / Search  s Status  n New  e Edit  E $EDITOR         ^p commands
+
+......aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+cddddddddddccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecccccccccccccccccccccccccccccccccccccccccc
+fggfffffffffggffffffggffffffffffggfffffffffgghhhhhfffggffffffffggffffffffffffggfffffffffffffffffffff
+iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiihhhhhhhiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
+jjjjjjjgggffffffffffffffffffffffffffjjjjjjjgggffffffffffffffffffffffffffffffffffffffffffffffffffffff
+fkkkkkkkkkkkkkkkkkkkkkkkffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+lllllllllllllllllllllllllllllllllllfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+a.aaaaaaa.aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaa.aaaaaaaaa.aaaaaa.aaaaaaa.aaaaaaaaaaaaaaaaa..aaaaaaaaaa
+. Rgb(255, 166, 43) on Rgb(36, 47, 56) BOLD
+a Rgb(224, 224, 224) on Rgb(36, 47, 56) NONE
+b Rgb(224, 224, 224) on Rgb(36, 47, 56) BOLD
+c Rgb(224, 224, 224) on Rgb(28, 31, 35) NONE
+d Rgb(224, 224, 224) on Rgb(28, 31, 35) BOLD
+e Rgb(142, 149, 156) on Rgb(28, 31, 35) NONE
+f Rgb(224, 224, 224) on Rgb(18, 20, 22) NONE
+g Rgb(142, 149, 156) on Rgb(18, 20, 22) NONE
+h Rgb(255, 166, 43) on Rgb(18, 20, 22) BOLD
+i Rgb(46, 59, 69) on Rgb(18, 20, 22) NONE
+j Rgb(142, 149, 156) on Rgb(18, 20, 22) BOLD
+k Rgb(255, 166, 43) on Rgb(18, 20, 22) NONE
+l Rgb(224, 224, 224) on Rgb(107, 74, 26) NONE

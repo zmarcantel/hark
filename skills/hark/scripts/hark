@@ -1,0 +1,100 @@
+#!/bin/sh
+# Runs the hark this skill was released with. The first time, it downloads that version's wheel from
+# PyPI, as `wheels` beside this script names it, checks the wheel's sha256 against the one written
+# there, and keeps the program from inside it in a cache. After that it only runs it.
+#
+# HARK_CACHE: where to keep it (default: $XDG_CACHE_HOME/hark, or ~/.cache/hark).
+#
+# First, take out of PATH what isn't a whole path, for everything run from here on: with `.` there, a
+# cloned repository's own `curl` or `unzip` would be run.
+whole=
+rest=$PATH:
+while [ -n "$rest" ]; do
+  dir=${rest%%:*}
+  rest=${rest#*:}
+  case "$dir" in /*) whole="$whole${whole:+:}$dir" ;; esac
+done
+PATH=${whole:-/usr/bin:/bin}
+export PATH
+
+fail() {
+  echo "hark (the skill's): $*" >&2
+  exit 127
+}
+
+# The directory of this script, through a symlink to it.
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case "$link" in /*) self=$link ;; *) self=${self%/*}/$link ;; esac
+done
+here=$(cd "${self%/*}" && pwd -P) || fail "can't find where it's kept"
+pins="$here/wheels"
+
+case "$(uname -s)" in
+  Darwin) system=macos ;;
+  Linux) system=linux ;;
+  MINGW* | MSYS* | CYGWIN*) system=windows ;;
+  *) fail "no wheel for $(uname -s)" ;;
+esac
+case "$(uname -m)" in
+  x86_64 | amd64) machine=x86_64 ;;
+  arm64 | aarch64) if [ "$system" = linux ]; then machine=aarch64; else machine=arm64; fi ;;
+  *) fail "no wheel for $(uname -m)" ;;
+esac
+platform="$system-$machine"
+
+version=
+sum=
+url=
+while read -r name first second; do
+  case "$name" in
+    version) version=$first ;;
+    "$platform") sum=$first url=$second ;;
+  esac
+done <"$pins" || fail "can't read $pins"
+[ -n "$version" ] || fail "this copy of the skill isn't pinned to a release of hark yet: see $pins"
+[ -n "$sum" ] && [ -n "$url" ] || fail "hark $version has no wheel for $platform"
+
+exe=
+[ "$system" = windows ] && exe=.exe
+cache=${HARK_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/hark}
+program="$cache/$version-$sum/hark$exe"
+if [ ! -x "$program" ]; then
+  mkdir -p "$cache" || fail "can't make $cache"
+  work=$(mktemp -d "$cache/.download.XXXXXX") || fail "can't make a directory in $cache"
+  trap 'rm -rf "$work"' EXIT
+  echo "hark: fetching hark $version for $platform, once" >&2
+  wheel="$work/hark.whl"
+  if command -v curl >/dev/null 2>&1; then
+    curl --fail --silent --show-error --location --proto '=https,file' --tlsv1.2 -o "$wheel" "$url"
+  elif command -v wget >/dev/null 2>&1; then
+    wget --quiet --https-only -O "$wheel" "$url"
+  else
+    fail "needs curl or wget to fetch $url"
+  fi || fail "couldn't fetch $url"
+  if command -v sha256sum >/dev/null 2>&1; then
+    got=$(sha256sum "$wheel")
+  elif command -v shasum >/dev/null 2>&1; then
+    got=$(shasum -a 256 "$wheel")
+  else
+    fail "needs sha256sum or shasum to check what it fetched"
+  fi
+  [ "${got%% *}" = "$sum" ] || fail "what $url gave isn't what was released: its sha256 is ${got%% *}, not $sum"
+  member="hark_tasks-$version.data/scripts/hark$exe"
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -p "$wheel" "$member" >"$work/hark$exe"
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -I -c 'import sys, zipfile; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]))' \
+      "$wheel" "$member" >"$work/hark$exe"
+  else
+    fail "needs unzip or python3 to open the wheel"
+  fi || fail "the wheel has no $member"
+  [ -s "$work/hark$exe" ] || fail "the wheel has no $member"
+  chmod 755 "$work/hark$exe"
+  # Renamed into place, so it's there whole or not at all; another session fetching at once puts the same.
+  mkdir -p "${program%/*}" && mv -f "$work/hark$exe" "$program" || fail "can't keep it in $cache"
+  rm -rf "$work"
+  trap - EXIT
+fi
+exec "$program" "$@"

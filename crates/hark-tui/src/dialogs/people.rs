@@ -1,0 +1,193 @@
+//! People.
+
+use super::*;
+
+/// Choose people by handle, with everyone whose handle, name, or username starts with what's being
+/// typed listed under it. `me` is you.
+pub struct Choose {
+    prompt: String,
+    typed: Typed,
+    choices: Choices,
+    feedback: Line,
+    me: Option<Handle>,
+    single: bool,
+    accept: Accept<Vec<String>>,
+}
+
+/// Everyone whose handle, name, or username starts like this, and who that is.
+pub fn people_like(state: &State, start: &str) -> Vec<(String, String)> {
+    let found = state.plan().people.iter().flat_map(|p| p.like(start));
+    found.map(|f| (f.person.handle.clone(), f.hint())).collect()
+}
+
+impl Choose {
+    pub fn new(
+        state: &State,
+        prompt: impl Into<String>,
+        current: &[String],
+        single: bool,
+        accept: impl FnMut(&mut State, Vec<String>) + 'static,
+    ) -> Choose {
+        let mut accept = accept;
+        let accept = move |state: &mut State, who| {
+            accept(state, who);
+            true
+        };
+        let typed = Typed::line(&current.join(" "));
+        let me = state.me().ok();
+        let mut out = Choose {
+            prompt: prompt.into(),
+            typed,
+            choices: Choices::default(),
+            feedback: Line::default(),
+            me,
+            single,
+            accept: Box::new(accept),
+        };
+        out.look(state);
+        out
+    }
+
+    /// The word being typed, as a handle is written, and those before it.
+    fn words(&self) -> (String, Vec<String>) {
+        let text = self.typed.text();
+        let mut words: Vec<String> = text.split_whitespace().map(str::to_owned).collect();
+        let last = if text.ends_with(' ') { None } else { words.pop() };
+        (last.unwrap_or_default().trim_start_matches('@').to_lowercase(), words)
+    }
+
+    fn look(&mut self, state: &State) {
+        let (start, there) = self.words();
+        let mut found = Vec::new();
+        if let Some(me) = self
+            .me
+            .as_ref()
+            .filter(|m| ME.starts_with(&start) && !there.iter().any(|w| w == ME || w == m.as_str()))
+        {
+            let label = state
+                .plan()
+                .people
+                .as_ref()
+                .and_then(|p| p.get(me))
+                .map_or_else(|| me.to_string(), |p| p.label());
+            found.push((ME.to_owned(), format!("you, {label}")));
+        }
+        found.extend(
+            people_like(state, &start)
+                .into_iter()
+                .filter(|(h, _)| !there.contains(h)),
+        );
+        self.choices.set(found);
+        self.check(state, false);
+    }
+
+    /// The handles typed, or None and why not. A half-typed last word isn't a mistake until enter.
+    fn check(&mut self, state: &State, entering: bool) -> Option<Vec<String>> {
+        let wrong = |said: String| Line::styled(Style::WARN, said);
+        let text = self.typed.text();
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let mut handles: Vec<String> = Vec::new();
+        for (n, word) in words.iter().enumerate() {
+            let mut word = word.trim_start_matches('@').to_lowercase();
+            if word == ME {
+                let Some(me) = &self.me else {
+                    self.feedback = wrong("can't tell who 'me' is: add your git email to people.yml".to_owned());
+                    return None;
+                };
+                word = me.to_string();
+            }
+            if !state.plan().people.as_ref().is_some_and(|p| p.contains(&word)) {
+                let typing = !entering && !text.ends_with(' ') && !self.choices.is_empty() && n + 1 == words.len();
+                self.feedback = if typing {
+                    Line::dim("tab picks the highlighted one")
+                } else {
+                    wrong(format!("no one called {word} in people.yml"))
+                };
+                return None;
+            }
+            if !handles.contains(&word) {
+                handles.push(word);
+            }
+        }
+        if self.single && handles.len() > 1 {
+            self.feedback = wrong("just one".to_owned());
+            return None;
+        }
+        self.feedback = if handles.is_empty() {
+            Line::dim("empty: nobody")
+        } else {
+            Line::default()
+        };
+        Some(handles)
+    }
+}
+
+impl Layer for Choose {
+    fn typing(&self) -> bool {
+        true
+    }
+
+    fn draw(&mut self, _: &State, canvas: &mut Canvas<'_>) {
+        let area = canvas.dialog(WIDE, 1 + self.choices.height() + 4, &self.prompt);
+        let theme = canvas.theme;
+        self.typed
+            .draw_line(canvas, Rect { height: 1, ..area }, 0, true, "a handle, or me");
+        let list = Rect {
+            y: area.y + 1,
+            height: self.choices.height().min(area.height.saturating_sub(1)),
+            ..area
+        };
+        self.choices.draw(canvas, list, 1);
+        canvas.line(area.x, list.bottom() + 1, area.width, self.feedback.clone());
+        let what = if self.single { "one handle" } else { "like ana ben" };
+        let hint = format!("{what} · tab completes, ↑↓ choose · enter sets · empty clears");
+        canvas.text(area.x, list.bottom() + 3, area.width, &hint, theme.faint());
+    }
+
+    fn key(&mut self, state: &mut State, key: Key) -> Step {
+        match key {
+            Key::ESCAPE => return Step::Close,
+            Key::ENTER => {
+                if let Some(handles) = self.check(state, true) {
+                    (self.accept)(state, handles);
+                    return Step::Close;
+                }
+            }
+            Key::TAB => {
+                if let Some(chosen) = self.choices.chosen().map(str::to_owned) {
+                    let (_, mut words) = self.words();
+                    words.push(chosen);
+                    self.typed
+                        .replace_all(&format!("{}{}", words.join(" "), if self.single { "" } else { " " }));
+                    self.look(state);
+                }
+            }
+            _ if self.choices.moved(key) => {}
+            _ => {
+                let before = self.typed.text();
+                self.typed.key(key);
+                if self.typed.text() != before {
+                    self.look(state);
+                }
+            }
+        }
+        Step::Stay
+    }
+
+    fn click(&mut self, state: &mut State, hit: &Hit) -> Step {
+        match hit {
+            Hit::Text { column, .. } => self.typed.pointed_at(0, *column),
+            Hit::Row { row, .. } => {
+                self.choices.clicked(*row);
+                return self.key(state, Key::TAB);
+            }
+            _ => {}
+        }
+        Step::Stay
+    }
+
+    fn paste(&mut self, state: &mut State, text: &str) {
+        self.typed.insert(text);
+        self.look(state);
+    }
+}

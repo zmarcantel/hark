@@ -1,0 +1,67 @@
+ hark           T00004 — task
+ ○ T00004  Check what was written  blocked b…
+ T00003, T00005  1d/1d  ink
+ in: T00001 Record
+ assigned ana, ben
+ due 2026-12-18 (from T00001)
+
+ Links
+
+ • Requires: T00003, T00005
+
+
+
+
+
+
+──────────────────────────────────────────────
+ Requires
+ ◐ T00003  Write it down  overdue 2026-12-15
+ ○ T00005  Which ink?  decision  @ben
+
+ Unblocks
+ none
+ ? Keys  esc Back  [ Needs        ^p commands
+
+......aaaaaaaaaabbbbbbbbbbbbbaaaaaaaaaaaaaaaaa
+cccccccccccccccccccccccccccccccccccddddddddddc
+cddddddddddddddcceeeeecceeeccccccccccccccccccc
+cccccccccccccccccccccccccccccccccccccccccccccc
+cfffffffffffffffffcccccccccccccccccccccccccccc
+ceeeeeeeeeeeeeeeeeeeeeeeeeeeeccccccccccccccccc
+gggggggggggggggggggggggggggggggggggggggggggggg
+ghhhhhgggggggggggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggggggggggggggggggg
+giiggggggggggjjjjjjggjjjjjjggggggggggggggggggg
+gggggggggggggggggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggggggggggggggggggg
+kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk
+gllllllllggggggggggggggggggggggggggggggggggggg
+gmmmmmmmmmmmmmmmmmmmmmmmggnnnnnnnnnnnnnnnnnngg
+gggggggggggggggggggggggooooooooggppppggggggggg
+gggggggggggggggggggggggggggggggggggggggggggggg
+gllllllllggggggggggggggggggggggggggggggggggggg
+gqqqqggggggggggggggggggggggggggggggggggggggggg
+a.aaaaaaa...aaaaaaa.aaaaaaaaaaaaaa..aaaaaaaaaa
+. Rgb(255, 166, 43) on Rgb(36, 47, 56) BOLD
+a Rgb(224, 224, 224) on Rgb(36, 47, 56) NONE
+b Rgb(224, 224, 224) on Rgb(36, 47, 56) BOLD
+c Rgb(224, 224, 224) on Rgb(28, 31, 35) NONE
+d Rgb(255, 92, 122) on Rgb(28, 31, 35) NONE
+e Rgb(142, 149, 156) on Rgb(28, 31, 35) NONE
+f Rgb(168, 133, 255) on Rgb(28, 31, 35) NONE
+g Rgb(224, 224, 224) on Rgb(18, 20, 22) NONE
+h Rgb(255, 166, 43) on Rgb(18, 20, 22) BOLD
+i Rgb(74, 168, 240) on Rgb(18, 20, 22) NONE
+j Rgb(74, 168, 240) on Rgb(18, 20, 22) UNDERLINED
+k Rgb(46, 59, 69) on Rgb(18, 20, 22) NONE
+l Rgb(224, 224, 224) on Rgb(18, 20, 22) BOLD
+m Rgb(255, 166, 43) on Rgb(18, 20, 22) NONE
+n Rgb(255, 92, 122) on Rgb(18, 20, 22) BOLD
+o Rgb(229, 122, 208) on Rgb(18, 20, 22) NONE
+p Rgb(168, 133, 255) on Rgb(18, 20, 22) NONE
+q Rgb(142, 149, 156) on Rgb(18, 20, 22) NONE

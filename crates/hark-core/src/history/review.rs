@@ -1,0 +1,129 @@
+//! What a line of work did to the plan since it left the main line: the problems it adds, for `check --new`,
+//! and every item it changes, for `review`.
+
+use thiserror::Error;
+
+use crate::{
+    history::HistoryError,
+    history::questions,
+    history::since::{self, SinceError},
+    plan::Plan,
+    plan::report::{Problem, Report, new_errors},
+    text,
+};
+
+#[derive(Debug, Error)]
+pub enum ReviewError {
+    #[error(transparent)]
+    History(#[from] HistoryError),
+    #[error(transparent)]
+    Since(#[from] SinceError),
+    #[error("there's no main branch to compare with; name one: --against BRANCH")]
+    NoMain,
+    #[error("{0}: no such branch or commit")]
+    NoSuch(String),
+    #[error("{0} and {1} have no commit in common")]
+    Apart(String, String),
+}
+
+type Result<T> = std::result::Result<T, ReviewError>;
+
+/// Where some work left another line, and what that's called.
+#[derive(Debug, Clone)]
+pub struct Left {
+    /// The other line, as it was given or is known: `main`, `origin/main`.
+    pub name: String,
+    /// The last commit that both have.
+    pub at: String,
+}
+
+impl Left {
+    pub fn short(&self) -> &str {
+        text::slice_to(&self.at, 7)
+    }
+}
+
+/// A branch, a commit or a tag, by its commit; a branch only a remote has too.
+pub(crate) fn commit_of(plan: &Plan, name: &str) -> Result<String> {
+    let history = &*plan.history;
+    let found = history.resolve(name)?.or(history.resolve(&format!("origin/{name}"))?);
+    found.ok_or_else(|| ReviewError::NoSuch(name.to_owned()))
+}
+
+/// Where `from` left the main line, or another that's named.
+pub fn left(plan: &Plan, from: &str, against: Option<&str>) -> Result<Left> {
+    plan.history.resolve(from)?; // with no history, that's what to say
+    let (name, tip) = match against {
+        Some(name) => (name.to_owned(), commit_of(plan, name)?),
+        None => {
+            let main = plan.history.main_line(plan.known()).ok_or(ReviewError::NoMain)?;
+            (main.name, main.last)
+        }
+    };
+    let at = plan
+        .history
+        .merge_base(&tip, from)?
+        .ok_or_else(|| ReviewError::Apart(name.clone(), from.to_owned()))?;
+    Ok(Left { name, at })
+}
+
+/// The plan as it was at a point.
+pub fn plan_at(plan: &Plan, point: &str) -> Result<Plan> {
+    Ok(plan.with_overlay(&plan.history.plan_at(point)?))
+}
+
+/// All that `check` tells of a plan.
+pub fn problems(plan: &Plan) -> Report {
+    // The second is git at work, and waits for nothing of the first's.
+    let (mut report, history) = rayon::join(|| plan.full_report(), || questions::report(plan));
+    report.extend(history);
+    report
+}
+
+/// The errors and warnings that one plan has and another didn't.
+#[derive(Debug, Default, serde::Serialize)]
+pub struct Added {
+    pub errors: Vec<Problem>,
+    pub warnings: Vec<Problem>,
+}
+
+pub fn added(before: &Report, after: &Report) -> Added {
+    Added {
+        errors: new_errors(&before.errors(), &after.errors()),
+        warnings: new_errors(&before.warnings(), &after.warnings()),
+    }
+}
+
+/// What a branch changes in the plan, from where it left the main line.
+#[derive(Debug, serde::Serialize)]
+pub struct Review {
+    pub branch: String,
+    pub commit: String,
+    pub against: String,
+    pub left_at: String,
+    pub changes: since::ChangesSince,
+    pub problems: Added,
+}
+
+pub fn review(plan: &Plan, branch: &str, against: Option<&str>) -> Result<Review> {
+    let commit = commit_of(plan, branch)?;
+    // The one that's checked out, by its name.
+    let current = || plan.branches()?.all.iter().find(|b| b.current).map(|b| b.name.clone());
+    let branch = if branch == "HEAD" {
+        current().unwrap_or_else(|| branch.to_owned())
+    } else {
+        branch.to_owned()
+    };
+    let left = left(plan, &commit, against)?;
+    let changes = since::every_change(plan, &left.at, &commit)?;
+    let (before, after) = rayon::join(|| plan_at(plan, &left.at), || plan_at(plan, &commit));
+    let problems = added(&problems(&before?), &problems(&after?));
+    Ok(Review {
+        branch,
+        commit,
+        against: left.name,
+        left_at: left.at,
+        changes,
+        problems,
+    })
+}

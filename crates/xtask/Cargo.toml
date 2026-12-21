@@ -1,0 +1,15 @@
+[package]
+name = "xtask"
+description = "Work on hark that isn't hark: the README's pictures, and timing a big plan"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+hark-core.workspace = true
+hark-tui.workspace = true
+ratatui.workspace = true
+
+[lints]
+workspace = true

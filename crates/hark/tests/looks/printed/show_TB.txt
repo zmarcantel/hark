@@ -1,0 +1,4 @@
+exit 0
+T0000B  Find a desk
+    ‹2›archived, done, .plan/archive/000/T0000B-x.md‹0›
+    to work with it again: hark unarchive T0000B

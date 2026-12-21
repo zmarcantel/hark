@@ -1,0 +1,49 @@
+exit 0
+{
+  "id": "T00004",
+  "title": "Check what was written",
+  "kind": "task",
+  "status": "todo",
+  "parent": "T00001",
+  "labels": [
+    "ink"
+  ],
+  "owner": null,
+  "assignees": [
+    "ana",
+    "ben"
+  ],
+  "watchers": [],
+  "requires": [
+    "T00003",
+    "T00005"
+  ],
+  "duplicate": null,
+  "blocked_by": [
+    "T00003",
+    "T00005"
+  ],
+  "ready": false,
+  "estimate": {
+    "total": "1d",
+    "total_hours": 8.0,
+    "left_hours": 8.0,
+    "over": false
+  },
+  "children_estimate": null,
+  "due": "2026-12-18",
+  "due_from": "T00001",
+  "overdue": true,
+  "started": null,
+  "finished": null,
+  "children": [],
+  "path": ".plan/tasks/000/T00004-x.md",
+  "archived": false,
+  "blocks": [],
+  "ancestors": [
+    "T00001"
+  ],
+  "branches": [],
+  "commits": [],
+  "body": "\n# T00004: Check what was written\n\n## Links\n\n- Requires: [T00003](T00003-x.md), [T00005](T00005-x.md)\n"
+}

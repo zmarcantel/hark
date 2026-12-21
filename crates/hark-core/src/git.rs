@@ -1,0 +1,230 @@
+//! Running git. Every git command hark runs goes through here, so that what keeps a cloned
+//! repository from having its own programs run is in one place.
+
+use std::{
+    ffi::OsStr,
+    fs,
+    io::{self, Write},
+    path::{Path, PathBuf},
+    process::{Command, Output, Stdio},
+    sync::OnceLock,
+};
+
+use thiserror::Error;
+
+use crate::{NAME, storage::files, storage::programs};
+
+/// git looks for a repository in the directory it runs in, and one needs only a few ordinary files,
+/// which a clone can bring along anywhere in it. Its config then names programs for git to run. With
+/// this, git uses such a repository only if it's told to by name, as no command here does.
+const SAFELY: [&str; 2] = ["-c", "safe.bareRepository=explicit"];
+
+/// What a person has set for git to say to them, put back to what it says to a program.
+const PLAINLY: [&str; 10] = [
+    "-c",
+    "i18n.logOutputEncoding=UTF-8",
+    "-c",
+    "core.abbrev=auto",
+    "-c",
+    "trailer.separators=:",
+    "-c",
+    "color.ui=false",
+    "-c",
+    "log.showSignature=false",
+];
+
+#[derive(Debug, Error)]
+pub enum GitError {
+    #[error("{0} holds HEAD and objects/, which would make git take it for a repository")]
+    Posing(PathBuf),
+    #[error("can't run git: {0}")]
+    Missing(#[source] io::Error),
+    #[error("this isn't in a git repository")]
+    Outside,
+    #[error("{}", if stderr.is_empty() { format!("git {command} failed") } else { stderr.clone() })]
+    Failed { command: String, stderr: String },
+}
+
+/// Whether git would take a directory for a repository by what's in it, not by a .git/ in it, which a
+/// clone can't bring. Git before 2.38 doesn't know the setting above.
+pub(crate) fn looks_like_repository(directory: &Path) -> bool {
+    let has = |name| fs::symlink_metadata(directory.join(name)).is_ok();
+    has("HEAD") && !has(".git") && (has("objects") || has("commondir"))
+}
+
+/// A git command in `top`, or in the current directory, ready to be run or added to.
+pub fn command(top: Option<&Path>) -> Result<Command, GitError> {
+    static GIT: OnceLock<Option<PathBuf>> = OnceLock::new();
+    let found = GIT.get_or_init(|| programs::on_path("git")).as_ref();
+    let nowhere = || GitError::Missing(io::Error::new(io::ErrorKind::NotFound, "it isn't on PATH"));
+    let mut git = programs::command(found.ok_or_else(nowhere)?);
+    git.args(SAFELY).args(PLAINLY);
+    // `git status` saves what it learned if it can, and a commit that someone makes meanwhile fails.
+    git.env("GIT_OPTIONAL_LOCKS", "0");
+    if let Some(top) = top {
+        if looks_like_repository(top) {
+            return Err(GitError::Posing(top.to_owned()));
+        }
+        git.arg("-C").arg(top);
+    }
+    Ok(git)
+}
+
+/// Run a git command, with `input` on its stdin, and give back everything it said, however it ended.
+pub fn run(top: Option<&Path>, args: &[&str], input: Option<&[u8]>) -> Result<Output, GitError> {
+    let mut git = command(top)?;
+    git.args(args);
+    finish(git, input)
+}
+
+fn finish(mut git: Command, input: Option<&[u8]>) -> Result<Output, GitError> {
+    git.stdout(Stdio::piped()).stderr(Stdio::piped());
+    git.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() });
+    let mut child = git.spawn().map_err(GitError::Missing)?;
+    let stdin = child.stdin.take();
+    std::thread::scope(|scope| {
+        // From a thread of its own: git may fill its output before it has read all of this.
+        if let (Some(mut stdin), Some(input)) = (stdin, input) {
+            scope.spawn(move || stdin.write_all(input));
+        }
+        child.wait_with_output().map_err(GitError::Missing)
+    })
+}
+
+/// What a git command prints. An error, with what it said, if it fails.
+pub fn output(top: Option<&Path>, args: &[&str]) -> Result<String, GitError> {
+    output_with_input(top, args, None)
+}
+
+pub(crate) fn output_with_input(top: Option<&Path>, args: &[&str], input: Option<&[u8]>) -> Result<String, GitError> {
+    output_with_env(top, args, input, &[])
+}
+
+/// `output_with_input`, with these variables in git's environment.
+pub(crate) fn output_with_env(
+    top: Option<&Path>,
+    args: &[&str],
+    input: Option<&[u8]>,
+    env: &[(&str, &OsStr)],
+) -> Result<String, GitError> {
+    let mut git = command(top)?;
+    git.args(args).envs(env.iter().copied());
+    let done = finish(git, input)?;
+    if !done.status.success() {
+        let stderr = String::from_utf8_lossy(&done.stderr).trim().to_owned();
+        if stderr.starts_with("fatal: not a git repository") {
+            return Err(GitError::Outside);
+        }
+        return Err(GitError::Failed {
+            command: args.first().copied().unwrap_or_default().to_owned(),
+            stderr,
+        });
+    }
+    Ok(String::from_utf8(done.stdout).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()))
+}
+
+/// Whether a git command succeeds.
+pub fn succeeds(top: Option<&Path>, args: &[&str]) -> bool {
+    run(top, args, None).is_ok_and(|done| done.status.success())
+}
+
+/// The top of the repository the current directory is in; None outside one.
+pub(crate) fn current_toplevel() -> Option<PathBuf> {
+    let top = output(None, &["rev-parse", "--show-toplevel"]).ok()?;
+    Some(PathBuf::from(top.trim_end_matches('\n')))
+}
+
+/// The top of the repository that a directory is in.
+pub fn toplevel(directory: &Path) -> Result<PathBuf, GitError> {
+    Ok(PathBuf::from(
+        output(Some(directory), &["rev-parse", "--show-toplevel"])?.trim_end_matches(['\r', '\n']),
+    ))
+}
+
+/// The files that git may read `user.email` from, found without running git: only for noticing that one
+/// has changed, so one that's missed costs a stale name until something else does.
+pub(crate) fn config_files(root: &Path, home: Option<&Path>, xdg: Option<&Path>) -> Vec<PathBuf> {
+    let yours = home.map(|h| h.join(".gitconfig"));
+    let other = xdg
+        .map(Path::to_owned)
+        .or_else(|| home.map(|h| h.join(".config")))
+        .map(|c| c.join("git/config"));
+    [yours, other, common_dir(root).map(|g| g.join("config"))]
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
+/// The directory that git keeps a clone in, which its worktrees share, found without running git.
+fn common_dir(root: &Path) -> Option<PathBuf> {
+    let dot_git = root.ancestors().map(|a| a.join(".git")).find(|g| g.exists())?;
+    if dot_git.is_dir() {
+        return Some(dot_git);
+    }
+    // In a worktree it's a file that names this worktree's directory, which names the shared one.
+    let said = std::fs::read_to_string(&dot_git).ok()?;
+    let directory = dot_git.parent()?.join(said.strip_prefix("gitdir: ")?.trim_end());
+    let common = std::fs::read_to_string(directory.join("commondir")).ok()?;
+    Some(directory.join(common.trim_end()))
+}
+
+/// Have git pass over what's only there while a change is made, in this clone: else `git add -A` at the wrong
+/// moment commits it. If that can't be, nothing is lost but that.
+pub(crate) fn exclude_locally(root: &Path, pattern: &str) {
+    let Some(exclude) = common_dir(root).map(|g| g.join("info/exclude")) else {
+        return;
+    };
+    let said = match std::fs::read_to_string(&exclude) {
+        Ok(said) => said,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(_) => return,
+    };
+    if said.lines().any(|l| l == pattern) || files::is_symlink(&exclude) {
+        return;
+    }
+    let gap = if said.is_empty() || said.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    let _ = files::write_own(&exclude, format!("{said}{gap}{pattern}\n").as_bytes());
+}
+
+/// `.git/hark/`, in the clone's common git directory, so its worktrees share it.
+pub(crate) fn cache_dir(top: &Path) -> Result<PathBuf, GitError> {
+    let common = output(Some(top), &["rev-parse", "--git-common-dir"])?;
+    Ok(top.join(common.trim_end_matches('\n')).join(NAME)) // what git says alone, if absolute
+}
+
+/// That, and the sha of a commit, in one call.
+pub(crate) fn cache_dir_and(top: &Path, commit: &str) -> Result<(PathBuf, String), GitError> {
+    let said = output(Some(top), &["rev-parse", "--git-common-dir", commit])?;
+    let (common, sha) = said.trim_end_matches('\n').rsplit_once('\n').unwrap_or_default();
+    Ok((top.join(common).join(NAME), sha.to_owned()))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use std::fs;
+
+    use super::*;
+
+    #[test]
+    fn what_git_would_take_for_a_repository() {
+        for (holds, posing) in [
+            (&["HEAD", "objects"][..], true),
+            (&["HEAD", "commondir"], true),
+            (&["HEAD"], false),
+            (&["objects", "commondir"], false),
+            (&["HEAD", "objects", ".git"], false),
+            (&[], false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            holds
+                .iter()
+                .for_each(|name| fs::write(dir.path().join(name), "").unwrap());
+            assert_eq!(looks_like_repository(dir.path()), posing, "{holds:?}");
+        }
+    }
+}

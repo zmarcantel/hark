@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 857 324" font-family="Menlo, 'DejaVu Sans Mono', Consolas, monospace" font-size="14">
+<rect width="100%" height="100%" fill="#121416"/>
+<text x="8.4" y="32" fill="#8e959c" textLength="151.2" xml:space="preserve">$ hark show T00006</text>
+<text x="8.4" y="50" fill="#ffa62b" textLength="310.8" xml:space="preserve">◐ T00006  Download queue with retries</text>
+<text x="336.0" y="50" fill="#8e959c" textLength="42.0" xml:space="preserve">1d/3d</text>
+<text x="394.8" y="50" fill="#a885ff" textLength="33.6" xml:space="preserve">@ana</text>
+<text x="445.2" y="50" fill="#8e959c" textLength="58.8" xml:space="preserve">offline</text>
+<text x="42.0" y="68" fill="#8e959c" textLength="604.8" xml:space="preserve">task, in-progress, .plan/tasks/000/T00006-download-queue-with-retries.md</text>
+<text x="0.0" y="86" fill="#e0e0e0" textLength="856.8" xml:space="preserve">     in: T00005 Listen offline                                                                        </text>
+<text x="0.0" y="104" fill="#e0e0e0" textLength="856.8" xml:space="preserve">     estimate: 1d left of 3d                                                                          </text>
+<text x="0.0" y="122" fill="#e0e0e0" textLength="856.8" xml:space="preserve">     due: 2027-01-08 (from T00005)                                                                    </text>
+<text x="42.0" y="140" fill="#8e959c" textLength="151.2" xml:space="preserve">started 2026-12-15</text>
+<text x="0.0" y="158" fill="#e0e0e0" textLength="856.8" xml:space="preserve">     people: owner ana; assigned ana; mentions @ben                                                   </text>
+<text x="8.4" y="194" fill="#e0e0e0" font-weight="bold" textLength="50.4" xml:space="preserve">Blocks</text>
+<text x="0.0" y="212" fill="#e0e0e0" textLength="50.4" xml:space="preserve">     ○</text>
+<text x="50.4" y="212" fill="#e0e0e0" textLength="294.0" xml:space="preserve"> T00007  Resume partial downloads  </text>
+<text x="344.4" y="212" fill="#ff5c7a" textLength="142.8" xml:space="preserve">blocked by T00006</text>
+<text x="504.0" y="212" fill="#8e959c" textLength="42.0" xml:space="preserve">2d/2d</text>
+<text x="562.8" y="212" fill="#a885ff" textLength="33.6" xml:space="preserve">@ben</text>
+<text x="613.2" y="212" fill="#8e959c" textLength="58.8" xml:space="preserve">offline</text>
+<text x="0.0" y="230" fill="#e0e0e0" textLength="50.4" xml:space="preserve">     ○</text>
+<text x="50.4" y="230" fill="#e0e0e0" textLength="302.4" xml:space="preserve"> T00008  Storage quota and cleanup  </text>
+<text x="352.8" y="230" fill="#ff5c7a" textLength="210.0" xml:space="preserve">blocked by T00006, T00009</text>
+<text x="579.6" y="230" fill="#8e959c" textLength="75.6" xml:space="preserve">1d4h/1d4h</text>
+<text x="672.0" y="230" fill="#a885ff" textLength="33.6" xml:space="preserve">@chi</text>
+<text x="722.4" y="230" fill="#8e959c" textLength="126.0" xml:space="preserve">offline storage</text>
+<text x="8.4" y="266" fill="#e0e0e0" font-weight="bold" textLength="58.8" xml:space="preserve">Commits</text>
+<text x="0.0" y="284" fill="#e0e0e0" textLength="856.8" xml:space="preserve">     84f0595  2026-12-20  Refs: Retry downloads with jitter                                           </text>
+<text x="0.0" y="302" fill="#e0e0e0" textLength="856.8" xml:space="preserve">     4323b64  2026-12-15  Starts: Persistent download queue                                           </text>
+</svg>

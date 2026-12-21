@@ -1,0 +1,446 @@
+//! The commands about git, and the pictures: since, standup, hooks and graph.
+
+use std::{
+    io::{self, IsTerminal, Read},
+    path::Path,
+};
+
+use super::{
+    CliError, Context, Outcome, Result,
+    args::{Format, GraphArgs, GraphFormat, HookAction, LIST_SHOWN, ReviewArgs, STANDUP_SHOWN, SinceArgs, StandupArgs},
+    item_named,
+    show::{holds_up, matching, read_query},
+};
+use hark_core::{
+    NAME,
+    change::ops,
+    config::Setting,
+    git,
+    history::review,
+    history::since::{self, Amount},
+    history::standup::Standup,
+    hooks::{self, Event, Marks, Tone, Verdict},
+    plan::Item,
+    show::graph::{CROWDED, Choice, Direction, Graph, Options, Shade, Theme},
+    show::render::line,
+    show::style::{Color, Line, Style},
+    storage::files,
+    text,
+};
+
+pub(super) fn since(c: &mut Context, args: &SinceArgs) -> Result<Outcome> {
+    let plan = c.plan()?;
+    let who = args.who.as_deref().map(|w| ops::person(&plan, w)).transpose()?;
+    let tags = args.tags.as_deref().or_else(|| plan.config.text(Setting::Releases));
+    let report = since::since(&plan, &args.start, &args.until, tags, who.as_deref())?;
+    if args.format == Format::Json {
+        c.out.json(&report)?;
+        return Ok(Outcome::Fine);
+    }
+    let amount = match args.cap.limit(LIST_SHOWN, args.format) {
+        _ if args.summary => Amount::Summary,
+        usize::MAX => Amount::All,
+        n => Amount::Lines(n),
+    };
+    c.out.page(report.as_text(amount).trim_end_matches('\n'))?;
+    Ok(Outcome::Fine)
+}
+
+pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
+    let plan = c.valid_plan()?;
+    // Yours, unless you ask for someone else's or the team's; the team's if it can't tell who you are.
+    let (who, unknown) = match &args.who {
+        Some(who) => (Some(ops::person(&plan, who)?), None),
+        None if args.team => (None, None),
+        None => match plan.me() {
+            Ok(me) => (Some(me), None),
+            Err(why) => (None, Some(why)),
+        },
+    };
+    let query = read_query(&plan, args.query.as_deref())?;
+    let wanted = matching(&plan, &query, None, |_| true)?;
+    let mut s = Standup::new(&plan, args.start.as_deref(), who.as_deref(), &|i| {
+        wanted.contains(&i.row)
+    });
+    let cap = args.cap.limit(STANDUP_SHOWN, args.format);
+    if args.format == Format::Json {
+        s.cut_to(cap);
+        c.out.json(&s.data())?;
+        return Ok(Outcome::Fine);
+    }
+    let person = who.as_ref().and_then(|w| plan.people.as_ref()?.get(w));
+    let whose = person.map_or_else(
+        || "Standup for the team".to_owned(),
+        |p| format!("Standup for {}", p.label()),
+    );
+    c.out
+        .line(Line::styled(Style::BOLD, whose).and(format!(", since {}", s.since_words())))?;
+    if let Some(why) = unknown {
+        c.out
+            .dim(format!("The team's, because {why}. --for HANDLE gives one person's."))?;
+    }
+    let more = |c: &mut Context, all: usize| -> Result<()> {
+        if all > cap {
+            c.out.dim(format!(
+                "    and {} more: {NAME} standup --all, -n N for more, or narrow it with --where",
+                all - cap
+            ))?;
+        }
+        Ok(())
+    };
+    c.out.heading("Changed", "")?;
+    match &s.changed {
+        Err(why) => c.out.dim(format!("    {why}"))?,
+        Ok(report) if report.changes.is_empty() && report.other.is_empty() => c.out.dim("    nothing")?,
+        Ok(report) => {
+            for change in report.changes.iter().take(cap) {
+                let by = text::join(change.credits.iter().map(|h| format!("@{h}")), " ");
+                let by = if by.is_empty() {
+                    Line::default()
+                } else {
+                    Line::plain("  ").with(Style::color(Color::Blue), by)
+                };
+                c.out.line(
+                    Line::plain(format!(
+                        "    {:<12} {}  {}",
+                        change.change.words(),
+                        change.id,
+                        change.title
+                    ))
+                    .join(by),
+                )?;
+            }
+            more(c, report.changes.len())?;
+            if !report.other.is_empty() {
+                c.out
+                    .dim(format!("    and {}", text::count(report.other.len(), "other commit")))?;
+            }
+        }
+    }
+    let progress = |item: &Item| {
+        let stale = if s.stale.contains(&item.id) {
+            Line::plain("  ").with(Style::WARN, "stale")
+        } else {
+            Line::default()
+        };
+        match s.branches.get(&item.id) {
+            Some(on) => stale.and("  ").with(Style::DIM, format!("on {}", on.join(", "))),
+            None => stale,
+        }
+    };
+    let merged = |branch: &str| Line::plain("  ").with(Style::color(Color::Yellow), format!("{branch} merged"));
+    let plain = |items: &[&Item]| items.iter().map(|i| line(&plan, i, "    ")).collect::<Vec<_>>();
+    let blocked: Vec<&Item> = s.blocked.iter().map(|(i, _)| *i).collect();
+    let mut sections = vec![(
+        "In progress",
+        s.in_progress
+            .iter()
+            .map(|i| line(&plan, i, "    ").join(progress(i)))
+            .collect::<Vec<_>>(),
+    )];
+    if !s.merged.is_empty() {
+        sections.push((
+            "Merged, not done?",
+            s.merged
+                .iter()
+                .map(|(i, b)| line(&plan, i, "    ").join(merged(b)))
+                .collect(),
+        ));
+    }
+    sections.push(("Blocked", plain(&blocked))); // the line itself says on what
+    sections.push((
+        "Decisions owed",
+        s.decisions
+            .iter()
+            .map(|(i, n)| line(&plan, i, "    ").join(holds_up(*n)))
+            .collect(),
+    ));
+    sections.push(("Up next", plain(&s.up_next)));
+    for (heading, rows) in sections {
+        c.out.heading(heading, "")?;
+        if rows.is_empty() {
+            c.out.dim("    nothing")?;
+        }
+        let all = rows.len();
+        rows.into_iter().take(cap).try_for_each(|r| c.out.line(r))?;
+        more(c, all)?;
+    }
+    Ok(Outcome::Fine)
+}
+
+pub(super) fn review(c: &mut Context, args: &ReviewArgs) -> Result<Outcome> {
+    let plan = c.plan()?;
+    let branch = args.branch.as_deref().unwrap_or("HEAD");
+    let review = review::review(&plan, branch, args.against.as_deref())?;
+    if args.format == Format::Json {
+        c.out.json(&review)?;
+        return Ok(Outcome::Fine);
+    }
+    let report = &review.changes;
+    let short = |sha: &str| text::slice_to(sha, 7).to_owned();
+    c.out.line(
+        Line::styled(Style::BOLD, format!("{} ({})", review.branch, short(&review.commit))).and(format!(
+            ", since it left {} at {}: {}, {}",
+            review.against,
+            short(&review.left_at),
+            text::count(report.commits.len(), "commit"),
+            text::count(report.changes.len(), "item")
+        )),
+    )?;
+    let cap = args.cap.limit(LIST_SHOWN, args.format);
+    for change in report.changes.iter().take(cap) {
+        c.out.line(Line::plain(format!(
+            "  {:<12} {}  {}",
+            change.change.words(),
+            change.id,
+            change.title
+        )))?;
+        let mut said: Vec<String> = change.fields.iter().map(since::FieldChange::words).collect();
+        let sections: Vec<String> = if change.change == since::Happened::Added {
+            Vec::new()
+        } else {
+            change.sections.clone()
+        };
+        let sections: Vec<String> = sections
+            .iter()
+            .map(|s| {
+                if s.is_empty() {
+                    "the opening".to_owned()
+                } else {
+                    format!("## {s}")
+                }
+            })
+            .collect();
+        if !sections.is_empty() {
+            said.push(format!("text in {}", sections.join(", ")));
+        }
+        if !said.is_empty() {
+            c.out.dim(format!("               {}", said.join("; ")))?;
+        }
+    }
+    if report.changes.len() > cap {
+        c.out.dim(format!(
+            "  and {} more: {NAME} review --all, or -n N",
+            report.changes.len() - cap
+        ))?;
+    }
+    let added = &review.problems;
+    if added.errors.is_empty() && added.warnings.is_empty() {
+        c.out.blank()?;
+        c.out.dim("It adds no problems.")?;
+    } else {
+        c.out.heading("Problems it adds", "")?;
+        for problem in &added.errors {
+            c.out.text(format!("  error: {problem}"))?;
+        }
+        for problem in &added.warnings {
+            c.out.text(format!("  warning: {problem}"))?;
+        }
+    }
+    Ok(Outcome::Fine)
+}
+
+fn repository(c: &Context) -> std::path::PathBuf {
+    let around = |plan: &std::path::PathBuf| plan.canonicalize().ok()?.parent().map(std::path::Path::to_owned);
+    c.dir
+        .as_ref()
+        .map_or_else(|| ".".into(), |plan| around(plan).unwrap_or_else(|| plan.clone()))
+}
+
+/// Installing is in the repository of the plan that `--dir` names, or else the one this is run in, plan or
+/// not. What a hook runs works on the repository git runs it in.
+pub(super) fn hooks(c: &mut Context, action: HookAction) -> Result<Outcome> {
+    let mut pairs = String::new();
+    let event = match &action {
+        HookAction::Install => {
+            let installed = hooks::install(&repository(c))?;
+            installed.iter().try_for_each(|i| c.out.text(i.to_string()))?;
+            return Ok(if installed.iter().any(hooks::Installed::is_left_out) {
+                Outcome::Wrong
+            } else {
+                Outcome::Fine
+            });
+        }
+        HookAction::Uninstall => {
+            let report = hooks::uninstall(&repository(c))?;
+            if report.is_empty() {
+                c.out.text(format!("{NAME} isn't in this repository's hooks"))?;
+            }
+            report.iter().try_for_each(|l| c.out.text(l))?;
+            return Ok(Outcome::Fine);
+        }
+        HookAction::MergeItem {
+            base,
+            ours,
+            theirs,
+            size,
+            our_name,
+            their_name,
+        } => {
+            // A git that's too old to fill these in leaves them as they were.
+            let (ours_is, theirs_is) = if our_name == "%X" {
+                ("ours", "theirs")
+            } else {
+                (our_name.as_str(), their_name.as_str())
+            };
+            let marks = Marks {
+                size: (*size).clamp(1, 1000),
+                ours: ours_is,
+                theirs: theirs_is,
+            };
+            return Ok(Outcome::Code(hooks::merge_item([base, ours, theirs], &marks)));
+        }
+        HookAction::CommitMsg { file } => Event::CommitMsg { message: file },
+        HookAction::PostCommit => Event::PostCommit,
+        HookAction::PostMerge { squash } => Event::PostMerge { squash: squash == "1" },
+        HookAction::PostRewrite { kind } => {
+            io::stdin().read_to_string(&mut pairs)?;
+            Event::PostRewrite {
+                by: kind,
+                pairs: &pairs,
+            }
+        }
+        HookAction::PrePush => {
+            io::stdin().read_to_string(&mut pairs)?;
+            Event::PrePush { pushing: &pairs }
+        }
+        HookAction::PrepareCommitMsg { file, source, .. } => Event::PrepareCommitMsg { message: file, source },
+    };
+    let err = &mut c.err;
+    let verdict = hooks::run(&event, &c.env, &mut |tone, message| {
+        let (color, whole) = match tone {
+            Tone::Done => (Some(Color::Green), false),
+            Tone::Fixed | Tone::Warn => (Some(Color::Yellow), true),
+            Tone::Refused => (Some(Color::Red), true),
+            Tone::Note => (None, false),
+            Tone::Hint => (None, true),
+        };
+        let style = Style {
+            color,
+            dim: tone == Tone::Hint,
+            ..Style::PLAIN
+        };
+        let said = if whole { style } else { Style::PLAIN };
+        for (n, text) in message.split('\n').enumerate() {
+            let start = if n == 0 {
+                Line::styled(Style { bold: true, ..style }, format!("{NAME}:")).and(" ")
+            } else {
+                Line::default()
+            };
+            let _ = err.line(start.with(said, text)); // if no one can be told, the commit matters more
+        }
+    })?;
+    Ok(if verdict == Verdict::Stop {
+        Outcome::Wrong
+    } else {
+        Outcome::Fine
+    })
+}
+
+/// What an output file's ending says to draw.
+const ENDINGS: [(&str, GraphFormat); 7] = [
+    ("mmd", GraphFormat::Mermaid),
+    ("md", GraphFormat::Mermaid),
+    ("dot", GraphFormat::Dot),
+    ("gv", GraphFormat::Dot),
+    ("svg", GraphFormat::Svg),
+    ("png", GraphFormat::Png),
+    ("pdf", GraphFormat::Pdf),
+];
+
+pub(super) fn graph(c: &mut Context, args: &GraphArgs) -> Result<Outcome> {
+    let plan = c.valid_plan()?;
+    let ending = |path: &Path| path.extension().map(|e| e.to_string_lossy().to_lowercase());
+    let from_ending = args.output.as_deref().map(|p| {
+        ENDINGS
+            .iter()
+            .find(|(e, _)| ending(p).as_deref() == Some(*e))
+            .map(|(_, f)| *f)
+    });
+    let format = match (args.format, from_ending) {
+        (Some(format), _) | (None, Some(Some(format))) => format,
+        (None, None) => GraphFormat::Mermaid,
+        (None, Some(None)) => {
+            let name = args
+                .output
+                .as_deref()
+                .and_then(Path::file_name)
+                .unwrap_or_default()
+                .to_string_lossy();
+            let endings = text::join(ENDINGS.iter().map(|(e, _)| format!(".{e}")), ", ");
+            return Err(CliError::Said(format!(
+                "can't tell what to draw from {name}: end it in {endings}, or say which with --format"
+            )));
+        }
+    };
+    let word = format.word();
+    if format.image().is_some() && args.output.is_none() && io::stdout().is_terminal() {
+        return Err(CliError::Said(format!(
+            "{word} is binary; write it to a file with -o graph.{word}"
+        )));
+    }
+    let query = read_query(&plan, args.query.as_deref())?;
+    let matcher = query.matcher(&plan);
+    let root = args.root.as_deref().map(|r| item_named(&plan, r)).transpose()?;
+    let configured = match plan.config.text(Setting::GraphDirection) {
+        Some("LR") => Direction::Right,
+        _ => Direction::Down,
+    };
+    let shade = match (args.theme, plan.config.text(Setting::GraphTheme)) {
+        (Some(theme), _) => theme,
+        (None, Some("dark")) => Shade::Dark,
+        _ => Shade::Light,
+    };
+    let options = Options {
+        root,
+        finished: args.all,
+        detail: args.detail || plan.config.flag(Setting::GraphDetail),
+        direction: args.direction.unwrap_or(configured),
+    };
+    let graph = Graph::new(&plan, options, Theme::configured(shade, &plan.config), |i| {
+        matcher.matches(i)
+    });
+    let size = text::count(graph.size(), "item");
+    if graph.size() == 0 {
+        let more = if args.all { "" } else { "; --all includes finished work" };
+        return Err(CliError::Said(format!("nothing to draw: no open work there{more}")));
+    }
+    if graph.size() > CROWDED {
+        c.err.warning(format!(
+            "that's {size}, too many to read in one picture, and slow to draw; give an item, like {NAME} graph {}, or narrow it \
+             with --where",
+            plan.ids.format(1),
+        ))?;
+    }
+    let mut how = String::new();
+    let data = match (format.image(), format) {
+        (Some(image), _) => {
+            let choice = args.renderer.unwrap_or_else(|| Choice::configured(&plan.config));
+            let (data, renderer) = graph.image(image, choice)?;
+            how = format!(", drawn by {}", renderer.word());
+            data
+        }
+        (None, GraphFormat::Dot) => graph.dot().into_bytes(),
+        (None, _) if args.output.as_deref().and_then(ending).as_deref() == Some("md") => {
+            format!("```mermaid\n{}```\n", graph.mermaid()).into_bytes()
+        }
+        (None, _) => graph.mermaid().into_bytes(),
+    };
+    let Some(output) = &args.output else {
+        match String::from_utf8(data) {
+            Ok(text) if format.image().is_none() => c.out.raw(text.trim_end_matches('\n'))?,
+            Ok(text) => c.out.bytes(text.as_bytes())?,
+            Err(image) => c.out.bytes(image.as_bytes())?,
+        }
+        return Ok(Outcome::Fine);
+    };
+    // The way there starts here, so it's this repository's symlinks that could lead it astray, wherever the plan
+    // is. Outside any, as in an archive someone unpacked, it's those from here down.
+    let here = std::env::current_dir().map_err(|e| CliError::Said(format!("can't tell where this is: {e}")))?;
+    let around = git::toplevel(&here).unwrap_or(here);
+    files::check_no_symlink(&around, output).map_err(|e| CliError::Said(e.to_string()))?;
+    let top = git::toplevel(&plan.root).unwrap_or_else(|_| plan.root.clone());
+    files::write_output(&top, output, &data).map_err(|e| CliError::Said(format!("can't write {e}")))?;
+    c.out.text(format!("wrote {}: {size}, {word}{how}", output.display()))?;
+    Ok(Outcome::Fine)
+}

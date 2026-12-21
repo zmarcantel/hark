@@ -1,0 +1,687 @@
+//! What the plan's history says: `since`, `standup`, what's stale, and what's next for whom.
+#![allow(
+    clippy::disallowed_methods,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+
+mod common;
+
+use std::process::Command;
+
+use common::{Did, Repo};
+use serde_json::{Value, json};
+
+const PEOPLE: &str = "ana:\n  name: Ana\n  emails: [Ana@Example.com]\nben:\n  name: Ben\n  emails: [ben@example.com]\n";
+
+/// The date this many days ago, as `date` has it.
+fn ago(days: u32) -> String {
+    let date = |args: &[&str]| {
+        Command::new("date")
+            .args(args)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+    };
+    let said = date(&[&format!("-v-{days}d"), "+%Y-%m-%d"])
+        .or_else(|| date(&["-d", &format!("{days} days ago"), "+%Y-%m-%d"]));
+    String::from_utf8(said.unwrap().stdout).unwrap().trim().to_owned()
+}
+
+/// Commit everything, as someone, some days ago at noon.
+fn commit(repo: &Repo, who: &str, days: u32, message: &str) {
+    repo.git(&["add", "-A"]);
+    let at = format!("{}T12:00:00", ago(days));
+    let mut commit = repo.command("git");
+    commit.args([
+        "commit",
+        "-q",
+        "--allow-empty",
+        "--no-verify",
+        "-m",
+        message,
+        "--author",
+        &format!("{who} <{who}@example.com>"),
+    ]);
+    assert!(
+        commit
+            .env("GIT_COMMITTER_DATE", &at)
+            .env("GIT_AUTHOR_DATE", &at)
+            .status()
+            .unwrap()
+            .success()
+    );
+}
+
+fn json(repo: &Repo, args: &[&str]) -> Value {
+    let did = repo.run(&[args, &["--format", "json"]].concat()).fine();
+    serde_json::from_str(&did.out).unwrap()
+}
+
+fn ids(list: &Value) -> Vec<&str> {
+    list.as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["id"].as_str().unwrap())
+        .collect()
+}
+
+fn item(repo: &Repo, n: u32, front: &str) {
+    repo.item(&format!("T{n:05X}"), front, "");
+}
+
+/// A plan as it was at v1, and one of everything that can happen to an item since.
+fn changed() -> Repo {
+    let repo = Repo::with_git();
+    repo.write(".plan/people.yml", PEOPLE);
+    item(&repo, 1, "title: Release\nkind: milestone\nstatus: todo");
+    item(
+        &repo,
+        2,
+        "title: Two\nkind: task\nstatus: in-progress\nparent: T00001\nassignees: [ben]",
+    );
+    item(&repo, 3, "title: Three\nkind: task\nstatus: todo\nparent: T00001");
+    item(&repo, 4, "title: Four\nkind: task\nstatus: todo\nestimate: {total: 3d}");
+    item(&repo, 5, "title: Five\nkind: task\nstatus: done");
+    item(&repo, 6, "title: Six\nkind: task\nstatus: todo");
+    item(&repo, 7, "title: Seven\nkind: task\nstatus: todo");
+    item(&repo, 8, "title: Eight\nkind: task\nstatus: todo");
+    item(&repo, 9, "title: Nine\nkind: task\nstatus: todo");
+    item(&repo, 10, "title: Ten\nkind: milestone\nstatus: todo");
+    commit(&repo, "ana", 30, "Plan");
+    repo.git(&["tag", "v1"]);
+    item(
+        &repo,
+        2,
+        "title: Two\nkind: task\nstatus: done\nparent: T00001\nassignees: [ben]",
+    );
+    commit(&repo, "ana", 9, "Do it\n\nCompletes: T00002");
+    item(
+        &repo,
+        3,
+        "title: Three\nkind: task\nstatus: in-progress\nparent: T00001",
+    );
+    item(&repo, 4, "title: Four\nkind: task\nstatus: todo\nestimate: {total: 5d}");
+    item(&repo, 5, "title: Five\nkind: task\nstatus: todo");
+    item(&repo, 6, "title: Sixth\nkind: task\nstatus: todo");
+    item(&repo, 7, "title: Seven\nkind: task\nstatus: dropped");
+    item(&repo, 8, "title: Eight\nkind: task\nstatus: todo\nlabels: [x]"); // which says nothing about its progress
+    std::fs::remove_file(repo.path(".plan/tasks/000/T00009-x.md")).unwrap();
+    item(&repo, 10, "title: Ten\nkind: milestone\nstatus: done");
+    item(&repo, 11, "title: Eleven\nkind: task\nstatus: todo\nparent: T00003");
+    item(&repo, 12, "title: Twelve\nkind: task\nstatus: done");
+    commit(&repo, "ben", 5, "Tidy the plan");
+    repo.write("code.txt", "x");
+    commit(&repo, "ben", 4, "Fix a typo");
+    repo.write("code.txt", "y");
+    commit(&repo, "zed", 3, "Work on T00008");
+    repo.git(&["tag", "v2"]);
+    repo.git(&["tag", "nightly"]);
+    repo
+}
+
+#[test]
+fn since_says_what_became_of_each_item() {
+    let repo = changed();
+    let report = json(&repo, &["since", "v1"]);
+    let of = |id: &str| {
+        report["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == id)
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    for (id, change, detail, credits) in [
+        ("T00002", "finished", "in-progress → done", json!(["ben", "ana"])),
+        ("T0000A", "finished", "todo → done", json!(["ben"])),
+        ("T0000C", "finished", "new → done", json!(["ben"])),
+        ("T00007", "dropped", "todo → dropped", json!(["ben"])),
+        ("T00003", "started", "todo → in-progress", json!(["ben"])),
+        ("T00005", "reopened", "done → todo", json!(["ben"])),
+        ("T0000B", "added", "todo", json!(["ben"])),
+        ("T00004", "re-estimated", "3d → 5d", json!(["ben"])),
+        ("T00006", "retitled", "Six → Sixth", json!(["ben"])),
+        ("T00009", "removed", "", json!(["ben"])),
+        ("T00008", "worked on", "", json!(["ben"])),
+        ("T00001", "", "", Value::Null),
+    ] {
+        let it = of(id);
+        if change.is_empty() {
+            assert_eq!(it, Value::Null, "nothing happened to {id} itself");
+            continue;
+        }
+        let mut by: Vec<&str> = it["credits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        let mut want: Vec<&str> = credits.as_array().unwrap().iter().filter_map(Value::as_str).collect();
+        by.sort_unstable();
+        want.sort_unstable();
+        assert_eq!(
+            (it["change"].as_str().unwrap().replace(['_', '-'], " "), by),
+            (change.replace('-', " "), want),
+            "{id}: {it}"
+        );
+        assert_eq!(it["detail"], detail, "{id}");
+    }
+    let eleven = of("T0000B");
+    assert_eq!(
+        (&eleven["parent"], &eleven["milestone"], &eleven["milestone_title"]),
+        (&json!("T00003"), &json!("T00001"), &json!("Release"))
+    );
+    assert_eq!(report["commits"].as_object().unwrap().len(), 4);
+    assert_eq!(
+        report["other"].as_array().unwrap().len(),
+        1,
+        "only the typo touches no item"
+    );
+}
+
+#[test]
+fn since_counts_then_names_milestones_then_lists() {
+    let repo = changed();
+    let all = repo.run(&["since", "v1"]).fine().out;
+    let first = all.lines().next().unwrap();
+    assert!(
+        first.starts_with("From v1 (") && first.contains(") to HEAD (") && first.ends_with("): 4 commits, 11 items"),
+        "{all}"
+    );
+    for said in [
+        "3 finished",
+        "1 dropped",
+        "1 removed",
+        "Milestones finished (1)\n",
+        "Other commits (1)\n",
+    ] {
+        assert!(all.contains(said), "{said}: {all}");
+    }
+    assert!(
+        all.contains("Fix a typo  @ben") && all.contains("3d → 5d") && all.contains("T00002  Two  by @"),
+        "{all}"
+    );
+    let summary = repo.run(&["since", "v1", "--summary"]).fine().out;
+    assert!(
+        all.starts_with(summary.trim_end()) && summary.contains("Ten") && !summary.contains("Two"),
+        "{summary}"
+    );
+    // Cut short, what's hidden is counted, and no heading is left with nothing under it.
+    let lines = |n: &str| repo.run(&["since", "v1", "-n", n]).fine().out;
+    let (three, four) = (lines("3"), lines("4"));
+    let hidden = |text: &str| -> usize {
+        text.split("\nand ")
+            .nth(1)
+            .unwrap()
+            .split(' ')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let rows = |text: &str| {
+        text.lines()
+            .filter(|l| l.starts_with("  ") && l.contains("  ["))
+            .count()
+    };
+    assert_eq!(rows(&three) + hidden(&three), rows(&all) + 1, "{three}");
+    assert_eq!(rows(&four) + hidden(&four), rows(&all) + 1, "{four}");
+    assert!(
+        !three.contains("more: hark since --all, -n N for more, or --summary for less\n\n"),
+        "{three}"
+    );
+    assert!(!all.contains("more: "), "{all}");
+}
+
+#[test]
+fn since_starts_from_a_tag_a_date_a_time_or_a_release() {
+    let repo = changed();
+    let rev = |name: &str| {
+        String::from_utf8(repo.command("git").args(["rev-parse", name]).output().unwrap().stdout)
+            .unwrap()
+            .trim()
+            .to_owned()
+    };
+    let start = |args: &[&str]| json(&repo, &[&["since"], args].concat())["start_rev"].clone();
+    let (v1, v2) = (json!(rev("v1^{commit}")), json!(rev("v2^{commit}")));
+    for (args, want) in [
+        (&["v1"][..], v1.clone()),
+        (&["last-release", "--tags", "v1*"], v1.clone()),
+        (&["last-release", "--tags", "v*"], v2.clone()),
+        (&["previous-release", "--tags", "v*"], v1.clone()),
+        (&["2w"], v1.clone()),
+        (&["14d"], v1.clone()),
+        (&["336h"], v1.clone()),
+        (&["7d"], json!(rev("HEAD~3"))),
+        (&[&ago(9)], v1.clone()),
+        (&[&ago(8)], json!(rev("HEAD~3"))),
+        // Before there was anything, all of it is new.
+        (&["99w"], Value::Null),
+        (&["2001-01-01"], Value::Null),
+    ] {
+        assert_eq!(start(args), want, "{args:?}");
+    }
+    let everything = json(&repo, &["since", "99w"]);
+    assert_eq!(
+        (
+            everything["commits"].as_object().unwrap().len(),
+            everything["changes"].as_array().unwrap().len()
+        ),
+        (5, 11)
+    );
+    // And ends where it's asked to.
+    let between = json(&repo, &["since", "v1", "--until", "HEAD~3"]);
+    assert_eq!(
+        (&between["end_rev"], ids(&between["changes"])),
+        (&json!(rev("HEAD~3")), vec!["T00002"])
+    );
+    // Which tags are releases can be the plan's to say.
+    repo.write(".plan/config.yml", "releases: v1*\n");
+    assert_eq!(start(&["last-release"]), v1);
+    for (args, said) in [
+        (&["since", "previous-release", "--tags", "v1*"][..], "v1"),
+        (&["since", "last-release", "--tags", "w*"], "w*"),
+        (&["since", "nowhere"], "nowhere"),
+        (&["since", "2027-02-30"], "2027-02-30"),
+        (&["since", "v1", "--until", "nowhere"], "nowhere"),
+        (&["since", "v1", "--until", "2001-01-01"], "2001-01-01"),
+    ] {
+        let did = repo.run(args);
+        assert!(
+            did.code == 1 && did.out.is_empty() && did.err.contains(said),
+            "{args:?}: {did:?}"
+        );
+    }
+}
+
+/// Only archiving an item, or changing a link in it, isn't work on it.
+#[test]
+fn archiving_isnt_a_change() {
+    let repo = changed();
+    repo.run(&["archive", "TC"]).fine();
+    repo.git(&["add", "-A"]);
+    repo.commit("Archive");
+    let report = json(&repo, &["since", "v2"]);
+    assert_eq!(report["changes"], json!([]), "{report}");
+}
+
+#[test]
+fn since_for_someone_keeps_to_them() {
+    let repo = changed();
+    let anas = json(&repo, &["since", "v1", "--for", "ana"]);
+    assert_eq!(
+        (ids(&anas["changes"]), anas["other"].as_array().unwrap().len()),
+        (vec![], 0)
+    );
+    let bens = json(&repo, &["since", "v1", "--for", "@Ben"]);
+    assert_eq!(
+        (ids(&bens["changes"]), bens["other"].as_array().unwrap().len()),
+        (vec!["T00002"], 1)
+    );
+    assert!(
+        repo.run(&["since", "v1", "--for", "cat"])
+            .refused()
+            .err
+            .contains("no one called cat")
+    );
+}
+
+#[test]
+fn since_sees_a_due_date_move() {
+    let repo = Repo::with_git();
+    item(&repo, 1, "title: One\nkind: task\nstatus: todo\ndue: 2027-01-01");
+    item(&repo, 2, "title: Two\nkind: task\nstatus: todo");
+    commit(&repo, "ana", 3, "Plan");
+    item(&repo, 1, "title: One\nkind: task\nstatus: todo\ndue: 2027-02-01");
+    item(&repo, 2, "title: Two\nkind: task\nstatus: todo\ndue: 2027-03-01");
+    commit(&repo, "ana", 2, "Later");
+    let report = json(&repo, &["since", "HEAD~1"]);
+    let said: Vec<(&str, &str)> = report["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| (c["change"].as_str().unwrap(), c["detail"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            ("due-changed", "2027-01-01 → 2027-02-01"),
+            ("due-changed", "none → 2027-03-01")
+        ]
+    );
+    assert!(repo.run(&["since", "HEAD~1"]).fine().out.contains("2 due changed"));
+}
+
+/// What a branch did is told from where it left the other, whatever the other did since.
+#[test]
+fn since_another_branch_starts_where_they_parted() {
+    let repo = Repo::with_git();
+    for n in 1..=4 {
+        item(&repo, n, &format!("title: N{n}\nkind: task\nstatus: todo"));
+    }
+    commit(&repo, "ana", 9, "Plan");
+    repo.git(&["switch", "-q", "-c", "work"]);
+    item(&repo, 1, "title: N1\nkind: task\nstatus: done");
+    item(&repo, 3, "title: N3\nkind: task\nstatus: done");
+    commit(&repo, "ben", 5, "Mine");
+    repo.git(&["switch", "-q", "main"]);
+    item(&repo, 2, "title: N2\nkind: task\nstatus: done");
+    item(&repo, 3, "title: N3\nkind: task\nstatus: done"); // as on the branch, picked over
+    item(&repo, 5, "title: N5\nkind: task\nstatus: todo");
+    commit(&repo, "ana", 4, "Theirs");
+    let report = json(&repo, &["since", "main", "--until", "work"]);
+    assert_eq!(ids(&report["changes"]), ["T00001"], "{report}");
+    let base = repo.git(&["merge-base", "main", "work"]).out;
+    assert_eq!(report["parted_at"].as_str(), Some(base.trim()));
+    let text = repo.run(&["since", "main", "--until", "work"]).fine().out;
+    assert!(
+        text.starts_with(&format!(
+            "From main ({}, where work left it at {})",
+            repo.git(&["rev-parse", "--short=7", "main"]).out.trim(),
+            base.get(..7).unwrap()
+        )),
+        "{text}"
+    );
+    // From a point on the way, as before.
+    assert!(json(&repo, &["since", "HEAD~1"])["parted_at"].is_null());
+}
+
+/// 1 is held up, 2 is under way and quiet, 3 is under way and busy, 4 is asked about a merged branch.
+fn busy() -> Repo {
+    let repo = Repo::with_git();
+    repo.write(".plan/people.yml", PEOPLE);
+    let links = "\n## Links\n\n- Requires: [T00007: Which?](T00007-x.md)\n";
+    let long = ago(40);
+    repo.item(
+        "T00001",
+        "title: Held\nkind: task\nstatus: todo\nrequires: [T00007]\nassignees: [ana]",
+        links,
+    );
+    item(
+        &repo,
+        2,
+        &format!("title: Quiet\nkind: task\nstatus: in-progress\nstarted: {long}\nassignees: [ana]"),
+    );
+    item(
+        &repo,
+        3,
+        &format!("title: Busy\nkind: task\nstatus: in-progress\nstarted: {long}\nowner: ben"),
+    );
+    item(&repo, 4, "title: Landed\nkind: task\nstatus: todo\nassignees: [ben]");
+    item(&repo, 5, "title: Bens\nkind: task\nstatus: todo\nassignees: [ben]");
+    item(&repo, 6, "title: Anyones\nkind: task\nstatus: todo");
+    item(&repo, 7, "title: Which?\nkind: decision\nstatus: todo\nowner: ana");
+    repo.item(
+        "T00008",
+        "title: Waits\nkind: task\nstatus: todo\nrequires: [T00007]",
+        links,
+    );
+    item(&repo, 9, "title: Goal\nkind: milestone\nstatus: in-progress");
+    commit(&repo, "ana", 40, "Plan");
+    repo.git(&["checkout", "-q", "-b", "T00004-landed"]);
+    commit(&repo, "ben", 20, "Land it\n\nRefs: T00004");
+    repo.git(&["checkout", "-q", "main"]);
+    let at = format!("{}T12:00:00", ago(19));
+    let mut merge = repo.command("git");
+    merge
+        .args(["merge", "-q", "--no-ff", "-m", "Merge", "T00004-landed"])
+        .env("GIT_COMMITTER_DATE", &at)
+        .env("GIT_AUTHOR_DATE", &at);
+    assert!(merge.status().unwrap().success());
+    commit(&repo, "ben", 6, "On T00003");
+    repo
+}
+
+#[test]
+fn a_standup_has_a_section_for_each_thing_to_talk_about() {
+    let repo = busy();
+    let team = json(&repo, &["standup", "--team"]);
+    let section = |name: &str| ids(&team[name]).join(" ");
+    assert_eq!(
+        section("in_progress"),
+        "T00002 T00003",
+        "a milestone isn't worked on itself"
+    );
+    let stale: Vec<bool> = team["in_progress"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["stale"] == true)
+        .collect();
+    assert_eq!(stale, [true, false]);
+    assert_eq!(
+        (section("merged_not_done"), &team["merged_not_done"][0]["branch"]),
+        ("T00004".into(), &json!("T00004-landed"))
+    );
+    assert_eq!(
+        (section("blocked"), &team["blocked"][0]["waiting_on"]),
+        ("T00001".into(), &json!(["T00007"])),
+        "8 is nobody's"
+    );
+    assert_eq!(
+        (section("decisions"), &team["decisions"][0]["holds_up"]),
+        ("T00007".into(), &json!(2))
+    );
+    assert_eq!(section("up_next"), "T00004 T00005 T00006");
+    assert_eq!(team["for"], Value::Null);
+
+    let anas = json(&repo, &["standup", "--for", "ana"]);
+    let section = |name: &str| ids(&anas[name]).join(" ");
+    let all = ["in_progress", "merged_not_done", "blocked", "decisions", "up_next"].map(section);
+    assert_eq!(
+        all,
+        ["T00002", "", "T00001", "T00007", "T00006"],
+        "with what nobody has taken, and not what's Ben's"
+    );
+    let bens = json(&repo, &["standup", "--for", "ben"]);
+    assert_eq!(ids(&bens["up_next"]), ["T00004", "T00005", "T00006"]);
+
+    let text = repo.run(&["standup", "--for", "ben", "--since", "7d"]).fine().out;
+    for said in [
+        "Standup for ben (Ben)",
+        ", since 7 days ago",
+        "worked on    T00003  Busy  @ben",
+        "T00004-landed merged",
+        "Up next",
+    ] {
+        assert!(text.contains(said), "{said}: {text}");
+    }
+    let text = repo.run(&["standup", "--for", "ana", "--since", "7d"]).fine().out;
+    assert!(
+        text.contains("stale") && text.contains("Changed\n    nothing") && text.contains("holds up 2"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_standup_fits_a_screen() {
+    let repo = busy();
+    let one = json(&repo, &["standup", "--team", "-n", "1"]);
+    assert_eq!(
+        (ids(&one["in_progress"]), ids(&one["up_next"])),
+        (vec!["T00002"], vec!["T00004"])
+    );
+    let text = repo.run(&["standup", "--team", "-n", "1"]).fine().out;
+    assert!(
+        text.contains("    and 1 more: hark standup --all, -n N for more, or narrow it with --where\n"),
+        "{text}"
+    );
+    assert_eq!(text.matches("and 2 more").count(), 1, "up next: {text}");
+    let free = json(&repo, &["standup", "--team", "--where", "assignee:none"]);
+    let all = ["in_progress", "blocked", "decisions", "up_next"].map(|s| ids(&free[s]).join(" "));
+    assert_eq!(all, ["T00003", "", "T00007", "T00006"]);
+    let wrong = repo.run(&["standup", "--team", "--where", "assignee:"]);
+    assert!(
+        wrong.code == 2 && wrong.err.contains("assignee: needs a value"),
+        "{wrong:?}"
+    );
+}
+
+#[test]
+fn whose_standup_it_is_goes_by_who_asks() {
+    let repo = busy();
+    let of = |who: &str, args: &[&str]| -> Did {
+        repo.hark(&[&["standup"], args].concat())
+            .env("HARK_ME", who)
+            .output()
+            .unwrap()
+            .into()
+    };
+    assert!(of("ana", &[]).fine().out.starts_with("Standup for ana (Ana)"));
+    assert!(of("ana", &["--team"]).fine().out.starts_with("Standup for the team"));
+    let nobody = of("cat", &[]).fine().out;
+    assert!(
+        nobody.starts_with("Standup for the team") && nobody.contains("The team's, because") && nobody.contains("cat"),
+        "{nobody}"
+    );
+    for (since, words) in [
+        (ago(0), "since today"),
+        (ago(1), "since yesterday"),
+        (ago(3), "since 3 days ago"),
+        ("HEAD~1".into(), "since HEAD~1"),
+    ] {
+        assert!(of("ana", &["--since", &since]).fine().out.contains(words), "{since}");
+    }
+}
+
+#[test]
+fn a_standup_needs_no_git() {
+    let repo = Repo::new();
+    repo.task("T00001");
+    let did = repo.run(&["standup", "--team"]).fine();
+    assert!(
+        did.out.contains("T00001") && did.out.contains("Changed\n    "),
+        "{did:?}"
+    );
+    let data = json(&repo, &["standup", "--team"]);
+    assert!(
+        data["changed"].is_null() && data["changed_error"].is_string() && ids(&data["up_next"]) == ["T00001"],
+        "{data}"
+    );
+}
+
+#[test]
+fn work_is_stale_when_nothing_has_touched_it() {
+    let repo = busy();
+    let stale = |args: &[&str]| -> String {
+        let out = repo
+            .run(&[&["list", "--where", "is:stale", "--format", "json"], args].concat())
+            .fine()
+            .out;
+        ids(&serde_json::from_str::<Value>(&out).unwrap()["items"]).join(" ")
+    };
+    assert_eq!(stale(&[]), "T00002");
+    assert_eq!(
+        stale(&["--stale-days", "5"]),
+        "T00002 T00003",
+        "which had a commit 6 days ago"
+    );
+    assert_eq!(stale(&["--stale-days", "60"]), "", "it hasn't been going that long");
+    let said = repo.run(&["check"]).fine().out;
+    assert!(
+        said.contains("T00002-x.md: in progress, but nothing has touched it in 14+ days")
+            && !said.contains("T00003-x.md: in"),
+        "{said}"
+    );
+    repo.write(".plan/config.yml", "stale_days: 5\n");
+    assert_eq!(stale(&[]), "T00002 T00003");
+    commit(&repo, "ana", 6, "Sooner");
+    // Work on its branch is work on it.
+    repo.git(&["checkout", "-q", "-b", "T00002-quiet"]);
+    commit(&repo, "ana", 1, "Still at it");
+    repo.git(&["checkout", "-q", "main"]);
+    assert_eq!(stale(&[]), "T00003");
+}
+
+#[test]
+fn next_puts_yours_first_then_whats_due() {
+    let repo = Repo::new();
+    repo.write(".plan/people.yml", PEOPLE);
+    item(&repo, 1, "title: Plain\nkind: task\nstatus: todo\nlabels: [io]");
+    item(&repo, 2, "title: Later\nkind: task\nstatus: todo\ndue: 2099-05-01");
+    item(&repo, 3, "title: Sooner\nkind: task\nstatus: todo\ndue: 2099-04-01");
+    item(&repo, 4, "title: Owned\nkind: task\nstatus: todo\nowner: ana");
+    item(
+        &repo,
+        5,
+        "title: Assigned\nkind: task\nstatus: todo\nassignees: [ana]\nlabels: [io]",
+    );
+    item(&repo, 6, "title: Small?\nkind: decision\nstatus: todo");
+    item(&repo, 7, "title: Big?\nkind: decision\nstatus: todo");
+    let links = "\n## Links\n\n- Requires: [T00007: Big?](T00007-x.md)\n";
+    repo.item(
+        "T00008",
+        "title: Waits\nkind: task\nstatus: todo\nrequires: [T00007]",
+        links,
+    );
+    item(
+        &repo,
+        9,
+        "title: Going\nkind: task\nstatus: in-progress\ndue: 2020-01-01",
+    );
+    let next = |who: &str, args: &[&str]| -> Value {
+        let args = [&["next", "--format", "json"], args].concat();
+        let did: Did = repo.hark(&args).env("HARK_ME", who).output().unwrap().into();
+        serde_json::from_str(&did.fine().out).unwrap()
+    };
+    let anas = next("ana", &[]);
+    assert_eq!(ids(&anas["ready"]).join(" "), "T00005 T00004 T00003 T00002 T00001");
+    assert_eq!(
+        ids(&anas["decisions"]).join(" "),
+        "T00007 T00006",
+        "what holds up most comes first"
+    );
+    assert_eq!(ids(&anas["in_progress"]).join(" "), "T00009");
+    assert_eq!(
+        ids(&next("ben", &[])["ready"]).join(" "),
+        "T00003 T00002 T00001 T00004 T00005"
+    );
+    assert_eq!(ids(&next("ben", &["--for", "ana"])["ready"]).join(" "), "T00005 T00004");
+    assert_eq!(
+        ids(&next("ben", &["--label", "io"])["ready"]).join(" "),
+        "T00001 T00005"
+    );
+    assert_eq!(
+        ids(&next("ben", &["--where", "due:any"])["ready"]).join(" "),
+        "T00003 T00002"
+    );
+    let text = repo.run(&["next", "-n", "2"]).fine().out;
+    assert!(
+        text.contains("Ready (5)") && text.contains("and 3 more") && text.contains("overdue"),
+        "{text}"
+    );
+    assert!(!repo.run(&["next", "--all"]).fine().out.contains("more"), "{text}");
+}
+
+#[test]
+fn mine_is_what_involves_you_once_each() {
+    let repo = changed();
+    item(
+        &repo,
+        20,
+        "title: Both\nkind: task\nstatus: todo\nassignees: [ana]\nowner: ana\nwatchers: [ana]",
+    );
+    item(&repo, 21, "title: Owned\nkind: task\nstatus: todo\nowner: ana");
+    repo.item("T00016", "title: Named\nkind: task\nstatus: todo", "\nAsk @ana.\n");
+    item(&repo, 23, "title: Watched\nkind: task\nstatus: todo\nwatchers: [ana]");
+    item(&repo, 24, "title: Finished\nkind: task\nstatus: done\nassignees: [ana]");
+    let mine = |args: &[&str]| repo.run(&[&["mine", "ana"], args].concat()).fine().out;
+    let said = mine(&[]);
+    let places: Vec<usize> = ["T00014", "T00015", "T00016", "T00017"]
+        .iter()
+        .map(|id| said.find(id).unwrap())
+        .collect();
+    assert!(
+        places.is_sorted() && said.matches("T00014").count() == 1 && !said.contains("T00018"),
+        "{said}"
+    );
+    assert!(said.contains("Do it") && !said.contains("Fix a typo"), "{said}");
+    assert!(!mine(&["--days", "3"]).contains("Do it") && mine(&["--all"]).contains("T00018"));
+    assert!(repo.run(&["mine", "cat"]).refused().err.contains("no one called cat"));
+    let me: Did = repo.hark(&["mine"]).env("HARK_ME", "ben").output().unwrap().into();
+    assert!(me.fine().out.contains("Fix a typo"));
+}

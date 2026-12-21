@@ -1,0 +1,248 @@
+//! Questions the plan's history raises: work that looks stale, done or undone. `check` and the TUI
+//! both ask them, as warnings, and only a person can answer one.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use crate::{
+    NAME,
+    format::item::{ItemId, Status},
+    format::units::days_after,
+    history::Revert,
+    history::gitlog::{ids_in, start_of},
+    history::merged,
+    plan::report::{Part, Report},
+    plan::{Item, Plan},
+    text,
+};
+
+/// Each with the item it's about. Asks its history, so it takes a moment in a big plan.
+pub(crate) fn questions(plan: &Plan) -> Vec<(&Item, String)> {
+    let mut out = Vec::new();
+    let days = plan.config.stale_days();
+    // Each is git at work, and waits for nothing of the others'.
+    let (stale, ((reverted, reopened), _)) = rayon::join(
+        || stale(plan),
+        || rayon::join(|| reverted_finishes(plan), || plan.branches()),
+    );
+    for item in stale.iter().filter_map(|i| plan.get(i)) {
+        out.push((
+            item,
+            format!(
+                "in progress, but nothing has touched it in {days}+ days: no commit mentions it or changes its file, and no \
+                 branch for it has new commits. Still going, paused, or done?"
+            ),
+        ));
+    }
+    for RevertedFinish { id, fix, revert } in reverted {
+        if let Some(item) = plan.get(&id) {
+            let why = format!(
+                "done, but {revert} reverted {fix}, the commit that finished it. Reopen it? {NAME} status in-progress {id}"
+            );
+            out.push((item, why));
+        }
+    }
+    for (item, branch) in plan
+        .merged_unfinished()
+        .into_iter()
+        .filter(|(i, _)| !reopened.contains(&i.id))
+    {
+        out.push((
+            item,
+            format!(
+                "{}, but its branch {branch} has merged. Done? {NAME} status done {}",
+                item.status, item.id
+            ),
+        ));
+    }
+    out
+}
+
+/// Open items to ask that of, each with its merged branch: all who show branches ask by this.
+pub fn perhaps_done(plan: &Plan) -> Vec<(&Item, &str)> {
+    let mut asked = plan.merged_unfinished();
+    if !asked.is_empty() {
+        let (_, reopened) = reverted_finishes(plan);
+        asked.retain(|(item, _)| !reopened.contains(&item.id));
+    }
+    asked
+}
+
+/// All that history says of the plan: these, as warnings, and what merges put on another item.
+pub fn report(plan: &Plan) -> Report {
+    let mut out = Report::default();
+    merged::astray(plan)
+        .into_iter()
+        .for_each(|(name, why)| out.error(Part::Extra, &name, why));
+    if plan.history.is_cut_short() {
+        let why = "this clone has only part of its history, so what a merge put under another item can't be told; in CI, fetch it all";
+        out.warn(Part::Extra, "git", why);
+    }
+    questions(plan)
+        .into_iter()
+        .for_each(|(item, why)| out.warn(Part::Extra, item.name(), why));
+    out
+}
+
+// -- stale work -----------------------------------------------------------------------------------
+
+/// Items in progress for longer than stale_days with no activity in that time: no commit naming it or
+/// changing its file, on this branch or on a branch for it. Asks git only if some item has been in
+/// progress that long, so a plan without any costs nothing.
+pub fn stale(plan: &Plan) -> BTreeSet<ItemId> {
+    let cutoff = days_after(plan.today, -plan.config.stale_days());
+    let candidates: Vec<&ItemId> = plan
+        .items()
+        .filter(|i| i.status == Status::InProgress && !i.is_milestone() && i.started.is_none_or(|s| s <= cutoff))
+        .map(|i| &i.id)
+        .collect();
+    if candidates.is_empty() {
+        return BTreeSet::new();
+    }
+    let since = start_of(cutoff, &plan.zone);
+    let Some(mut active) = plan.history.active_since(since, plan.known()) else {
+        return BTreeSet::new();
+    };
+    // Work on a branch counts too: commits of its own, not yet on main, since the cutoff.
+    for branch in plan
+        .branches()
+        .into_iter()
+        .flat_map(|b| &b.all)
+        .filter(|b| b.ahead > 0 && b.when >= since)
+    {
+        active.extend(branch.items.keys().cloned());
+    }
+    candidates
+        .into_iter()
+        .filter(|i| !active.contains(*i))
+        .cloned()
+        .collect()
+}
+
+// -- reverted work --------------------------------------------------------------------------------
+
+/// The commits that were undone, each with the revert that stands. One that was itself reverted undoes
+/// nothing. `reverts` are each a commit and the one it reverts, by their full shas.
+fn undone(reverts: &[Revert]) -> HashMap<&str, &str> {
+    let (mut targets, mut waiting) = (HashMap::<&str, Vec<&str>>::new(), HashMap::<&str, usize>::new());
+    for Revert {
+        by: revert,
+        undid: target,
+    } in reverts
+    {
+        targets.entry(revert).or_default().push(target);
+        *waiting.entry(target).or_default() += 1;
+    }
+    // From the reverts that nothing reverts, back: each is settled once all that revert it are.
+    let mut out: HashMap<&str, &str> = HashMap::new();
+    let mut settled: Vec<&str> = targets.keys().copied().filter(|r| !waiting.contains_key(r)).collect();
+    while let Some(revert) = settled.pop() {
+        for target in targets.get(revert).into_iter().flatten() {
+            if !out.contains_key(revert) {
+                out.entry(target).or_insert(revert);
+            }
+            if let Some(left) = waiting.get_mut(target) {
+                *left -= 1;
+                if *left == 0 {
+                    settled.push(target);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// A done item whose every finishing commit was reverted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RevertedFinish {
+    pub id: ItemId,
+    /// The finishing commit, and the revert, short.
+    pub fix: String,
+    pub revert: String,
+}
+
+/// Done items whose every finishing commit was reverted. Reverts are looked for in the last
+/// branches.window_days; only when there are some is anything else asked. And the items that were reopened
+/// since, or never finished.
+pub(crate) fn reverted_finishes(plan: &Plan) -> (Vec<RevertedFinish>, BTreeSet<ItemId>) {
+    let reverts = plan.history.reverts(plan.config.window_days());
+    let undone = undone(&reverts);
+    let done: HashSet<String> = plan
+        .config
+        .trailers()
+        .into_iter()
+        .filter(|(_, e)| *e == Some(Status::Done))
+        .map(|(n, _)| n)
+        .collect();
+    let mut named: Vec<(&str, ItemId)> = Vec::new();
+    for target in undone.keys() {
+        let trailers = plan.history.trailers(target);
+        let finishing = trailers.iter().filter(|t| done.contains(&t.name.to_lowercase()));
+        named.extend(
+            finishing
+                .flat_map(|t| ids_in(&plan.ids, &t.value))
+                .map(|id| (*target, id)),
+        );
+    }
+    let finished: BTreeSet<ItemId> = plan.meant(&named).into_iter().flatten().collect();
+    let (finished, reopened): (BTreeSet<_>, _) = finished
+        .into_iter()
+        .partition(|i| plan.get(i).is_some_and(|i| i.status == Status::Done));
+    let answer = |id: ItemId| {
+        let mut fixes = plan.history.mentions(plan.known(), &id, 50);
+        fixes.retain(|m| m.trailer.as_ref().is_some_and(|t| done.contains(&t.to_lowercase())));
+        let first = fixes.first()?;
+        let revert = undone.get(first.sha.as_str())?;
+        fixes
+            .iter()
+            .all(|m| undone.contains_key(m.sha.as_str()))
+            .then(|| RevertedFinish {
+                id,
+                fix: first.short.clone(),
+                revert: text::slice_to(revert, 7).to_owned(),
+            })
+    };
+    (finished.into_iter().filter_map(answer).collect(), reopened)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Who undid a commit, of commits each reverted by the next.
+    fn of(sha: &str, chain: &[&str]) -> Option<String> {
+        let reverts: Vec<Revert> = chain
+            .iter()
+            .zip(chain.iter().skip(1))
+            .map(|(a, b)| Revert {
+                by: (*b).to_owned(),
+                undid: (*a).to_owned(),
+            })
+            .collect();
+        undone(&reverts).get(sha).map(|s| (*s).to_owned())
+    }
+
+    #[test]
+    fn a_reverted_revert_undoes_nothing() {
+        assert_eq!(of("a", &["a", "b"]).as_deref(), Some("b"));
+        assert_eq!(of("a", &["a", "b", "c"]), None);
+        assert_eq!(of("b", &["a", "b", "c"]).as_deref(), Some("c"));
+        assert_eq!(of("a", &["a", "b", "c", "d"]).as_deref(), Some("b"));
+    }
+
+    /// Each reverts all before it, which took twice as long for each more.
+    #[test]
+    fn many_that_revert_each_other_are_settled_once() {
+        let sha = |n: usize| format!("{n:040x}");
+        let reverts: Vec<Revert> = (0..400)
+            .flat_map(|n| {
+                (0..n).map(move |m| Revert {
+                    by: sha(n),
+                    undid: sha(m),
+                })
+            })
+            .collect();
+        let found = undone(&reverts);
+        assert_eq!(found.len(), 399);
+        assert!(found.values().all(|r| *r == sha(399)));
+    }
+}

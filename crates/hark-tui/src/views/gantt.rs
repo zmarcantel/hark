@@ -1,0 +1,361 @@
+//! Bars in working days from today. Open items only: done work is behind us.
+
+use jiff::civil::Date;
+use ratatui::{
+    layout::Rect,
+    style::{Modifier, Style as Drawn},
+};
+
+use super::{View, outline::nothing};
+use crate::{
+    canvas::{Canvas, Hit, cells},
+    item::ItemScreen,
+    jobs::{Found, Work},
+    keys::Key,
+    list::List,
+    state::{BIG, State, Wheel},
+};
+use hark_core::{
+    config::Workers,
+    format::item::{ItemId, Status},
+    format::units::{Hours, weekday},
+    keys::{Action, Look},
+    plan::schedule::{self, Bar, Schedule},
+    plan::{Item, Plan, Row},
+    show::render,
+    show::style::{Color, Line, Style},
+    text,
+};
+
+const LABEL: usize = 48;
+
+#[derive(Default)]
+pub struct Gantt {
+    list: List<ItemId>,
+    depths: Vec<usize>,
+    schedule: Option<Schedule>,
+    /// Of what's shown: the hours until it's all finished, and the hours of work in it.
+    finish: f64,
+    work: f64,
+    /// Whether the schedule has more than that.
+    is_part: bool,
+    /// Columns of the chart scrolled past.
+    across: usize,
+    /// How far it can go.
+    wide: usize,
+}
+
+/// Open items that are to be shown, with whatever holds them for context, and how deep each is.
+fn shown(plan: &Plan, root: Option<&Item>, wanted: impl IntoIterator<Item = Row>) -> Vec<(Row, usize)> {
+    let shown = plan.with_ancestors(wanted, |_| true);
+    schedule::tree_rows(plan, root)
+        .into_iter()
+        .filter(|(r, _)| shown.contains(r))
+        .collect()
+}
+
+impl Gantt {
+    fn show(&mut self, plan: &Plan, schedule: Schedule, rows: &[(Row, usize)]) {
+        let items = || rows.iter().filter_map(|(r, depth)| plan.at(*r).map(|i| (i, *depth)));
+        self.list.set(items().map(|(i, _)| i.id.clone()).collect());
+        self.depths = items().map(|(_, depth)| depth).collect();
+        let bars: Vec<&Bar> = rows.iter().filter_map(|(r, _)| schedule.bars.get(r)).collect();
+        self.finish = bars.iter().map(|b| b.end).fold(0.0, f64::max);
+        self.work = bars.iter().map(|b| b.end - b.start).sum();
+        self.is_part = bars.len() < schedule.bars.len();
+        self.schedule = Some(schedule);
+    }
+}
+
+/// How a piece of a bar is drawn, and where.
+struct Run {
+    from: usize,
+    to: usize,
+    mark: &'static str,
+    style: Drawn,
+}
+
+struct Chart<'c> {
+    state: &'c State,
+    schedule: &'c Schedule,
+    start: Date,
+    zoom: usize,
+    theme: crate::theme::Theme,
+}
+
+/// Whole columns from a length that's never negative.
+fn whole(n: f64) -> usize {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let n = n.max(0.0) as usize;
+    n
+}
+
+impl Chart<'_> {
+    #[allow(clippy::cast_precision_loss)]
+    fn columns(&self, hours: f64) -> f64 {
+        self.schedule.week.days_in(Hours(hours)) * self.zoom as f64
+    }
+
+    /// The bar, and then what's over it.
+    fn runs(&self, item: &Item) -> Vec<Run> {
+        let theme = &self.theme;
+        let risky = self.schedule.at_risk.contains(&item.row);
+        let mut out = Vec::new();
+        if let Some((start, end)) = self.schedule.extent(item.row) {
+            let from = whole(self.columns(start));
+            let to = whole(self.columns(end).ceil()).max(from + 1);
+            let bar = self.schedule.bars.get(&item.row);
+            let (mark, mut style) = match bar {
+                None => ("━", theme.strong(theme.text)), // a parent: from the first of its leaves to the last
+                Some(bar) if bar.placeholder => ("░", theme.faint()),
+                Some(_) => ("█", Drawn::new().fg(theme.text)),
+            };
+            if bar.is_some() && item.status == Status::InProgress {
+                style = Drawn::new().fg(theme.yellow);
+            }
+            if bar.is_some_and(|b| b.critical) {
+                style = theme.strong(theme.chain);
+            }
+            if risky || item.estimate.as_ref().is_some_and(|e| e.over(&self.schedule.week)) {
+                style = theme.strong(theme.red);
+            }
+            out.push(Run { from, to, mark, style });
+        }
+        if let Some(due) = item.due {
+            // At the end of its day, which the work has until then.
+            let day = self
+                .schedule
+                .week
+                .days_until(self.start, self.schedule.week.last_day(due));
+            if let Ok(day) = usize::try_from(day) {
+                let at = day * self.zoom + self.zoom - 1;
+                let style = if risky || self.state.plan().is_overdue(item) {
+                    theme.strong(theme.red)
+                } else {
+                    Drawn::new().fg(theme.cyan)
+                };
+                // In the place of a bar one character wide, but filled, so that both still show.
+                let hides = out.iter().any(|r| r.from == at && r.to == at + 1);
+                let style = if hides {
+                    style.add_modifier(Modifier::REVERSED)
+                } else {
+                    style
+                };
+                out.push(Run {
+                    from: at,
+                    to: at + 1,
+                    mark: "◆",
+                    style,
+                });
+            }
+        }
+        out
+    }
+
+    /// Today, and the first day of each week that there's room for.
+    fn axis(&self, days: usize) -> Vec<(usize, String)> {
+        let mut out: Vec<(usize, String)> = vec![(0, "today".to_owned())];
+        let mut day = self.start;
+        for n in 1..days {
+            let before = weekday(day);
+            day = self.schedule.week.days_on(day, 1);
+            let free = out.last().map_or(0, |(at, said)| at + said.len() + 1);
+            if weekday(day) <= before && n * self.zoom >= free {
+                out.push((n * self.zoom, day.strftime("%b %d").to_string()));
+            }
+        }
+        out
+    }
+}
+
+impl View for Gantt {
+    fn refresh(&mut self, state: &mut State) {
+        let wanted: Vec<Row> = state
+            .plan()
+            .items()
+            .filter(|i| i.is_open() && state.is_shown(i))
+            .map(|i| i.row)
+            .collect();
+        let workers = state.workers();
+        if state.plan().len() < BIG {
+            let schedule = schedule::build(state.plan(), workers);
+            let shown = shown(state.plan(), state.root_item(), wanted);
+            return self.show(state.plan(), schedule, &shown);
+        }
+        let root = state.root.clone();
+        state.spawn(Work::Schedule, move |plan| Found::Schedule {
+            schedule: Box::new(schedule::build(plan, workers)),
+            shown: shown(plan, root.and_then(|r| plan.get(&r)), wanted),
+        });
+    }
+
+    fn arrived(&mut self, state: &mut State, found: &Found) {
+        if let Found::Schedule { schedule, shown } = found {
+            self.show(state.plan(), Schedule::clone(schedule), shown);
+        }
+    }
+
+    fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>, area: Rect) {
+        let theme = canvas.theme;
+        let wide = area.width.saturating_sub(2);
+        if let Some(turning) = state.spinner(Work::Schedule) {
+            canvas.fill(Rect { height: 1, ..area }, theme.raised);
+            let said = Line::styled(Style::color(Color::Cyan), turning).with(Style::DIM, " working out the schedule");
+            canvas.line(area.x + 1, area.y, wide, said);
+            return;
+        }
+        let Some(schedule) = &self.schedule else {
+            return;
+        };
+        let workers = match state.workers() {
+            Workers::All => "as many workers as the work allows".to_owned(),
+            Workers::Limit(n) => text::count(n, "worker"),
+        };
+        let finish = if schedule.bars.is_empty() {
+            schedule.today
+        } else {
+            schedule.ends_on(self.finish)
+        };
+        let week = &schedule.week;
+        let among = if self.is_part {
+            " among the rest of the plan"
+        } else {
+            ""
+        };
+        let keys = [
+            Action::Look(Look::Workers),
+            Action::Look(Look::ZoomIn),
+            Action::Look(Look::ZoomOut),
+        ]
+        .map(|a| state.key_for(a));
+        let [w, i, o] = &keys;
+        let said = Line::plain(format!("{workers}: finishes "))
+            .with(Style::BOLD, finish.to_string())
+            .and(format!(
+                ", {} from now, for {} of work{among}",
+                week.show(Hours(self.finish)),
+                week.show(Hours(self.work))
+            ))
+            .with(Style::DIM, format!("   {w} workers, {i}/{o} zoom, ←→ scroll"));
+        let mut legend = Line::plain("█ estimated  ")
+            .with(Style::DIM, "░ not estimated (1 day)")
+            .and("  ━ group  ");
+        legend = legend
+            .with(Style::color(Color::Cyan), "◆")
+            .and(" due  ")
+            .with(Style::WARN, "red: over or at risk");
+        let (said, legend) = (said.wrapped(wide.into()), legend.wrapped(wide.into()));
+        let high = cells(said.len() + legend.len()).min(area.height);
+        canvas.fill(Rect { height: high, ..area }, theme.raised);
+        let mut end = (area.x, area.y);
+        for (y, line) in (area.y..area.y + high).zip(said.into_iter().chain(legend)) {
+            end = (area.x + 1 + canvas.line(area.x + 1, y, wide, line), y);
+        }
+        if state.workers() == Workers::All {
+            canvas.text(
+                end.0,
+                end.1,
+                area.right().saturating_sub(end.0),
+                "  purple: longest chain",
+                theme.strong(theme.chain),
+            );
+        }
+        let body = Rect {
+            y: area.y + high,
+            height: area.height.saturating_sub(high),
+            ..area
+        };
+        if self.list.is_empty() {
+            canvas.line(body.x + 1, body.y + 1, wide, Line::dim(nothing(state)));
+            return;
+        }
+        let chart = Chart {
+            state,
+            schedule,
+            start: week.first_day(schedule.today),
+            zoom: state.zoom,
+            theme,
+        };
+        let plan = &state.plan();
+        // Wide enough for the finish and for every due date shown, so that finishing early still shows the
+        // date you're ahead of.
+        let dues = self.list.keys().iter().filter_map(|i| plan.get(i)?.due);
+        let last = dues
+            .map(|d| week.days_until(chart.start, week.last_day(d)))
+            .max()
+            .unwrap_or(0);
+        let days = 10
+            .max(whole(week.days_in(Hours(self.finish)).ceil()) + 3)
+            .max(usize::try_from(last).unwrap_or(0) + 3);
+        let label = LABEL.min(usize::from(area.width) / 2);
+        let bars = Rect {
+            x: area.x + cells(label) + 2,
+            width: area.width.saturating_sub(cells(label) + 4),
+            ..body
+        };
+        self.wide = (days * chart.zoom).saturating_sub(usize::from(bars.width));
+        self.across = self.across.min(self.wide);
+        let across = self.across;
+        let x_of = |at: usize| {
+            at.checked_sub(across)
+                .map(|x| bars.x + cells(x))
+                .filter(|x| *x < bars.right())
+        };
+        for (at, said) in chart.axis(days) {
+            if let Some(x) = x_of(at) {
+                canvas.text(x, body.y, bars.right() - x, &said, theme.strong(theme.dim));
+            }
+        }
+        let rows = Rect {
+            y: body.y + 1,
+            height: body.height.saturating_sub(1),
+            ..body
+        };
+        let depths = &self.depths;
+        self.list.draw(canvas, rows, 0, true, |n, id, _| {
+            let depth = depths.get(n).copied().unwrap_or(0);
+            plan.get(id)
+                .map(|i| Line::plain(" ".repeat(1 + 2 * depth)).join(render::head(i)).fit(label))
+                .unwrap_or_default()
+        });
+        for (id, y) in self.list.visible().zip(rows.y..rows.bottom()) {
+            let Some(item) = plan.get(id) else { continue };
+            for run in chart.runs(item) {
+                let (from, to) = (run.from.max(across), run.to.min(across + usize::from(bars.width)));
+                if let (Some(x), true) = (x_of(from), from < to) {
+                    canvas.text(x, y, bars.right() - x, &run.mark.repeat(to - from), run.style);
+                }
+            }
+        }
+    }
+
+    fn key(&mut self, state: &mut State, key: Key) -> bool {
+        match key {
+            Key::ENTER => self
+                .list
+                .chosen()
+                .into_iter()
+                .for_each(|id| state.open(ItemScreen::new(id))),
+            Key::LEFT => self.across = self.across.saturating_sub(5 * state.zoom),
+            Key::RIGHT => self.across = (self.across + 5 * state.zoom).min(self.wide),
+            _ => return self.list.moved(key),
+        }
+        true
+    }
+
+    fn click(&mut self, state: &mut State, hit: &Hit) {
+        if let Hit::Row { row, .. } = hit
+            && self.list.clicked(*row)
+        {
+            self.key(state, Key::ENTER);
+        }
+    }
+
+    fn wheel(&mut self, _: &mut State, down: bool, _: Wheel) {
+        self.list.wheel(down);
+    }
+
+    fn current(&self, _: &State) -> Option<ItemId> {
+        self.list.chosen().cloned()
+    }
+}

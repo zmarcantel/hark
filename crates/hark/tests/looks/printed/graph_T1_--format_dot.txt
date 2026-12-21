@@ -1,0 +1,14 @@
+exit 0
+digraph plan {
+  rankdir=TB; compound=true; newrank=true;
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11];
+  graph [fontname="Helvetica", fontsize=12, style=rounded];
+  subgraph cluster_T00001 {
+    label="T00001: Record"; color="#b8860b"; bgcolor="#fcf8e3"; fontcolor="#5c4300";
+    T00003 [label="T00003: Write it down", fillcolor="#fcf8e3", color="#b8860b", fontcolor="#5c4300"];
+    T00005 [label="T00005: Which ink?", fillcolor="#ffffff", color="#555555", fontcolor="#222222", penwidth=2.5];
+    T00004 [label="T00004: Check what was\nwritten", fillcolor="#fafafa", color="#aaaaaa", fontcolor="#666666"];
+  }
+  T00003 -> T00004;
+  T00005 -> T00004;
+}

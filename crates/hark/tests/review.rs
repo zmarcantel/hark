@@ -1,0 +1,191 @@
+//! What a line of work did to the plan: `check --new` and `review`.
+#![allow(
+    clippy::disallowed_methods,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+
+mod common;
+
+use common::Repo;
+use serde_json::{Value, json};
+
+/// Main, with an error committed already: 2 requires one that isn't there.
+fn plan() -> Repo {
+    let repo = Repo::with_git();
+    repo.item(
+        "T00001",
+        "title: One\nkind: task\nstatus: todo\nlabels: [ink]",
+        "\n## Notes\n",
+    );
+    repo.item("T00002", "title: Two\nkind: task\nstatus: todo\nrequires: [T00009]", "");
+    repo.task("T00003");
+    repo.commit("Plan");
+    repo
+}
+
+/// Another clone of it, with what it has fetched.
+fn clone_of(repo: &Repo) -> Repo {
+    let clone = Repo::new();
+    std::fs::remove_dir_all(clone.plan()).unwrap();
+    clone.git(&["init", "-q"]);
+    clone.git(&["remote", "add", "origin", repo.path("").to_str().unwrap()]);
+    clone.git(&["fetch", "-q", "origin"]);
+    clone.git(&["remote", "set-head", "origin", "-a"]);
+    clone.git(&["switch", "-q", "main"]);
+    clone
+}
+
+fn json(repo: &Repo, args: &[&str]) -> (i32, Value) {
+    let did = repo.run(&[args, &["--format", "json"]].concat());
+    (
+        did.code,
+        serde_json::from_str(&did.out).unwrap_or_else(|_| panic!("{did:?}")),
+    )
+}
+
+fn messages(found: &Value) -> Vec<(String, String)> {
+    let all = found.as_array().unwrap().iter();
+    all.map(|p| {
+        (
+            p["item"].as_str().unwrap_or_default().to_owned(),
+            p["message"].as_str().unwrap().to_owned(),
+        )
+    })
+    .collect()
+}
+
+#[test]
+fn check_new_tells_only_what_this_work_added() {
+    let repo = plan();
+    repo.git(&["switch", "-q", "-c", "work"]);
+    let quiet = repo.run(&["check", "--new"]).fine().out;
+    assert!(
+        quiet.starts_with("ok: nothing new since it left main (") && quiet.contains("; 2 errors it had already"),
+        "{quiet}"
+    );
+    repo.item(
+        "T00003",
+        "title: Item T00003\nkind: task\nstatus: todo\nparent: T00008",
+        "",
+    );
+    repo.commit("Mine");
+    repo.item("T00001", "title: One\nkind: task\nstatus: done\nrequires: [T00003]", ""); // not even committed
+    let did = repo.run(&["check", "--new"]).refused();
+    assert_eq!(did.out.matches("error:").count(), 3, "{did:?}");
+    assert!(
+        did.out.contains("T00003-x.md: parent T00008 does not exist") && !did.out.contains("T00009"),
+        "{did:?}"
+    );
+    let (code, found) = json(&repo, &["check", "--new"]);
+    assert_eq!(
+        (code, &found["ok"], &found["against"]["name"]),
+        (1, &json!(false), &json!("main"))
+    );
+    let errors = messages(&found["errors"]);
+    assert_eq!(
+        errors.iter().map(|(item, _)| item.as_str()).collect::<Vec<_>>(),
+        ["T00001", "T00001", "T00003"],
+        "{errors:?}"
+    );
+    assert_eq!(found["errors"][2]["file"], "T00003-x.md");
+    // Against another branch, and as a whole.
+    repo.git(&["branch", "other", "HEAD"]);
+    let (_, against) = json(&repo, &["check", "--against", "other"]);
+    assert_eq!(messages(&against["errors"]).len(), 2, "{against}");
+    let (code, whole) = json(&repo, &["check"]);
+    assert_eq!(
+        (code, messages(&whole["errors"]).len(), &whole["against"]),
+        (1, 5, &Value::Null)
+    );
+    assert!(
+        repo.run(&["check", "--against", "nowhere"])
+            .refused()
+            .err
+            .contains("nowhere: no such branch or commit")
+    );
+}
+
+#[test]
+fn on_main_its_since_the_remote_or_the_last_commit() {
+    let repo = plan();
+    repo.task("T00004");
+    repo.write(
+        ".plan/tasks/000/T00004-x.md",
+        "---\nid: T00004\ntitle: Four\nkind: task\nstatus: todo\nparent: T00007\n---\n\n# T00004: Four\n",
+    );
+    let (code, found) = json(&repo, &["check", "--new"]);
+    assert_eq!((code, messages(&found["errors"]).len()), (1, 1), "{found}");
+    // A clone checks against what it fetched.
+    let clone = clone_of(&repo);
+    clone.task("T00005");
+    clone.commit("Fine");
+    let (code, found) = json(&clone, &["check", "--new"]);
+    assert_eq!((code, &found["against"]["name"]), (0, &json!("origin/main")));
+    let none = Repo::new();
+    none.task("T00001");
+    assert!(
+        none.run(&["check", "--new"])
+            .refused()
+            .err
+            .contains("this isn't in a git repository")
+    );
+}
+
+#[test]
+fn review_tells_each_item_a_branch_changes() {
+    let repo = plan();
+    repo.git(&["switch", "-q", "-c", "ana/work"]);
+    repo.item(
+        "T00001",
+        "title: One\nkind: task\nstatus: in-progress\nlabels: [paper]\nstarted: 2026-12-01",
+        "\n## Notes\n\nA note.\n",
+    );
+    repo.item("T00004", "title: Four\nkind: task\nstatus: todo\nparent: T00006", "");
+    repo.commit("Work");
+    repo.git(&["switch", "-q", "main"]);
+    repo.task("T00005");
+    repo.commit("Meanwhile");
+    let text = repo.run(&["review", "ana/work"]).fine().out;
+    let base = repo.git(&["merge-base", "main", "ana/work"]).out;
+    let head = format!(
+        "ana/work ({}), since it left main at {}: 1 commit, 2 items\n",
+        repo.git(&["rev-parse", "--short=7", "ana/work"]).out.trim(),
+        base.get(..7).unwrap()
+    );
+    assert!(text.starts_with(&head), "{text}");
+    for said in [
+        "  started      T00001  One\n               status todo → in-progress; labels +paper -ink; started 2026-12-01; text in ## Notes\n",
+        "  added        T00004  Four\n               title Four; kind task; status todo; parent T00006\n",
+        "Problems it adds\n  error: T00004-x.md: parent T00006 does not exist\n",
+    ] {
+        assert!(text.contains(said), "{said}\n---\n{text}---");
+    }
+    assert!(!text.contains("T00005") && !text.contains("T00009"), "{text}");
+    let (_, data) = json(&repo, &["review", "ana/work"]);
+    let one = &data["changes"]["changes"][0];
+    assert_eq!(
+        one["fields"][1],
+        json!({ "field": "labels", "was": "[ink]", "now": "[paper]", "added": ["paper"], "removed": ["ink"] })
+    );
+    assert_eq!(
+        (&data["against"], data["problems"]["errors"].as_array().unwrap().len()),
+        (&json!("main"), 1)
+    );
+    // The one checked out, by its name; one only a remote has.
+    repo.git(&["switch", "-q", "ana/work"]);
+    assert!(repo.run(&["review"]).fine().out.starts_with("ana/work ("));
+    repo.git(&["switch", "-q", "main"]); // which a remote's default branch is
+    let clone = clone_of(&repo);
+    clone.git(&["switch", "-q", "main"]);
+    assert!(clone.run(&["review", "ana/work"]).fine().out.contains("2 items"));
+    assert!(
+        clone
+            .run(&["review", "bo/none"])
+            .refused()
+            .err
+            .contains("bo/none: no such branch or commit")
+    );
+}

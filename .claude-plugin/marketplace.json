@@ -1,0 +1,14 @@
+{
+  "name": "hark",
+  "description": "hark: a project's plan in its repository, as one Markdown file per task.",
+  "owner": {
+    "name": "Zach Marcantel"
+  },
+  "plugins": [
+    {
+      "name": "hark",
+      "source": "./",
+      "description": "Plan work as Markdown files under .plan/: what's next, what's blocked, what's due, kept checked."
+    }
+  ]
+}

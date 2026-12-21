@@ -1,0 +1,38 @@
+[package]
+# Other projects have the name `hark` on PyPI and crates.io; the program is `hark` all the same.
+name = "hark-tasks"
+description = "A project's plan in its repository, as Markdown files that people and agents read, check, and change"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories = ["command-line-utilities", "development-tools"]
+readme = "../../README.md"
+exclude = ["tests/"]
+default-run = "hark"
+
+[[bin]]
+name = "hark"
+path = "src/main.rs"
+
+# The same by the package's name, so that `uvx hark-tasks` runs it.
+[[bin]]
+name = "hark-tasks"
+path = "src/hark_tasks.rs"
+
+[dependencies]
+hark-cli.workspace = true
+hark-tui.workspace = true
+
+[dev-dependencies]
+clap.workspace = true
+hark-core.workspace = true
+jiff.workspace = true
+ratatui.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

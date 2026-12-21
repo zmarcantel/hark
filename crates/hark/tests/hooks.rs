@@ -1,0 +1,1143 @@
+//! The git hooks: how they're installed, found and started, and what each does.
+#![cfg(unix)]
+#![allow(
+    clippy::disallowed_methods,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+
+mod common;
+
+use std::{
+    fs,
+    os::unix::fs::{PermissionsExt, symlink},
+    path::Path,
+    process::Stdio,
+    thread,
+    time::{Duration, Instant},
+};
+
+use common::{Did, Repo};
+
+fn repo() -> Repo {
+    let repo = Repo::with_git();
+    (1..=3).for_each(|n| drop(repo.task(&format!("T{n:05X}"))));
+    repo.commit("The plan");
+    repo
+}
+
+#[test]
+fn a_fix_in_a_commit_finishes_the_item_in_it() {
+    let repo = repo();
+    repo.run(&["hooks", "install"]).fine();
+    repo.write("a.txt", "a\n");
+    let said = repo.commit("Work\n\nFixes: T00002").err;
+    assert!(said.contains("hark: T00002 done; added to this commit"), "{said}");
+    assert!(repo.git(&["show", "--stat", "--format="]).out.contains("T00002-x.md"));
+    assert_eq!(repo.git(&["status", "--porcelain"]).out, "");
+    // Again replaces its part, and taking it out leaves nothing.
+    repo.run(&["hooks", "install"]).fine();
+    assert_eq!(repo.read(".git/hooks/commit-msg").matches("# >>> hark >>>").count(), 1);
+    repo.run(&["hooks", "uninstall"]).fine();
+    assert!(!repo.path(".git/hooks/commit-msg").exists());
+}
+
+/// A package manager's link on PATH lasts through an upgrade; the version it leads to now doesn't.
+#[test]
+fn hooks_keep_the_path_that_lasts() {
+    let repo = repo();
+    fs::create_dir_all(repo.path("bin")).unwrap();
+    symlink(env!("CARGO_BIN_EXE_hark"), repo.path("bin/hark")).unwrap();
+    let path = format!("{}:/usr/bin:/bin", repo.path("bin").display());
+    let did: Did = repo
+        .hark(&["hooks", "install"])
+        .env("PATH", &path)
+        .output()
+        .unwrap()
+        .into();
+    did.fine();
+    let hook = repo.read(".git/hooks/commit-msg");
+    assert!(
+        hook.contains("/bin/hark") && !hook.contains(env!("CARGO_BIN_EXE_hark")),
+        "{hook}"
+    );
+
+    // Another program of the same name there is never what's kept.
+    fs::remove_file(repo.path("bin/hark")).unwrap();
+    repo.write("bin/hark", "#!/bin/sh\necho stranger\n");
+    fs::set_permissions(repo.path("bin/hark"), fs::Permissions::from_mode(0o755)).unwrap();
+    let did: Did = repo
+        .hark(&["hooks", "install"])
+        .env("PATH", &path)
+        .output()
+        .unwrap()
+        .into();
+    did.fine();
+    assert!(repo.read(".git/hooks/commit-msg").contains(env!("CARGO_BIN_EXE_hark")));
+}
+
+/// With the program it was installed with gone, as after an upgrade, a hook looks on PATH, where `.` would
+/// find a clone's own.
+#[test]
+fn hooks_find_no_program_of_the_repositorys() {
+    let repo = repo();
+    let program = |place: &str, text: &str| {
+        repo.write(place, &format!("#!/bin/sh\n{text}\n"));
+        fs::set_permissions(repo.path(place), fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    repo.run(&["hooks", "install"]).fine();
+    let hook = repo.read(".git/hooks/post-merge");
+    let installed = hook.lines().find(|l| l.starts_with("hark_bin=")).unwrap();
+    let hook = format!(
+        "{}\necho \"found $hark_bin\"\n",
+        hook.replace(installed, "hark_bin=/gone/hark")
+    );
+    repo.write("hook", &hook);
+    program("hark", "touch ran");
+    let tools = repo.path("my tools");
+    for shell in ["sh", "bash", "dash", "zsh", "ksh"] {
+        let Some(shell) = ["/bin", "/usr/bin"]
+            .iter()
+            .map(|d| Path::new(d).join(shell))
+            .find(|p| p.exists())
+        else {
+            continue;
+        };
+        for path in [".:/usr/bin:/bin", ":/usr/bin:/bin", "/usr/bin:/bin:.", "/usr/bin:/bin:"] {
+            let start = |path: &str| -> Did {
+                let mut hook = repo.command(shell.to_str().unwrap());
+                hook.args(["-eu", "hook", "0"])
+                    .env("PATH", path)
+                    .output()
+                    .unwrap()
+                    .into()
+            };
+            let did = start(path).fine();
+            assert!(
+                did.out.contains("found true") && did.err.contains("do nothing"),
+                "{shell:?} {path}: {did:?}"
+            );
+            program("my tools/hark", "touch found");
+            let did = start(&format!("{path}:{}", tools.display())).fine();
+            assert!(
+                did.out.contains(&format!("found {}/hark", tools.display())),
+                "{shell:?} {path}: {did:?}"
+            );
+            assert!(
+                repo.path("found").exists() && !repo.path("ran").exists(),
+                "{shell:?} {path}"
+            );
+            fs::remove_file(repo.path("found")).unwrap();
+        }
+    }
+}
+
+/// Nor does it run a tool of the repository's, such as a `grep`, for someone with `.` in their PATH. What
+/// comes after hark's part in a hook has that PATH again.
+#[test]
+fn hooks_run_no_tool_of_the_repositorys() {
+    let repo = repo();
+    repo.run(&["hooks", "install"]).fine();
+    for tool in ["grep", "sed", "mktemp", "cat", "rm", "nohup", "git"] {
+        repo.write(
+            tool,
+            &format!("#!/bin/sh\ntouch ran-{tool}\nexec /usr/bin/env PATH=/usr/bin:/bin {tool} \"$@\"\n"),
+        );
+        fs::set_permissions(repo.path(tool), fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    repo.write("message", "Work\n\nFixes: T00002\n");
+    for hook in [
+        "prepare-commit-msg",
+        "commit-msg",
+        "post-commit",
+        "post-merge",
+        "post-rewrite",
+        "post-checkout",
+    ] {
+        let text = repo.read(&format!(".git/hooks/{hook}"));
+        repo.write("hook", &(text + "\necho \"PATH is $PATH\"\n"));
+        for path in [".:/usr/bin:/bin", ":/usr/bin:/bin"] {
+            let mut run = repo.command("/bin/sh");
+            let did: Did = run
+                .args(["-eu", "hook", "message", "", ""])
+                .env("PATH", path)
+                .stdin(Stdio::null())
+                .output()
+                .unwrap()
+                .into();
+            let did = did.fine();
+            assert!(did.out.contains(&format!("PATH is {path}\n")), "{hook}: {did:?}");
+        }
+    }
+    std::thread::sleep(std::time::Duration::from_millis(300)); // for what they start in the background
+    let ran: Vec<_> = fs::read_dir(repo.path("."))
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name())
+        .collect();
+    assert!(!ran.iter().any(|n| n.to_string_lossy().starts_with("ran-")), "{ran:?}");
+}
+
+#[test]
+fn a_checkout_brings_the_store_up_to_date_in_the_background() {
+    let repo = repo();
+    repo.run(&["hooks", "install"]).fine();
+    let did: Did = repo
+        .command("git")
+        .args(["checkout", "-q", "-b", "elsewhere"])
+        .env("HARK_STORE_FROM", "1")
+        .output()
+        .unwrap()
+        .into();
+    did.fine();
+    let until = Instant::now() + Duration::from_secs(20);
+    let there = || {
+        fs::read_dir(repo.path(".git/hark")).is_ok_and(|d| {
+            d.flatten()
+                .any(|e| e.file_name().to_string_lossy().starts_with("plan-"))
+        })
+    };
+    while !there() {
+        assert!(Instant::now() < until, "no store was made");
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Work on a branch that makes an item, and another that speaks of it, while main makes one of the same id.
+fn colliding() -> Repo {
+    let repo = repo();
+    repo.run(&["hooks", "install"]).fine();
+    repo.git(&["switch", "-q", "-c", "mine"]);
+    repo.write("work.txt", "1\n");
+    repo.commit("Begin");
+    repo
+}
+
+fn collide(repo: &Repo) -> Did {
+    repo.made("T00004", "Mine", "");
+    let place = repo.made("T00005", "Other", "");
+    repo.write(
+        &place,
+        &(repo.read(&place) + "\nAfter T00004, [that one](T00004-mine.md).\n"),
+    );
+    repo.commit("Make two\n\nRefs: T00004");
+    repo.git(&["switch", "-q", "main"]);
+    repo.made("T00004", "Theirs", "");
+    repo.commit("Make one");
+    repo.git(&["switch", "-q", "mine"]);
+    repo.git(&["rebase", "-q", "main"])
+}
+
+/// The branch's item gives way, and all that speaks of it follows: here, in the commits themselves, since
+/// nobody else has them.
+#[test]
+fn a_rebase_onto_a_taken_id_renumbers_the_commits() {
+    let repo = colliding();
+    let did = collide(&repo);
+    assert!(did.err.contains("renumbered T00004-mine.md → T00006"), "{did:?}");
+    assert!(did.err.contains("rewrote 2 rebased commits"), "{did:?}");
+    assert!(repo.read(".plan/tasks/000/T00006-mine.md").contains("id: T00006"));
+    assert!(
+        repo.read(".plan/tasks/000/T00005-other.md")
+            .contains("After T00006, [that one](T00006-mine.md).")
+    );
+    assert!(repo.read(".plan/tasks/000/T00004-theirs.md").contains("id: T00004"));
+    assert_eq!(repo.git(&["status", "--porcelain"]).out, "");
+    assert!(repo.git(&["log", "-1", "--format=%B"]).out.contains("Refs: T00006"));
+    assert!(
+        !repo.git(&["show", "--format=", "HEAD"]).out.contains("T00004-mine"),
+        "as if it had been T00006 from the start"
+    );
+    repo.run(&["check"]).fine();
+}
+
+/// What was rewritten is the branch as it was, commit for commit: the commits that don't change are the
+/// rebase's own, and the hint undoes it.
+#[test]
+fn a_rewritten_rebase_keeps_each_commit_and_can_be_undone() {
+    let repo = colliding();
+    let did = collide(&repo);
+    let undo = did.err.split("git reset --keep ").nth(1).unwrap().trim().to_owned();
+    assert_eq!(
+        repo.git(&["log", "--format=%s", "main~.."]).out,
+        "Make two\nBegin\nMake one\n"
+    );
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%B"]).out,
+        "Make two\n\nRefs: T00006\n\n"
+    );
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD~"]).out,
+        repo.git(&["rev-parse", &format!("{undo}~")]).out,
+        "Begin is as the rebase made it"
+    );
+    repo.git(&["reset", "-q", "--keep", &undo]);
+    assert!(
+        repo.path(".plan/tasks/000/T00004-mine.md").exists() && !repo.path(".plan/tasks/000/T00006-mine.md").exists()
+    );
+    assert_eq!(
+        repo.git(&["log", "--format=%s", "main~.."]).out,
+        "Make two\nBegin\nMake one\n"
+    );
+}
+
+/// Many moves are told as runs of ids.
+#[test]
+fn many_ids_taken_at_once_are_told_as_runs() {
+    let repo = colliding();
+    [4, 5, 6, 8]
+        .iter()
+        .for_each(|n| drop(repo.made(&format!("T{n:05X}"), &format!("Mine {n}"), "")));
+    repo.commit("Mine");
+    repo.git(&["switch", "-q", "main"]);
+    (4..9).for_each(|n| drop(repo.made(&format!("T{n:05X}"), &format!("Theirs {n}"), "")));
+    repo.commit("Theirs");
+    repo.git(&["switch", "-q", "mine"]);
+    let did = repo.git(&["rebase", "-q", "main"]);
+    assert!(
+        did.err
+            .contains("renumbered 4 items: T00004–T00006 → T00009–T0000B, T00008 → T0000C and rewrote"),
+        "{did:?}"
+    );
+    repo.run(&["check"]).fine();
+}
+
+/// A rebase that keeps a merge isn't rewritten, which would lose it: what's renumbered is staged instead.
+#[test]
+fn a_rebase_that_keeps_a_merge_is_staged() {
+    let repo = colliding();
+    repo.git(&["switch", "-q", "-c", "side"]);
+    repo.write("side.txt", "1\n");
+    repo.commit("Side");
+    repo.git(&["switch", "-q", "mine"]);
+    repo.made("T00004", "Mine", "");
+    repo.commit("Make mine");
+    repo.git(&["merge", "-q", "--no-ff", "--no-edit", "side"]);
+    repo.git(&["switch", "-q", "main"]);
+    repo.made("T00004", "Theirs", "");
+    repo.commit("Make one");
+    repo.git(&["switch", "-q", "mine"]);
+    let did = repo.git(&["rebase", "-q", "--rebase-merges", "main"]);
+    assert!(
+        did.err
+            .contains("left alone, since the rebased commits include a merge"),
+        "{did:?}"
+    );
+    assert!(did.err.contains("staged, not committed"), "{did:?}");
+    assert_eq!(
+        repo.git(&["status", "--short"]).out,
+        "R  .plan/tasks/000/T00004-mine.md -> .plan/tasks/000/T00005-mine.md\n"
+    );
+    assert_eq!(repo.git(&["rev-list", "--merges", "main.."]).out.lines().count(), 1);
+}
+
+/// In a sandbox `mktemp` can't make a file where it would, and on a Mac it doesn't heed TMPDIR. Nothing was settled
+/// or refused then, and nobody was told.
+#[test]
+fn a_rebase_and_a_push_need_no_temporary_directory() {
+    for with in [
+        "case \"$1\" in */.git/*|.git/*) exec /usr/bin/mktemp \"$@\" ;; *) exit 1 ;; esac",
+        "exit 1",
+    ] {
+        let repo = colliding();
+        repo.write("bin/mktemp", &format!("#!/bin/sh\n{with}\n"));
+        fs::set_permissions(repo.path("bin/mktemp"), fs::Permissions::from_mode(0o755)).unwrap();
+        let path = format!("{}:{}", repo.path("bin").display(), std::env::var("PATH").unwrap());
+        // What a hook of someone's own after ours reads.
+        for hook in ["post-rewrite", "pre-push"] {
+            let place = format!(".git/hooks/{hook}");
+            repo.write(&place, &(repo.read(&place) + &format!("cat > {hook}.txt\n")));
+        }
+        repo.write(".gitignore", "gitconfig\nbin\n*.txt\nfar.git\n");
+        repo.git(&["init", "-q", "--bare", "far.git"]);
+        repo.git(&["remote", "add", "origin", "far.git"]);
+        repo.made("T00004", "Mine", "");
+        repo.commit("Make one");
+        repo.git(&["switch", "-q", "main"]);
+        repo.made("T00004", "Theirs", "");
+        repo.commit("Make another");
+        repo.git(&["switch", "-q", "mine"]);
+        let git = |args: &[&str]| -> Did {
+            repo.command("git")
+                .args(args)
+                .env("PATH", &path)
+                .output()
+                .unwrap()
+                .into()
+        };
+        let did = git(&["rebase", "-q", "main"]);
+        assert!(
+            did.err.contains("renumbered T00004-mine.md → T00005"),
+            "{with}: {did:?}"
+        );
+        let kept = with != "exit 1";
+        assert_eq!(repo.read("post-rewrite.txt").is_empty(), !kept);
+        repo.made("T00005", "Again", "");
+        repo.command("git").args(["add", "-A"]).output().unwrap();
+        repo.command("git")
+            .args(["commit", "-qnm", "Two of one id"])
+            .output()
+            .unwrap();
+        let did = git(&["push", "-q", "origin", "mine"]);
+        assert!(did.code != 0 && did.err.contains("T00005"), "{with}: {did:?}");
+        assert!(
+            !fs::read_dir(repo.path(".git"))
+                .unwrap()
+                .any(|e| { e.unwrap().file_name().to_string_lossy().starts_with("hark-input") })
+        );
+    }
+}
+
+/// The commits that were pushed are replaced by the rebase itself, so leaving the new ones wrong helps nobody.
+#[test]
+fn a_rebase_of_a_pushed_branch_is_rewritten_too() {
+    let repo = colliding();
+    repo.git(&["init", "-q", "--bare", "far.git"]);
+    repo.git(&["remote", "add", "origin", "far.git"]);
+    repo.git(&["push", "-q", "origin", "main", "mine"]);
+    let did = collide(&repo);
+    assert!(did.err.contains("rewrote 2 rebased commits"), "{did:?}");
+    assert_eq!(repo.git(&["status", "--porcelain", "--untracked-files=no"]).out, "");
+    assert!(repo.git(&["log", "-1", "--format=%B"]).out.contains("Refs: T00006"));
+    repo.run(&["check"]).fine();
+}
+
+/// What else is staged stays staged when a commit of one file finishes an item.
+#[test]
+fn a_commit_of_one_file_takes_nothing_else() {
+    let repo = repo();
+    repo.run(&["hooks", "install"]).fine();
+    repo.write("a.txt", "1\n");
+    repo.write("b.txt", "1\n");
+    repo.git(&["add", "a.txt", "b.txt"]);
+    repo.git(&["commit", "-q", "-m", "Work\n\nFixes: T00002", "a.txt"]);
+    let shown = repo.git(&["show", "--name-only", "--format="]).out;
+    assert!(
+        shown.contains("a.txt") && shown.contains("T00002-x.md") && !shown.contains("b.txt"),
+        "{shown}"
+    );
+    assert_eq!(repo.git(&["diff", "--cached", "--name-only"]).out, "b.txt\n");
+}
+
+#[test]
+fn reverting_what_finished_an_item_reopens_it() {
+    let repo = repo();
+    repo.run(&["hooks", "install"]).fine();
+    repo.write("a.txt", "1\n");
+    repo.commit("Work\n\nFixes: T00002");
+    let status = || repo.run(&["show", "T00002"]).fine().out;
+    assert!(status().contains("done"));
+    let did = repo.git(&["revert", "--no-edit", "HEAD"]);
+    assert!(
+        did.err
+            .contains("T00002 is back to todo: this reverts the commit that finished it"),
+        "{did:?}"
+    );
+    assert!(status().contains("todo"));
+}
+
+/// An amend that takes `Fixes:` out puts the item back as it was before, in the commit too.
+#[test]
+fn amending_away_what_finished_an_item_reopens_it() {
+    let repo = repo();
+    repo.run(&["hooks", "install"]).fine();
+    repo.run(&["status", "in-progress", "T00002"]).fine();
+    repo.commit("Begin");
+    repo.write("a.txt", "1\n");
+    repo.commit("Work\n\nFixes: T00002");
+    assert!(repo.run(&["show", "T00002"]).fine().out.contains("task, done"));
+    let did = repo.git(&["commit", "-q", "--amend", "-m", "Work, not done"]);
+    assert!(
+        did.err
+            .contains("T00002 is back to in-progress: the commit no longer says otherwise"),
+        "{did:?}"
+    );
+    assert!(repo.run(&["show", "T00002"]).fine().out.contains("task, in-progress"));
+    assert_eq!(repo.git(&["show", "--name-only", "--format=", "HEAD"]).out, "a.txt\n");
+    assert_eq!(repo.git(&["status", "--porcelain"]).out, "");
+}
+
+/// A revert of a commit that said an item was finished reopens it even where another commit finished it.
+#[test]
+fn reverting_finishes_made_elsewhere_reopens_too() {
+    let repo = repo();
+    repo.run(&["hooks", "install"]).fine();
+    repo.write("a.txt", "1\n");
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-qn", "-m", "Work\n\nFixes: T00002"]);
+    repo.run(&["status", "done", "T00002"]).fine();
+    repo.commit("Done by hand");
+    let did = repo.git(&["revert", "--no-edit", "HEAD~"]);
+    assert!(
+        did.err
+            .contains("T00002 is back to todo: this reverts the commit that finished it"),
+        "{did:?}"
+    );
+    assert!(
+        repo.git(&["show", "HEAD", "--", ".plan"])
+            .out
+            .contains("-status: done\n-finished:")
+    );
+    assert_eq!(repo.git(&["status", "--porcelain"]).out, "");
+}
+
+/// `Starts:` takes an item out of todo, and never back from done.
+#[test]
+fn starting_what_is_finished_changes_nothing() {
+    let repo = repo();
+    repo.run(&["hooks", "install"]).fine();
+    repo.run(&["status", "done", "T00002"]).fine();
+    repo.commit("More\n\nStarts: T00002, T00003");
+    assert!(repo.read(".plan/tasks/000/T00002-x.md").contains("status: done"));
+    assert!(repo.read(".plan/tasks/000/T00003-x.md").contains("status: in-progress"));
+}
+
+/// What a message written in the editor starts with.
+#[test]
+fn the_editor_is_offered_the_branchs_item() {
+    let repo = repo();
+    repo.run(&["hooks", "install"]).fine();
+    repo.git(&["switch", "-q", "-c", "T00002-retry"]);
+    let offered = || {
+        repo.write("message", "\n");
+        repo.run(&["hooks", "prepare-commit-msg", "message"]).fine();
+        repo.read("message")
+    };
+    let text = offered();
+    let place = |text: &str, line: &str| {
+        text.lines()
+            .position(|l| l == line)
+            .unwrap_or_else(|| panic!("no {line} in {text}"))
+    };
+    assert!(place(&text, "# Starts: T00002") < place(&text, "# Fixes: T00002"));
+    repo.run(&["status", "in-progress", "T00002"]).fine();
+    let text = offered();
+    assert!(
+        place(&text, "# Refs: T00002") < place(&text, "# Fixes: T00002") && !text.contains("# Starts: T"),
+        "{text}"
+    );
+    repo.write(".plan/config.yml", "branches:\n  trailer: false\n");
+    assert!(!offered().contains("Suggested"));
+}
+
+/// A hook that was there, and ends itself, still runs, and so does hark's part.
+#[test]
+fn a_hook_that_ends_itself_runs_with_ours() {
+    for end in ["exit 0", "exec true"] {
+        let repo = repo();
+        repo.write(".git/hooks/post-commit", &format!("#!/bin/sh\ntouch theirs\n{end}\n"));
+        fs::set_permissions(repo.path(".git/hooks/post-commit"), fs::Permissions::from_mode(0o755)).unwrap();
+        repo.run(&["hooks", "install"]).fine();
+        repo.write("a.txt", "1\n");
+        let did = repo.commit("Work\n\nFixes: T00002");
+        assert!(
+            did.err.contains("T00002 done") && repo.path("theirs").exists(),
+            "{end}: {did:?}"
+        );
+    }
+}
+
+/// Each hook that was there is said to be added to, and kept; one that can't take a part in shell is left as
+/// it is, and said to be. Twice is the same as once, and taking ours out leaves the rest.
+#[test]
+fn hooks_go_in_beside_what_was_there() {
+    let repo = Repo::with_git();
+    repo.task("T00001");
+    let hooks = repo.path("own-hooks");
+    repo.git(&["config", "core.hooksPath", "own-hooks"]);
+    let did: Did = repo
+        .hark(&["hooks", "install"])
+        .current_dir(repo.path(".plan/tasks"))
+        .output()
+        .unwrap()
+        .into();
+    let did = did.fine();
+    assert!(
+        did.out.contains("own-hooks/commit-msg: created") && hooks.join("commit-msg").exists(),
+        "{did:?}"
+    );
+    fs::remove_dir_all(&hooks).unwrap();
+    fs::create_dir(&hooks).unwrap();
+    let hook = |name: &str, text: &str, mode: u32| {
+        fs::write(hooks.join(name), text).unwrap();
+        fs::set_permissions(hooks.join(name), fs::Permissions::from_mode(mode)).unwrap();
+    };
+    hook("post-commit", "#!/bin/sh\necho theirs >> ran.txt\n", 0o755);
+    hook("post-checkout", "#!/bin/sh\nexit 1\n", 0o644);
+    hook("commit-msg", "#!/usr/bin/env python3\nprint()\n", 0o755);
+    symlink("/dev/null", hooks.join("post-merge")).unwrap();
+    hook("pre-push", "#!/bin/sh\nexit 0\n", 0o755);
+    repo.git(&["add", "own-hooks/pre-push"]);
+    repo.git(&["commit", "-qnm", "Share a hook"]);
+    let mut once = String::new();
+    for round in 0..2 {
+        let said = repo.run(&["hooks", "install"]).refused().out;
+        let text = fs::read_to_string(hooks.join("post-commit")).unwrap();
+        assert!(round == 0 || text == once, "twice is once:\n{once}\n{text}");
+        once = text;
+        for (name, how) in [
+            ("post-commit", "added to what was there"),
+            (
+                "post-checkout",
+                "NOT installed: there's a hook there that's turned off (not executable)",
+            ),
+            (
+                "commit-msg",
+                "NOT installed: it isn't a shell script; have it run: hark hooks commit-msg",
+            ),
+            ("post-merge", "NOT installed: it's a link to /dev/null"),
+            (
+                "pre-push",
+                "NOT installed: the repository tracks it, so it's everyone's; to share it, have it run: hark hooks pre-push",
+            ),
+            (
+                "post-rewrite",
+                if round == 0 {
+                    "created"
+                } else {
+                    "added to what was there"
+                },
+            ),
+        ] {
+            assert!(said.contains(&format!("own-hooks/{name}: {how}")), "{name}: {said}");
+        }
+    }
+    let text = once;
+    assert!(
+        text.starts_with("#!/bin/sh\necho theirs >> ran.txt\n"),
+        "theirs runs first: {text}"
+    );
+    assert_eq!(
+        fs::read_to_string(hooks.join("commit-msg")).unwrap(),
+        "#!/usr/bin/env python3\nprint()\n"
+    );
+    repo.write("a.txt", "1\n");
+    let did = repo.commit("Work\n\nFixes: T00001");
+    assert!(
+        did.err.contains("T00001 done") && repo.read("ran.txt").starts_with("theirs\n"),
+        "{did:?}"
+    );
+    repo.run(&["hooks", "uninstall"]).fine();
+    assert_eq!(
+        fs::read_to_string(hooks.join("post-commit")).unwrap(),
+        "#!/bin/sh\necho theirs >> ran.txt\n"
+    );
+    assert!(!hooks.join("post-rewrite").exists());
+}
+
+#[test]
+fn hooks_for_a_plan_below_the_top_are_refused() {
+    let repo = Repo::with_git();
+    fs::create_dir_all(repo.path("part/.plan/tasks")).unwrap();
+    fs::remove_dir_all(repo.plan()).unwrap();
+    let did: Did = repo
+        .hark(&["hooks", "install"])
+        .current_dir(repo.path("part"))
+        .output()
+        .unwrap()
+        .into();
+    did.refused();
+    assert!(!repo.path(".git/hooks/commit-msg").exists());
+}
+
+/// A message in another encoding says the same after the commit is written again.
+#[test]
+fn a_renumbered_commit_keeps_its_words() {
+    for declared in [true, false] {
+        let repo = colliding();
+        let message = repo.path("message");
+        fs::write(&message, b"caf\xe9 au lait\n\nRefs: T00004\n").unwrap();
+        if declared {
+            repo.git(&["config", "i18n.commitEncoding", "ISO-8859-1"]);
+        }
+        repo.git(&[
+            "commit",
+            "-q",
+            "--amend",
+            "--no-verify",
+            "-F",
+            message.to_str().unwrap(),
+        ]);
+        let renumbered = collide(&repo);
+        let raw = repo
+            .command("git")
+            .args(["cat-file", "commit", "HEAD~"])
+            .output()
+            .unwrap()
+            .stdout;
+        let has = |part: &[u8]| raw.windows(part.len()).any(|w| w == part);
+        assert!(has(b"Refs: T00006"), "{renumbered:?}");
+        assert!(!has("\u{FFFD}".as_bytes()), "{}", String::from_utf8_lossy(&raw));
+        let kept = has("café au lait".as_bytes()) && !has(b"encoding ");
+        assert!(kept, "{}", String::from_utf8_lossy(&raw));
+    }
+}
+
+/// Three branches that each made the same two ids, the second item under the first, merged at once: each
+/// second stays under its own first.
+#[test]
+fn several_items_with_one_id_each_keep_their_own() {
+    let repo = repo();
+    repo.run(&["hooks", "install"]).fine();
+    for name in ["a", "b", "c"] {
+        repo.git(&["switch", "-q", "-c", name, "main"]);
+        repo.made("T00004", &format!("Goal {name}"), "kind: milestone\n");
+        repo.made("T00005", &format!("Part {name}"), "parent: T00004\n");
+        repo.commit(name);
+    }
+    repo.git(&["switch", "-q", "main"]);
+    let said = repo.git(&["merge", "-q", "a", "b", "c", "-m", "All"]).err;
+    assert!(!said.contains("could mean"), "{said}");
+    repo.run(&["check"]).fine();
+    let items = fs::read_dir(repo.path(".plan/tasks/000"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap());
+    let items: Vec<String> = items.collect();
+    for name in ["a", "b", "c"] {
+        let id = |slug: &str| {
+            items
+                .iter()
+                .find(|i| i.ends_with(&format!("-{slug}-{name}.md")))
+                .unwrap()
+                .split('-')
+                .next()
+                .unwrap()
+                .to_owned()
+        };
+        let part = repo.read(&format!(".plan/tasks/000/{}-part-{name}.md", id("part")));
+        assert!(part.contains(&format!("parent: {}\n", id("goal"))), "{name}: {part}");
+        assert!(part.contains(&format!("# {}: Part {name}", id("part"))), "{part}");
+    }
+}
+
+/// Renumbered by hand, with nothing to say who wrote what: an item's own id is still its own.
+#[test]
+fn an_items_own_id_is_never_in_doubt() {
+    let repo = repo();
+    for name in ["a", "b", "c"] {
+        let text = format!("---\nid: T00004\ntitle: {name}\nkind: task\nstatus: todo\n---\n\n# T00004: {name}\n");
+        repo.write(&format!(".plan/tasks/000/T00004-{name}.md"), &text);
+    }
+    let said = repo.run(&["renumber", "T00004-b.md", "T00004-c.md"]).fine();
+    assert!(!format!("{}{}", said.out, said.err).contains("could mean"), "{said:?}");
+    for (place, id) in [("T00004-a", "T00004"), ("T00005-b", "T00005"), ("T00006-c", "T00006")] {
+        let file = repo.read(&format!(".plan/tasks/000/{place}.md"));
+        assert!(
+            file.contains(&format!("id: {id}\n")) && file.contains(&format!("# {id}: ")),
+            "{file}"
+        );
+    }
+    repo.run(&["check"]).fine();
+}
+
+/// A copy of an item in the wrong bucket is taken away: the item is still there for the commit.
+#[test]
+fn taking_away_a_misplaced_copy_keeps_the_item() {
+    let repo = repo();
+    let text = repo.read(".plan/tasks/000/T00002-x.md");
+    repo.write(".plan/tasks/0AA/T00002-x.md", &text);
+    repo.commit("A copy");
+    repo.run(&["hooks", "install"]).fine();
+    repo.git(&["rm", "-q", "--cached", ".plan/tasks/0AA/T00002-x.md"]); // it stays on disk
+    let said = repo.git(&["commit", "-q", "-m", "Tidy\n\nFixes: T00002"]).err;
+    assert!(said.contains("T00002 done"), "{said}");
+}
+
+// -- what a commit's message asks for -------------------------------------------------------------
+
+/// Hooks in, and the plan with more to it: 4 is a decision, 5 requires 6, 7 holds 8, and 9 is archived.
+fn more() -> Repo {
+    let repo = repo();
+    let links = "\n## Links\n\n- Requires: [T00006: Item T00006](T00006-x.md)\n";
+    repo.item("T00004", "title: Which?\nkind: decision\nstatus: todo", "");
+    repo.item(
+        "T00005",
+        "title: Item T00005\nkind: task\nstatus: todo\nrequires: [T00006]",
+        links,
+    );
+    repo.task("T00006");
+    repo.item("T00007", "title: Item T00007\nkind: milestone\nstatus: todo", "");
+    repo.item(
+        "T00008",
+        "title: Item T00008\nkind: task\nstatus: todo\nparent: T00007",
+        "",
+    );
+    repo.item("T00009", "title: Item T00009\nkind: task\nstatus: done", "");
+    repo.run(&["archive", "T9"]).fine();
+    repo.commit("More");
+    repo.run(&["hooks", "install"]).fine();
+    repo
+}
+
+fn status(repo: &Repo, n: u32) -> String {
+    let text = repo.read(&format!(".plan/tasks/000/T{n:05X}-x.md"));
+    text.lines()
+        .find_map(|l| l.strip_prefix("status: "))
+        .unwrap()
+        .to_owned()
+}
+
+/// Commit without insisting that it works.
+fn tries(repo: &Repo, args: &[&str]) -> Did {
+    repo.command("git")
+        .args([&["commit", "-q", "--allow-empty"], args].concat())
+        .output()
+        .unwrap()
+        .into()
+}
+
+#[test]
+fn a_trailer_may_be_written_in_any_of_its_ways() {
+    let repo = more();
+    for (message, want) in [
+        (
+            "x\n\nfixes: t-00001, T00002 t00003",
+            &[(1, "done"), (2, "done"), (3, "done")][..],
+        ),
+        (
+            "x\n\nStarts: T00005\nSigned-off-by: T00006 <t@example.com>",
+            &[(5, "in-progress"), (6, "todo")],
+        ),
+        ("x\n\nCloses: T00005 T00006", &[(5, "done"), (6, "done")]),
+        // What's done isn't begun again, and naming is only naming.
+        (
+            "x\n\nStarts: T00001\nRefs: T00004\nSee: T00007",
+            &[(1, "done"), (4, "todo"), (7, "todo")],
+        ),
+        (
+            "x\n\nFixes: T00007\nFixes: T00008\nFixes: T00009",
+            &[(7, "done"), (8, "done")],
+        ),
+        // Not in the last paragraph, so it's only prose.
+        ("x\n\nFixes: T00004\n\nAnd so on.", &[(4, "todo")]),
+    ] {
+        repo.commit(message);
+        for (n, is) in want {
+            assert_eq!(status(&repo, *n), *is, "{n} after {message:?}");
+        }
+        assert_eq!(repo.git(&["status", "--porcelain"]).out, "", "{message:?}");
+    }
+}
+
+#[test]
+fn a_trailer_that_cant_be_followed_stops_the_commit() {
+    let repo = more();
+    let head = || repo.git(&["rev-parse", "HEAD"]).out;
+    let before = (head(), repo.files());
+    for (trailer, said) in [
+        ("Fixes:", "'Fixes:' names no item"),
+        (
+            "Fixes: T00001 soon",
+            "'Fixes: T00001 soon': 'soon' is not an item id, like T00012",
+        ),
+        // Short ones are for typing: a message lasts.
+        ("Fixes: T1", "'T1' is not an item id, like T00012"),
+        ("Fixes: T00099", "Fixes: T00099 is not in the plan"),
+        ("Refs: T00099", "Refs: T00099 is not in the plan"),
+        (
+            "Starts: T00009",
+            "Starts: T00009 is archived; to work on it again: hark unarchive T00009",
+        ),
+        (
+            "Fixes: T00004",
+            "record it first: hark status done T00004 --answer 'T00004=...'",
+        ),
+        ("Fixes: T00005", "T00005 can't be done before what it waits for: T00006"),
+        ("Fixes: T00007", "T00007 can't be done before what's under it: T00008"),
+    ] {
+        let did = tries(&repo, &["-m", &format!("x\n\n{trailer}")]);
+        assert!(did.code == 1 && did.err.contains(said), "{trailer}: {did:?}");
+        assert!(
+            did.err
+                .contains("the commit was not made; to retry with your message: git commit -e -F"),
+            "{did:?}"
+        );
+        assert!((head(), repo.files()) == before, "{trailer}");
+    }
+}
+
+/// What's checked is what the commit will hold, whatever else is in the files.
+#[test]
+fn a_commit_is_checked_by_whats_staged() {
+    let repo = more();
+    let place = ".plan/tasks/000/T00001-x.md";
+    let fine = repo.read(place);
+    let broken = fine.replace("status: todo", "status: nonsense");
+    // Broken only in the working tree, then only in what's staged.
+    repo.write(place, &fine.replace("\n---\n\n", "\nlabels: [a]\n---\n\n"));
+    repo.git(&["add", "-A"]);
+    repo.write(place, &broken);
+    assert_eq!(tries(&repo, &["-m", "Label"]).code, 0);
+    repo.git(&["add", "-A"]);
+    repo.write(place, &fine);
+    let did = tries(&repo, &["-m", "Break"]);
+    assert!(
+        did.code == 1
+            && did.err.contains("this commit would add errors to the plan:\n")
+            && did.err.contains("T00001-x.md"),
+        "{did:?}"
+    );
+    // One that's there already is no fault of the next commit.
+    assert_eq!(tries(&repo, &["--no-verify", "-m", "Break"]).code, 0);
+    repo.git(&["checkout", "-q", "."]);
+    repo.task("T0000A");
+    repo.git(&["add", "-A"]);
+    assert_eq!(tries(&repo, &["-m", "Add"]).code, 0);
+    repo.write(place, &fine);
+    repo.git(&["add", "-A"]);
+    assert_eq!(tries(&repo, &["-m", "Mend"]).code, 0);
+    // An edit of its own in the item's file would go in with the trailer's.
+    repo.write(
+        place,
+        &fine
+            .replace("title: Item T00001", "title: Mine")
+            .replace("T00001: Item T00001", "T00001: Mine"),
+    );
+    let did = tries(&repo, &["-m", "x\n\nFixes: T00001"]);
+    assert!(
+        did.code == 1 && did.err.contains("has unstaged changes; stage or stash them first"),
+        "{did:?}"
+    );
+    let did = tries(&repo, &["--no-verify", "-m", "x\n\nFixes: T00001"]);
+    assert!(
+        did.code == 0
+            && did
+                .err
+                .contains("has changes that aren't in this commit; the commit stands without the plan update"),
+        "{did:?}"
+    );
+    assert_eq!(status(&repo, 1), "todo");
+}
+
+#[test]
+fn trailers_are_the_plans_to_name() {
+    let repo = more();
+    repo.write(".plan/config.yml", "trailers: {Resolves: done, 'Part-of': null}\n");
+    repo.commit("Names");
+    repo.commit("x\n\nFixes: T00001\nPart-of: T00002");
+    assert_eq!((status(&repo, 1), status(&repo, 2)), ("todo".into(), "todo".into()));
+    repo.commit("x\n\nresolves: T00001");
+    assert_eq!(status(&repo, 1), "done");
+}
+
+/// What else was staged stays so, and a revert of several reopens each.
+#[test]
+fn a_revert_of_several_reopens_each() {
+    let repo = more();
+    repo.write("a.txt", "a\n");
+    repo.commit("One\n\nFixes: T00001");
+    let one = repo.git(&["rev-parse", "HEAD"]).out.trim().to_owned();
+    repo.write("b.txt", "b\n");
+    repo.commit("Two\n\nFixes: T00002\nStarts: T00003");
+    let two = repo.git(&["rev-parse", "HEAD"]).out.trim().to_owned();
+    repo.git(&["revert", "--no-commit", &two, &one]);
+    let did = repo.git(&[
+        "commit",
+        "-q",
+        "-m",
+        &format!("Undo\n\nThis reverts commit {two}.\n\nThis reverts commit {one}."),
+    ]);
+    for said in [
+        "T00001 is back to todo",
+        "T00002 is back to todo",
+        "this reverts the commit that finished them",
+    ] {
+        assert!(did.err.contains(said), "{said}: {did:?}");
+    }
+    assert_eq!(
+        (status(&repo, 1), status(&repo, 2), status(&repo, 3)),
+        ("todo".into(), "todo".into(), "todo".into())
+    );
+}
+
+// -- the offer ------------------------------------------------------------------------------------
+
+/// The message as the editor is given it.
+fn offered(repo: &Repo, args: &[&str], me: &str) -> String {
+    let editor = format!("cp \"$1\" '{}'; false", repo.path("offered").display());
+    repo.write(".git/editor", &format!("#!/bin/sh\n{editor}\n"));
+    fs::set_permissions(repo.path(".git/editor"), fs::Permissions::from_mode(0o755)).unwrap();
+    let mut commit = repo.command("git");
+    commit
+        .args([&["commit", "--allow-empty"], args].concat())
+        .env("GIT_EDITOR", repo.path(".git/editor"))
+        .env("HARK_ME", me);
+    let _ = commit.output().unwrap();
+    let said = repo.read("offered");
+    fs::remove_file(repo.path("offered")).unwrap();
+    said
+}
+
+#[test]
+fn the_offer_is_what_youre_likely_to_want() {
+    let repo = more();
+    repo.write(".plan/people.yml", "ana:\nben:\n");
+    assert!(!offered(&repo, &[], "ana").contains("hark:"), "nothing is under way");
+    repo.run(&["status", "in-progress", "T1", "T2", "T8"]).fine();
+    repo.run(&["assign", "ana", "T1"]).fine();
+    repo.run(&["assign", "ben", "T2"]).fine();
+    repo.commit("Begin");
+    let anas = offered(&repo, &[], "ana");
+    let want = "\n# hark: uncomment the lines you want. Closes: marks an item done, Starts: in progress, Refs: and See: only mention it.\n\
+                #\n# Your other work in progress:\n#   Item T00001\n# Closes: T00001\n#\n";
+    let (said, want) = (anas.replace("Closes", "Fixes"), want.replace("Closes", "Fixes"));
+    assert!(said.contains(&want), "{anas}");
+    assert!(
+        anas.starts_with("\n") && anas.find("hark:") < anas.find("Please enter"),
+        "{anas}"
+    );
+    let all = offered(&repo, &[], "nobody");
+    assert!(
+        all.contains("# Work in progress:") && ["T00001", "T00002", "T00008"].iter().all(|i| all.contains(i)),
+        "{all}"
+    );
+
+    repo.git(&["switch", "-q", "-c", "T00003-x"]);
+    let here = offered(&repo, &[], "ana");
+    for said in [
+        "# Suggested, for this branch (T00003-x):\n#   Item T00003\n# Starts: T00003\n",
+        "# Possible, if this commit finishes it:\n# Fixes: T00003\n",
+        "# Your other work in progress:\n#   Item T00001",
+    ] {
+        assert!(here.replace("Closes", "Fixes").contains(said), "{said}: {here}");
+    }
+    repo.run(&["status", "in-progress", "T3"]).fine();
+    assert!(offered(&repo, &[], "ana").contains("# Refs: T00003\n"), "it's begun");
+    repo.write(".plan/config.yml", "branches: {trailer: false}\n");
+    assert!(!offered(&repo, &[], "ana").contains("Suggested"));
+}
+
+/// No offer where its lines would be kept, or where there's a message already.
+#[test]
+fn nothing_is_offered_where_it_would_stay() {
+    let repo = more();
+    repo.run(&["status", "in-progress", "T1"]).fine();
+    repo.commit("Begin");
+    let asks = |args: &[&str]| offered(&repo, args, "").contains("hark:");
+    assert!(asks(&[]));
+    assert!(!asks(&["--amend"]) && !asks(&["--cleanup=whitespace"]) && !asks(&["-e", "-m", "x"]));
+    for (name, value, offers) in [
+        ("commit.cleanup", "scissors", false),
+        ("commit.cleanup", "strip", true),
+        ("core.commentChar", "auto", false),
+        ("core.commentChar", ";", true),
+    ] {
+        repo.git(&["config", name, value]);
+        assert_eq!(asks(&[]), offers, "{name} {value}");
+        repo.git(&["config", "--unset", name]);
+    }
+}
+
+// -- installing -----------------------------------------------------------------------------------
+
+#[test]
+fn hooks_that_were_there_still_run_and_are_put_back() {
+    let repo = repo();
+    let theirs = "#!/bin/sh\necho theirs >&2\n";
+    repo.write(".git/hooks/post-commit", theirs);
+    fs::set_permissions(repo.path(".git/hooks/post-commit"), fs::Permissions::from_mode(0o755)).unwrap();
+    repo.run(&["hooks", "install"]).fine();
+    let said = repo.commit("x\n\nFixes: T00001").err;
+    assert!(said.contains("theirs") && said.contains("T00001 done"), "{said}");
+    repo.run(&["hooks", "uninstall"]).fine();
+    assert_eq!(repo.read(".git/hooks/post-commit"), theirs);
+    assert!(!repo.path(".git/hooks/commit-msg").exists());
+    assert!(
+        repo.run(&["hooks", "uninstall"])
+            .fine()
+            .out
+            .contains("hark isn't in this repository's hooks")
+    );
+}
+
+#[test]
+fn hooks_go_where_git_is_told_to_look() {
+    let repo = repo();
+    fs::create_dir(repo.path("ours")).unwrap();
+    repo.git(&["config", "core.hooksPath", "ours"]);
+    repo.run(&["hooks", "install"]).fine();
+    assert!(repo.path("ours/commit-msg").exists() && !repo.path(".git/hooks/commit-msg").exists());
+    assert!(repo.commit("x\n\nFixes: T00001").err.contains("T00001 done"));
+}
+
+// -- rebasing -------------------------------------------------------------------------------------
+
+/// Two branches that share commits can't both be rewritten, so nothing is: what changes is staged, beside
+/// what was stashed for the rebase.
+#[test]
+fn a_rebase_of_commits_another_branch_has_is_staged() {
+    let repo = colliding();
+    repo.git(&["config", "rebase.autoStash", "true"]);
+    repo.made("T00004", "Mine", "");
+    repo.commit("Make it");
+    repo.write("later.txt", "x\n");
+    repo.commit("Later");
+    repo.git(&["switch", "-q", "main"]);
+    repo.made("T00004", "Theirs", "");
+    repo.commit("Make one");
+    repo.git(&["switch", "-q", "mine"]);
+    let rebase = |stacked: bool| {
+        repo.git(&["tag", "before"]);
+        repo.write("later.txt", "unfinished\n");
+        let did = repo.git(if stacked {
+            &["rebase", "-q", "--update-refs", "main"]
+        } else {
+            &["rebase", "-q", "main"]
+        });
+        assert_eq!(repo.read("later.txt"), "unfinished\n", "{did:?}");
+        repo.run(&["check"]).fine();
+        did.err
+    };
+    repo.git(&["branch", "lower", "HEAD~1"]);
+    let said = rebase(true);
+    assert!(
+        said.contains("renumbered T00004-mine.md → T00005") && said.contains("left alone, since they're on lower too"),
+        "{said}"
+    );
+    assert!(
+        repo.git(&["diff", "--cached", "--name-only"])
+            .out
+            .contains("T00005-mine.md")
+    );
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD~1"]).out,
+        repo.git(&["rev-parse", "lower"]).out,
+        "still one on the other"
+    );
+    // On no other, it's as if it had always had that id.
+    repo.git(&["branch", "-D", "lower"]);
+    repo.git(&["reset", "-q", "--hard", "before"]);
+    repo.git(&["tag", "-d", "before"]);
+    let said = rebase(false);
+    assert!(
+        said.contains("rewrote 3 rebased commits") && repo.git(&["diff", "--cached", "--name-only"]).out.is_empty(),
+        "{said}"
+    );
+}
+
+/// Before the first commit there's no last commit to find the plan in: what's staged is checked all the same.
+/// A plan that git doesn't track is nobody's commit's business.
+#[test]
+fn a_plan_is_the_hooks_business_once_git_has_it() {
+    let repo = Repo::with_git();
+    repo.task("T00001");
+    let place = ".plan/tasks/000/T00001-x.md";
+    let fine = repo.read(place);
+    repo.run(&["hooks", "install"]).fine();
+    repo.write("a.txt", "a\n");
+    repo.git(&["add", "a.txt"]);
+    let did = tries(&repo, &["-m", "Untracked\n\nFixes: T00001"]);
+    assert_eq!((did.code, status(&repo, 1)), (0, "todo".to_owned()), "{did:?}");
+    let first = Repo::with_git();
+    first.task("T00001");
+    first.run(&["hooks", "install"]).fine();
+    first.write(place, &fine.replace("status: todo", "status: nonsense"));
+    first.git(&["add", "-A"]);
+    let did = tries(&first, &["-m", "The plan"]);
+    assert!(
+        did.code == 1 && did.err.contains("this commit would add errors to the plan:\n"),
+        "{did:?}"
+    );
+}

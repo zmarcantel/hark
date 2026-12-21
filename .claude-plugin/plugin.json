@@ -1,0 +1,24 @@
+{
+  "name": "hark",
+  "displayName": "hark",
+  "version": "0.1.0",
+  "description": "A project's plan in its repository, one Markdown file per task, that agents and people read, check, and change through one tool.",
+  "author": {
+    "name": "Zach Marcantel"
+  },
+  "homepage": "https://github.com/zmarcantel/hark",
+  "repository": "https://github.com/zmarcantel/hark",
+  "license": "FSL-1.1-MIT",
+  "keywords": [
+    "planning",
+    "tasks",
+    "markdown",
+    "git",
+    "project-management"
+  ],
+  "network": {
+    "hosts": [
+      "files.pythonhosted.org"
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+[package]
+name = "hark-tasks-cli"
+description = "hark's commands: what each does, and how it prints"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+
+[lib]
+name = "hark_cli"
+
+[dependencies]
+clap.workspace = true
+hark-core.workspace = true
+ratatui.workspace = true
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+strum.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

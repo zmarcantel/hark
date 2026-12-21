@@ -1,0 +1,37 @@
+# hark is published to PyPI as one wheel per platform, holding only the `hark` program, and
+# `hark-tasks`, which runs it: any Python package tool installs it, and no Python runs once it's there. The
+# release workflow builds them.
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "hark-tasks"
+dynamic = ["version"]
+description = "A project's plan in its repository, as Markdown files that people and agents read, check, and change"
+readme = "README.md"
+license = "FSL-1.1-MIT"
+license-files = ["LICENSE.md"]
+requires-python = ">=3.8"
+keywords = ["planning", "tasks", "markdown", "git", "project-management"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Rust",
+    "Topic :: Software Development",
+]
+
+[project.urls]
+Homepage = "https://github.com/zmarcantel/hark"
+Repository = "https://github.com/zmarcantel/hark"
+Issues = "https://github.com/zmarcantel/hark/issues"
+
+[tool.maturin]
+bindings = "bin"
+manifest-path = "crates/hark/Cargo.toml"
+strip = true
+# Only what the wheel's program is built from; the rest of the repository stays out of the sdist.
+include = [{ path = "LICENSE.md", format = "sdist" }]

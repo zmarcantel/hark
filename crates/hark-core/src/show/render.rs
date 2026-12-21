@@ -1,0 +1,364 @@
+//! How an item is shown: one line with its status, badges and labels. The command line and the
+//! terminal UI both use it, so an item looks the same everywhere.
+
+use jiff::civil::Date;
+
+use crate::{
+    format::ids::Ids,
+    format::item::{ItemId, Status},
+    format::units::WorkWeek,
+    history::Mention,
+    plan::{Item, Plan},
+    show::style::{Color, Line, Style},
+    text,
+};
+
+pub(crate) fn status_mark(status: Status) -> (&'static str, Style) {
+    match status {
+        Status::Todo => ("○", Style::PLAIN),
+        Status::InProgress => ("◐", Style::color(Color::Yellow)),
+        Status::Done => ("●", Style::color(Color::Green)),
+        Status::Dropped => (
+            "✕",
+            Style {
+                strike: true,
+                ..Style::DIM
+            },
+        ),
+    }
+}
+
+/// Work left against total: the item's own estimate, or its children's roll-up.
+pub(crate) fn estimate_badge(plan: &Plan, item: &Item) -> Option<Line> {
+    if let Some(sum) = plan.rollup(item).filter(|r| r.estimated > 0) {
+        let mut text = format!("{}/{}", plan.week.show(sum.left), plan.week.show(sum.total));
+        if sum.unestimated > 0 {
+            text += &format!(" +{}?", sum.unestimated);
+        }
+        if sum.decisions > 0 {
+            text += &format!(" · {}", text::count(sum.decisions, "decision"));
+        }
+        if let Some(own) = &item.estimate {
+            text += &format!(" (first guess {})", own.raw_total);
+        }
+        return Some(Line::styled(
+            if sum.left > sum.total { Style::WARN } else { Style::DIM },
+            text,
+        ));
+    }
+    let estimate = item.estimate.as_ref()?;
+    if item.status == Status::Done {
+        return Some(Line::dim(&estimate.raw_total));
+    }
+    let text = format!(
+        "{}/{}",
+        plan.week.show(estimate.left(item.status, &plan.week)),
+        estimate.raw_total
+    );
+    Some(if estimate.over(&plan.week) {
+        Line::styled(Style::WARN, text + " over")
+    } else {
+        Line::dim(text)
+    })
+}
+
+/// How much to say about when an item is due.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Due {
+    /// And, if that's inherited, from what.
+    Whole,
+    NoSource,
+    /// The date in fewer letters, without the year when it's this one.
+    Short,
+}
+
+fn due_badge(plan: &Plan, item: &Item, how: Due) -> Option<Line> {
+    let day = |due: Date| match how {
+        Due::Short if due.year() == plan.today.year() => due.strftime("%b %-d").to_string(),
+        Due::Short => due.strftime("%b %-d %Y").to_string(),
+        _ => due.to_string(),
+    };
+    if plan.is_overdue(item) {
+        let (due, source) = plan.effective_due(item)?;
+        let note = if source.row == item.row || how != Due::Whole {
+            String::new()
+        } else {
+            format!(" from {}", source.id)
+        };
+        return Some(Line::styled(Style::WARN, format!("overdue {}{note}", day(due))));
+    }
+    item.due
+        .filter(|_| item.is_open())
+        .map(|due| Line::dim(format!("due {}", day(due))))
+}
+
+/// The status mark, id and title, styled by status.
+pub fn head(item: &Item) -> Line {
+    let (mark, style) = status_mark(item.status);
+    Line::styled(style, format!("{mark} {}  {}", item.id, item.shown()))
+}
+
+fn handles<T: AsRef<str>>(who: impl IntoIterator<Item = T>, with: &str) -> String {
+    text::join(who.into_iter().map(|h| format!("@{}", h.as_ref())), with)
+}
+
+/// Who is doing it, or, if no one is assigned, who answers for it.
+fn people_badge(item: &Item) -> Option<Line> {
+    let who = if item.assignees.is_empty() {
+        item.owner.as_slice()
+    } else {
+        &item.assignees
+    };
+    (!who.is_empty()).then(|| Line::styled(Style::color(Color::Blue), handles(who.iter().map(|h| h.as_str()), " ")))
+}
+
+/// An item by its id, with its title if it's there: `T00004 Download queue`.
+pub fn named(plan: &Plan, id: &ItemId) -> String {
+    plan.get(id)
+        .map_or_else(|| id.to_string(), |i| format!("{id} {}", i.shown()))
+}
+
+/// Everyone an item involves, as plain text, for `show` and the item screen.
+pub fn people_line(item: &Item) -> String {
+    let mut parts = Vec::new();
+    parts.extend(item.owner.as_ref().map(|o| format!("owner {o}")));
+    let listed = |what: &str, who: &[crate::format::item::Handle]| {
+        (!who.is_empty()).then(|| format!("{what} {}", text::join(who, ", ")))
+    };
+    parts.extend(listed("assigned", &item.assignees));
+    parts.extend(listed("watched by", &item.watchers));
+    if !item.mentions.is_empty() {
+        parts.push(format!(
+            "mentions {}",
+            handles(item.mentions.iter().map(|h| h.as_str()), ", ")
+        ));
+    }
+    parts.join("; ")
+}
+
+/// What's said of an item after its title.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Badge {
+    /// One a caller adds.
+    Mark,
+    Kind,
+    State,
+    Estimate,
+    Due,
+    People,
+    Labels,
+}
+
+/// Each badge, in the order they're shown.
+fn badges(plan: &Plan, item: &Item, skip: &[Badge]) -> Vec<(Badge, Line)> {
+    let mut out = Vec::new();
+    let mut add = |badge, line: &dyn Fn() -> Option<Line>| {
+        if !skip.contains(&badge) {
+            out.extend(line().map(|l| (badge, l)));
+        }
+    };
+    add(Badge::Kind, &|| {
+        item.is_decision()
+            .then(|| Line::styled(Style::color(Color::Magenta), "decision"))
+    });
+    add(Badge::State, &|| {
+        if item.status != Status::Todo {
+            return None;
+        }
+        let blockers = plan.blockers(item);
+        if !blockers.is_empty() {
+            let text = format!("blocked by {}", text::join(blockers.iter().map(|b| &b.id), ", "));
+            return Some(Line::styled(Style::color(Color::Red), text));
+        }
+        plan.is_ready(item)
+            .then(|| Line::styled(Style::color(Color::Cyan), "ready"))
+    });
+    add(Badge::Estimate, &|| estimate_badge(plan, item));
+    add(Badge::Due, &|| due_badge(plan, item, Due::Whole));
+    add(Badge::People, &|| people_badge(item));
+    add(Badge::Labels, &|| {
+        (!item.labels.is_empty()).then(|| Line::dim(item.labels.join(" ")))
+    });
+    out
+}
+
+/// The item's id, title and badges, however long.
+pub fn line(plan: &Plan, item: &Item, indent: &str) -> Line {
+    line_without(plan, item, indent, &[])
+}
+
+/// `line`, but for some badges.
+pub fn line_without(plan: &Plan, item: &Item, indent: &str, skip: &[Badge]) -> Line {
+    let mut out = Line::plain(indent).join(head(item));
+    for (_, badge) in badges(plan, item, skip) {
+        out = out.and("  ").join(badge);
+    }
+    out
+}
+
+/// A title is cut to this before anything beside it is left out.
+const MIN_TITLE: usize = 30;
+/// Columns a list needs before there's room for where each item sits.
+const SIDE_FROM: usize = 100;
+const GAP: usize = 2;
+
+/// What goes in a row besides the item itself.
+#[derive(Debug, Default)]
+pub struct Beside<'a> {
+    /// More badges, shown first and kept.
+    pub marks: Vec<Line>,
+    /// Such as where the item sits: a column of its own at the right, when there's room for one.
+    pub side: Option<Line>,
+    pub skip: &'a [Badge],
+}
+
+/// `line` in exactly the room there is, so that one long title never hides what's beside it: the title
+/// is cut first; then labels, who, and the estimate are left out, in that order; when it's due always
+/// stays.
+pub fn fitted(plan: &Plan, item: &Item, width: usize, beside: Beside<'_>) -> Line {
+    let side_width = if beside.side.is_some() && width >= SIDE_FROM {
+        (width / 3).min(44)
+    } else {
+        0
+    };
+    let room = if side_width > 0 {
+        width.saturating_sub(side_width + GAP)
+    } else {
+        width
+    };
+    let (mark, style) = status_mark(item.status);
+    let lead = format!("{mark} {}  ", item.id);
+    let lead_width = text::width(&lead);
+    let mut parts: Vec<(Badge, Line)> = beside.marks.into_iter().map(|m| (Badge::Mark, m)).collect();
+    parts.extend(badges(plan, item, beside.skip));
+    let rest = |parts: &[(Badge, Line)]| parts.iter().map(|(_, p)| GAP + p.width()).sum::<usize>();
+    let title = text::width(&item.shown());
+    let least = lead_width + title.min(MIN_TITLE);
+    for shorter in [
+        Shorter::Drop(Badge::Labels),
+        Shorter::Due(Due::NoSource),
+        Shorter::Drop(Badge::People),
+        Shorter::Drop(Badge::Estimate),
+        Shorter::Due(Due::Short),
+        Shorter::Blocked,
+    ] {
+        if least + rest(&parts) <= room {
+            break;
+        }
+        match shorter {
+            Shorter::Drop(badge) => parts.retain(|(b, _)| *b != badge),
+            Shorter::Due(how) => {
+                if let (Some((_, due)), Some(new)) = (
+                    parts.iter_mut().find(|(b, _)| *b == Badge::Due),
+                    due_badge(plan, item, how),
+                ) {
+                    *due = new;
+                }
+            }
+            Shorter::Blocked => {
+                if let Some((_, state)) = parts
+                    .iter_mut()
+                    .find(|(b, l)| *b == Badge::State && l.text().starts_with("blocked"))
+                {
+                    *state = Line::styled(Style::color(Color::Red), "blocked");
+                }
+            }
+        }
+    }
+    let title = Line::styled(style, item.shown()).fit(room.saturating_sub(lead_width + rest(&parts)).max(8));
+    let mut out = Line::styled(style, lead).join(title);
+    for (_, part) in parts {
+        out = out.and(" ".repeat(GAP)).join(part);
+    }
+    match beside.side.filter(|_| side_width > 0) {
+        Some(side) => out.pad(room).and(" ".repeat(GAP)).join(side.fit(side_width)),
+        None => out,
+    }
+}
+
+/// A way to make a row shorter.
+enum Shorter {
+    Drop(Badge),
+    Due(Due),
+    Blocked,
+}
+
+/// The working days from `start` to `end`, counting both.
+fn days_taken(week: &WorkWeek, start: Date, end: Date) -> i64 {
+    week.days_until(start, end) + i64::from(week.is_worked(start))
+}
+
+/// When the item started and finished, and how many working days that took.
+pub fn dates(week: &WorkWeek, item: &Item) -> String {
+    let mut parts = Vec::new();
+    parts.extend(item.started.map(|d| format!("started {d}")));
+    parts.extend(item.finished.map(|d| format!("finished {d}")));
+    if let (Some(start), Some(end)) = (item.started, item.finished)
+        && end >= start
+    {
+        let days = days_taken(week, start, end);
+        parts.push(format!("took {days} working day{}", if days == 1 { "" } else { "s" }));
+    }
+    parts.join(", ")
+}
+
+/// A commit that mentions an item, as plain text.
+pub fn mention_line(m: &Mention) -> String {
+    let how = m.trailer.as_ref().map(|t| format!("{t}: ")).unwrap_or_default();
+    format!("{}  {}  {how}{}", m.short, m.date, m.subject)
+}
+
+/// T00001, T00003–T00007: runs of consecutive ids collapsed, and only the first few runs, so a big
+/// sweep fits on a line.
+pub fn id_ranges<'i>(ids: &Ids, these: impl IntoIterator<Item = &'i ItemId>) -> String {
+    const SHOWN: usize = 6;
+    let mut numbers: Vec<u64> = these.into_iter().filter_map(|i| ids.number(i)).collect();
+    numbers.sort_unstable();
+    let mut runs: Vec<(u64, u64)> = Vec::new();
+    for n in &numbers {
+        match runs.last_mut() {
+            Some((_, end)) if *end + 1 == *n => *end = *n,
+            _ => runs.push((*n, *n)),
+        }
+    }
+    // One more takes no more room than saying so.
+    let shown = if runs.len() == SHOWN + 1 { SHOWN + 1 } else { SHOWN };
+    let one = |(start, end): &(u64, u64)| {
+        if start == end {
+            ids.format(*start).to_string()
+        } else {
+            format!("{}–{}", ids.format(*start), ids.format(*end))
+        }
+    };
+    let text = text::join(runs.iter().take(shown).map(one), ", ");
+    let rest: u64 = runs.iter().skip(shown).map(|(start, end)| end - start + 1).sum();
+    if rest > 0 {
+        format!("{text} and {rest} more")
+    } else {
+        text
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use jiff::civil::date;
+
+    use super::*;
+
+    #[test]
+    fn working_days_count_both_ends() {
+        let taken = |start, end| days_taken(&WorkWeek::default(), start, end);
+        assert_eq!(taken(date(2026, 12, 18), date(2026, 12, 21)), 2); // Friday to Monday
+        assert_eq!(taken(date(2026, 12, 19), date(2026, 12, 20)), 0);
+        assert_eq!(taken(date(2026, 12, 14), date(2026, 12, 27)), 10);
+    }
+
+    #[test]
+    fn runs_of_ids_are_collapsed() {
+        let ids = Ids::new("T");
+        let these: Vec<ItemId> = [1, 3, 4, 5, 9].map(|n| ids.format(n)).to_vec();
+        assert_eq!(id_ranges(&ids, &these), "T00001, T00003–T00005, T00009");
+        let apart: Vec<ItemId> = (0..8).map(|n| ids.format(n * 2)).collect();
+        assert!(id_ranges(&ids, &apart).ends_with("T0000A and 2 more"));
+    }
+}

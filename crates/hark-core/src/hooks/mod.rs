@@ -1,0 +1,446 @@
+//! Git hooks that act on commit trailers such as `Fixes: T00012`.
+//!
+//! No single hook can both read the commit message and change what goes into the commit: git builds
+//! the commit's tree before `prepare-commit-msg` and `commit-msg` run, and `pre-commit` runs before
+//! the message exists. So the work is split:
+//!
+//! - `commit-msg` checks. It works on the plan as staged. If the commit changes the plan, that must
+//!   pass `check`. Then it rehearses every trailer's change on it, and aborts the commit, before
+//!   anything is written, if any of them would be refused.
+//! - `post-commit` applies the same changes, stages only the files it changed, and amends the commit,
+//!   so the code and the plan update land together.
+//!
+//! Both do nothing during a rebase, merge or cherry-pick: those replay commits whose trailers already
+//! took effect. A revert undoes one, so the items it finished are back in progress; `post-commit` says
+//! so, and sets them so if the revert didn't.
+
+mod commit;
+mod install;
+mod reconcile;
+
+use std::{
+    collections::HashMap,
+    env, fs, io,
+    mem::ManuallyDrop,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use thiserror::Error;
+
+pub use self::install::{How, Installed, install, uninstall};
+pub use crate::change::three_way::Marks;
+use crate::{
+    change::edit::DocError,
+    change::ops::{self, EditError},
+    change::renumber::RenumberError,
+    change::three_way,
+    change::{Change, ChangeError},
+    config::{Config, Env},
+    format::ids::Ids,
+    format::item::{ItemId, Status},
+    format::place::Place,
+    format::place::TASKS,
+    git::{self, GitError},
+    history::gitlog,
+    plan::{Item, PLAN_DIR, Plan},
+    storage::files::{self, FileError},
+    storage::{self, LockError},
+    text,
+};
+
+/// Set while post-commit amends, so the amend doesn't trigger it again.
+const GUARD: &str = crate::variable!("HOOK_AMENDING");
+
+/// A reason to stop the commit, or to leave the plan as it is. The message is for the person
+/// committing.
+#[derive(Debug, Error)]
+pub enum HookError {
+    #[error("'{0}' names no item")]
+    NoItem(String),
+    #[error("'{line}': '{token}' is not an item id, like {example}")]
+    NotAnId {
+        line: String,
+        token: String,
+        example: ItemId,
+    },
+    #[error("{trailer}: {item} is archived; to work on it again: {name} unarchive {item}", name = crate::NAME)]
+    Archived { trailer: String, item: ItemId },
+    #[error("{trailer}: {item} is not in the plan")]
+    NotInPlan { trailer: String, item: ItemId },
+    #[error("{source}; record it first: {name} status done {first} --answer '{first}=...'", name = crate::NAME)]
+    Unanswered { first: ItemId, source: EditError },
+    #[error(transparent)]
+    Edit(EditError),
+    #[error(transparent)]
+    Doc(#[from] DocError),
+    #[error(transparent)]
+    Change(#[from] ChangeError),
+    #[error(transparent)]
+    Renumber(#[from] RenumberError),
+    #[error("git failed: {0}")]
+    Git(#[from] GitError),
+    #[error(transparent)]
+    Lock(#[from] LockError),
+    #[error(transparent)]
+    Files(#[from] FileError),
+    #[error("{0} has changes that aren't in this commit")]
+    Uncommitted(String),
+    #[error(
+        "{0} has unstaged changes; stage or stash them first, so the plan update doesn't sweep them into this commit"
+    )]
+    Unstaged(String),
+    #[error("this commit would add errors to the plan:\n{0}")]
+    Breaks(String),
+    #[error("it's already pushed")]
+    Pushed,
+    #[error("ids still collide after renumbering")]
+    StillCollide,
+    #[error("renumbering would add errors: {0}")]
+    AddsErrors(String),
+    #[error("{}: {source}", .path.display())]
+    File { path: PathBuf, source: io::Error },
+    #[error("the plan is at {}, and the hooks work only with one at the top of the repository, {}", .found.display(), .top.display())]
+    Elsewhere { found: PathBuf, top: PathBuf },
+}
+
+impl From<EditError> for HookError {
+    fn from(source: EditError) -> Self {
+        match &source {
+            EditError::Unanswered(decisions) => match decisions.first().cloned() {
+                Some(first) => HookError::Unanswered { first, source },
+                None => HookError::Edit(source),
+            },
+            _ => HookError::Edit(source),
+        }
+    }
+}
+
+type Result<T> = std::result::Result<T, HookError>;
+
+/// How a hook's message reads at a glance: what was done as asked, what was fixed or couldn't be done
+/// for you, what was refused, and hints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    Done,
+    Fixed,
+    Warn,
+    Refused,
+    Note,
+    Hint,
+}
+
+/// What git runs each hook with.
+#[derive(Debug)]
+pub enum Event<'e> {
+    PrepareCommitMsg {
+        message: &'e Path,
+        source: &'e str,
+    },
+    CommitMsg {
+        message: &'e Path,
+    },
+    PostCommit,
+    PostMerge {
+        squash: bool,
+    },
+    /// What rewrote the commits, and each old one with its new.
+    PostRewrite {
+        by: &'e str,
+        pairs: &'e str,
+    },
+    /// What's about to be pushed, a line each, as git gives it.
+    PrePush {
+        pushing: &'e str,
+    },
+}
+
+/// Whether git is to go on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    Proceed,
+    Stop,
+}
+
+/// One run of a hook, in the repository git ran it in.
+struct Hook<'h> {
+    env: &'h Arc<Env>,
+    /// Where the plan is.
+    root: PathBuf,
+    top: PathBuf,
+    say: &'h mut dyn FnMut(Tone, &str),
+}
+
+/// Do a hook's work, telling whoever is committing through `say`.
+pub fn run(event: &Event<'_>, env: &Arc<Env>, say: &mut dyn FnMut(Tone, &str)) -> Result<Verdict> {
+    if env::var_os(GUARD).is_some_and(|v| !v.is_empty()) {
+        return Ok(Verdict::Proceed);
+    }
+    let top = PathBuf::from(ask(&["rev-parse", "--show-toplevel"])?);
+    let root = top.join(PLAN_DIR);
+    // The repository's plan, if git tracks one. An untracked plan isn't the commit's business.
+    let tasks = root.join(TASKS);
+    // Mostly the last commit has it, which is quick to ask; otherwise, whether any of it is staged.
+    let committed = || {
+        git::succeeds(
+            Some(&top),
+            &["rev-parse", "--verify", "--quiet", &format!("HEAD:{PLAN_DIR}/tasks")],
+        )
+    };
+    if !tasks.is_dir() || !committed() && ask(&["ls-files", "--", &tasks.to_string_lossy()])?.is_empty() {
+        return Ok(Verdict::Proceed);
+    }
+    let mut hook = Hook { env, root, top, say };
+    match event {
+        Event::PrepareCommitMsg { message, source } => hook.prepare_commit_msg(message, source)?,
+        Event::CommitMsg { message } => return hook.commit_msg(message),
+        Event::PostCommit => hook.post_commit()?,
+        Event::PostMerge { squash } => hook.post_merge(*squash)?,
+        Event::PostRewrite { by, pairs } => hook.post_rewrite(by, pairs)?,
+        Event::PrePush { pushing } => return hook.pre_push(pushing),
+    }
+    Ok(Verdict::Proceed)
+}
+
+/// Git's merging of one file: merge the second and third of these, both made from the first, into the second.
+/// Gives what the program is to end with, which git's setting (see `install`) goes by. Anything else, as from
+/// a version of this program that knows nothing of it, has git merge the file itself.
+pub fn merge_item(files: [&Path; 3], marks: &Marks<'_>) -> u8 {
+    let merged = || {
+        let [base, ours, theirs] = files.map(|f| files::read(f).ok().flatten());
+        let merged = three_way::merge(&base?, &ours?, &theirs?, marks)?;
+        let [_, into, _] = files;
+        files::write_own(into, &merged.data).ok()?;
+        Some(if merged.clean { install::MERGED } else { install::MARKED })
+    };
+    merged().unwrap_or(install::NOT_AN_ITEM)
+}
+
+// -- git ------------------------------------------------------------------------------------------
+
+fn ask(args: &[&str]) -> Result<String> {
+    Ok(git::output(None, args)?.trim().to_owned())
+}
+
+/// What git says, or nothing if it fails, as it does for a setting that isn't set.
+fn ask_if(args: &[&str]) -> String {
+    ask(args).unwrap_or_default()
+}
+
+fn git_path(name: &str) -> Result<PathBuf> {
+    Ok(PathBuf::from(ask(&["rev-parse", "--git-path", name])?))
+}
+
+/// Whether git is in the middle of a rebase, merge, cherry-pick or revert. `sequencer`: of several
+/// picks or reverts, where amending one would stop git from making the next.
+fn replaying() -> Result<bool> {
+    for name in [
+        "rebase-merge",
+        "rebase-apply",
+        "MERGE_HEAD",
+        "CHERRY_PICK_HEAD",
+        "REVERT_HEAD",
+        "sequencer",
+    ] {
+        if git_path(name)?.exists() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Paths as git lists them with -z.
+fn paths(listed: &str) -> impl Iterator<Item = &str> {
+    listed.split('\0').filter(|p| !p.is_empty())
+}
+
+/// The files' names, from paths a line each.
+fn names(listed: &str) -> String {
+    text::join(listed.lines().map(|p| p.rsplit('/').next().unwrap_or(p)), ", ")
+}
+
+fn read_text(path: &Path) -> Result<String> {
+    let data = fs::read(path).map_err(|source| HookError::File {
+        path: path.to_owned(),
+        source,
+    })?;
+    Ok(String::from_utf8_lossy(&data).into_owned())
+}
+
+fn write_text(path: &Path, text: &str) -> Result<()> {
+    files::write_own(path, text.as_bytes()).map_err(|source| HookError::File {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+// -- reading trailers -----------------------------------------------------------------------------
+
+/// What one trailer asks for one item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Want {
+    /// As written, for messages.
+    trailer: String,
+    item: ItemId,
+    /// None: only to mention it.
+    status: Option<Status>,
+}
+
+/// The plan's trailers in a commit message. Git decides what counts as a trailer, so this agrees with
+/// every other tool that reads them.
+fn trailers(message: &str, config: &Config, ids: &Ids) -> Result<Vec<Want>> {
+    // A `---` line ends the message only in a patch, which is what git would take it for.
+    let found = git::output_with_input(
+        None,
+        &["interpret-trailers", "--parse", "--no-divider"],
+        Some(message.as_bytes()),
+    )?;
+    let known: HashMap<String, Option<Status>> = config.trailers().into_iter().collect();
+    let mut wants = Vec::new();
+    for (name, value) in gitlog::trailer_lines(&found) {
+        let Some(status) = known.get(&name.to_lowercase()) else {
+            continue;
+        };
+        let line = format!("{name}: {value}").trim().to_owned();
+        let mut tokens = value
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .filter(|t| !t.is_empty())
+            .peekable();
+        if tokens.peek().is_none() {
+            return Err(HookError::NoItem(line));
+        }
+        for token in tokens {
+            // Any case, the prefix's hyphen or not, as people type it.
+            let item = ids.parse(token).ok_or_else(|| HookError::NotAnId {
+                line: line.clone(),
+                token: token.to_owned(),
+                example: ids.format(0x12),
+            })?;
+            wants.push(Want {
+                trailer: name.to_owned(),
+                item,
+                status: *status,
+            });
+        }
+    }
+    Ok(wants)
+}
+
+/// The statuses that would change something, children before parents, so that a milestone
+/// fixed in the same commit as its last task is done after it.
+fn changes<'p>(plan: &'p Plan, wants: &[Want]) -> Result<Vec<(&'p Item, Status)>> {
+    let ranks = plan.ranks();
+    let mut out: Vec<(&Item, Status)> = Vec::new();
+    for Want {
+        trailer,
+        item: id,
+        status,
+    } in wants
+    {
+        let Some(item) = plan.get(id) else {
+            let (trailer, item) = (trailer.clone(), id.clone());
+            if !plan.archived().contains_key(id) {
+                return Err(HookError::NotInPlan { trailer, item });
+            }
+            match status {
+                None | Some(Status::Done) => continue, // it's finished already, and naming it is fine
+                Some(_) => return Err(HookError::Archived { trailer, item }),
+            }
+        };
+        let Some(status) = status.filter(|s| *s != item.status) else {
+            continue;
+        };
+        if status == Status::InProgress && item.status != Status::Todo {
+            continue; // Starts: only moves an item out of todo, never back from done
+        }
+        match out.iter_mut().find(|(i, _)| i.row == item.row) {
+            Some((_, to)) => *to = status,
+            None => out.push((item, status)),
+        }
+    }
+    out.sort_by_key(|(item, _)| ranks.get(&item.row).copied().unwrap_or(usize::MAX));
+    Ok(out)
+}
+
+/// The change that makes these, checked together, as the commit makes them: one may finish both an
+/// item and what it was waiting for. Writes nothing.
+fn work_out(plan: &Plan, wanted: &[(&Item, Status)]) -> Result<Change> {
+    if wanted.is_empty() {
+        return Ok(Change::default());
+    }
+    let change = ops::set_statuses(plan, wanted, &[], plan.today)?;
+    change.check(plan)?;
+    Ok(change)
+}
+
+impl Hook<'_> {
+    fn say(&mut self, tone: Tone, message: impl AsRef<str>) {
+        (self.say)(tone, message.as_ref());
+    }
+
+    /// Never given back: a hook is a process of its own that ends with it, and freeing a big plan piece by
+    /// piece first only keeps the commit waiting.
+    fn plan(&self) -> ManuallyDrop<Plan> {
+        ManuallyDrop::new(Plan::load(&self.root, self.env))
+    }
+
+    /// The plan as it is in a commit, or as staged if `rev` is empty: from the plan in the working tree
+    /// and the few files that differ from it. None if none differ.
+    fn plan_at(&self, now: &Plan, rev: &str) -> Result<Option<ManuallyDrop<Plan>>> {
+        let root = self.root.to_string_lossy();
+        let mut differ = vec!["diff", "--name-only", "--no-renames", "-z"];
+        let exists = rev.is_empty() || git::succeeds(None, &["rev-parse", "--verify", "--quiet", rev]);
+        if !rev.is_empty() && exists {
+            differ.push(rev);
+        }
+        differ.extend(["--", &root]);
+        // No such commit, as before the first one: nothing was there.
+        let listed = if exists {
+            ask_if(&differ)
+        } else {
+            ask(&["ls-files", "--full-name", "-z", "--", &root])?
+        };
+        let extra = ask(&["ls-files", "--others", "--full-name", "-z", "--", &root])?;
+        let places: Vec<(&str, &str)> = paths(&listed)
+            .chain(paths(&extra))
+            .filter_map(|path| Some((path, path.strip_prefix(PLAN_DIR)?.strip_prefix('/')?)))
+            .filter(|(_, place)| !place.split('/').any(|part| part.starts_with('.')))
+            .collect();
+        if places.is_empty() {
+            return Ok(None);
+        }
+        let held = if exists {
+            let names: Vec<String> = places.iter().map(|(path, _)| format!("{rev}:{path}")).collect();
+            gitlog::read_objects(&names.iter().map(String::as_str).collect::<Vec<_>>(), &self.top)?
+        } else {
+            vec![None; places.len()]
+        };
+        Ok(Some(ManuallyDrop::new(now.with_overlay(
+            &places.iter().map(|(_, place)| Place::from(*place)).zip(held).collect(),
+        ))))
+    }
+}
+
+/// Where the hooks look for the plan is the top of the repository. An error if there's one somewhere
+/// else only: they would run and do nothing.
+fn check_place(here: &Path) -> Result<()> {
+    let top = PathBuf::from(git::output(Some(here), &["rev-parse", "--show-toplevel"])?.trim());
+    let here = here.canonicalize().map_err(|source| HookError::File {
+        path: here.to_owned(),
+        source,
+    })?;
+    match storage::find_root(&here) {
+        Some(found)
+            if !top.join(PLAN_DIR).is_dir()
+                && found.parent().map(crate::format::docs::resolved) != Some(crate::format::docs::resolved(&top)) =>
+        {
+            Err(HookError::Elsewhere { found, top })
+        }
+        _ => Ok(()),
+    }
+}
+
+/// For a hook's file, which is the repository's own and not the plan's.
+fn is_link(path: &Path) -> bool {
+    files::is_symlink(path)
+}

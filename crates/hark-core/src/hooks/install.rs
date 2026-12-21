@@ -1,0 +1,528 @@
+//! Putting hark's part in a repository's git hooks, and taking it out.
+
+use std::{
+    borrow::Cow,
+    env, fs,
+    path::{Path, PathBuf},
+};
+
+use super::{HookError, Result, check_place, is_link, read_text, write_text};
+use crate::{
+    NAME,
+    format::docs::resolved,
+    format::place::{ARCHIVE, TASKS},
+    git,
+    storage::files,
+    storage::platform,
+    text,
+};
+use strum::{EnumString, IntoStaticStr, VariantArray, VariantNames};
+
+const BLOCK_START: &str = concat!("# >>> ", crate::name!(), " >>>");
+const BLOCK_END: &str = concat!("# <<< ", crate::name!(), " <<<");
+const SHEBANG: &str = "#!/bin/sh";
+
+/// A git hook hark has a part in, by its file's name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, IntoStaticStr, EnumString, VariantArray, VariantNames)]
+#[strum(serialize_all = "kebab-case")]
+enum Kind {
+    PrepareCommitMsg,
+    CommitMsg,
+    PostCommit,
+    PostMerge,
+    PostRewrite,
+    PostCheckout,
+    PrePush,
+}
+
+words!(Kind);
+
+impl Kind {
+    fn name(self) -> &'static str {
+        self.word()
+    }
+
+    /// What it runs, in shell, with the program in `$hark_bin`.
+    fn call(self) -> String {
+        // After git changes many files at once, bring the plan's store up to date in the background, so
+        // the next command finds it so: detached, quiet, and gone from git's way at once.
+        const INDEX: &str = r#"(nohup "$hark_bin" index --quiet >/dev/null 2>&1 &)"#;
+        match self {
+            // 127 is the shell's "not found". Like the program missing, that's no reason to refuse the
+            // commit. A message without a trailer, with nothing of the plan staged, has nothing to
+            // check: say so here, without starting anything. Its first line is never one, though
+            // `fix: typo` looks it.
+            Kind::CommitMsg => format!(
+                r#"if sed 1d "$1" | grep -qE '^[A-Za-z][A-Za-z0-9-]*[[:space:]]*:' ||
+   git diff --cached --name-only | grep -qF '{plan}/'; then
+"$hark_bin" hooks commit-msg "$1" || {{
+  hark_status=$?
+  [ "$hark_status" -eq 127 ] || exit "$hark_status"
+  echo '{NAME}: could not start, so this commit was not checked' >&2
+}}
+fi"#,
+                plan = super::PLAN_DIR
+            ),
+            // Commits a rebase replays already carry their plan changes; skip them. A cherry-pick can bring
+            // an item whose id is taken, and git runs nothing else for it. Nor is anything started for one with
+            // neither a trailer, a revert nor a second parent.
+            Kind::PostCommit => r#"if [ -d "$(git rev-parse --git-path rebase-merge)" ]; then :
+elif [ -f "$(git rev-parse --git-path CHERRY_PICK_HEAD)" ]; then
+"$hark_bin" hooks post-commit
+elif git log -1 --format="parents %P%n%B" | sed 2d |
+   grep -qE '^parents [^ ]+ |^[A-Za-z][A-Za-z0-9-]*[[:space:]]*:|^This reverts commit '; then
+"$hark_bin" hooks post-commit
+fi"#
+            .to_owned(),
+            Kind::PostMerge => format!("\"$hark_bin\" hooks post-merge \"$1\"\n{INDEX}"),
+            Kind::PostCheckout => INDEX.to_owned(),
+            // Git lists the rewritten commits on stdin, which only one reader can have: keep a copy,
+            // read it, then hand the same input to the rest of the hook. It's kept in the repository's own
+            // directory, which can be written to even where a sandbox allows nothing else. If it can't be kept,
+            // reading it here comes first: what's after this has no input then.
+            Kind::PostRewrite => format!(
+                r#"if hark_input=$(mktemp "$(git rev-parse --git-dir)/hark-input.XXXXXX" 2>/dev/null); then
+  cat > "$hark_input"
+  "$hark_bin" hooks post-rewrite "$1" < "$hark_input"
+  exec < "$hark_input"
+  rm -f "$hark_input"
+else
+  "$hark_bin" hooks post-rewrite "$1"
+fi
+{INDEX}"#
+            ),
+            // What's pushed comes on stdin too, and 127 is as for commit-msg.
+            Kind::PrePush => format!(
+                r#"if hark_input=$(mktemp "$(git rev-parse --git-dir)/hark-input.XXXXXX" 2>/dev/null); then
+  cat > "$hark_input"
+  "$hark_bin" hooks pre-push < "$hark_input"
+  hark_status=$?
+  exec < "$hark_input"
+  rm -f "$hark_input"
+else
+  "$hark_bin" hooks pre-push
+  hark_status=$?
+fi
+case "$hark_status" in
+  0) ;;
+  127) echo '{NAME}: could not start, so what you push was not checked' >&2 ;;
+  *) exit "$hark_status" ;;
+esac"#
+            ),
+            // Only a message written in the editor gets the template: decided here, so `-m` commits and
+            // every commit a rebase replays start nothing.
+            Kind::PrepareCommitMsg => {
+                r#"case "$2" in ""|template) "$hark_bin" hooks prepare-commit-msg "$1" "$2" "$3" || true ;; esac"#
+                    .to_owned()
+            }
+        }
+    }
+
+    /// Hark's part of the hook.
+    fn block(self, program: Option<&Path>) -> String {
+        // With no program, the hook says so and does nothing (`true`), rather than refusing every commit.
+        let find = format!(
+            r#"{}
+[ -x "$hark_bin" ] || {{
+  echo '{NAME}: not found, so its git hooks do nothing: run `{NAME} hooks install` again' >&2
+  hark_bin=true
+}}"#,
+            found(program)
+        );
+        let call = self.call();
+        format!(
+            "{BLOCK_START}\n# Added by `{NAME} hooks install`; `{NAME} hooks uninstall` removes it.\n{find}\n{call}\nPATH=$hark_path\n{BLOCK_END}\n"
+        )
+    }
+}
+
+/// Where the program is, in `$hark_bin`, and a PATH that's safe to go by.
+fn found(program: Option<&Path>) -> String {
+    // While this runs, PATH has only the whole paths in it: with `.` there, a clone's own `grep` or
+    // `git` would be run, or a program of this name. Only what's built into every shell does that.
+    // The program is the one at the path it was installed at, else whatever is on PATH when the hook
+    // runs: an install's path can go away, as a plugin's does when it updates. With neither, the hook
+    // says so and does nothing (`true`), rather than refusing every commit. `command -v` won't do to find
+    // it: ksh's puts quotes around a path with a space in it.
+    let program = program.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    format!(
+        r#"hark_bin={}
+hark_path=${{PATH-}}
+hark_rest=$hark_path:
+PATH=
+while [ -n "$hark_rest" ]; do
+  hark_dir=${{hark_rest%%:*}}
+  hark_rest=${{hark_rest#*:}}
+  case "$hark_dir" in /*)
+    PATH="${{PATH}}${{PATH:+:}}$hark_dir"
+    if [ ! -x "$hark_bin" ] && [ -f "$hark_dir/{NAME}" ]; then hark_bin=$hark_dir/{NAME}; fi ;;
+  esac
+done
+PATH=${{PATH:-/usr/bin:/bin}}"#,
+        quoted(&program)
+    )
+}
+
+/// What `hooks merge-item` ends with. None is 1, which is what any error ends with.
+pub(super) const MERGED: u8 = 0;
+pub(super) const MARKED: u8 = 4;
+pub(super) const NOT_AN_ITEM: u8 = 3;
+
+/// The setting that says how to merge an item, and the files it's for. They're the clone's own, as hooks are:
+/// git runs nothing that a repository brought.
+const DRIVER: &str = concat!("merge.", crate::name!());
+
+/// What git runs to merge an item. Whatever else happens, as when the program isn't there any more, git's own
+/// way of merging a file does it: one that's said to be merged and isn't would lose a side's work.
+fn driver(program: Option<&Path>) -> String {
+    let run = format!(
+        r#"{}
+if [ -x "$hark_bin" ]; then
+  "$hark_bin" hooks merge-item "$1" "$2" "$3" "$4" "$5" "$6"
+  case $? in {MERGED}) return 0 ;; {MARKED}) return 1 ;; esac
+fi
+git merge-file --marker-size="$4" -L "$5" -L base -L "$6" "$2" "$1" "$3"
+hark_status=$?
+[ "$hark_status" -lt 128 ] || return "$hark_status"
+[ "$hark_status" -eq 0 ]"#,
+        found(program)
+    );
+    // It's a function, so that it can return. Git replaces what follows a %, in quotes of its own where it's
+    // needed; an old one knows no %X and %Y.
+    format!(
+        "hark_merge() {{\n{}\n}}\nhark_merge %O %A %B %L %X %Y",
+        run.replace('%', "%%")
+    )
+}
+
+/// Where git looks up how to merge a file, before anything that's in the repository.
+fn attributes(here: &Path) -> Result<PathBuf> {
+    let found = PathBuf::from(git::output(Some(here), &["rev-parse", "--git-path", "info/attributes"])?.trim());
+    Ok(if here == Path::new(".") {
+        found
+    } else {
+        here.join(found)
+    })
+}
+
+fn install_driver(here: &Path, program: Option<&Path>) -> Result<Installed> {
+    let path = attributes(here)?;
+    if is_link(&path) {
+        return Ok(Installed {
+            path,
+            how: How::LeftOut("it's a link, which other repositories may use".to_owned()),
+        });
+    }
+    let set =
+        |key: &str, value: &str| git::output(Some(here), &["config", "--local", &format!("{DRIVER}.{key}"), value]);
+    set("name", "items of the plan, field by field")?;
+    set("driver", &driver(program))?;
+    let had = if path.exists() {
+        read_text(&path)?
+    } else {
+        String::new()
+    };
+    let rest = without_block(&had);
+    let rest = if rest.trim().is_empty() { String::new() } else { rest };
+    let each = [TASKS, ARCHIVE]
+        .map(|d| format!("/{}/{d}/**/*.md merge={NAME}\n", super::PLAN_DIR))
+        .concat();
+    write_text(&path, &format!("{rest}{BLOCK_START}\n{each}{BLOCK_END}\n"))?;
+    Ok(Installed {
+        path,
+        how: if rest.is_empty() { How::Created } else { How::Added },
+    })
+}
+
+fn uninstall_driver(here: &Path) -> Result<Option<String>> {
+    git::run(Some(here), &["config", "--local", "--remove-section", DRIVER], None)?;
+    let path = attributes(here)?;
+    let Some(text) = path
+        .exists()
+        .then(|| read_text(&path))
+        .transpose()?
+        .filter(|t| t.contains(BLOCK_START))
+    else {
+        return Ok(None);
+    };
+    take_out(&path, &without_block(&text)).map(Some)
+}
+
+/// A word for a shell.
+fn quoted(word: &str) -> Cow<'_, str> {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"_@%+=:,./-".contains(&b);
+    if !word.is_empty() && word.bytes().all(plain) {
+        Cow::Borrowed(word)
+    } else {
+        Cow::Owned(format!("'{}'", word.replace('\'', r#"'"'"'"#)))
+    }
+}
+
+/// The path to this program that a hook should keep. The one thing to change if it's installed some
+/// other way: it must still be there after an upgrade. What's on PATH is, when it's this program, as a
+/// package manager's link to the version it has now; otherwise, where this one is.
+fn lasting_path() -> Option<PathBuf> {
+    let this = env::current_exe().ok().map(|p| resolved(&p));
+    let found = crate::storage::programs::on_path(NAME);
+    match (&found, &this) {
+        (Some(found), Some(this)) if resolved(found) != *this => Some(this.clone()),
+        _ => found.or(this),
+    }
+}
+
+/// Where the repository of a directory keeps its hooks.
+fn hooks_dir(here: &Path) -> Result<PathBuf> {
+    let ask = |args: &[&str]| git::output(Some(here), args).map(|out| PathBuf::from(out.trim()));
+    let custom = ask(&["config", "--type=path", "--get", "core.hooksPath"]).unwrap_or_default();
+    if !custom.as_os_str().is_empty() {
+        let top = git::toplevel(here)?;
+        let directory = top.join(custom);
+        files::check_no_symlink(&top, &directory)?; // it can be one that came with the clone
+        return Ok(directory);
+    }
+    let found = ask(&["rev-parse", "--git-path", "hooks"])?;
+    Ok(if here == Path::new(".") {
+        found
+    } else {
+        here.join(found)
+    })
+}
+
+/// Whether a script's first line says that a shell runs it.
+fn is_shell(script: &str) -> bool {
+    let Some(line) = script.lines().next().and_then(|l| l.strip_prefix("#!")) else {
+        return false;
+    };
+    let mut words = line.split_whitespace().map(|w| w.rsplit('/').next().unwrap_or(w));
+    let program = match words.next() {
+        Some("env") => words.find(|w| *w != "-S"),
+        other => other,
+    };
+    program.is_some_and(|p| ["sh", "bash", "dash", "zsh", "ksh"].contains(&p))
+}
+
+/// Why hark's part can't go in a hook that the repository tracks, as one under a `core.hooksPath` that came
+/// with the clone: it's everyone's, and would take this machine's path to hark along.
+fn tracked(here: &Path, path: &Path, hook: Kind) -> Option<String> {
+    git::succeeds(
+        Some(here),
+        &["ls-files", "--error-unmatch", "--", &path.to_string_lossy()],
+    )
+    .then(|| {
+        format!(
+            "the repository tracks it, so it's everyone's; to share it, have it run: {NAME} hooks {}",
+            hook.name()
+        )
+    })
+}
+
+/// Why hark's part can't go in this hook, if it can't.
+fn unusable(path: &Path, hook: Kind) -> Option<String> {
+    if is_link(path) {
+        let to = fs::read_link(path).unwrap_or_default();
+        return Some(format!(
+            "it's a link to {}, which other repositories may use",
+            to.display()
+        ));
+    }
+    let found = fs::metadata(path).ok()?;
+    if !platform::runnable(&found) {
+        return Some(
+            "there's a hook there that's turned off (not executable); remove it, or turn it on with chmod +x"
+                .to_owned(),
+        );
+    }
+    let text = match read_text(path) {
+        Ok(text) => text,
+        Err(why) => return Some(why.to_string()),
+    };
+    (!text.trim().is_empty() && !is_shell(&text)).then(|| {
+        format!(
+            "it isn't a shell script; have it run: {NAME} hooks {}, with the arguments git gives it",
+            hook.name()
+        )
+    })
+}
+
+/// One hook, after an install.
+#[derive(Debug)]
+pub struct Installed {
+    pub path: PathBuf,
+    pub how: How,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum How {
+    Created,
+    Added,
+    LeftOut(String),
+}
+
+impl Installed {
+    pub fn is_left_out(&self) -> bool {
+        matches!(self.how, How::LeftOut(_))
+    }
+}
+
+impl std::fmt::Display for Installed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: ", self.path.display())?;
+        match &self.how {
+            How::Created => f.write_str("created"),
+            How::Added => f.write_str("added to what was there"),
+            How::LeftOut(why) => write!(f, "NOT installed: {why}"),
+        }
+    }
+}
+
+/// Add hark's part to each hook of the repository that a directory is in. An existing hook is kept, and runs first, except in post-rewrite
+/// and pre-push, where hark's part goes first so that it can pass git's input on to the rest, and in a hook that
+/// ends itself with `exit` or `exec`, which nothing after it would survive. One that can't take a part
+/// in shell is left alone, and said to be. Installing twice replaces hark's part rather than adding
+/// it again.
+pub fn install(here: &Path) -> Result<Vec<Installed>> {
+    check_place(here)?;
+    let directory = hooks_dir(here)?;
+    files::create_dir_all(&directory).map_err(|source| HookError::File {
+        path: directory.clone(),
+        source,
+    })?;
+    let program = lasting_path();
+    let mut report = Vec::new();
+    for &hook in Kind::ALL {
+        let path = directory.join(hook.name());
+        if let Some(why) = tracked(here, &path, hook).or_else(|| unusable(&path, hook)) {
+            report.push(Installed {
+                path,
+                how: How::LeftOut(why),
+            });
+            continue;
+        }
+        let existed = path.exists();
+        let text = without_block(&if existed {
+            read_text(&path)?
+        } else {
+            format!("{SHEBANG}\n")
+        });
+        let block = hook.block(program.as_deref());
+        let ends_itself = text.lines().any(|l| {
+            ["exit", "exec"]
+                .iter()
+                .any(|w| l.strip_prefix(w).is_some_and(|r| !r.starts_with(text::is_word)))
+        });
+        let text = if matches!(hook, Kind::PostRewrite | Kind::PrePush) || ends_itself {
+            let (shebang, rest) = text
+                .split_once('\n')
+                .filter(|(first, _)| first.starts_with("#!"))
+                .unwrap_or((SHEBANG, &text));
+            format!("{shebang}\n{block}{rest}")
+        } else {
+            text + &block
+        };
+        write_text(&path, &text)?;
+        platform::make_runnable(&path).map_err(|source| HookError::File {
+            path: path.clone(),
+            source,
+        })?;
+        report.push(Installed {
+            path,
+            how: if existed { How::Added } else { How::Created },
+        });
+    }
+    report.push(install_driver(here, program.as_deref())?);
+    Ok(report)
+}
+
+/// Write what's left of a file without hark's part, or remove it if that's nothing.
+fn take_out(path: &Path, left: &str) -> Result<String> {
+    if matches!(left.trim(), "" | SHEBANG) {
+        files::remove_own(path).map_err(|source| HookError::File {
+            path: path.to_owned(),
+            source,
+        })?;
+        return Ok(format!("{}: removed", path.display()));
+    }
+    write_text(path, left)?;
+    Ok(format!("{}: {NAME}'s part removed; the rest is kept", path.display()))
+}
+
+/// Take hark's part out of every hook, and say what was done.
+pub fn uninstall(here: &Path) -> Result<Vec<String>> {
+    let directory = hooks_dir(here)?;
+    let mut report = Vec::new();
+    for &hook in Kind::ALL {
+        let path = directory.join(hook.name());
+        let Some(text) = path
+            .exists()
+            .then(|| read_text(&path))
+            .transpose()?
+            .filter(|t| t.contains(BLOCK_START))
+        else {
+            continue;
+        };
+        report.push(take_out(&path, &without_block(&text))?);
+    }
+    report.extend(uninstall_driver(here)?);
+    Ok(report)
+}
+
+/// A hook without hark's part, ending with one line end.
+fn without_block(hook: &str) -> String {
+    let mut out = String::with_capacity(hook.len());
+    let mut rest = hook;
+    while let Some((before, after)) = rest
+        .split_once(BLOCK_START)
+        .and_then(|(before, inside)| Some((before, inside.split_once(BLOCK_END)?.1)))
+    {
+        out.push_str(before.strip_suffix('\n').unwrap_or(before));
+        out.push('\n');
+        rest = after.strip_prefix('\n').unwrap_or(after);
+    }
+    out.push_str(rest);
+    out.truncate(out.trim_end_matches('\n').len());
+    out.push('\n');
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_block_comes_out_as_it_went_in() {
+        let hook = "#!/bin/sh\necho hi\n";
+        let with = format!("{hook}{}", Kind::PostCommit.block(None));
+        assert_eq!(without_block(&with), hook);
+        let first = format!("#!/bin/sh\n{}echo hi\n", Kind::PostRewrite.block(None));
+        assert_eq!(without_block(&first), hook);
+        assert_eq!(without_block(hook), hook);
+    }
+
+    #[test]
+    fn shells_are_known_by_the_first_line() {
+        for yes in [
+            "#!/bin/sh",
+            "#! /usr/bin/env bash",
+            "#!/usr/bin/env -S zsh -e",
+            "#!/bin/dash -e\n",
+        ] {
+            assert!(is_shell(yes), "{yes}");
+        }
+        for no in [
+            "",
+            "echo",
+            "#!/usr/bin/env python3",
+            "#!/usr/bin/shfmt",
+            "#!/usr/bin/env",
+        ] {
+            assert!(!is_shell(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn words_are_quoted_for_the_shell() {
+        assert_eq!(quoted("/usr/bin/x"), "/usr/bin/x");
+        assert_eq!(quoted("/a b/it's"), r#"'/a b/it'"'"'s'"#);
+        assert_eq!(quoted(""), "''");
+    }
+}

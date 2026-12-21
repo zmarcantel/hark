@@ -1,0 +1,193 @@
+//! Who an item involves, and the people file.
+
+use super::*;
+
+/// A handle as typed, checked: someone in people.yml, or `me` for whoever is running hark.
+pub fn person(plan: &Plan, typed: &str) -> Result<Handle> {
+    let handle = typed.trim().trim_start_matches('@').to_lowercase();
+    if handle == people::ME {
+        return plan.me().map_err(EditError::Me);
+    }
+    let Some(people) = &plan.people else {
+        return Err(EditError::NobodyYet(handle));
+    };
+    if people.contains(&handle) {
+        return Ok(Handle::from(handle.as_str()));
+    }
+    let mut known: Vec<&str> = people.iter().map(|p| p.handle.as_str()).collect();
+    known.sort_unstable();
+    let meant = people.by_username(&handle).map(|(person, username)| {
+        let on = username
+            .service
+            .as_ref()
+            .map(|s| format!(" on {s}"))
+            .unwrap_or_default();
+        format!(", but it's {}'s username{on}", person.handle)
+    });
+    Err(EditError::NoPerson {
+        handle,
+        meant: meant.unwrap_or_default(),
+        known: if known.is_empty() {
+            "nobody yet".to_owned()
+        } else {
+            known.join(", ")
+        },
+    })
+}
+
+/// `none`, as in a search: nobody, unless someone is called that.
+fn is_nobody(plan: &Plan, typed: &str) -> bool {
+    let typed = typed.trim();
+    typed.is_empty() || (typed.eq_ignore_ascii_case(NONE) && !plan.people.as_ref().is_some_and(|p| p.contains(NONE)))
+}
+
+pub(crate) fn set_owner(plan: &Plan, item: &Item, typed: Option<&str>) -> Result<Change> {
+    let owner = typed
+        .filter(|t| !is_nobody(plan, t))
+        .map(|t| person(plan, t))
+        .transpose()?;
+    let mut doc = doc_to_change(plan, item)?;
+    doc.set(Entry::Owner(owner.as_ref().map(ToString::to_string)));
+    let now = owner.map_or_else(|| "no owner".to_owned(), |o| format!("owned by {o}"));
+    Ok(Change::from_docs([doc], format!("{}: {now}", item.id)))
+}
+
+/// How to change who's assigned to an item, or watching it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum NewPeople {
+    Change { add: Vec<String>, remove: Vec<String> },
+    Replace(Vec<String>),
+}
+
+pub(crate) fn set_people(plan: &Plan, item: &Item, role: Role, new: &NewPeople) -> Result<Change> {
+    let (field, entry): (Field, fn(Vec<String>) -> Entry) = match role {
+        Role::Assignee => (Field::Assignees, Entry::Assignees),
+        Role::Watcher => (Field::Watchers, Entry::Watchers),
+        _ => return Err(EditError::NotPeople),
+    };
+    let mut doc = doc_to_change(plan, item)?;
+    let named = |typed: &[String]| {
+        typed
+            .iter()
+            .map(|h| Ok(person(plan, h)?.to_string()))
+            .collect::<Result<Vec<_>>>()
+    };
+    let now = match new {
+        NewPeople::Replace(all) if all.iter().all(|h| is_nobody(plan, h)) => Vec::new(),
+        NewPeople::Replace(all) => unique(named(all)?),
+        NewPeople::Change { add, remove } => {
+            let current = doc.list(field);
+            // Someone who's there can be taken off whether or not people.yml has them.
+            let (known, others): (Vec<String>, Vec<String>) = remove.iter().cloned().partition(|h| current.contains(h));
+            let (add, remove) = (named(add)?, [known, named(&others)?].concat());
+            let kept = current.iter().filter(|h| !remove.contains(h));
+            unique(
+                kept.cloned()
+                    .chain(add.iter().filter(|h| !current.contains(h)).cloned()),
+            )
+        }
+    };
+    let said = if now.is_empty() { NONE.to_owned() } else { now.join(" ") };
+    doc.set(entry(now));
+    Ok(Change::from_docs(
+        [doc],
+        format!("{}: {} {said}", item.id, field.name()),
+    ))
+}
+
+/// `person`, edited from `was`, with what someone else has changed since. Refused if that's in the same
+/// field.
+fn changed_person(now: &Person, was: &Person, person: &Person) -> Result<Person> {
+    fn field<T: PartialEq + Clone>(now: &T, was: &T, new: &T) -> Option<T> {
+        if new == was || new == now {
+            Some(now.clone())
+        } else {
+            (now == was).then(|| new.clone())
+        }
+    }
+    let clash = |field: &'static str| EditError::PersonChanged {
+        handle: was.handle.clone(),
+        field,
+    };
+    Ok(Person {
+        handle: person.handle.clone(),
+        name: field(&now.name, &was.name, &person.name).ok_or_else(|| clash("name"))?,
+        emails: field(&now.emails, &was.emails, &person.emails).ok_or_else(|| clash("emails"))?,
+        usernames: field(&now.usernames, &was.usernames, &person.usernames).ok_or_else(|| clash("username"))?,
+    })
+}
+
+/// Add a person, or change the one who was `was` when the edit began, renaming them everywhere if the
+/// handle changed.
+pub(crate) fn save_person(plan: &Plan, person: &Person, was: Option<&Person>) -> Result<Change> {
+    let merged = match was {
+        Some(was) => {
+            let now = plan.people.as_ref().and_then(|p| p.get(&was.handle));
+            Some(changed_person(
+                now.ok_or_else(|| EditError::PersonMissing(was.handle.clone()))?,
+                was,
+                person,
+            )?)
+        }
+        None => None,
+    };
+    let person = merged.as_ref().unwrap_or(person);
+    let was = was.map(|w| w.handle.as_str());
+    let there = |handle: &str| plan.people.as_ref().is_some_and(|p| p.contains(handle));
+    match was {
+        None if there(&person.handle) => return Err(EditError::PersonThere(person.handle.clone())),
+        Some(was) if was != person.handle && there(&person.handle) => {
+            return Err(EditError::HandleTaken(person.handle.clone()));
+        }
+        _ => {}
+    }
+    let entry = people::entry(person);
+    let mut change = people_change(&*plan.storage, was.unwrap_or(&person.handle), Some(&entry))?;
+    if let Some(was) = was.filter(|w| *w != person.handle) {
+        let before = plan.storage.documents()?;
+        let in_item = |place: &str| Place::from(place).area() != Area::Other;
+        let after = bulk::rewritten(&before, |place, text| {
+            in_item(place).then(|| people::rename_in_item(text, was, &person.handle))
+        });
+        change
+            .files
+            .extend(Change::between(&before, &after, String::new()).files);
+    }
+    Ok(change)
+}
+
+/// Take someone out of people.yml. Refused while any item still names them.
+pub(crate) fn remove_person(plan: &Plan, handle: &str) -> Result<Change> {
+    if !plan.people.as_ref().is_some_and(|p| p.contains(handle)) {
+        return Err(EditError::PersonMissing(handle.to_owned()));
+    }
+    let by: Vec<String> = plan
+        .items()
+        .filter(|i| i.named().any(|h| h.as_str() == handle))
+        .map(|i| i.id.to_string())
+        .collect();
+    if !by.is_empty() {
+        return Err(EditError::StillNamed {
+            handle: handle.to_owned(),
+            by,
+        });
+    }
+    people_change(&*plan.storage, handle, None)
+}
+
+fn people_change(storage: &dyn Storage, handle: &str, entry: Option<&str>) -> Result<Change> {
+    let before = storage.read(PEOPLE_FILE).map_err(DocError::File)?;
+    let text = match &before {
+        Some(data) => Text::decode(data).ok_or_else(|| DocError::NotText(PEOPLE_FILE.to_owned()))?,
+        None => Text::default(),
+    };
+    let after = text.holding(people::replace_entry(&text.text, handle, entry)).bytes();
+    let file = crate::change::FileChange {
+        before,
+        after: Some(after),
+    };
+    Ok(Change {
+        files: BTreeMap::from([(Place::from(PEOPLE_FILE), file)]),
+        ..Change::default()
+    })
+}

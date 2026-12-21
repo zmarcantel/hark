@@ -1,0 +1,18 @@
+exit 0
+‹1›Standup for ana (Ana Ortiz)‹0›, since 10 days ago
+
+‹1›Changed‹0›
+‹2›    this isn't in a git repository‹0›
+
+‹1›In progress‹0›
+    ‹33›◐ T00003  Write it down‹0›  ‹2›1d4h/3d‹0›  ‹1;31›overdue 2026-12-15‹0›  ‹34›@ana‹0›  ‹2›ink paper‹0›
+
+‹1›Blocked‹0›
+    ○ T00004  Check what was written  ‹31›blocked by T00003, T00005‹0›  ‹2›1d/1d‹0›  ‹1;31›overdue 2026-12-18 from T00001‹0›  ‹34›@ana @ben‹0›  ‹2›ink‹0›
+
+‹1›Decisions owed‹0›
+‹2›    nothing‹0›
+
+‹1›Up next‹0›
+    ○ T00007  Read it aloud  ‹36›ready‹0›  ‹2›1w/1w‹0›
+    ○ T00009  Tidy the desk, the shelf behind it, the floor, and whatever else is found to be lying about  ‹36›ready‹0›  ‹2›paper‹0›

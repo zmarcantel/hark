@@ -1,0 +1,140 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint:
+    name: Lints and layout
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  test:
+    name: Tests, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - name: Give git an identity for the tests' commits
+        run: |
+          git config --global user.name "hark tests"
+          git config --global user.email "tests@hark.invalid"
+          git config --global init.defaultBranch main
+      - run: cargo nextest run --workspace --locked --no-fail-fast
+      - run: cargo test --workspace --doc --locked
+
+  targets:
+    # Windows, and the other architectures, are compiled for here but not run.
+    name: Compiles for every target
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: >-
+            x86_64-unknown-linux-musl, aarch64-unknown-linux-musl, x86_64-apple-darwin,
+            aarch64-apple-darwin, x86_64-pc-windows-msvc, aarch64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/targets
+
+  windows:
+    # It has to build here. What it does after is shown, but it's shipped untested, as the README says.
+    name: Builds on Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked
+      - name: Make a plan with it
+        shell: bash
+        continue-on-error: true
+        run: |
+          hark="$PWD/target/debug/hark.exe"
+          git config --global user.name "hark tests"
+          git config --global user.email "tests@hark.invalid"
+          git init -q -b main "$RUNNER_TEMP/demo"
+          cd "$RUNNER_TEMP/demo"
+          "$hark" init --prefix T --no-hooks --no-me
+          "$hark" new "Try hark"
+          "$hark" check
+
+  plan:
+    # hark's own plan, by the hark in this change. It looks back at merges, so it needs the whole history.
+    name: The plan is sound
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo run --locked -- check
+
+  crates:
+    # Each as crates.io would have it, built from only what's in its package.
+    name: The crates can be published
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/publish-crates --dry-run
+
+  package:
+    # What `uv tool install hark` gives: the wheel's own program, working on a new plan.
+    name: The wheel installs and runs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        env:
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+        run: |
+          pipx install maturin==1.16.0
+          maturin build --release --locked --target x86_64-unknown-linux-musl \
+            --compatibility manylinux_2_17 musllinux_1_2 --out dist
+      - name: Install it, and make a plan with it
+        run: |
+          pipx install dist/*.whl
+          git config --global user.name "hark tests"
+          git config --global user.email "tests@hark.invalid"
+          git init -q -b main "$RUNNER_TEMP/demo"
+          cd "$RUNNER_TEMP/demo"
+          hark init --prefix T --no-hooks --no-me
+          hark new "Try hark"
+          hark check
+          hark next

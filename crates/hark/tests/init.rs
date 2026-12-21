@@ -1,0 +1,256 @@
+//! Starting a plan: what it makes, and what it asks.
+#![cfg(unix)]
+#![allow(
+    clippy::disallowed_methods,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+
+mod common;
+
+use std::{
+    fs,
+    io::{Read, Write},
+    process::Stdio,
+};
+
+use common::{Did, Repo};
+
+/// The name of an item's file, which has a random part between its id and its title.
+fn made(repo: &Repo, id: &str, title: &str) -> Option<String> {
+    let files = repo
+        .files()
+        .into_iter()
+        .filter_map(|(path, _)| Some(path.file_name()?.to_str()?.to_owned()));
+    files
+        .into_iter()
+        .find(|n| n.starts_with(&format!("{id}-")) && n.ends_with(&format!("-{title}.md")))
+}
+
+/// A repository with no plan, whose user git knows, or doesn't.
+fn bare(known: bool) -> Repo {
+    let repo = Repo::with_git();
+    fs::remove_dir_all(repo.plan()).unwrap();
+    if known {
+        repo.git(&["config", "user.name", "Ana Lee"]);
+        repo.git(&["config", "user.email", "ana@example.com"]);
+    } else {
+        repo.write("gitconfig", "[init]\n\tdefaultBranch = main\n");
+    }
+    repo
+}
+
+#[test]
+fn a_plan_is_made_of_what_was_asked_for() {
+    let repo = bare(true);
+    let did = repo
+        .run(&[
+            "init",
+            "--yes",
+            "--prefix",
+            "ace-",
+            "--milestone",
+            "First light",
+            "--hooks",
+        ])
+        .fine();
+    assert!(repo.read(".plan/config.yml").contains("\nid_prefix: ACE-\n"));
+    assert_eq!(
+        repo.read(".plan/people.yml").trim(),
+        "ana:\n  name: Ana Lee\n  emails: [ana@example.com]"
+    );
+    let name = made(&repo, "ACE-00001", "first-light").unwrap();
+    let first = repo.read(&format!(".plan/tasks/000/{name}"));
+    assert!(
+        first.contains("kind: milestone") && first.contains("title: First light"),
+        "{first}"
+    );
+    let readme = repo.read(".plan/README.md");
+    assert!(
+        readme.contains(&format!("**[ACE-00001: First light](tasks/000/{name}).**"))
+            && readme.contains("hark show ACE-00001")
+    );
+    assert!(
+        repo.path(".git/hooks/commit-msg").exists() && did.out.contains("commit trailers now update the plan"),
+        "{did:?}"
+    );
+    assert!(
+        did.out.contains("next: hark new \"A first task\" --parent ACE-00001"),
+        "{did:?}"
+    );
+    repo.run(&["check"]).fine();
+    repo.run(&["new", "A first task", "--parent", "ACE-00001"]).fine();
+    assert!(repo.run(&["init"]).refused().err.contains("there's a plan already, at"));
+}
+
+/// Nobody is asked anything anywhere but in a terminal, and hooks aren't put in unasked.
+#[test]
+fn defaults_are_taken_where_no_one_can_be_asked() {
+    let repo = bare(true);
+    let did = repo.run(&["init"]).fine();
+    assert!(repo.read(".plan/config.yml").contains("id_prefix: T\n") && repo.path(".plan/people.yml").exists());
+    assert!(!repo.path(".git/hooks/commit-msg").exists() && !repo.path(".plan/tasks/000").exists());
+    assert!(did.out.ends_with("next: hark new \"A first task\"\n"), "{did:?}");
+
+    let repo = bare(true);
+    repo.run(&["init", "--no-me"]).fine();
+    assert!(!repo.path(".plan/people.yml").exists());
+    let repo = bare(false);
+    repo.run(&["init"]).fine();
+    assert!(!repo.path(".plan/people.yml").exists());
+}
+
+#[test]
+fn what_cant_be_is_refused_and_leaves_nothing() {
+    let repo = bare(false);
+    for (args, said) in [
+        (&["init", "--me"][..], "git doesn't know who you are"),
+        (&["init", "--prefix", ""], "an empty prefix can't be a prefix"),
+        (&["init", "--prefix", "long"], "long can't be a prefix"),
+        (&["init", "--prefix", "a1"], "a1 can't be a prefix"),
+        (&["init", "--prefix", "a--"], "can't be a prefix"),
+        (&["--dir", "/nowhere/at/all/.plan", "init"], "/nowhere"),
+    ] {
+        let did = repo.run(args);
+        assert!(
+            did.code != 0 && did.err.contains(said) && !repo.plan().exists(),
+            "{args:?}: {did:?}"
+        );
+    }
+    // One that reads like a commit's hash is told of, and taken.
+    let did = repo.run(&["init", "--prefix", "d"]).fine();
+    assert!(
+        did.out
+            .contains("warning: ids like D0A3F1 read like a git hash; D- gives D-0A3F1"),
+        "{did:?}"
+    );
+
+    let outside = tempfile::tempdir().unwrap();
+    let place = outside.path().join(".plan");
+    let place = place.to_str().unwrap();
+    let did = repo.run(&["--dir", place, "init", "--hooks"]).refused();
+    assert!(
+        did.err
+            .contains("isn't in a git repository, so there are no hooks to install"),
+        "{did:?}"
+    );
+    fs::create_dir(place).unwrap();
+    fs::write(outside.path().join(".plan/x"), "").unwrap();
+    let did = repo.run(&["--dir", place, "init"]).refused();
+    assert!(did.err.contains("already exists and isn't empty"), "{did:?}");
+    fs::remove_file(outside.path().join(".plan/x")).unwrap();
+    repo.run(&["--dir", place, "init"]).fine();
+}
+
+/// A plan that's a link to an empty directory elsewhere is refused, and nothing is written there.
+#[cfg(unix)]
+#[test]
+fn a_linked_plan_directory_is_refused() {
+    let repo = bare(true);
+    let elsewhere = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(elsewhere.path(), repo.plan()).unwrap();
+    let did = repo.run(&["init"]).refused();
+    assert!(
+        did.err.contains("is a symbolic link; a plan is a directory of its own"),
+        "{did:?}"
+    );
+    assert_eq!(fs::read_dir(elsewhere.path()).unwrap().count(), 0);
+    assert!(
+        fs::symlink_metadata(repo.plan()).unwrap().is_symlink(),
+        "the link is left as it was"
+    );
+}
+
+#[test]
+fn from_below_the_top_the_plan_goes_at_the_top() {
+    let repo = bare(true);
+    fs::create_dir_all(repo.path("a/b")).unwrap();
+    let mut run = repo.hark(&["init"]);
+    let did: Did = run.current_dir(repo.path("a/b")).output().unwrap().into();
+    did.fine();
+    assert!(repo.plan().join("config.yml").exists());
+}
+
+/// Answer each question as it comes: all that was said, and how it ended.
+fn guided(repo: &Repo, args: &[&str], answers: &[&str]) -> (i32, String) {
+    let mut command = repo.in_terminal(&[&["init"], args].concat());
+    command
+        .env("NO_COLOR", "1")
+        .env("TERM", "xterm")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped());
+    let mut running = command.spawn().unwrap();
+    let (mut keys, mut screen) = (running.stdin.take(), running.stdout.take().unwrap());
+    let (mut said, mut some, mut answers) = (Vec::new(), [0; 4096], answers.iter());
+    while let Ok(many @ 1..) = screen.read(&mut some) {
+        said.extend_from_slice(&some[..many]);
+        if said.ends_with(b": ") || said.ends_with(b"] ") {
+            match (answers.next(), &mut keys) {
+                (Some(answer), Some(keys)) => {
+                    keys.write_all(format!("{answer}\n").as_bytes()).unwrap();
+                    keys.flush().unwrap();
+                }
+                _ => keys = None,
+            }
+        }
+    }
+    let code = running.wait().unwrap().code().unwrap_or(-1);
+    assert_eq!(
+        answers.len(),
+        0,
+        "not all were asked for: {}",
+        String::from_utf8_lossy(&said)
+    );
+    (code, String::from_utf8_lossy(&said).replace("\r\n", "\n"))
+}
+
+#[test]
+fn enter_throughout_gives_a_plan() {
+    let repo = bare(true);
+    let (code, said) = guided(&repo, &[], &["", "", "", ""]);
+    assert!(
+        code == 0 && repo.read(".plan/config.yml").contains("id_prefix: T\n"),
+        "{said}"
+    );
+    assert!(
+        repo.read(".plan/people.yml").starts_with("ana:") && repo.path(".git/hooks/commit-msg").exists(),
+        "{said}"
+    );
+    assert!(
+        said.contains("as ana, Ana Lee <ana@example.com>?") && said.contains("ids will look like T00001"),
+        "{said}"
+    );
+}
+
+#[test]
+fn each_answer_is_taken_and_a_bad_one_asked_again() {
+    let repo = bare(true);
+    let answers = ["toolong", "d", "n", "wq", "Not OK", "@Lee", "n", "First light"];
+    let (code, said) = guided(&repo, &[], &answers);
+    assert!(
+        code == 0 && said.contains("toolong can't be a prefix") && said.contains("Use D anyway? [y/N]"),
+        "{said}"
+    );
+    assert!(repo.read(".plan/config.yml").contains("id_prefix: WQ\n"), "{said}");
+    assert!(repo.read(".plan/people.yml").starts_with("lee:\n"), "{said}");
+    assert!(
+        !repo.path(".git/hooks/commit-msg").exists() && made(&repo, "WQ00001", "first-light").is_some(),
+        "{said}"
+    );
+
+    // What a flag settles isn't asked.
+    let repo = bare(true);
+    let (code, said) = guided(&repo, &["--prefix", "x", "--no-hooks", "--milestone", "One"], &["no"]);
+    assert!(
+        code == 0 && !repo.path(".plan/people.yml").exists() && made(&repo, "X00001", "one").is_some(),
+        "{said}"
+    );
+    let repo = bare(false);
+    let (code, said) = guided(&repo, &[], &["", "", ""]);
+    assert!(
+        code == 0 && said.contains("git doesn't know who you are yet; add yourself later with: hark people add --me"),
+        "{said}"
+    );
+}

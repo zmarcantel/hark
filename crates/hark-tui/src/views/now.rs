@@ -1,0 +1,314 @@
+//! What to look at first, and what involves you.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use ratatui::layout::Rect;
+
+use super::{View, inside};
+use crate::{
+    canvas::{Canvas, Hit},
+    item::ItemScreen,
+    jobs::{Found, Work},
+    keys::Key,
+    list::{Section, Sections},
+    state::{State, Wheel},
+};
+use hark_core::{
+    format::item::{Handle, ItemId, Role},
+    history::questions,
+    plan::Item,
+    plan::schedule,
+    show::render::{self, Beside},
+    show::style::{Color, Line, Style},
+    text,
+};
+
+const STARTED: usize = 0;
+const DECISIONS: usize = 2;
+const DATES: usize = 3;
+/// Rows a section shows before it scrolls by itself.
+const MOST: usize = 12;
+
+fn ids<'p>(items: impl IntoIterator<Item = &'p Item>) -> Vec<ItemId> {
+    items.into_iter().map(|i| i.id.clone()).collect()
+}
+
+/// What any view of sections of items does with a key or a click.
+fn moved(sections: &mut Sections<ItemId>, state: &mut State, key: Key) -> bool {
+    match key {
+        Key::ENTER => {
+            if let Some(id) = sections.chosen() {
+                state.open(ItemScreen::new(id));
+            }
+        }
+        Key::TAB | Key::BACK_TAB => {
+            let forward = key == Key::TAB;
+            let _ = sections.next(forward) || sections.first(forward);
+        }
+        _ => return sections.list().is_some_and(|l| l.moved(key)),
+    }
+    true
+}
+
+fn clicked(sections: &mut Sections<ItemId>, state: &mut State, hit: &Hit) {
+    if let Hit::Row { list, row, .. } = hit {
+        let already = std::mem::replace(&mut sections.focus, *list) == *list;
+        if sections.list().is_some_and(|l| l.clicked(*row)) && already {
+            moved(sections, state, Key::ENTER);
+        }
+    }
+}
+
+/// Work in progress, what can start, decisions owed, and dates in trouble.
+pub struct Now {
+    sections: Sections<ItemId>,
+    /// How much waits for each decision.
+    holds: HashMap<ItemId, usize>,
+    overdue: Vec<ItemId>,
+    stale: BTreeSet<ItemId>,
+}
+
+impl Default for Now {
+    fn default() -> Now {
+        let titles = [
+            "In progress",
+            "Ready to start",
+            "Waiting on a decision",
+            "Overdue or at risk",
+        ];
+        Now {
+            sections: Sections::of(titles.into_iter().map(|t| Section::new(t, true, MOST)).collect()),
+            holds: HashMap::new(),
+            overdue: Vec::new(),
+            stale: BTreeSet::new(),
+        }
+    }
+}
+
+impl View for Now {
+    fn refresh(&mut self, state: &mut State) {
+        let plan = state.plan().clone();
+        let me = state.me().ok();
+        let lists = plan.work_lists(me.as_deref());
+        let shown = |items: Vec<&Item>| ids(items.into_iter().filter(|i| state.is_shown(i)));
+        self.holds = lists.decisions.iter().map(|(i, n)| (i.id.clone(), *n)).collect();
+        let decisions = lists.decisions.iter().map(|(i, _)| *i).collect();
+        self.overdue = shown(lists.overdue);
+        for (n, rows) in [
+            shown(lists.started),
+            shown(lists.ready),
+            shown(decisions),
+            self.overdue.clone(),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            self.sections.set(n, rows);
+        }
+        self.sections.settle();
+        // What needs the schedule and git arrives later, and is added to what's on screen.
+        let started = !self.sections.keys_of(STARTED).is_empty();
+        state.spawn(Work::Risk, move |plan| {
+            let (at_risk, stale) = rayon::join(
+                || schedule::at_risk(plan),
+                || {
+                    if started {
+                        questions::stale(plan)
+                    } else {
+                        BTreeSet::new()
+                    }
+                },
+            );
+            Found::Risk { at_risk, stale }
+        });
+    }
+
+    fn arrived(&mut self, state: &mut State, found: &Found) {
+        let Found::Risk { at_risk, stale } = found else {
+            return;
+        };
+        let overdue: HashSet<&ItemId> = self.overdue.iter().collect();
+        let risky = state
+            .plan()
+            .in_order()
+            .filter(|i| at_risk.contains(&i.row) && !overdue.contains(&i.id) && state.is_shown(i));
+        let dates = self.overdue.iter().cloned().chain(ids(risky)).collect();
+        self.sections.set(DATES, dates);
+        self.sections.settle();
+        self.stale.clone_from(stale);
+    }
+
+    fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>, area: Rect) {
+        let plan = &state.plan();
+        let turning = state.spinner(Work::Risk);
+        let cyan = Style::color(Color::Cyan);
+        if let Some(dates) = self.sections.parts.get_mut(DATES) {
+            dates.note = turning.map_or_else(Line::default, |s| {
+                Line::styled(cyan, s).with(Style::DIM, " working out what's at risk")
+            });
+        }
+        let (stale, holds) = (&self.stale, &self.holds);
+        self.sections.draw(canvas, area, 0, true, |section, id, width| {
+            let Some(item) = plan.get(id) else {
+                return Line::default();
+            };
+            let marks = if section == STARTED && stale.contains(id) {
+                vec![Line::styled(Style::WARN, "stale")]
+            } else {
+                Vec::new()
+            };
+            let mut side = Line::default();
+            if let Some(s) = turning.filter(|_| section == STARTED) {
+                side = Line::styled(cyan, s).with(Style::DIM, " checking  ");
+            }
+            if let Some(n) = holds.get(id).filter(|n| section == DECISIONS && **n > 0) {
+                side = side.with(Style::DIM, format!("holds up {n}  "));
+            }
+            render::fitted(
+                plan,
+                item,
+                width,
+                Beside {
+                    marks,
+                    side: Some(side.join(inside(plan, item))),
+                    ..Beside::default()
+                },
+            )
+        });
+    }
+
+    fn key(&mut self, state: &mut State, key: Key) -> bool {
+        moved(&mut self.sections, state, key)
+    }
+
+    fn click(&mut self, state: &mut State, hit: &Hit) {
+        clicked(&mut self.sections, state, hit);
+    }
+
+    fn wheel(&mut self, _: &mut State, down: bool, _: Wheel) {
+        self.sections.list().into_iter().for_each(|l| l.wheel(down));
+    }
+
+    fn current(&self, _: &State) -> Option<ItemId> {
+        self.sections.chosen().cloned()
+    }
+}
+
+/// The open work that involves you: whoever git's user.email belongs to in people.yml.
+pub struct Mine {
+    sections: Sections<ItemId>,
+    /// You, or why that can't be told.
+    me: Result<(Handle, String), String>,
+}
+
+const ROLES: [(Role, &str); 4] = [
+    (Role::Assignee, "Assigned to you"),
+    (Role::Owner, "You own"),
+    (Role::Mentioned, "Mentioning you"),
+    (Role::Watcher, "You watch"),
+];
+
+impl Default for Mine {
+    fn default() -> Mine {
+        Mine {
+            sections: Sections::of(ROLES.iter().map(|(_, t)| Section::new(t, true, MOST)).collect()),
+            me: Err(String::new()),
+        }
+    }
+}
+
+impl View for Mine {
+    fn refresh(&mut self, state: &mut State) {
+        let label = |me: &Handle| {
+            state
+                .plan()
+                .people
+                .as_ref()
+                .and_then(|p| p.get(me))
+                .map_or_else(|| me.to_string(), |p| p.label())
+        };
+        self.me = state
+            .me()
+            .map(|me| (me.clone(), label(&me)))
+            .map_err(|why| why.to_string());
+        let involving = self
+            .me
+            .as_ref()
+            .map(|(me, _)| state.plan().involving(me, false))
+            .unwrap_or_default();
+        for (n, (role, _)) in ROLES.iter().enumerate() {
+            let items = involving
+                .get(role)
+                .into_iter()
+                .flatten()
+                .copied()
+                .filter(|i| state.is_shown(i));
+            self.sections.set(n, ids(items));
+        }
+        self.sections.settle();
+    }
+
+    fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>, area: Rect) {
+        let said = match &self.me {
+            Ok((_, label)) => Line::dim("You are ").and(label),
+            Err(why) => Line::styled(Style::color(Color::Yellow), why).with(Style::DIM, "  ctrl+p: Add yourself"),
+        };
+        let used = canvas.paragraph(
+            Rect {
+                x: area.x + 1,
+                width: area.width.saturating_sub(2),
+                ..area
+            },
+            said,
+            Default::default(),
+        );
+        let rest = Rect {
+            y: area.y + used + 1,
+            height: area.height.saturating_sub(used + 1),
+            ..area
+        };
+        let (plan, me) = (&state.plan(), self.me.as_ref().ok().map(|(me, _)| me));
+        self.sections.draw(canvas, rest, 0, true, |section, id, width| {
+            let Some(item) = plan.get(id) else {
+                return Line::default();
+            };
+            let here = ROLES.get(section).map(|(r, _)| *r);
+            let also: Vec<_> = me
+                .map(|me| item.involves(me))
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|r| Some(*r) != here)
+                .collect();
+            let side = if also.is_empty() {
+                Line::default()
+            } else {
+                Line::dim(format!("also {}  ", text::join(also, ", ")))
+            };
+            render::fitted(
+                plan,
+                item,
+                width,
+                Beside {
+                    side: Some(side.join(inside(plan, item))),
+                    ..Beside::default()
+                },
+            )
+        });
+    }
+
+    fn key(&mut self, state: &mut State, key: Key) -> bool {
+        moved(&mut self.sections, state, key)
+    }
+
+    fn click(&mut self, state: &mut State, hit: &Hit) {
+        clicked(&mut self.sections, state, hit);
+    }
+
+    fn wheel(&mut self, _: &mut State, down: bool, _: Wheel) {
+        self.sections.list().into_iter().for_each(|l| l.wheel(down));
+    }
+
+    fn current(&self, _: &State) -> Option<ItemId> {
+        self.sections.chosen().cloned()
+    }
+}

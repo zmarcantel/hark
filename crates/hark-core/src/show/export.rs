@@ -1,0 +1,112 @@
+//! Items as plain data, for `--format json`: what a script or an agent reads instead of the lines a
+//! person does. Field names are the files' own where there is one.
+
+use serde::Serialize;
+
+use crate::{
+    format::item::{Handle, ItemId, Kind, Status},
+    format::units::Rollup,
+    plan::{Item, Plan},
+};
+
+#[derive(Debug, Serialize)]
+pub(crate) struct EstimateData<'p> {
+    total: &'p str,
+    total_hours: f64,
+    left_hours: f64,
+    over: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct RollupData {
+    total_hours: f64,
+    left_hours: f64,
+    unestimated: usize,
+    decisions: usize,
+}
+
+impl From<Rollup> for RollupData {
+    fn from(r: Rollup) -> Self {
+        RollupData {
+            total_hours: r.total.0,
+            left_hours: r.left.0,
+            unestimated: r.unestimated,
+            decisions: r.decisions,
+        }
+    }
+}
+
+/// One item, with what the views work out about it. Hours, where a figure is a sum.
+#[derive(Debug, Serialize)]
+pub struct ItemData<'p> {
+    id: &'p ItemId,
+    title: &'p str,
+    kind: Kind,
+    status: Status,
+    parent: Option<&'p ItemId>,
+    labels: &'p [String],
+    owner: Option<&'p Handle>,
+    assignees: &'p [Handle],
+    watchers: &'p [Handle],
+    requires: Vec<&'p ItemId>,
+    duplicate: Option<&'p ItemId>,
+    blocked_by: Vec<&'p ItemId>,
+    ready: bool,
+    estimate: Option<EstimateData<'p>>,
+    children_estimate: Option<RollupData>,
+    due: Option<String>,
+    due_from: Option<&'p ItemId>,
+    overdue: bool,
+    started: Option<String>,
+    finished: Option<String>,
+    children: Vec<&'p ItemId>,
+    path: String,
+}
+
+/// The name of the plan's directory and a place in it, as the repository's other files would say it.
+pub fn path_in_repository(plan: &Plan, place: &str) -> String {
+    let name = plan
+        .root
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    format!("{name}/{place}")
+}
+
+pub fn item<'p>(plan: &'p Plan, it: &'p Item) -> ItemData<'p> {
+    let due = plan.effective_due(it);
+    let ids = |items: Vec<&'p Item>| items.into_iter().map(|i| &i.id).collect();
+    ItemData {
+        id: &it.id,
+        title: &it.title,
+        kind: it.kind,
+        status: it.status,
+        parent: it.parent.as_ref(),
+        labels: &it.labels,
+        owner: it.owner.as_ref(),
+        assignees: &it.assignees,
+        watchers: &it.watchers,
+        requires: plan.requires(it).into_iter().map(|r| &r.id).collect(),
+        duplicate: it.duplicate.as_ref(),
+        blocked_by: if it.status == Status::Todo {
+            ids(plan.blockers(it))
+        } else {
+            Vec::new()
+        },
+        ready: plan.is_ready(it),
+        estimate: it.estimate.as_ref().map(|e| EstimateData {
+            total: &e.raw_total,
+            total_hours: e.total(&plan.week).0,
+            left_hours: e.left(it.status, &plan.week).0,
+            over: e.over(&plan.week),
+        }),
+        children_estimate: plan.rollup(it).map(RollupData::from),
+        due: due.map(|(d, _)| d.to_string()),
+        due_from: due.map(|(_, from)| &from.id),
+        overdue: plan.is_overdue(it),
+        started: it.started.map(|d| d.to_string()),
+        finished: it.finished.map(|d| d.to_string()),
+        children: plan.children_in_order(it).map(|c| &c.id).collect(),
+        path: path_in_repository(plan, &it.place),
+    }
+}

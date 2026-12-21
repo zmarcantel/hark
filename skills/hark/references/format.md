@@ -1,0 +1,381 @@
+# The hark format
+
+hark is a small issue tracker kept as Markdown files inside the repository: one file per item, with a prose index
+beside them. This document is the specification. The `hark` command implements it, and `hark check` enforces it.
+
+## Layout
+
+```
+.plan/
+  README.md                 the index, in prose
+  tasks/
+    000/                    a bucket: the ids T00000 to T000FF
+      T00001-listen-offline.md
+      T00002-feed-parser.md
+      ...
+    001/                    T00100 to T001FF
+      ...
+  archive/                  finished work, moved out of the way, in the same buckets; optional
+    000/
+      T00001-...
+  people.yml                who's who: handles, names, emails, usernames; optional
+  config.yml                the plan's settings, written by `hark init`
+```
+
+- **A plan is a `.plan/` with `tasks/` or a `config.yml`.** `hark init` writes both, but git keeps no empty
+  directories, so a clone of a plan with no items yet has only the config. `tasks/` is made with the first item.
+- **Settings** live in two places. `.plan/config.yml` holds the plan's policy, shared by everyone: `id_prefix`, `random_length`, `stale_days`,
+  `releases` (the tag pattern), `trailers`, `branches.main`, and defaults for `gantt.workers`, `graph.*`,
+  `branches.window_days`, `branches.pattern`, and `branches.trailer`. A personal file holds preferences: `me`, `keys`, `tui.*`, and your own
+  `gantt.workers`, `graph.*`, and `branches.*`. The personal file is the first of
+  `~/.hark`, `~/.hark.yml`, `~/.hark.yaml`, `$XDG_CONFIG_HOME/hark.yml` and `.yaml` (`~/.config` by default),
+  or the file `HARK_CONFIG` names. A setting in the wrong file is ignored with a warning; `hark config` lists every
+  setting, its value, and where the value came from.
+
+- **Files are sharded by id, never by meaning.** An item's directory is its bucket: the first three of its id's
+  five digits, so `T0A3F1` is in `tasks/0A3/`. Each bucket holds 256 ids, so no directory grows past a few hundred
+  files, which keeps git's trees small and GitHub's file browser usable; a full bucket never changes again except
+  where someone edits an item in it. Grouping lives in each file's metadata, not in directories, so a file never
+  moves for a change of status or parent, and every link to it stays valid. Links between items are relative paths:
+  the file name within a bucket, `../0A4/...` across buckets.
+- **Nothing about branches is written in the plan.** Branches are local, short-lived, and named as their authors like,
+  so which items a branch is for is worked out from git each time: an id in the branch's name, a trailer on a commit of
+  its own (one not on the main branch), or a link made with `hark branch link`, which stays in that clone. The
+  answers are cached in `.git/hark/`, which is never committed.
+- **Large plans load through a store.** From about 500 items, what each file says is kept in one file in `.git/hark/`,
+  per clone and worktree, never committed, and only files that changed since are read again. How items relate is worked
+  out each time, so every clone comes to the same answers. The files stay the truth: the store can be behind but never
+  wrong, starts over on any doubt, and deleting it costs one slow load. `hark index` brings it up to date; the git
+  hooks run that in the background after a pull, a rebase, or a checkout, so the first command after one doesn't wait.
+- **Archived items live in `archive/`.** They are listed but never read, so they cost nothing to load and appear in no
+  view, while their ids stay taken. A whole top-level tree can be archived when everything in it is done or dropped
+  and nothing open requires anything in it. Open work must never depend on the archive; finished work may.
+  `hark archive` moves such trees and rewrites every link to them in any plan file, the index included.
+  `hark unarchive` brings an item back with its whole tree.
+- **A plan is only its own files.** A symlink at `.plan/` or anywhere in it is an error, and is never read or written
+  through: a clone brings along whatever symlinks its author made, and one could lead to any file of yours. So is a
+  title with a control character in it, which a terminal would act on.
+- **The index is prose.** `.plan/README.md` explains the order of the milestones, the judgement calls behind it, and the
+  open decisions and risks, with links. It does not list every item: `hark list` prints that, worked out from the
+  files.
+
+## Kinds of item
+
+| Kind        | What it is                                     | Finished when                                         |
+|-------------|------------------------------------------------|-------------------------------------------------------|
+| `task`      | Work to do.                                    | It is `done`.                                         |
+| `milestone` | A goal with an exit test.                      | It is `done`, which needs every one of its children finished. |
+| `decision`  | A question that someone has to answer.         | It is `done`, meaning decided, with the answer under `## Outcome`. |
+
+All three kinds share one id sequence, one file layout, and the same relations. `kind` is for what the tool must treat
+differently: only a task is ever "ready" to pick up, a milestone marks a goal with an exit test, and a decision is
+listed apart as owed by a person. Whether an item has children is not a kind. A task with children is a task that has
+been broken down.
+
+## Identity
+
+- **An id is the plan's prefix and five hex digits,** written in capitals: `T0A3F1`. The prefix is `T` unless
+  `id_prefix` in `config.yml` says otherwise: one to three capital letters, and a hyphen if wanted, which is then part
+  of every id (`ACE-` gives `ACE-0A3F1`). Choose it when the plan starts: once the plan has ids, it can't change, and
+  `check` reports any file that uses another. A prefix of hex letters without a hyphen (`ACE0A3F1`) reads like a git
+  hash, and is warned about while it can still be chosen.
+- **Five digits are a million ids.** Past `FFFFF`, ids grow a digit rather than run out, and still sort in order.
+- **Ids are read generously.** Commands, commit trailers, and searches take an id in any case, with or without the
+  prefix's hyphen: `t0a3f1` and `ACE0A3F1` find their item. They are always written in capitals.
+- **Ids come from one sequence.** A new item takes the highest id in use plus one, archived ids included, wherever it
+  falls in the order. Ids are never reused, not even for a dropped item.
+- **The filename is the id, a few random letters and digits, and words from the title:** `T00004-b7-download-queue.md`.
+  The words are lowercase letters, digits, and hyphens, taken from the title when the file is created, accented letters
+  made plain (`März` gives `marz`); a title with no Latin letters or digits gives `task`.
+- **Leave the random part alone.** Two people who each add an item before seeing the other's give both the same id. If
+  the titles are the same too, the names would be, and git would merge two items into one file. The random part keeps
+  them two files, so that hark can give one another id. It means nothing else, and nothing reads it. `random_length` in
+  `config.yml` is how long it is: 2 unless it says otherwise, up to 8, and 0 for none, and no such protection. Names
+  with none, or one of another length, are fine side by side, so it can be changed at any time.
+- **A filename never changes.** If the title changes later, the name stays as it was. Every link names the file, so
+  renaming it would break them.
+- **Except when ids collide.** Two branches can each create the next id. When they meet, one item must move: the one
+  on a remote branch keeps its id, and the other takes the next free one. `hark renumber`, which the git hooks run
+  for you, renames that file and updates every `requires`, `parent`, link, and mention of it. A link names the file, so
+  it is never ambiguous. Any other reference to the shared id is attributed by which side wrote it.
+
+## A task file
+
+```markdown
+---
+id: T00004
+title: Download queue, with retries
+kind: task
+status: todo
+parent: T00001
+labels: [offline, net]
+requires: [T00003]
+estimate: {total: 3d, remaining: 1d4h}
+due: 2027-02-26
+---
+
+# T00004: Download queue, with retries
+
+What the task is, in a paragraph or two.
+
+## Scope
+## Out of scope
+## Done when
+## Notes
+
+## Links
+
+- Requires: [T00003: Episode store](T00003-episode-store.md)
+- Design: [Downloads](../../../docs/design.md#downloads)
+```
+
+### Frontmatter
+
+| Field      | Required | Value                                                                       |
+|------------|----------|-----------------------------------------------------------------------------|
+| `id`       | Yes      | The item's id. It must match the filename.                                  |
+| `title`    | Yes      | One line.                                                                   |
+| `kind`     | Yes      | `task`, `milestone`, or `decision`.                                         |
+| `status`   | Yes      | `todo`, `in-progress`, `done`, or `dropped`.                                |
+| `parent`   | No       | The id of the item this one is part of. See [The tree](#the-tree).          |
+| `labels`   | No       | A list of topic names: `[offline, net]`. Lowercase, hyphens for spaces.      |
+| `owner`    | No       | The handle of who answers for it. See [People](#people).                    |
+| `assignees`| No       | Handles of who is doing it: `[zach, ana]`.                                  |
+| `watchers` | No       | Handles of who wants to hear about it.                                      |
+| `requires` | No       | Ids that must be finished (or dropped) before this one can be done.         |
+| `duplicate`| No       | The id of the item this one says again. See below.                          |
+| `estimate` | No       | `{total: <duration>, remaining: <duration>}`. See [Estimates](#estimates).  |
+| `due`      | No       | A date, `YYYY-MM-DD`. See [Due dates](#due-dates).                          |
+| `started`  | No       | The date the item went `in-progress`. Written by `hark status`.           |
+| `finished` | No       | The date the item went `done`. Written by `hark status`.                  |
+
+The frontmatter is YAML, between two lines of `---`. A value is the text that's written: `title: 404`,
+`labels: [on, 2027]`, and a handle of `007` mean just that, quoted or not. Only `null`, `~`, and nothing at all mean
+nothing. `estimate` is a mapping written on one line, and `due`, `started`, and `finished` are dates like `2027-02-26`.
+Quote a title that contains `: ` or ` #`, or starts with a character YAML treats specially. hark quotes what needs
+it, and what another program that reads YAML would take for a number, a date, or a switch.
+
+Every field fits on one line, so a change to one field is a one-line diff.
+
+`started` and `finished` record what happened, so that estimates can be compared with it. `hark status` keeps them:
+`in-progress` sets `started` unless it is already set, `done` sets `finished`, going back to `in-progress` clears
+`finished`, and going back to `todo` clears both. Dropping an item leaves them as they were; one that's `done` has to go back to `todo` before it can be dropped. Set them by hand only to
+correct them.
+
+`duplicate` is on an item that was dropped because another covers it: `hark drop --duplicate-of T00001 T00002` drops
+T00002, writes `duplicate: T00001` in it, and points whatever required T00002 at T00001. Setting its status again takes
+the field away.
+
+### Body
+
+- **The first heading is `# <id>: <title>`.**
+- **The sections are a convention, not a rule.** Leave out any that would be empty.
+- **`## Links` comes last.** Its `- Requires:` item repeats the `requires` field as clickable links, and must list
+  exactly the same ids. A long item may wrap onto indented lines. Other link items are free-form: design sections,
+  related items, prior art.
+- **Derived relations are never written down.** Nothing in a file lists the items it blocks, or its children.
+  `hark show` works those out. Writing them by hand would give two copies of one fact, which would drift apart.
+
+## The tree
+
+`parent` places an item inside another, which makes a tree of any depth. It records what something is part of. What
+has to happen first is a separate structure, `requires`. The tree is for grouping, and the requirements are for order.
+
+| An item of kind | May have as its parent    |
+|-----------------|---------------------------|
+| `milestone`     | A milestone or a decision |
+| `task`          | A milestone, a task, or a decision |
+| `decision`      | A milestone, a task, or a decision |
+
+A milestone cannot sit under a task: a goal inside a piece of work reads backwards. A decision isn't work, so anything
+may sit under one, and it only groups what's there: the work that waits for the answer, the research that gives it, or
+the questions that follow. Which is which, `requires` says, as everywhere else.
+
+- **`parent` is the only record of membership.** An item's body may mention its children in prose, but it is never
+  the list of them.
+- **A parent cannot be `done` while any of its children is open,** but for a decision, which may be settled whenever
+  its answer is known.
+- **Nothing can be `done` while something it requires is open.** Only the item that lists a requirement is held to
+  it: nothing passes down the tree, so what's under that item doesn't wait for it.
+- **Decisions are not work.** Settling one finishes no work, so a parent's progress counts its work and its decisions
+  apart, and a parent whose only finished children are decisions has work still to do.
+- **A milestone's body holds the goal, the exit test under `## Done when`, and the judgement about order:** which child
+  to start with and why, where an order is preferred but not required. A milestone is `done` only when its exit test
+  passes, and that is set by hand.
+
+## Decisions
+
+A decision is a file with `kind: decision`. It records a question that someone has to answer, so that the question is
+tracked without blocking anything that does not need the answer.
+
+- **Its body is the question, then `## Options`, `## Recommendation`, and `## Outcome`.** The outcome stays empty until
+  the question is settled.
+- **An item that cannot be done without the answer lists the decision in `requires`,** wherever it sits, under the
+  decision or not. Nothing else waits for it. That is what lets a decision be deferred.
+- **`done` means decided.** It needs the answer under `## Outcome`.
+
+## People
+
+People are defined once, in `.plan/people.yml`, under short handles. Items name them by handle, never by email:
+people have several addresses, and change them.
+
+```yaml
+zach:
+  name: Zach Marcantel
+  emails: [zach@work.example, 12345+zach@users.noreply.github.com]
+  username: {github: zmarcantel, slack: zach.m}
+```
+
+- **A handle** is lowercase letters, digits, `-`, and `_`. `me` is reserved: in commands and searches it means
+  whoever is running hark.
+- **Emails are only for recognising people.** "Me" is whoever git's `user.email` belongs to, or the handle in the
+  `HARK_ME` environment variable. An email belongs to one person.
+- **A `username` is what they're called in other software**, and only helps to find them: typing one where the terminal
+  UI suggests people offers whose it is. It's one name (`username: zmarcantel`), or one for each service, whatever you
+  call the services. The same name can't be two people's on one service, and a name with no service can't be anyone
+  else's at all. Items never name anyone by it.
+- **An item involves people in four ways:** its `owner` answers for it, its `assignees` do it, its `watchers` follow
+  it, and its body can mention anyone as `@handle`. A mention inside code, or in an email address, isn't one.
+- **The file is optional** until an item names someone.
+
+## Relations
+
+There are two relations, and each is stored on one side only.
+
+| Relation   | Stored on       | Its reverse, computed                 |
+|------------|-----------------|---------------------------------------|
+| `parent`   | The child       | An item's children                    |
+| `requires` | The dependent   | What an item blocks                   |
+
+### `requires` means a hard requirement
+
+`requires` says what must be finished before an item can be: its terminal status waits for theirs. Read the other way,
+each of those blocks it. A milestone "Mobile app" that requires "Mobile UI design" can't be done until the design is;
+the design blocks the milestone. That is the whole of it: a requirement holds back only the item that lists it, never
+what's under that item, so the work in "Mobile app" can be done in any order the work's own requirements allow.
+
+A preference ("do the queue early to shake out the store") is not a requirement. It goes in prose in the parent or
+the index, where a person decides it. If a preference were stored as a requirement, "blocked" would stop meaning
+blocked.
+
+Requiring a `dropped` item is an error. Remove the requirement, or point it at whatever replaced the item. Requiring
+your own ancestor is an error too, since a parent can't be done before its children, and so is requiring your own
+descendant, which says nothing more. A decision is the exception both ways, since it only groups what's under it.
+
+### Blocked, ready, and order
+
+- **Blocked:** a `todo` item that requires something not finished. An item already in progress isn't listed as
+  blocked, but still can't be done until what it requires is.
+- **Ready:** a `todo` task that is not blocked and has no open children. A task with open children is never ready
+  itself; its children are. Milestones and decisions are never "ready". `next` lists open decisions in a section of
+  their own, with how many items each one holds up.
+- **Order:** a topological sort of every item, following requirements. A parent comes after all of its descendants,
+  but for a decision. Ties are broken by id, so where nothing forces an order, the order the items were created in stands.
+- **Sibling order:** among the children of one parent, or among the items with no parent, A comes before B when
+  anything in B's subtree requires anything in A's. Ties are broken by id. Siblings whose subtrees require each other
+  both ways are allowed, and keep id order. `list` shows the tree in this order.
+
+## Estimates
+
+```yaml
+estimate: {total: 3d}
+estimate: {total: 3d, remaining: 1d4h}
+```
+
+An estimate is how much work an item is believed to take, and how much of that is believed to be left.
+
+- **`total` is required, and more than zero. `remaining` is optional,** and defaults to `total`.
+- **A `done` item has nothing remaining,** whatever `remaining` says, so finishing an item never needs a second edit.
+  A `dropped` item counts for nothing.
+- **`remaining` may exceed `total`.** That means the work has outgrown its estimate. It is allowed, and every view
+  shows it in a warning style.
+
+### Durations
+
+A duration is weeks, then days, then hours, each part optional but at least one present: `2w`, `3d`, `1d4h`, `1.5d`,
+`1w2d`, `6h`. Each part is a number with an optional decimal, followed by its unit. The units must appear in that
+order, so `4h1d` is an error, as is a bare number with no unit.
+
+| Unit | Means                    |
+|------|--------------------------|
+| `h`  | An hour of work.         |
+| `d`  | A working day, 8 hours.  |
+| `w`  | A working week, 5 days.  |
+
+When hark writes a duration, it uses the largest units first, with whole numbers where it can: twelve hours is
+written `1d4h`, not `1.5d`. A duration it did not change is left exactly as written.
+
+### Roll-up
+
+An item with children has a roll-up: the sum of its live children's figures. Each child is counted by its own roll-up
+if that includes any estimate, and by its own estimate otherwise. Dropped children count for nothing. A child with
+neither counts as unestimated while it's open, and the roll-up reports how many such children there are, rather than
+guessing their size. An open decision with no estimate is counted on its own, as a decision: it has no size, only an
+answer.
+
+A parent may also carry an estimate of its own: a rough size, set before it was broken down. When its children have
+estimates, the roll-up is the figure used for scheduling, and the parent's own estimate is shown beside it, so the
+drift from the first guess stays visible.
+
+## Due dates
+
+```yaml
+due: 2027-02-26
+```
+
+- **A due date is inherited downward.** An item's effective due date is the earliest of its own and every ancestor's.
+- **Scheduling counts working days only,** Monday to Friday. A due date on a weekend counts as the Friday before it.
+  Holidays are not modelled.
+- **An item is at risk** when a schedule puts its finish after its effective due date, and **overdue** when it is open
+  and its effective due date has passed. Views show both in a warning style.
+
+A date may be quoted or not, and has to be in that form.
+
+## Validity
+
+`hark check` reports these as errors and exits non-zero.
+
+- A symlink at `.plan/` or in it, or a title with a control character or more than one line.
+- A file in `tasks/` or `archive/` that isn't a task file in its bucket: a stray file, a file in the wrong bucket,
+  or one straight in `tasks/`.
+- A file whose prefix isn't the plan's `id_prefix`: the prefix was changed after ids were made.
+- Missing or malformed frontmatter, text that isn't UTF-8, a missing required field, an empty title, an unknown field, or a value of the wrong type.
+- An `id` that does not match the filename, or two files with one id.
+- A `kind` or `status` outside the allowed values.
+- A `parent` that does not exist, a parent of a kind the table in [The tree](#the-tree) does not allow, or a cycle of
+  parents.
+- A `requires` entry that does not exist, names the file itself, names an ancestor or a descendant, or names a
+  `dropped` item.
+- A `duplicate` that does not exist, or names the file itself.
+- A cycle in the requirements.
+- A parent marked `done` while one of its children is still open.
+- An item marked `done` while something it requires is still open.
+- A decision marked `done` with an empty `## Outcome`.
+- An `estimate` that is not a mapping, has keys other than `total` and `remaining`, lacks `total`, has a duration that
+  does not parse or is longer than a hundred years of work, or has a `total` of zero.
+- A `due`, `started`, or `finished` that is not a real date in the form `YYYY-MM-DD`.
+- A `- Requires:` item in `## Links` that does not list exactly the ids in `requires`. A file with `requires` needs the
+  item; a file without it must not have one.
+- A link to an item file that does not exist, in an item or in `.plan/README.md`.
+- An `owner`, `assignees`, or `watchers` entry naming someone who isn't in `people.yml`, or used with no `people.yml`.
+- In `people.yml`: a handle that isn't one, `me` as a handle, a field other than `name`, `emails`, and `username`, or an
+  email or a username that belongs to two people.
+
+It reports these as warnings.
+
+- An item in progress that nothing has touched for `stale_days`: no commit mentions it or changes its file.
+- An open item whose branch has merged: is it done?
+- A `done` item whose finishing commits were all reverted.
+- A label that isn't lowercase, or has spaces in it.
+- An `@handle` mention of someone who isn't in `people.yml`. Without a `people.yml`, mentions aren't checked.
+- The first heading does not match `# <id>: <title>`.
+- A milestone with no children that is not `todo`. A `todo` milestone with no children is one not broken down yet,
+  which is normal for milestones further out. Its body lists what it will hold, in prose.
+- A parent whose children are all finished, but which is not `done`.
+- A `duplicate` on an item that isn't `dropped`.
+- A `started` date on a `todo` item, a `finished` date on an open item, or a `finished` date before `started`.
+- An item whose own due date is later than its parent's effective due date. It cannot be met as written, since the
+  parent cannot finish before it.
+- A link to a Markdown document other than an item, such as a design doc, whose file does not exist, or whose
+  `#anchor` names no heading in it. Anchors follow GitHub's rules: lower case, punctuation dropped, spaces as hyphens,
+  and `-1`, `-2` … on repeated headings.

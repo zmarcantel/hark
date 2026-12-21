@@ -1,0 +1,339 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1008 576" font-family="Menlo, 'DejaVu Sans Mono', Consolas, monospace" font-size="14">
+<rect width="100%" height="100%" fill="#121416"/>
+<rect x="0.0" y="0" width="50.4" height="18" fill="#242f38"/>
+<rect x="50.4" y="0" width="411.6" height="18" fill="#242f38"/>
+<rect x="462.0" y="0" width="84.0" height="18" fill="#242f38"/>
+<rect x="546.0" y="0" width="462.0" height="18" fill="#242f38"/>
+<rect x="0.0" y="18" width="8.4" height="18" fill="#1c1f23"/>
+<rect x="8.4" y="18" width="84.0" height="18" fill="#1c1f23"/>
+<rect x="92.4" y="18" width="25.2" height="18" fill="#1c1f23"/>
+<rect x="117.6" y="18" width="100.8" height="18" fill="#1c1f23"/>
+<rect x="218.4" y="18" width="25.2" height="18" fill="#1c1f23"/>
+<rect x="243.6" y="18" width="369.6" height="18" fill="#1c1f23"/>
+<rect x="613.2" y="18" width="394.8" height="18" fill="#1c1f23"/>
+<rect x="294.0" y="72" width="8.4" height="18" fill="#1c1f23"/>
+<rect x="302.4" y="72" width="16.8" height="18" fill="#1c1f23"/>
+<rect x="319.2" y="72" width="109.2" height="18" fill="#1c1f23"/>
+<rect x="428.4" y="72" width="193.2" height="18" fill="#1c1f23"/>
+<rect x="621.6" y="72" width="386.4" height="18" fill="#1c1f23"/>
+<rect x="302.4" y="90" width="243.6" height="18" fill="#6b4a1a"/>
+<rect x="546.0" y="90" width="16.8" height="18" fill="#6b4a1a"/>
+<rect x="562.8" y="90" width="58.8" height="18" fill="#6b4a1a"/>
+<rect x="621.6" y="90" width="16.8" height="18" fill="#6b4a1a"/>
+<rect x="638.4" y="90" width="42.0" height="18" fill="#6b4a1a"/>
+<rect x="680.4" y="90" width="327.6" height="18" fill="#6b4a1a"/>
+<rect x="0.0" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="8.4" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="16.8" y="558" width="58.8" height="18" fill="#242f38"/>
+<rect x="75.6" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="84.0" y="558" width="100.8" height="18" fill="#242f38"/>
+<rect x="184.8" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="193.2" y="558" width="100.8" height="18" fill="#242f38"/>
+<rect x="294.0" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="302.4" y="558" width="75.6" height="18" fill="#242f38"/>
+<rect x="378.0" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="386.4" y="558" width="75.6" height="18" fill="#242f38"/>
+<rect x="462.0" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="470.4" y="558" width="50.4" height="18" fill="#242f38"/>
+<rect x="520.8" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="529.2" y="558" width="58.8" height="18" fill="#242f38"/>
+<rect x="588.0" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="596.4" y="558" width="84.0" height="18" fill="#242f38"/>
+<rect x="680.4" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="688.8" y="558" width="67.2" height="18" fill="#242f38"/>
+<rect x="756.0" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="764.4" y="558" width="58.8" height="18" fill="#242f38"/>
+<rect x="823.2" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="831.6" y="558" width="75.6" height="18" fill="#242f38"/>
+<rect x="907.2" y="558" width="16.8" height="18" fill="#242f38"/>
+<rect x="924.0" y="558" width="84.0" height="18" fill="#242f38"/>
+<text x="0.0" y="14" fill="#ffa62b" font-weight="bold" textLength="50.4" xml:space="preserve"> hark </text>
+<text x="462.0" y="14" fill="#e0e0e0" font-weight="bold" textLength="84.0" xml:space="preserve">Whole plan</text>
+<text x="8.4" y="32" fill="#e0e0e0" font-weight="bold" textLength="84.0" xml:space="preserve">Whole plan</text>
+<text x="117.6" y="32" fill="#ffa62b" textLength="100.8" xml:space="preserve">1 warning: !</text>
+<text x="243.6" y="32" fill="#8e959c" textLength="369.6" xml:space="preserve">1-8 views, / search, ctrl+p commands, ? keys</text>
+<text x="8.4" y="50" fill="#8e959c" textLength="16.8" xml:space="preserve">1 </text>
+<text x="25.2" y="50" fill="#e0e0e0" textLength="75.6" xml:space="preserve">For me   </text>
+<text x="100.8" y="50" fill="#8e959c" textLength="16.8" xml:space="preserve">2 </text>
+<text x="117.6" y="50" fill="#e0e0e0" textLength="50.4" xml:space="preserve">Now   </text>
+<text x="168.0" y="50" fill="#8e959c" textLength="16.8" xml:space="preserve">3 </text>
+<text x="184.8" y="50" fill="#e0e0e0" textLength="84.0" xml:space="preserve">Outline   </text>
+<text x="268.8" y="50" fill="#8e959c" textLength="16.8" xml:space="preserve">4 </text>
+<text x="285.6" y="50" fill="#ffa62b" font-weight="bold" textLength="50.4" xml:space="preserve">Browse</text>
+<text x="361.2" y="50" fill="#8e959c" textLength="16.8" xml:space="preserve">5 </text>
+<text x="378.0" y="50" fill="#e0e0e0" textLength="67.2" xml:space="preserve">Stack   </text>
+<text x="445.2" y="50" fill="#8e959c" textLength="16.8" xml:space="preserve">6 </text>
+<text x="462.0" y="50" fill="#e0e0e0" textLength="67.2" xml:space="preserve">Gantt   </text>
+<text x="529.2" y="50" fill="#8e959c" textLength="16.8" xml:space="preserve">7 </text>
+<text x="546.0" y="50" fill="#e0e0e0" textLength="100.8" xml:space="preserve">Decisions   </text>
+<text x="646.8" y="50" fill="#8e959c" textLength="16.8" xml:space="preserve">8 </text>
+<text x="663.6" y="50" fill="#e0e0e0" textLength="344.4" xml:space="preserve">Coverage                                 </text>
+<text x="0.0" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="16.8" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="33.6" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="50.4" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="67.2" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="84.0" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="100.8" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="117.6" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="134.4" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="151.2" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="168.0" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="184.8" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="201.6" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="218.4" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="235.2" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="252.0" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="268.8" y="68" fill="#ffa62b" font-weight="bold" textLength="16.8" xml:space="preserve">━━</text>
+<text x="285.6" y="68" fill="#ffa62b" font-weight="bold" textLength="16.8" xml:space="preserve">━━</text>
+<text x="302.4" y="68" fill="#ffa62b" font-weight="bold" textLength="16.8" xml:space="preserve">━━</text>
+<text x="319.2" y="68" fill="#ffa62b" font-weight="bold" textLength="16.8" xml:space="preserve">━━</text>
+<text x="336.0" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="352.8" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="369.6" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="386.4" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="403.2" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="420.0" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="436.8" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="453.6" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="470.4" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="487.2" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="504.0" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="520.8" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="537.6" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="554.4" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="571.2" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="588.0" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="604.8" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="621.6" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="638.4" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="655.2" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="672.0" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="688.8" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="705.6" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="722.4" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="739.2" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="756.0" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="772.8" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="789.6" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="806.4" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="823.2" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="840.0" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="856.8" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="873.6" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="890.4" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="907.2" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="924.0" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="940.8" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="957.6" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="974.4" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="991.2" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
+<text x="8.4" y="86" fill="#e0e0e0" font-weight="bold" textLength="50.4" xml:space="preserve">Labels</text>
+<text x="285.6" y="86" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="302.4" y="86" fill="#e0e0e0" font-weight="bold" textLength="16.8" xml:space="preserve">25</text>
+<text x="319.2" y="86" fill="#e0e0e0" textLength="109.2" xml:space="preserve"> items match </text>
+<text x="428.4" y="86" fill="#8e959c" textLength="193.2" xml:space="preserve">everything (/ searches)</text>
+<text x="0.0" y="104" fill="#e0e0e0" textLength="260.4" xml:space="preserve">   bug                         </text>
+<text x="260.4" y="104" fill="#8e959c" textLength="16.8" xml:space="preserve"> 1</text>
+<text x="285.6" y="104" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="302.4" y="104" fill="#7ecb5f" textLength="243.6" xml:space="preserve">● T00001  Feeds you can trust</text>
+<text x="562.8" y="104" fill="#8e959c" textLength="58.8" xml:space="preserve">0h/1w2d</text>
+<text x="638.4" y="104" fill="#8e959c" textLength="42.0" xml:space="preserve">feeds</text>
+<text x="0.0" y="122" fill="#e0e0e0" textLength="260.4" xml:space="preserve">   feeds                       </text>
+<text x="260.4" y="122" fill="#8e959c" textLength="16.8" xml:space="preserve"> 6</text>
+<text x="285.6" y="122" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="302.4" y="122" fill="#7ecb5f" textLength="268.8" xml:space="preserve">● T00002  Parse RSS 2.0 and Atom</text>
+<text x="588.0" y="122" fill="#8e959c" textLength="16.8" xml:space="preserve">3d</text>
+<text x="621.6" y="122" fill="#a885ff" textLength="33.6" xml:space="preserve">@ben</text>
+<text x="672.0" y="122" fill="#8e959c" textLength="42.0" xml:space="preserve">feeds</text>
+<text x="0.0" y="140" fill="#e0e0e0" textLength="252.0" xml:space="preserve">   mobile                     </text>
+<text x="252.0" y="140" fill="#8e959c" textLength="25.2" xml:space="preserve"> 11</text>
+<text x="285.6" y="140" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="302.4" y="140" fill="#7ecb5f" textLength="277.2" xml:space="preserve">● T00003  Poll feeds with backoff</text>
+<text x="596.4" y="140" fill="#8e959c" textLength="16.8" xml:space="preserve">2d</text>
+<text x="630.0" y="140" fill="#a885ff" textLength="33.6" xml:space="preserve">@ben</text>
+<text x="680.4" y="140" fill="#8e959c" textLength="42.0" xml:space="preserve">feeds</text>
+<text x="0.0" y="158" fill="#e0e0e0" textLength="260.4" xml:space="preserve">   offline                     </text>
+<text x="260.4" y="158" fill="#8e959c" textLength="16.8" xml:space="preserve"> 6</text>
+<text x="285.6" y="158" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="302.4" y="158" fill="#7ecb5f" textLength="285.6" xml:space="preserve">● T00004  Store episodes in SQLite</text>
+<text x="604.8" y="158" fill="#8e959c" textLength="16.8" xml:space="preserve">2d</text>
+<text x="638.4" y="158" fill="#a885ff" textLength="33.6" xml:space="preserve">@chi</text>
+<text x="688.8" y="158" fill="#8e959c" textLength="109.2" xml:space="preserve">feeds storage</text>
+<text x="0.0" y="176" fill="#e0e0e0" textLength="260.4" xml:space="preserve">   playlists                   </text>
+<text x="260.4" y="176" fill="#8e959c" textLength="16.8" xml:space="preserve"> 2</text>
+<text x="285.6" y="176" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="302.4" y="176" fill="#ffa62b" textLength="201.6" xml:space="preserve">◐ T00005  Listen offline</text>
+<text x="520.8" y="176" fill="#8e959c" textLength="92.4" xml:space="preserve">1w3d/2w1d ·</text>
+<text x="613.2" y="176" fill="#8e959c" textLength="92.4" xml:space="preserve"> 1 decision</text>
+<text x="722.4" y="176" fill="#8e959c" textLength="117.6" xml:space="preserve">due 2027-01-08</text>
+<text x="856.8" y="176" fill="#a885ff" textLength="33.6" xml:space="preserve">@ana</text>
+<text x="907.2" y="176" fill="#8e959c" textLength="58.8" xml:space="preserve">offline</text>
+<text x="0.0" y="194" fill="#e0e0e0" textLength="260.4" xml:space="preserve">   release                     </text>
+<text x="260.4" y="194" fill="#8e959c" textLength="16.8" xml:space="preserve"> 1</text>
+<text x="285.6" y="194" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="302.4" y="194" fill="#ffa62b" textLength="310.8" xml:space="preserve">◐ T00006  Download queue with retries</text>
+<text x="630.0" y="194" fill="#8e959c" textLength="42.0" xml:space="preserve">1d/3d</text>
+<text x="688.8" y="194" fill="#a885ff" textLength="33.6" xml:space="preserve">@ana</text>
+<text x="739.2" y="194" fill="#8e959c" textLength="58.8" xml:space="preserve">offline</text>
+<text x="0.0" y="212" fill="#e0e0e0" textLength="260.4" xml:space="preserve">   search                      </text>
+<text x="260.4" y="212" fill="#8e959c" textLength="16.8" xml:space="preserve"> 1</text>
+<text x="285.6" y="212" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="294.0" y="212" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
+<text x="310.8" y="212" fill="#e0e0e0" textLength="294.0" xml:space="preserve"> T00007  Resume partial downloads  </text>
+<text x="604.8" y="212" fill="#ff5c7a" textLength="142.8" xml:space="preserve">blocked by T00006</text>
+<text x="764.4" y="212" fill="#8e959c" textLength="42.0" xml:space="preserve">2d/2d</text>
+<text x="823.2" y="212" fill="#a885ff" textLength="33.6" xml:space="preserve">@ben</text>
+<text x="873.6" y="212" fill="#8e959c" textLength="58.8" xml:space="preserve">offline</text>
+<text x="0.0" y="230" fill="#e0e0e0" textLength="260.4" xml:space="preserve">   storage                     </text>
+<text x="260.4" y="230" fill="#8e959c" textLength="16.8" xml:space="preserve"> 2</text>
+<text x="285.6" y="230" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="294.0" y="230" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
+<text x="310.8" y="230" fill="#e0e0e0" textLength="378.0" xml:space="preserve"> T00009  Where do downloads live on mobile?  </text>
+<text x="688.8" y="230" fill="#e57ad0" textLength="67.2" xml:space="preserve">decision</text>
+<text x="772.8" y="230" fill="#a885ff" textLength="33.6" xml:space="preserve">@ana</text>
+<text x="823.2" y="230" fill="#8e959c" textLength="117.6" xml:space="preserve">offline mobile</text>
+<text x="0.0" y="248" fill="#e0e0e0" textLength="260.4" xml:space="preserve">   sync                        </text>
+<text x="260.4" y="248" fill="#8e959c" textLength="16.8" xml:space="preserve"> 2</text>
+<text x="285.6" y="248" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="294.0" y="248" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
+<text x="310.8" y="248" fill="#e0e0e0" textLength="302.4" xml:space="preserve"> T00008  Storage quota and cleanup  </text>
+<text x="613.2" y="248" fill="#ff5c7a" textLength="210.0" xml:space="preserve">blocked by T00006, T00009</text>
+<text x="840.0" y="248" fill="#8e959c" textLength="75.6" xml:space="preserve">1d4h/1d4h</text>
+<text x="932.4" y="248" fill="#a885ff" textLength="33.6" xml:space="preserve">@chi</text>
+<text x="8.4" y="266" fill="#e0e0e0" font-weight="bold" textLength="50.4" xml:space="preserve">Status</text>
+<text x="285.6" y="266" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="302.4" y="266" fill="#ffa62b" textLength="336.0" xml:space="preserve">◐ T0000A  Sync playback position offline</text>
+<text x="655.2" y="266" fill="#8e959c" textLength="42.0" xml:space="preserve">3d/4d</text>
+<text x="714.0" y="266" fill="#a885ff" textLength="33.6" xml:space="preserve">@chi</text>
+<text x="764.4" y="266" fill="#8e959c" textLength="100.8" xml:space="preserve">offline sync</text>
+<text x="0.0" y="284" fill="#e0e0e0" textLength="252.0" xml:space="preserve">   todo                       </text>
+<text x="252.0" y="284" fill="#8e959c" textLength="25.2" xml:space="preserve"> 17</text>
+<text x="285.6" y="284" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="294.0" y="284" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
+<text x="310.8" y="284" fill="#e0e0e0" textLength="361.2" xml:space="preserve"> T0000B  Feed fetches time out on slow hos…</text>
+<text x="688.8" y="284" fill="#58d1eb" textLength="42.0" xml:space="preserve">ready</text>
+<text x="747.6" y="284" fill="#8e959c" textLength="42.0" xml:space="preserve">4h/4h</text>
+<text x="806.4" y="284" fill="#ff5c7a" font-weight="bold" textLength="151.2" xml:space="preserve">overdue 2026-12-19</text>
+<text x="974.4" y="284" fill="#a885ff" textLength="33.6" xml:space="preserve">@ben</text>
+<text x="0.0" y="302" fill="#e0e0e0" textLength="260.4" xml:space="preserve">   in-progress                 </text>
+<text x="260.4" y="302" fill="#8e959c" textLength="16.8" xml:space="preserve"> 3</text>
+<text x="285.6" y="302" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="294.0" y="302" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
+<text x="310.8" y="302" fill="#e0e0e0" textLength="168.0" xml:space="preserve"> T0000C  Phone app  </text>
+<text x="478.8" y="302" fill="#8e959c" textLength="92.4" xml:space="preserve">2w1d/2w1d ·</text>
+<text x="571.2" y="302" fill="#8e959c" textLength="92.4" xml:space="preserve"> 1 decision</text>
+<text x="680.4" y="302" fill="#8e959c" textLength="117.6" xml:space="preserve">due 2027-02-14</text>
+<text x="814.8" y="302" fill="#a885ff" textLength="33.6" xml:space="preserve">@chi</text>
+<text x="865.2" y="302" fill="#8e959c" textLength="50.4" xml:space="preserve">mobile</text>
+<text x="0.0" y="320" fill="#e0e0e0" textLength="260.4" xml:space="preserve">   done                        </text>
+<text x="260.4" y="320" fill="#8e959c" textLength="16.8" xml:space="preserve"> 5</text>
+<text x="285.6" y="320" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="302.4" y="320" fill="#7ecb5f" textLength="369.6" xml:space="preserve">● T0000D  Which framework for the phone app?</text>
+<text x="688.8" y="320" fill="#e57ad0" textLength="67.2" xml:space="preserve">decision</text>
+<text x="772.8" y="320" fill="#a885ff" textLength="33.6" xml:space="preserve">@chi</text>
+<text x="823.2" y="320" fill="#8e959c" textLength="50.4" xml:space="preserve">mobile</text>
+<text x="8.4" y="338" fill="#e0e0e0" font-weight="bold" textLength="33.6" xml:space="preserve">Kind</text>
+<text x="285.6" y="338" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="294.0" y="338" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
+<text x="310.8" y="338" fill="#e0e0e0" textLength="201.6" xml:space="preserve"> T0000E  Player screen  </text>
+<text x="512.4" y="338" fill="#8e959c" textLength="42.0" xml:space="preserve">4d/4d</text>
+<text x="571.2" y="338" fill="#a885ff" textLength="33.6" xml:space="preserve">@chi</text>
+<text x="621.6" y="338" fill="#8e959c" textLength="50.4" xml:space="preserve">mobile</text>
+<text x="0.0" y="356" fill="#e0e0e0" textLength="252.0" xml:space="preserve">   task                       </text>
+<text x="252.0" y="356" fill="#8e959c" textLength="25.2" xml:space="preserve"> 16</text>
+<text x="285.6" y="356" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="294.0" y="356" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
+<text x="310.8" y="356" fill="#e0e0e0" textLength="235.2" xml:space="preserve"> T00016  Playback controls  </text>
+<text x="546.0" y="356" fill="#58d1eb" textLength="42.0" xml:space="preserve">ready</text>
+<text x="604.8" y="356" fill="#8e959c" textLength="42.0" xml:space="preserve">1d/1d</text>
+<text x="663.6" y="356" fill="#a885ff" textLength="33.6" xml:space="preserve">@chi</text>
+<text x="714.0" y="356" fill="#8e959c" textLength="50.4" xml:space="preserve">mobile</text>
+<text x="0.0" y="374" fill="#e0e0e0" textLength="260.4" xml:space="preserve">   milestone                   </text>
+<text x="260.4" y="374" fill="#8e959c" textLength="16.8" xml:space="preserve"> 5</text>
+<text x="285.6" y="374" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="294.0" y="374" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
+<text x="310.8" y="374" fill="#e0e0e0" textLength="159.6" xml:space="preserve"> T00017  Chapters  </text>
+<text x="470.4" y="374" fill="#8e959c" textLength="42.0" xml:space="preserve">3d/3d</text>
+<text x="529.2" y="374" fill="#a885ff" textLength="33.6" xml:space="preserve">@ben</text>
+<text x="579.6" y="374" fill="#8e959c" textLength="50.4" xml:space="preserve">mobile</text>
+<text x="0.0" y="392" fill="#e0e0e0" textLength="260.4" xml:space="preserve">   decision                    </text>
+<text x="260.4" y="392" fill="#8e959c" textLength="16.8" xml:space="preserve"> 4</text>
+<text x="285.6" y="392" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="294.0" y="392" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
+<text x="310.8" y="392" fill="#e0e0e0" textLength="361.2" xml:space="preserve"> T00018  Read chapter marks from the feed  </text>
+<text x="672.0" y="392" fill="#58d1eb" textLength="42.0" xml:space="preserve">ready</text>
+<text x="730.8" y="392" fill="#8e959c" textLength="42.0" xml:space="preserve">1d/1d</text>
+<text x="789.6" y="392" fill="#a885ff" textLength="33.6" xml:space="preserve">@ben</text>
+<text x="840.0" y="392" fill="#8e959c" textLength="42.0" xml:space="preserve">feeds</text>
+<text x="285.6" y="410" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="294.0" y="410" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
+<text x="310.8" y="410" fill="#e0e0e0" textLength="302.4" xml:space="preserve"> T00019  Show them on the scrubber  </text>
+<text x="613.2" y="410" fill="#ff5c7a" textLength="142.8" xml:space="preserve">blocked by T00018</text>
+<text x="772.8" y="410" fill="#8e959c" textLength="42.0" xml:space="preserve">2d/2d</text>
+<text x="831.6" y="410" fill="#a885ff" textLength="33.6" xml:space="preserve">@ben</text>
+<text x="882.0" y="410" fill="#8e959c" textLength="50.4" xml:space="preserve">mobile</text>
+<text x="285.6" y="428" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="294.0" y="428" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
+<text x="310.8" y="428" fill="#e0e0e0" textLength="378.0" xml:space="preserve"> T0000F  Lock-screen and headphone controls  </text>
+<text x="688.8" y="428" fill="#ff5c7a" textLength="142.8" xml:space="preserve">blocked by T0000E</text>
+<text x="848.4" y="428" fill="#8e959c" textLength="42.0" xml:space="preserve">2d/2d</text>
+<text x="907.2" y="428" fill="#8e959c" textLength="50.4" xml:space="preserve">mobile</text>
+<text x="285.6" y="446" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="294.0" y="446" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
+<text x="310.8" y="446" fill="#e0e0e0" textLength="159.6" xml:space="preserve"> T00010  Car mode  </text>
+<text x="470.4" y="446" fill="#ff5c7a" textLength="142.8" xml:space="preserve">blocked by T0000E</text>
+<text x="630.0" y="446" fill="#8e959c" textLength="42.0" xml:space="preserve">3d/3d</text>
+<text x="688.8" y="446" fill="#8e959c" textLength="50.4" xml:space="preserve">mobile</text>
+<text x="285.6" y="464" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="294.0" y="464" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
+<text x="310.8" y="464" fill="#e0e0e0" textLength="344.4" xml:space="preserve"> T00012  Do we need an account to sync?  </text>
+<text x="655.2" y="464" fill="#e57ad0" textLength="67.2" xml:space="preserve">decision</text>
+<text x="739.2" y="464" fill="#a885ff" textLength="33.6" xml:space="preserve">@ana</text>
+<text x="789.6" y="464" fill="#8e959c" textLength="92.4" xml:space="preserve">mobile sync</text>
+<text x="285.6" y="482" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="294.0" y="482" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
+<text x="310.8" y="482" fill="#e0e0e0" textLength="277.2" xml:space="preserve"> T00011  Ship to the app stores  </text>
+<text x="588.0" y="482" fill="#ff5c7a" textLength="277.2" xml:space="preserve">blocked by T0000F, T00010, T00012</text>
+<text x="882.0" y="482" fill="#8e959c" textLength="42.0" xml:space="preserve">2d/2d</text>
+<text x="940.8" y="482" fill="#a885ff" textLength="33.6" xml:space="preserve">@ana</text>
+<text x="285.6" y="500" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="294.0" y="500" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
+<text x="310.8" y="500" fill="#e0e0e0" textLength="218.4" xml:space="preserve"> T00013  Smart playlists  </text>
+<text x="529.2" y="500" fill="#8e959c" textLength="75.6" xml:space="preserve">playlists</text>
+<text x="285.6" y="518" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="294.0" y="518" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
+<text x="310.8" y="518" fill="#e0e0e0" textLength="285.6" xml:space="preserve"> T00014  Which rules ship first?  </text>
+<text x="596.4" y="518" fill="#e57ad0" textLength="67.2" xml:space="preserve">decision</text>
+<text x="680.4" y="518" fill="#a885ff" textLength="33.6" xml:space="preserve">@ben</text>
+<text x="730.8" y="518" fill="#8e959c" textLength="75.6" xml:space="preserve">playlists</text>
+<text x="285.6" y="536" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="294.0" y="536" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
+<text x="310.8" y="536" fill="#e0e0e0" textLength="277.2" xml:space="preserve"> T00015  Transcripts and search  </text>
+<text x="588.0" y="536" fill="#8e959c" textLength="50.4" xml:space="preserve">search</text>
+<text x="285.6" y="554" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="8.4" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">?</text>
+<text x="16.8" y="572" fill="#e0e0e0" textLength="58.8" xml:space="preserve"> Keys  </text>
+<text x="75.6" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">z</text>
+<text x="84.0" y="572" fill="#e0e0e0" textLength="100.8" xml:space="preserve"> Root here  </text>
+<text x="184.8" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">.</text>
+<text x="193.2" y="572" fill="#e0e0e0" textLength="100.8" xml:space="preserve"> Hide done  </text>
+<text x="294.0" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">/</text>
+<text x="302.4" y="572" fill="#e0e0e0" textLength="75.6" xml:space="preserve"> Search  </text>
+<text x="378.0" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">s</text>
+<text x="386.4" y="572" fill="#e0e0e0" textLength="75.6" xml:space="preserve"> Status  </text>
+<text x="462.0" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">n</text>
+<text x="470.4" y="572" fill="#e0e0e0" textLength="50.4" xml:space="preserve"> New  </text>
+<text x="520.8" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">e</text>
+<text x="529.2" y="572" fill="#e0e0e0" textLength="58.8" xml:space="preserve"> Edit  </text>
+<text x="588.0" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">E</text>
+<text x="596.4" y="572" fill="#e0e0e0" textLength="84.0" xml:space="preserve"> $EDITOR  </text>
+<text x="680.4" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">:</text>
+<text x="688.8" y="572" fill="#e0e0e0" textLength="67.2" xml:space="preserve"> Go to  </text>
+<text x="756.0" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">u</text>
+<text x="764.4" y="572" fill="#e0e0e0" textLength="58.8" xml:space="preserve"> Undo  </text>
+<text x="823.2" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">q</text>
+<text x="831.6" y="572" fill="#e0e0e0" textLength="75.6" xml:space="preserve"> Quit    </text>
+<text x="907.2" y="572" fill="#ffa62b" font-weight="bold" textLength="16.8" xml:space="preserve">^p</text>
+<text x="924.0" y="572" fill="#e0e0e0" textLength="84.0" xml:space="preserve"> commands </text>
+</svg>

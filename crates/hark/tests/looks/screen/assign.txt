@@ -1,0 +1,76 @@
+ hark                                      T00003 — task
+ ◐ T00003  Write it down  1d4h/3d  ink paper
+ in: T00001 Record
+ assigned ana; watched by ben; mentions @ben
+ due 2026-12-15  started 2026-12-14
+                                                           │ Requires
+ Neatly, as @ben asked.                                    │ none
+                                                           │
+ • ☑ Find ╭─ Assignees of T00003 ────────────────────────────────────────────────────────╮
+ • ☐ Find │                                                                              │…  blocked
+          │   ana                                                                        │
+ Notes    │   ana   Ana Ortiz                                                            │
+          │                                                                              │
+ None.    │                                                                              │
+          │                                                                              │
+          │  like ana ben · tab completes, ↑↓ choose · enter sets · empty clears         │
+          │                                                                              │
+          ╰──────────────────────────────────────────────────────────────────────────────╯
+                                                           │ none
+                                                           │
+                                                           │
+                                                           │
+                                                           │
+                                                           │
+                                                           │
+ ? Keys  esc Back  [ Needs  ] Unblocks  s Status  n New  e Edit  E $EDITOR  : Go to     ^p commands
+
+......aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+cdddddddddddddddddddddddcceeeeeeecceeeeeeeeecccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+cfffffffffffffffffffffffffffffffffffffffffffcccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+cggggggggggggggcceeeeeeeeeeeeeeeeeeccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihjjjjjjjjhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihkkkkhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hllhhhhhhhmmnnnnnnnnnnnnnnnnnnnnnmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmhhhhhhhhhh
+hllhhhhhhhmoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooomhhhppppppp
+hhhhhhhhhhmooqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqoomhhhhhhhhhh
+hrrrrrhhhhmoossssttttttttttttssssssssssssssssssssssssssssssssssssssssssssssssssssssssssoomhhhhhhhhhh
+hhhhhhhhhhmoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooomhhhhhhhhhh
+hhhhhhhhhhmoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooomhhhhhhhhhh
+hhhhhhhhhhmoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooomhhhhhhhhhh
+hhhhhhhhhhmoouuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuooooooooomhhhhhhhhhh
+hhhhhhhhhhmoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooomhhhhhhhhhh
+hhhhhhhhhhmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihkkkkhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+a.aaaaaaa...aaaaaaa.aaaaaaaa.aaaaaaaaaaa.aaaaaaaaa.aaaaaa.aaaaaaa.aaaaaaaaaa.aaaaaaaaaaa..aaaaaaaaaa
+. Rgb(112, 78, 30) on Rgb(25, 30, 35) BOLD
+a Rgb(100, 101, 102) on Rgb(25, 30, 35) NONE
+b Rgb(100, 101, 102) on Rgb(25, 30, 35) BOLD
+c Rgb(100, 101, 102) on Rgb(22, 24, 27) NONE
+d Rgb(112, 78, 30) on Rgb(22, 24, 27) NONE
+e Rgb(67, 71, 75) on Rgb(22, 24, 27) NONE
+f Rgb(78, 65, 115) on Rgb(22, 24, 27) NONE
+g Rgb(112, 48, 62) on Rgb(22, 24, 27) BOLD
+h Rgb(100, 101, 102) on Rgb(18, 20, 22) NONE
+i Rgb(29, 35, 40) on Rgb(18, 20, 22) NONE
+j Rgb(100, 101, 102) on Rgb(18, 20, 22) BOLD
+k Rgb(67, 71, 75) on Rgb(18, 20, 22) NONE
+l Rgb(40, 79, 109) on Rgb(18, 20, 22) NONE
+m Rgb(255, 166, 43) on Rgb(28, 31, 35) NONE
+n Rgb(255, 166, 43) on Rgb(28, 31, 35) BOLD
+o Rgb(224, 224, 224) on Rgb(28, 31, 35) NONE
+p Rgb(112, 48, 62) on Rgb(18, 20, 22) NONE
+q Rgb(224, 224, 224) on Rgb(18, 20, 22) NONE
+r Rgb(112, 78, 30) on Rgb(18, 20, 22) BOLD
+s Rgb(224, 224, 224) on Rgb(107, 74, 26) NONE
+t Rgb(142, 149, 156) on Rgb(107, 74, 26) NONE
+u Rgb(142, 149, 156) on Rgb(28, 31, 35) NONE
+typing at 17, 10

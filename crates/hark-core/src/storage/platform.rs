@@ -1,0 +1,160 @@
+//! What differs from one system to another. Everything of that kind is here, so that another system
+//! needs changes in one place. Only Unix has been tested.
+
+#[cfg(unix)]
+pub use unix::*;
+#[cfg(windows)]
+pub use windows::*;
+
+/// What a file's last change left on it, besides its time and size. Zeroes where there's no telling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Trace {
+    /// When anything about the file last changed, in ns since 1970: unlike the time it was written,
+    /// nobody can set it.
+    pub changed: i128,
+    pub inode: u64,
+}
+
+/// Start a program and leave it be, with nothing of it on the terminal.
+fn start(command: &mut std::process::Command) -> std::io::Result<()> {
+    use std::process::Stdio;
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
+#[cfg(unix)]
+mod unix {
+    use std::{
+        fs::{File, Metadata, Permissions},
+        io,
+        os::unix::fs::{MetadataExt, PermissionsExt},
+        path::Path,
+    };
+
+    use super::Trace;
+
+    pub(crate) fn trace(found: &Metadata) -> Trace {
+        Trace {
+            changed: i128::from(found.ctime()) * 1_000_000_000 + i128::from(found.ctime_nsec()),
+            inode: found.ino(),
+        }
+    }
+
+    /// What a new file may be done with: what the umask leaves of everything but running it.
+    pub(crate) fn new_file_permissions() -> Option<Permissions> {
+        Some(Permissions::from_mode(0o666))
+    }
+
+    pub(crate) fn runnable(found: &Metadata) -> bool {
+        found.permissions().mode() & 0o111 != 0
+    }
+
+    /// What a program's file may be called.
+    pub fn names(program: &str) -> impl Iterator<Item = String> {
+        std::iter::once(program.to_owned())
+    }
+
+    #[allow(clippy::disallowed_methods)] // called for a file that `files` has just written
+    pub(crate) fn make_runnable(path: &Path) -> io::Result<()> {
+        std::fs::set_permissions(path, Permissions::from_mode(0o755))
+    }
+
+    /// Hand what a file holds to the disk, so that it's there before its name is. On a Mac the disk may still keep
+    /// it to itself for a while, until `settle`.
+    pub(crate) fn hand_over(file: &File) -> io::Result<()> {
+        rustix::fs::fsync(file).map_err(io::Error::from)
+    }
+
+    /// Wait until the names in a directory, and what has been handed over, would outlast a power cut. Some
+    /// file systems can't say, and there's nothing better to do on those.
+    pub fn settle(directory: &Path) {
+        let _ = File::open(directory).and_then(|d| d.sync_all());
+    }
+
+    /// A directory, open, to lock.
+    pub(crate) fn open_directory(path: &Path) -> io::Result<File> {
+        File::open(path)
+    }
+
+    /// Have the system open a web page or start a mail.
+    pub fn browse(address: &str) -> io::Result<()> {
+        let program = if cfg!(target_os = "macos") {
+            "/usr/bin/open"
+        } else {
+            "xdg-open"
+        };
+        super::start(crate::storage::programs::command(&crate::storage::programs::found(program)?).arg(address))
+    }
+
+    /// What asks a program to stop, and can be made to wait.
+    pub const STOPS: [i32; 3] = [
+        signal_hook::consts::SIGINT,
+        signal_hook::consts::SIGTERM,
+        signal_hook::consts::SIGHUP,
+    ];
+}
+
+#[cfg(windows)]
+mod windows {
+    use std::{
+        fs::{File, Metadata, OpenOptions, Permissions},
+        io,
+        os::windows::fs::OpenOptionsExt,
+        path::Path,
+    };
+
+    use super::Trace;
+
+    pub(crate) fn trace(_: &Metadata) -> Trace {
+        Trace { changed: 0, inode: 0 }
+    }
+
+    pub(crate) fn new_file_permissions() -> Option<Permissions> {
+        None
+    }
+
+    pub(crate) fn runnable(_: &Metadata) -> bool {
+        true
+    }
+
+    pub fn names(program: &str) -> impl Iterator<Item = String> {
+        ["", ".exe", ".cmd", ".bat"]
+            .map(|ending| format!("{program}{ending}"))
+            .into_iter()
+    }
+
+    pub(crate) fn make_runnable(_: &Path) -> io::Result<()> {
+        Ok(())
+    }
+
+    pub(crate) fn hand_over(file: &File) -> io::Result<()> {
+        file.sync_all()
+    }
+
+    /// Windows has no such thing: its file system keeps a journal of names itself.
+    pub fn settle(_: &Path) {}
+
+    /// A directory, open, to lock: Windows opens one only when told that it may be one.
+    #[allow(clippy::disallowed_methods)] // only to read
+    pub(crate) fn open_directory(path: &Path) -> io::Result<File> {
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        OpenOptions::new()
+            .read(true)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(path)
+    }
+
+    pub fn browse(address: &str) -> io::Result<()> {
+        super::start(
+            crate::storage::programs::command(&crate::storage::programs::found("rundll32")?)
+                .args(["url.dll,FileProtocolHandler", address]),
+        )
+    }
+
+    pub const STOPS: [i32; 2] = [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM];
+}

@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1008 576" font-family="Menlo, 'DejaVu Sans Mono', Consolas, monospace" font-size="14">
+<rect width="100%" height="100%" fill="#121416"/>
+<rect x="0.0" y="0" width="50.4" height="18" fill="#242f38"/>
+<rect x="50.4" y="0" width="394.8" height="18" fill="#242f38"/>
+<rect x="445.2" y="0" width="67.2" height="18" fill="#242f38"/>
+<rect x="512.4" y="0" width="42.0" height="18" fill="#242f38"/>
+<rect x="554.4" y="0" width="453.6" height="18" fill="#242f38"/>
+<rect x="0.0" y="18" width="16.8" height="18" fill="#1c1f23"/>
+<rect x="16.8" y="18" width="294.0" height="18" fill="#1c1f23"/>
+<rect x="310.8" y="18" width="142.8" height="18" fill="#1c1f23"/>
+<rect x="453.6" y="18" width="16.8" height="18" fill="#1c1f23"/>
+<rect x="470.4" y="18" width="42.0" height="18" fill="#1c1f23"/>
+<rect x="512.4" y="18" width="16.8" height="18" fill="#1c1f23"/>
+<rect x="529.2" y="18" width="58.8" height="18" fill="#1c1f23"/>
+<rect x="588.0" y="18" width="420.0" height="18" fill="#1c1f23"/>
+<rect x="0.0" y="36" width="1008.0" height="18" fill="#1c1f23"/>
+<rect x="0.0" y="54" width="8.4" height="18" fill="#1c1f23"/>
+<rect x="8.4" y="54" width="193.2" height="18" fill="#1c1f23"/>
+<rect x="201.6" y="54" width="806.4" height="18" fill="#1c1f23"/>
+<rect x="0.0" y="72" width="8.4" height="18" fill="#1c1f23"/>
+<rect x="8.4" y="72" width="235.2" height="18" fill="#1c1f23"/>
+<rect x="243.6" y="72" width="764.4" height="18" fill="#1c1f23"/>
+<rect x="0.0" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="8.4" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="16.8" y="558" width="58.8" height="18" fill="#242f38"/>
+<rect x="75.6" y="558" width="25.2" height="18" fill="#242f38"/>
+<rect x="100.8" y="558" width="58.8" height="18" fill="#242f38"/>
+<rect x="159.6" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="168.0" y="558" width="67.2" height="18" fill="#242f38"/>
+<rect x="235.2" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="243.6" y="558" width="92.4" height="18" fill="#242f38"/>
+<rect x="336.0" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="344.4" y="558" width="75.6" height="18" fill="#242f38"/>
+<rect x="420.0" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="428.4" y="558" width="50.4" height="18" fill="#242f38"/>
+<rect x="478.8" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="487.2" y="558" width="58.8" height="18" fill="#242f38"/>
+<rect x="546.0" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="554.4" y="558" width="84.0" height="18" fill="#242f38"/>
+<rect x="638.4" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="646.8" y="558" width="67.2" height="18" fill="#242f38"/>
+<rect x="714.0" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="722.4" y="558" width="184.8" height="18" fill="#242f38"/>
+<rect x="907.2" y="558" width="16.8" height="18" fill="#242f38"/>
+<rect x="924.0" y="558" width="84.0" height="18" fill="#242f38"/>
+<text x="0.0" y="14" fill="#ffa62b" font-weight="bold" textLength="50.4" xml:space="preserve"> hark </text>
+<text x="445.2" y="14" fill="#e0e0e0" font-weight="bold" textLength="67.2" xml:space="preserve">T00007 —</text>
+<text x="512.4" y="14" fill="#e0e0e0" font-weight="bold" textLength="42.0" xml:space="preserve"> task</text>
+<text x="0.0" y="32" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
+<text x="16.8" y="32" fill="#e0e0e0" textLength="294.0" xml:space="preserve"> T00007  Resume partial downloads  </text>
+<text x="310.8" y="32" fill="#ff5c7a" textLength="142.8" xml:space="preserve">blocked by T00006</text>
+<text x="470.4" y="32" fill="#8e959c" textLength="42.0" xml:space="preserve">2d/2d</text>
+<text x="529.2" y="32" fill="#8e959c" textLength="58.8" xml:space="preserve">offline</text>
+<text x="0.0" y="50" fill="#e0e0e0" textLength="1008.0" xml:space="preserve"> in: T00005 Listen offline                                                                                              </text>
+<text x="8.4" y="68" fill="#a885ff" textLength="193.2" xml:space="preserve">owner ben; assigned ben</text>
+<text x="8.4" y="86" fill="#8e959c" textLength="235.2" xml:space="preserve">due 2027-01-08 (from T00005)</text>
+<text x="663.6" y="104" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="680.4" y="104" fill="#e0e0e0" font-weight="bold" textLength="67.2" xml:space="preserve">Requires</text>
+<text x="0.0" y="122" fill="#e0e0e0" textLength="663.6" xml:space="preserve"> Use HTTP range requests to pick up where a download stopped; fall back to     </text>
+<text x="663.6" y="122" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="680.4" y="122" fill="#ffa62b" textLength="310.8" xml:space="preserve">◐ T00006  Download queue with retries</text>
+<text x="0.0" y="140" fill="#e0e0e0" textLength="663.6" xml:space="preserve"> starting over when a host ignores them.                                       </text>
+<text x="663.6" y="140" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="663.6" y="158" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="680.4" y="158" fill="#e0e0e0" font-weight="bold" textLength="67.2" xml:space="preserve">Unblocks</text>
+<text x="8.4" y="176" fill="#ffa62b" font-weight="bold" textLength="42.0" xml:space="preserve">Links</text>
+<text x="663.6" y="176" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="680.4" y="176" fill="#8e959c" textLength="33.6" xml:space="preserve">none</text>
+<text x="663.6" y="194" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="8.4" y="212" fill="#4aa8f0" textLength="16.8" xml:space="preserve">• </text>
+<text x="25.2" y="212" fill="#e0e0e0" textLength="84.0" xml:space="preserve">Requires: </text>
+<text x="109.2" y="212" fill="#4aa8f0" text-decoration="underline" textLength="294.0" xml:space="preserve">T00006: Download queue with retries</text>
+<text x="663.6" y="212" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="680.4" y="212" fill="#e0e0e0" font-weight="bold" textLength="67.2" xml:space="preserve">Children</text>
+<text x="8.4" y="230" fill="#4aa8f0" textLength="16.8" xml:space="preserve">• </text>
+<text x="25.2" y="230" fill="#e0e0e0" textLength="67.2" xml:space="preserve">Design: </text>
+<text x="92.4" y="230" fill="#4aa8f0" text-decoration="underline" textLength="75.6" xml:space="preserve">Downloads</text>
+<text x="663.6" y="230" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="680.4" y="230" fill="#8e959c" textLength="33.6" xml:space="preserve">none</text>
+<text x="663.6" y="248" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="663.6" y="266" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="680.4" y="266" fill="#e0e0e0" font-weight="bold" textLength="67.2" xml:space="preserve">Branches</text>
+<text x="663.6" y="284" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="680.4" y="284" fill="#8e959c" textLength="33.6" xml:space="preserve">none</text>
+<text x="663.6" y="302" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="663.6" y="320" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="680.4" y="320" fill="#e0e0e0" font-weight="bold" textLength="58.8" xml:space="preserve">Commits</text>
+<text x="663.6" y="338" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="680.4" y="338" fill="#8e959c" textLength="33.6" xml:space="preserve">none</text>
+<text x="663.6" y="356" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="663.6" y="374" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="663.6" y="392" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="663.6" y="410" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="663.6" y="428" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="663.6" y="446" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="663.6" y="464" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="663.6" y="482" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="663.6" y="500" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="663.6" y="518" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="663.6" y="536" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="663.6" y="554" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
+<text x="8.4" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">?</text>
+<text x="16.8" y="572" fill="#e0e0e0" textLength="58.8" xml:space="preserve"> Keys  </text>
+<text x="75.6" y="572" fill="#ffa62b" font-weight="bold" textLength="25.2" xml:space="preserve">esc</text>
+<text x="100.8" y="572" fill="#e0e0e0" textLength="58.8" xml:space="preserve"> Back  </text>
+<text x="159.6" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">[</text>
+<text x="168.0" y="572" fill="#e0e0e0" textLength="67.2" xml:space="preserve"> Needs  </text>
+<text x="235.2" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">]</text>
+<text x="243.6" y="572" fill="#e0e0e0" textLength="92.4" xml:space="preserve"> Unblocks  </text>
+<text x="336.0" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">s</text>
+<text x="344.4" y="572" fill="#e0e0e0" textLength="75.6" xml:space="preserve"> Status  </text>
+<text x="420.0" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">n</text>
+<text x="428.4" y="572" fill="#e0e0e0" textLength="50.4" xml:space="preserve"> New  </text>
+<text x="478.8" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">e</text>
+<text x="487.2" y="572" fill="#e0e0e0" textLength="58.8" xml:space="preserve"> Edit  </text>
+<text x="546.0" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">E</text>
+<text x="554.4" y="572" fill="#e0e0e0" textLength="84.0" xml:space="preserve"> $EDITOR  </text>
+<text x="638.4" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">:</text>
+<text x="646.8" y="572" fill="#e0e0e0" textLength="67.2" xml:space="preserve"> Go to  </text>
+<text x="714.0" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">u</text>
+<text x="722.4" y="572" fill="#e0e0e0" textLength="184.8" xml:space="preserve"> Undo                 </text>
+<text x="907.2" y="572" fill="#ffa62b" font-weight="bold" textLength="16.8" xml:space="preserve">^p</text>
+<text x="924.0" y="572" fill="#e0e0e0" textLength="84.0" xml:space="preserve"> commands </text>
+</svg>

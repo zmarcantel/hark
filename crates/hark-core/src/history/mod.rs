@@ -1,0 +1,391 @@
+//! What has happened to a plan, behind one trait: who did what and when, what the plan looked like then,
+//! and which work is under way for an item.
+//!
+//! `Git` is the one that's used. Making branches and the git hooks aren't here: they're git's own, for
+//! whoever uses git. `Nothing` is for a plan with no history, which is asked the same and has no answers.
+
+pub mod branches;
+pub mod followed;
+mod git;
+pub(crate) mod gitlog;
+pub mod merged;
+pub mod questions;
+pub mod review;
+pub mod since;
+pub mod standup;
+
+use std::{
+    collections::{BTreeMap, BTreeSet, HashSet},
+    fmt,
+};
+
+use jiff::{Timestamp, tz::TimeZone};
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+pub use self::git::Git;
+use crate::{
+    change::renumber::Stray,
+    config::{Config, Env},
+    format::ids::Ids,
+    format::item::{Handle, ItemId},
+    history::followed::Names,
+    plan::Overlay,
+    storage::Mark,
+};
+
+/// Why history can't answer. The message is for the user.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("{0}")]
+pub struct HistoryError(pub String);
+
+type Result<T> = std::result::Result<T, HistoryError>;
+
+/// A point in history is named by a string that only the history it's from understands, as a commit's sha
+/// is git's. `HEAD` is the latest, in any.
+pub trait History: fmt::Debug + Send + Sync {
+    /// Who's asking, as what they do here is signed.
+    fn me(&self) -> Identity;
+
+    /// Another when something that `me` goes by has changed.
+    fn mark(&self, env: &Env) -> Mark;
+
+    /// Another after anything has been added to history, or to work under way.
+    fn state(&self) -> String;
+
+    // -- what was done -------------------------------------------------------------------------
+
+    /// What names an item, newest first.
+    fn mentions(&self, known: Known<'_>, id: &ItemId, limit: usize) -> Vec<Mention>;
+
+    /// What was done under any of these emails in the last so many days, newest first.
+    fn authored_by(&self, emails: &[String], days: u32, limit: usize, zone: &TimeZone) -> Vec<Mention>;
+
+    /// Items that anything was done to since a time, or whose files hold what isn't in history yet. None if
+    /// that can't be told.
+    fn active_since(&self, time: Timestamp, known: Known<'_>) -> Option<HashSet<ItemId>>;
+
+    /// The names of the files that had an id at a point, for each that's asked about.
+    fn files_with(&self, ids: &Ids, asked: &[(&str, ItemId)]) -> Vec<Vec<String>>;
+
+    /// The item that each id meant at a point, if it's still here.
+    fn meant(&self, known: Known<'_>, asked: &[(&str, ItemId)]) -> Vec<Option<ItemId>> {
+        let files = self.files_with(known.ids, asked);
+        asked
+            .iter()
+            .zip(files)
+            .map(|((_, id), files)| known.names.meant(id, &files))
+            .collect()
+    }
+
+    /// What undid something in the last so many days, each with what it undid.
+    fn reverts(&self, days: i64) -> Vec<Revert>;
+
+    /// What a commit says of itself in lines like `Fixes: T00012`, names as written.
+    fn trailers(&self, commit: &str) -> Vec<Trailer>;
+
+    /// Work under way, or lately merged, and the items it's for. None if it isn't kept apart from the plan.
+    fn branches(&self, known: Known<'_>) -> Result<Option<Branches>>;
+
+    // -- the plan at a point -------------------------------------------------------------------
+
+    /// The point that someone means by a name, if any. An error if there's nowhere to look.
+    fn resolve(&self, name: &str) -> Result<Option<String>>;
+
+    /// Where two points parted, if they did: the last that both come from. None if neither comes from the
+    /// other's past.
+    fn merge_base(&self, a: &str, b: &str) -> Result<Option<String>>;
+
+    /// The last point before a time; None if that's before the first.
+    fn last_before(&self, time: Timestamp) -> Result<Option<String>>;
+
+    /// The latest release, or the one before another, of those whose names match.
+    fn release(&self, matching: Option<&str>, before: Option<&str>) -> Result<Option<String>>;
+
+    /// The plan's Markdown files at a point, by place, each with a name for what it held: the same name,
+    /// the same content.
+    fn files_at(&self, point: &str) -> Result<BTreeMap<String, String>>;
+
+    /// What the plan's files held at a point, for each that differs from what's there now, by place: None if it
+    /// wasn't there. So the plan as it was is the one there is, supposing these.
+    fn plan_at(&self, point: &str) -> Result<Overlay>;
+
+    /// The main line of work, as others have it where that's known.
+    fn main_line(&self, known: Known<'_>) -> Option<MainLine>;
+
+    /// Which of these files, by place, others may have by now.
+    fn published<'f>(&self, places: &[&'f str]) -> HashSet<&'f str>;
+
+    /// References that merges of late put under another item, each with the merge.
+    fn strays(&self, known: Known<'_>) -> Vec<Strayed>;
+
+    /// Whether it goes back only so far, as a clone can be told to.
+    fn is_cut_short(&self) -> bool;
+
+    /// The highest number in an id that's in use anywhere else that's known of, such as on another branch, or
+    /// 0. One that's far beyond `here`, the highest in the plan, is nobody's next.
+    fn highest(&self, ids: &Ids, here: u64) -> u64;
+
+    /// What files held, by those names.
+    fn contents(&self, names: &[&str]) -> Result<Vec<Option<Vec<u8>>>>;
+
+    /// All that was done from one point, or the very start, to another, newest first. `names`: the files
+    /// there, whose ids these are told by.
+    fn between(&self, start: Option<&str>, end: &str, names: &Names, known: Known<'_>) -> Result<Vec<Commit>>;
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Identity {
+    pub name: String,
+    pub email: Option<String>,
+}
+
+/// Something that was done, and says it's about an item.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Mention {
+    pub sha: String,
+    pub short: String,
+    /// YYYY-MM-DD, the author date.
+    pub date: String,
+    pub subject: String,
+    /// "Fixes", "Starts" and so on; None for a mention in prose.
+    pub trailer: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Commit {
+    pub sha: String,
+    pub short: String,
+    pub date: String,
+    pub author: String,
+    pub email: String,
+    /// The author's handle, if people.yml knows their email.
+    pub who: Option<Handle>,
+    pub subject: String,
+    pub body: String,
+    /// Items the message names.
+    pub ids: BTreeSet<ItemId>,
+    /// Items whose files it changes; moves don't count.
+    pub files: BTreeSet<ItemId>,
+}
+
+/// How it's known that a branch is for an item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum How {
+    Name,
+    Link,
+    Trailer,
+}
+
+impl fmt::Display for How {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            How::Name => "name",
+            How::Link => "link",
+            How::Trailer => "trailer",
+        })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Branch {
+    /// As people write it: ana/T0A3F1-x, or origin/ana/T0A3F1-x for a branch only on a remote.
+    pub name: String,
+    /// The tip's commit time.
+    pub when: Timestamp,
+    /// Its commits that aren't on main.
+    pub ahead: usize,
+    /// Those of them that a commit's trailer only mentions, as `Refs:` does: work for something else, maybe.
+    pub mentioned: BTreeSet<ItemId>,
+    /// Only on a remote: no local branch tracks it.
+    pub remote: bool,
+    pub items: BTreeMap<ItemId, How>,
+    pub current: bool,
+    /// Merged, as far as git can tell: it had commits of its own and main has them all now, or the
+    /// branch it tracked was deleted, as a host does when a pull request merges, squashed or not. A new
+    /// branch, with no commits of its own yet, isn't merged, though main has all it has.
+    pub merged: bool,
+}
+
+impl Branch {
+    /// The day of its last commit, in the zone to show times in.
+    pub fn day(&self, zone: &TimeZone) -> String {
+        self.when.to_zoned_datetime(zone.clone()).date().to_string()
+    }
+
+    /// How it stands, in a few words: `3 ahead, 2026-12-17`, or `merged, ...`.
+    pub fn state(&self, zone: &TimeZone) -> String {
+        let state = match (self.merged, self.ahead) {
+            (true, _) => "merged".to_owned(),
+            (false, 0) => "nothing of its own yet".to_owned(),
+            (false, n) => format!("{n} ahead"),
+        };
+        format!(
+            "{state}{}, {}",
+            if self.remote { ", only on the remote" } else { "" },
+            self.day(zone)
+        )
+    }
+}
+
+/// The repository's recent branches, and the items each is for: the current one first, then the
+/// latest.
+#[derive(Debug)]
+pub struct Branches {
+    pub main: String,
+    pub all: Vec<Branch>,
+    /// What's wrong with the links someone made, if they can't be read.
+    pub links_problem: Option<String>,
+}
+
+impl Branches {
+    pub fn for_item<'b>(&'b self, id: &'b str) -> impl Iterator<Item = &'b Branch> {
+        self.all.iter().filter(move |b| b.items.contains_key(id))
+    }
+
+    pub fn current(&self) -> Option<&Branch> {
+        self.all.iter().find(|b| b.current)
+    }
+}
+
+/// For a plan with no history.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Nothing;
+
+/// What a history is told of the plan, to read its past by: never the plan itself, which holds the history.
+#[derive(Debug, Clone, Copy)]
+pub struct Known<'p> {
+    pub ids: &'p Ids,
+    /// The plan's files now.
+    pub names: &'p Names,
+    pub zone: &'p TimeZone,
+    pub config: &'p Config,
+}
+
+/// Something that undid another.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Revert {
+    pub by: String,
+    pub undid: String,
+}
+
+/// A line like `Fixes: T00012` that a commit says of itself, as written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Trailer {
+    pub name: String,
+    pub value: String,
+}
+
+/// The main line of work, as others have it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MainLine {
+    pub name: String,
+    /// Its last point.
+    pub last: String,
+}
+
+/// A reference that a merge put under another item, with the merge.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Strayed {
+    pub merge: String,
+    pub stray: Stray,
+}
+
+fn none<T>() -> Result<T> {
+    Err(HistoryError("this plan has no history".to_owned()))
+}
+
+impl History for Nothing {
+    fn me(&self) -> Identity {
+        Identity::default()
+    }
+
+    fn mark(&self, _env: &Env) -> Mark {
+        Mark::of(())
+    }
+
+    fn state(&self) -> String {
+        String::new()
+    }
+
+    fn mentions(&self, _known: Known<'_>, _id: &ItemId, _limit: usize) -> Vec<Mention> {
+        Vec::new()
+    }
+
+    fn authored_by(&self, _emails: &[String], _days: u32, _limit: usize, _zone: &TimeZone) -> Vec<Mention> {
+        Vec::new()
+    }
+
+    fn active_since(&self, _time: Timestamp, _known: Known<'_>) -> Option<HashSet<ItemId>> {
+        None
+    }
+
+    fn files_with(&self, _ids: &Ids, asked: &[(&str, ItemId)]) -> Vec<Vec<String>> {
+        vec![Vec::new(); asked.len()]
+    }
+
+    fn reverts(&self, _days: i64) -> Vec<Revert> {
+        Vec::new()
+    }
+
+    fn trailers(&self, _commit: &str) -> Vec<Trailer> {
+        Vec::new()
+    }
+
+    fn branches(&self, _known: Known<'_>) -> Result<Option<Branches>> {
+        Ok(None)
+    }
+
+    fn resolve(&self, _name: &str) -> Result<Option<String>> {
+        none()
+    }
+
+    fn last_before(&self, _time: Timestamp) -> Result<Option<String>> {
+        none()
+    }
+
+    fn merge_base(&self, _a: &str, _b: &str) -> Result<Option<String>> {
+        none()
+    }
+
+    fn release(&self, _matching: Option<&str>, _before: Option<&str>) -> Result<Option<String>> {
+        none()
+    }
+
+    fn published<'f>(&self, _places: &[&'f str]) -> HashSet<&'f str> {
+        HashSet::new()
+    }
+
+    fn plan_at(&self, _point: &str) -> Result<Overlay> {
+        none()
+    }
+
+    fn main_line(&self, _known: Known<'_>) -> Option<MainLine> {
+        None
+    }
+
+    fn strays(&self, _known: Known<'_>) -> Vec<Strayed> {
+        Vec::new()
+    }
+
+    fn is_cut_short(&self) -> bool {
+        false
+    }
+
+    fn highest(&self, _ids: &Ids, _here: u64) -> u64 {
+        0
+    }
+
+    fn files_at(&self, _point: &str) -> Result<BTreeMap<String, String>> {
+        none()
+    }
+
+    fn contents(&self, _names: &[&str]) -> Result<Vec<Option<Vec<u8>>>> {
+        none()
+    }
+
+    fn between(&self, _start: Option<&str>, _end: &str, _names: &Names, _known: Known<'_>) -> Result<Vec<Commit>> {
+        none()
+    }
+}

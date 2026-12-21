@@ -1,0 +1,2 @@
+exit 2
+‹31›error‹0›: unrecognized subcommand 'nonsense'; see hark --help

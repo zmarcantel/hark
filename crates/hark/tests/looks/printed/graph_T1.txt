@@ -1,0 +1,20 @@
+exit 0
+flowchart TB
+  subgraph T00001["T00001: Record"]
+    T00003["T00003: Write it down"]
+    T00005["T00005: Which ink?"]
+    T00004["T00004: Check what was<br>written"]
+  end
+  T00003 --> T00004
+  T00005 --> T00004
+  classDef done fill:#dff0d8,stroke:#3c763d,color:#2b542c
+  classDef inprogress fill:#fcf8e3,stroke:#b8860b,color:#5c4300
+  classDef stale fill:#fdecea,stroke:#c0392b,color:#7b241c
+  classDef ready fill:#ffffff,stroke:#555555,color:#222222,stroke-width:3px
+  classDef blocked fill:#fafafa,stroke:#aaaaaa,color:#666666
+  classDef dropped fill:#f5f5f5,stroke:#999999,color:#888888
+  classDef outside fill:#f5f5f5,stroke:#888888,color:#555555,stroke-dasharray: 5 5
+  class T00004 blocked
+  class T00003 inprogress
+  class T00005 ready
+  style T00001 fill:#fcf8e3,stroke:#b8860b,color:#5c4300

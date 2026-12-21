@@ -1,0 +1,516 @@
+//! One item, whole: what it says, and what's around it. And all it needs, or that waits for it.
+
+use std::collections::HashMap;
+
+use jiff::tz::TimeZone;
+use ratatui::layout::Rect;
+
+use super::{
+    canvas::{Canvas, Hit, cells},
+    frame::{EDITS, Tell, frame},
+    jobs::{Found, Work},
+    keys::Key,
+    links::follow,
+    list::{List, Section, Sections},
+    markdown::Page,
+    state::{Layer, Opened, State, Step, Wheel},
+};
+use hark_core::{
+    format::item::ItemId,
+    history::{Branch, Mention},
+    keys::{Action, Detail, Global, Look},
+    plan::{Item, Plan},
+    show::render::{self, Badge, Beside},
+    show::style::{Color, Line, Style},
+    text,
+};
+
+const REQUIRES: usize = 0;
+const UNBLOCKS: usize = 1;
+const CHILDREN: usize = 2;
+const BRANCHES: usize = 3;
+const COMMITS: usize = 4;
+const MOST: usize = 14;
+/// Commits listed.
+const COMMITS_SHOWN: usize = 20;
+
+pub struct ItemScreen {
+    id: ItemId,
+    /// None until it's first shown.
+    opened: Option<Opened>,
+    page: Page,
+    side: Sections<ItemId>,
+    /// Whether the keyboard is in the lists at the side, and not the text.
+    on_side: bool,
+    /// For a requirement of something it's under, what that is.
+    /// Where every branch was when what's shown was asked for.
+    refs: Option<String>,
+}
+
+impl ItemScreen {
+    pub fn new(id: &ItemId) -> ItemScreen {
+        let lists = ["Requires", "Unblocks", "Children"].map(|t| Section::new(t, false, MOST));
+        let texts = ["Branches", "Commits"].map(Section::text);
+        ItemScreen {
+            id: id.clone(),
+            opened: None,
+            page: Page::default(),
+            side: Sections::of(lists.into_iter().chain(texts).collect()),
+            on_side: false,
+            refs: None,
+        }
+    }
+
+    /// The branches and commits, off the screen's thread since a long history takes a while; and only if a
+    /// commit, a switch or a fetch moved something since they were last asked for, none of which need
+    /// change the plan.
+    fn look_at_git(&self, state: &mut State) {
+        if state.jobs.busy(Work::Git) && self.refs.is_some() {
+            return;
+        }
+        let (item, had) = (self.id.clone(), self.refs.clone());
+        state.spawn(Work::Git, move |plan| {
+            let refs = plan.history.state();
+            if Some(&refs) == had.as_ref() {
+                return Found::Same;
+            }
+            let branches = plan
+                .history
+                .branches(plan.known())
+                .ok()
+                .flatten()
+                .map(|b| b.for_item(&item).cloned().collect())
+                .unwrap_or_default();
+            let commits = plan.history.mentions(plan.known(), &item, COMMITS_SHOWN);
+            Found::Git {
+                item,
+                refs,
+                branches,
+                commits,
+            }
+        });
+    }
+
+    fn show_git(&mut self, zone: &TimeZone, item: &Item, branches: &[Branch], commits: &[Mention]) {
+        let none = || vec![Line::dim("none")];
+        let branch = |b: &Branch| {
+            let mut line = Line::default();
+            if b.current {
+                line = line.with(Style::color(Color::Green), "* ");
+            }
+            line = line.and(&b.name).with(Style::DIM, format!("  {}", b.state(zone)));
+            if b.merged && item.is_open() {
+                line.with(Style::color(Color::Yellow), "  done?")
+            } else {
+                line
+            }
+        };
+        let said = [
+            (BRANCHES, branches.iter().map(branch).collect::<Vec<_>>()),
+            (
+                COMMITS,
+                commits.iter().map(|c| Line::plain(render::mention_line(c))).collect(),
+            ),
+        ];
+        for (n, lines) in said {
+            if let Some(part) = self.side.parts.get_mut(n) {
+                part.text = Some(if lines.is_empty() { none() } else { lines });
+            }
+        }
+    }
+}
+
+/// The lines above an item's text: itself, where it is, who's on it, and how it's going.
+fn about(plan: &Plan, item: &Item) -> Vec<Line> {
+    let mut out = vec![render::line_without(plan, item, "", &[Badge::People, Badge::Due])]; // said in full further down
+    let mut trail = plan.ancestors(item);
+    trail.reverse();
+    if !trail.is_empty() {
+        out.push(Line::plain(format!(
+            "in: {}",
+            text::join(trail.iter().map(|a| format!("{} {}", a.id, a.shown())), " › ")
+        )));
+    }
+    if let Some(of) = &item.duplicate {
+        out.push(Line::plain(format!("duplicate of: {}", render::named(plan, of))));
+    }
+    let who = render::people_line(item);
+    if !who.is_empty() {
+        out.push(Line::styled(Style::color(Color::Blue), who));
+    }
+    let mut details: Vec<Line> = Vec::new();
+    if let Some(said) = plan.rollup(item).and_then(|r| r.describe(&plan.week)) {
+        details.push(Line::plain(format!("children: {said}")));
+    }
+    if let Some((due, of)) = plan.effective_due(item) {
+        let style = if plan.is_overdue(item) { Style::WARN } else { Style::DIM };
+        let from = if of.id == item.id {
+            String::new()
+        } else {
+            format!(" (from {})", of.id)
+        };
+        details.push(Line::styled(style, format!("due {due}{from}")));
+    }
+    if item.started.is_some() || item.finished.is_some() {
+        details.push(Line::dim(render::dates(&plan.week, item)));
+    }
+    if let Some(line) = details.into_iter().reduce(|one, two| one.and("  ").join(two)) {
+        out.push(line);
+    }
+    out
+}
+
+impl Layer for ItemScreen {
+    fn fills(&self) -> bool {
+        true
+    }
+
+    fn edits(&self) -> bool {
+        true
+    }
+
+    fn current(&self, _: &State) -> Option<ItemId> {
+        Some(self.id.clone())
+    }
+
+    fn refresh(&mut self, state: &mut State, top: bool) -> Step {
+        let plan = state.plan().clone();
+        let there = plan.get(&self.id);
+        let Some(item) = self.opened.as_ref().map_or(there, |o| o.now(&plan, &self.id)) else {
+            // Only what's in front can be closed: this closes when nothing is in front of it.
+            if top {
+                let other = there
+                    .map(|i| format!(" {} is another item now: {}.", i.id, i.shown()))
+                    .unwrap_or_default();
+                state.warn(format!("What was {} is no longer in the plan.{other}", self.id));
+                return Step::Close;
+            }
+            return Step::Stay;
+        };
+        if item.id != self.id {
+            state.warn(format!("{} is {} now.", self.id, item.id));
+            self.id = item.id.clone();
+        }
+        self.opened = Some(Opened::new(item));
+        let body = plan.body(item);
+        let heading = format!("# {}: {}\n", item.id, item.title);
+        let body = body.trim_start_matches('\n');
+        self.page.set(body.strip_prefix(&heading).unwrap_or(body));
+        self.side
+            .set(REQUIRES, plan.requires(item).iter().map(|r| r.id.clone()).collect());
+        self.side
+            .set(UNBLOCKS, plan.blocks(item).iter().map(|i| i.id.clone()).collect());
+        self.side
+            .set(CHILDREN, plan.children_in_order(item).map(|i| i.id.clone()).collect());
+        self.refs = None; // asked again, in case the settings that say what counts have changed
+        self.look_at_git(state);
+        Step::Stay
+    }
+
+    fn tick(&mut self, state: &mut State) {
+        self.look_at_git(state);
+    }
+
+    fn arrived(&mut self, state: &mut State, found: &Found) {
+        if let (
+            Found::Git {
+                item,
+                refs,
+                branches,
+                commits,
+            },
+            Some(shown),
+        ) = (found, state.plan().get(&self.id))
+            && *item == self.id
+        {
+            self.refs = Some(refs.clone());
+            self.show_git(&state.plan().zone, shown, branches, commits);
+        }
+    }
+
+    fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>) {
+        let keys = [
+            Tell::Do(Action::Global(Global::Keys)),
+            Tell::Key(Key::ESCAPE, "Back"),
+            Tell::Do(Action::Detail(Detail::Needs)),
+            Tell::Do(Action::Detail(Detail::Unblocks)),
+        ];
+        let keys: Vec<Tell> = keys.into_iter().chain(EDITS).collect();
+        let plan = &state.plan();
+        let Some(item) = plan.get(&self.id) else {
+            frame(state, canvas, &self.id, "", &keys);
+            return;
+        };
+        let area = frame(state, canvas, &item.id, item.kind.word(), &keys);
+        let wide = area.width.saturating_sub(2);
+        let lines: Vec<Line> = about(plan, item)
+            .into_iter()
+            .flat_map(|l| l.wrapped(wide.into()))
+            .collect();
+        let high = cells(lines.len()).min(area.height / 2);
+        canvas.fill(Rect { height: high, ..area }, canvas.theme.raised);
+        for (y, line) in (area.y..area.y + high).zip(lines) {
+            canvas.line(area.x + 1, y, wide, line);
+        }
+        let body = Rect {
+            y: area.y + high,
+            height: area.height.saturating_sub(high),
+            ..area
+        };
+        // Beside the text where there's room, else below it.
+        let (words, side) = if area.width >= 90 {
+            let side = (area.width / 3).max(40);
+            let (left, at, right) = super::views::split(body, area.width - side - 1);
+            canvas.divider(at, body);
+            (left, right)
+        } else {
+            let high = body.height * 3 / 5;
+            let line = Rect {
+                y: body.y + high,
+                height: 1,
+                ..body
+            };
+            canvas.text(
+                line.x,
+                line.y,
+                line.width,
+                &"─".repeat(line.width.into()),
+                canvas.theme.lined(),
+            );
+            (
+                Rect { height: high, ..body },
+                Rect {
+                    y: line.y + 1,
+                    height: body.height.saturating_sub(high + 1),
+                    ..body
+                },
+            )
+        };
+        let words = Rect {
+            x: words.x + 1,
+            y: words.y + 1,
+            width: words.width.saturating_sub(1),
+            height: words.height.saturating_sub(1),
+        };
+        self.page.draw(canvas, words);
+        self.side.draw(canvas, side, 0, self.on_side, |_, id, width| {
+            let Some(item) = plan.get(id) else {
+                return Line::default();
+            };
+            render::fitted(plan, item, width, Beside::default())
+        });
+    }
+
+    fn key(&mut self, state: &mut State, key: Key) -> Step {
+        let mine = |a: Action| {
+            matches!(
+                a,
+                Action::Detail(Detail::Needs) | Action::Detail(Detail::Unblocks) | Action::Look(Look::RootHere)
+            )
+        };
+        match state.keymap.action(key, mine) {
+            Some(Action::Look(Look::RootHere)) => state.set_root(Some(self.id.clone())),
+            Some(action) => state.open(Closure::new(&self.id, action == Action::Detail(Detail::Needs))),
+            None => match key {
+                Key::ESCAPE | Key::BACKSPACE => return Step::Close,
+                Key::TAB | Key::BACK_TAB => {
+                    let forward = key == Key::TAB;
+                    self.on_side = if self.on_side {
+                        self.side.next(forward)
+                    } else {
+                        self.side.first(forward)
+                    };
+                }
+                Key::ENTER if self.on_side => {
+                    if let Some(id) = self.side.chosen() {
+                        state.open(ItemScreen::new(id));
+                    }
+                }
+                _ if self.on_side && self.side.list().is_some_and(|l| l.moved(key)) => {}
+                _ if !self.on_side && self.page.moved(key) => {}
+                _ => return Step::Pass,
+            },
+        }
+        Step::Stay
+    }
+
+    fn click(&mut self, state: &mut State, hit: &Hit) -> Step {
+        match hit {
+            Hit::Link(href) => {
+                let from = state
+                    .plan()
+                    .get(&self.id)
+                    .and_then(|i| state.plan().path(i).parent().map(std::path::Path::to_owned));
+                follow(state, &from.unwrap_or_default(), href, |anchor| self.page.go_to(anchor));
+            }
+            Hit::Row { list, row, .. } => {
+                let already = self.on_side && self.side.focus == *list;
+                (self.on_side, self.side.focus) = (true, *list);
+                if self.side.list().is_some_and(|l| l.clicked(*row)) && already {
+                    self.key(state, Key::ENTER);
+                }
+            }
+            _ => {}
+        }
+        Step::Stay
+    }
+
+    fn wheel(&mut self, _: &mut State, down: bool, at: Wheel) {
+        if at.right {
+            self.side.scroll(down)
+        } else {
+            self.page.wheel(down)
+        }
+    }
+}
+
+// -- what an item needs, or unblocks --------------------------------------------------------------
+
+/// Everything an item needs before it can start, or everything waiting on it, at any distance.
+pub struct Closure {
+    id: ItemId,
+    needs: bool,
+    list: List<ItemId>,
+    distance: HashMap<ItemId, usize>,
+}
+
+/// Items reached through requirements, and how far each is. Upwards, needing a parent means needing all
+/// that's under it, so a parent brings its descendants along.
+fn reached<'p>(plan: &'p Plan, from: &'p Item, needs: bool) -> HashMap<ItemId, usize> {
+    let mut out: HashMap<ItemId, usize> = HashMap::new();
+    let mut edge = vec![from];
+    for step in 1.. {
+        let mut next = Vec::new();
+        for item in edge {
+            let reached: Vec<&Item> = if needs { plan.requires(item) } else { plan.blocks(item) };
+            for found in reached {
+                if found.id != from.id && found.is_live() && !out.contains_key(&found.id) {
+                    out.insert(found.id.clone(), step);
+                    next.push(found);
+                }
+            }
+        }
+        if next.is_empty() {
+            break;
+        }
+        edge = next;
+    }
+    out
+}
+
+impl Closure {
+    pub fn new(id: &ItemId, needs: bool) -> Closure {
+        Closure {
+            id: id.clone(),
+            needs,
+            list: List::default(),
+            distance: HashMap::new(),
+        }
+    }
+}
+
+impl Layer for Closure {
+    fn fills(&self) -> bool {
+        true
+    }
+
+    fn edits(&self) -> bool {
+        true
+    }
+
+    fn current(&self, _: &State) -> Option<ItemId> {
+        self.list.chosen().cloned()
+    }
+
+    fn refresh(&mut self, state: &mut State, top: bool) -> Step {
+        let plan = state.plan().clone();
+        let Some(item) = plan.get(&self.id) else {
+            return if top { Step::Close } else { Step::Stay };
+        };
+        self.distance = reached(&plan, item, self.needs);
+        let mut ids: Vec<ItemId> = plan
+            .in_order()
+            .filter(|i| self.distance.contains_key(&i.id))
+            .map(|i| i.id.clone())
+            .collect();
+        if !self.needs {
+            ids.reverse();
+        }
+        self.list.set(ids);
+        Step::Stay
+    }
+
+    fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>) {
+        let title = state
+            .plan()
+            .get(&self.id)
+            .map(|i| format!("{}: {}", i.id, i.shown()))
+            .unwrap_or_default();
+        let title = format!("{}{title}", if self.needs { "Needed before " } else { "Waiting on " });
+        let keys: Vec<Tell> = [Tell::Key(Key::ESCAPE, "Back"), Tell::Key(Key::ENTER, "Open")]
+            .into_iter()
+            .chain(EDITS)
+            .collect();
+        let area = frame(state, canvas, &title, "", &keys);
+        let wide = area.width.saturating_sub(2);
+        if self.list.is_empty() {
+            let none = if self.needs {
+                "Nothing: it can start."
+            } else {
+                "Nothing waits on it."
+            };
+            canvas.line(area.x + 1, area.y + 1, wide, Line::dim(none));
+            return;
+        }
+        canvas.line(
+            area.x + 1,
+            area.y,
+            wide,
+            Line::styled(
+                Style {
+                    bold: true,
+                    ..Style::DIM
+                },
+                "distance  item",
+            ),
+        );
+        let rows = Rect {
+            y: area.y + 1,
+            height: area.height.saturating_sub(1),
+            ..area
+        };
+        let (plan, distance) = (&state.plan(), &self.distance);
+        self.list.draw(canvas, rows, 0, true, |_, id, width| {
+            let far = distance.get(id).copied().unwrap_or(0);
+            let lead = Line::dim(format!("{far:>9}  "));
+            plan.get(id)
+                .map(|i| lead.join(render::fitted(plan, i, width.saturating_sub(11), Beside::default())))
+                .unwrap_or_default()
+        });
+    }
+
+    fn key(&mut self, state: &mut State, key: Key) -> Step {
+        match key {
+            Key::ESCAPE | Key::BACKSPACE => return Step::Close,
+            Key::ENTER => self
+                .list
+                .chosen()
+                .into_iter()
+                .for_each(|id| state.open(ItemScreen::new(id))),
+            _ if self.list.moved(key) => {}
+            _ => return Step::Pass,
+        }
+        Step::Stay
+    }
+
+    fn click(&mut self, state: &mut State, hit: &Hit) -> Step {
+        match hit {
+            Hit::Row { row, .. } if self.list.clicked(*row) => self.key(state, Key::ENTER),
+            _ => Step::Stay,
+        }
+    }
+
+    fn wheel(&mut self, _: &mut State, down: bool, _: Wheel) {
+        self.list.wheel(down);
+    }
+}

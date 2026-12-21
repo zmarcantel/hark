@@ -1,0 +1,88 @@
+ hark  ╭─ Keys ─────────────────────────────────────────────────────────────────────────────╮
+ Whole │  Views                                                                          ▐  │
+ 1 For │  1 – 8           For me, Now, Outline, Browse, Stack, Gantt, Decisions,         ▐  │
+─━━━━━━│                  Coverage                                                       ▐  │───────
+ You ar│  enter           open the selected item                                         ▐  │
+       │  :               go to an item by its id, like :5A23                            ▐  │
+ Assign│  /               search: every view shows only what matches                     ▐  │
+ ◐ T000│  ctrl+p          commands: people, git hooks, archive, renumber, stale work     ▐  │
+ ○ T000│  z / Z           show only what's under the selected item / the whole plan      ▐  │
+       │  .               hide or show finished items                                    ▐  │
+ You ow│  space ← →       Outline: fold or open a branch; shift with space: all that's   ▐  │
+ ◐ T000│                  under it                                                       ▐  │
+       │  W               Gantt: how many people work at once, or all the work allows    ▐  │
+ Mentio│  + / -           Gantt: zoom in or out                                          ▐  │
+ none  │  tab             the next list on the screen                                    ▐  │
+       │                                                                                 ▐  │
+ You wa│  Changes                                                                        ▐  │
+ none  │  s               status                                                         ▐  │
+       │  n               new item, under the selected one                               ▐  │
+       │  u / ^r          undo / redo a change made here since you opened it             ▐  │
+       │  e               edit the body here                                             ▐  │
+       │  E               edit the whole file in your own editor: $VISUAL, or $EDITOR    ▐  │
+       │  t               title                                                          ▐  │
+       │  x               drop, saying why                                               ▐  │
+       │  X               drop, as a duplicate of another item                           ▐  │
+       │  m               move under another item                                        ▐  │
+       │  r / R           add / remove a requirement                                     ▐  │
+       │  p               estimate: 3d, 3d/1d, or /4h                                    ▐  │
+       │  d               due date                                                       ▐  │
+       │  l               labels                                                         ▐  │
+       │  a               assignees, with completion                                     ▐  │
+       │                                                                                    │
+       │  ? or escape to close                                                              │
+ ? Keys╰────────────────────────────────────────────────────────────────────────────────────╯mmands
+
+......abbccccccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaa
+deeeeeebffgggggffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbddddddd
+ijjkkkkbffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+lkkkkkkbfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffblllllll
+ijjjjjjbffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+immmmmmbffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+noooooobffccccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbnnnnnnn
+iiiiiiibffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+ippppppbffcccccccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iqqqqqqbfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+ippppppbffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+ijjjjiibffcccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iiiiiiibfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+ippppppbffgggggggffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+ijjjjiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iiiiiiibffccccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
+iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
+iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
+iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
+iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
+iiiiiiibffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
+iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
+iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
+iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
+iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
+iiiiiiibffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbiiiiiii
+iiiiiiibffhhhhhhhhhhhhhhhhhhhhffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbiiiiiii
+a.aaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaa
+. Rgb(112, 78, 30) on Rgb(25, 30, 35) BOLD
+a Rgb(100, 101, 102) on Rgb(25, 30, 35) NONE
+b Rgb(255, 166, 43) on Rgb(28, 31, 35) NONE
+c Rgb(255, 166, 43) on Rgb(28, 31, 35) BOLD
+d Rgb(100, 101, 102) on Rgb(22, 24, 27) NONE
+e Rgb(100, 101, 102) on Rgb(22, 24, 27) BOLD
+f Rgb(224, 224, 224) on Rgb(28, 31, 35) NONE
+g Rgb(224, 224, 224) on Rgb(28, 31, 35) BOLD
+h Rgb(142, 149, 156) on Rgb(28, 31, 35) NONE
+i Rgb(100, 101, 102) on Rgb(18, 20, 22) NONE
+j Rgb(67, 71, 75) on Rgb(18, 20, 22) NONE
+k Rgb(112, 78, 30) on Rgb(18, 20, 22) BOLD
+l Rgb(29, 35, 40) on Rgb(18, 20, 22) NONE
+m Rgb(40, 79, 109) on Rgb(18, 20, 22) BOLD
+n Rgb(100, 101, 102) on Rgb(53, 41, 23) NONE
+o Rgb(112, 78, 30) on Rgb(53, 41, 23) NONE
+p Rgb(100, 101, 102) on Rgb(18, 20, 22) BOLD
+q Rgb(112, 78, 30) on Rgb(18, 20, 22) NONE
+r Rgb(46, 59, 69) on Rgb(28, 31, 35) NONE

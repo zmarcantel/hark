@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Pin the skill to a release: write skills/hark/scripts/wheels from what PyPI serves for VERSION, and
+give the plugin that version, so that Claude Code sees an update only once the skill's pins are in it.
+
+    scripts/pin-skill VERSION [DIR]
+
+Each wheel's checksum is PyPI's. With DIR, the wheels built for the release, each must match the one
+built: so what the skill will run is what this repository built, not only what PyPI was given. PyPI can
+take a minute to list a new release, so this waits for it.
+"""
+
+import hashlib
+import json
+import pathlib
+import re
+import sys
+import time
+import urllib.request
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+PINS = ROOT / "skills" / "hark" / "scripts" / "wheels"
+PLUGIN = ROOT / ".claude-plugin" / "plugin.json"
+
+# The end of a wheel's platform tag, to the name the skill asks for.
+PLATFORMS = [
+    ("musllinux_1_2_x86_64.whl", "linux-x86_64"),
+    ("musllinux_1_2_aarch64.whl", "linux-aarch64"),
+    ("macosx_11_0_arm64.whl", "macos-arm64"),
+    ("macosx_10_12_x86_64.whl", "macos-x86_64"),
+    ("win_amd64.whl", "windows-x86_64"),
+    ("win_arm64.whl", "windows-arm64"),
+]
+
+
+def served(version):
+    url = f"https://pypi.org/pypi/hark-tasks/{version}/json"
+    for _ in range(30):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as reply:
+                files = json.load(reply)["urls"]
+            if any(f["filename"].endswith(".whl") for f in files):
+                return files
+        except OSError:
+            pass
+        time.sleep(10)
+    sys.exit(f"PyPI doesn't list hark {version}'s wheels")
+
+
+def main():
+    if len(sys.argv) not in (2, 3):
+        sys.exit(__doc__.strip())
+    version = sys.argv[1]
+    built = {}
+    if len(sys.argv) == 3:
+        for wheel in pathlib.Path(sys.argv[2]).glob("*.whl"):
+            built[wheel.name] = hashlib.sha256(wheel.read_bytes()).hexdigest()
+    lines = [f"version {version}"]
+    for end, name in PLATFORMS:
+        found = [f for f in served(version) if f["filename"].endswith(end)]
+        if len(found) != 1:
+            sys.exit(f"PyPI has {len(found)} wheels ending {end}, not one")
+        wheel = found[0]
+        digest = wheel["digests"]["sha256"]
+        if built and built.get(wheel["filename"]) != digest:
+            sys.exit(f"{wheel['filename']} on PyPI isn't the one built here")
+        lines.append(f"{name} {digest} {wheel['url']}")
+    plugin, changed = re.subn(r'("version": ")[^"]*"', rf'\g<1>{version}"', PLUGIN.read_text())
+    if changed != 1:
+        sys.exit(f"{PLUGIN} has {changed} versions, not one")
+    PLUGIN.write_text(plugin)
+    PINS.write_text(
+        "# What the skill runs: hark's wheel for each platform, and its sha256. Written by scripts/pin-skill.\n"
+        + "\n".join(lines)
+        + "\n"
+    )
+    print(f"pinned the skill to hark {version}")
+
+
+main()

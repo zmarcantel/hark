@@ -1,0 +1,3 @@
+[alias]
+# Work on hark that isn't hark: the README's pictures, and timing a big plan. See crates/xtask.
+xtask = "run --package xtask --"

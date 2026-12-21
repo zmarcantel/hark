@@ -1,0 +1,53 @@
+exit 0
+‹1›Files‹0›
+  repository: none (.plan/config.yml)
+  personal:   none
+‹2›  looked for, first found wins: ~/.hark, ~/.hark.yml, ~/.hark.yaml, ~/.config/hark.yml, ~/.config/hark.yaml‹0›
+
+‹1›Settings‹0›
+  id_prefix        T  ‹2›(default; repository)‹0›
+                   ‹2›what every id starts with: 1-3 capital letters, and a hyphen if you like (ACE-); set when the plan starts, and never changed‹0›
+  random_length    2  ‹2›(default; repository)‹0›
+                   ‹2›random letters and digits after the id in a new file's name, 0 to 8, so that two people's items never share a file; 0 for none‹0›
+  stale_days       14  ‹2›(default; repository)‹0›
+                   ‹2›in-progress work untouched this many days is stale‹0›
+  releases         unset  ‹2›(default; repository)‹0›
+                   ‹2›which tags are releases, as a pattern like v*; unset, any tag‹0›
+  trailers         {"fixes": "done", "closes": "done", "starts": "in-progress", "refs": null, "see": null}  ‹2›(default; repository)‹0›
+                   ‹2›commit trailers the hooks act on, and the status each sets (null: only mention)‹0›
+  work.hours_per_day 8  ‹2›(default; repository)‹0›
+                   ‹2›the hours in a working day: what 1d is in an estimate. Changing it changes what the estimates there are come to‹0›
+  work.days        ["mon", "tue", "wed", "thu", "fri"]  ‹2›(default; repository)‹0›
+                   ‹2›the days that are worked, from mon to sun: 1w in an estimate is this many, and nothing is scheduled on the others‹0›
+  branches.main    unset  ‹2›(default; repository)‹0›
+                   ‹2›the main branch, for which commits are a branch's own; unset, the remote's default branch, else main, master, or trunk‹0›
+  branches.window_days 90  ‹2›(default; either)‹0›
+                   ‹2›branches with no commit in this many days are taken as abandoned, and not read‹0›
+  branches.trailer true  ‹2›(default; either)‹0›
+                   ‹2›offer trailers for the current branch's items in the commit message editor‹0›
+  branches.pattern {me}/{id}-{slug}  ‹2›(default; either)‹0›
+                   ‹2›the name `hark branch` gives a branch: {me} is your handle, {id} the item's id, {slug} its file's slug‹0›
+  gantt.workers    1  ‹2›(default; either)‹0›
+                   ‹2›people working in parallel, for the Gantt chart: a number, or all‹0›
+  graph.direction  TB  ‹2›(default; either)‹0›
+                   ‹2›TB, top to bottom, or LR, left to right‹0›
+  graph.detail     false  ‹2›(default; either)‹0›
+                   ‹2›draw every arrow between items, not boxes‹0›
+  graph.theme      light  ‹2›(default; either)‹0›
+                   ‹2›light, or dark: which set of colours to draw with‹0›
+  graph.colors     {}  ‹2›(default; either)‹0›
+                   ‹2›your colours, a set per theme (light, dark), each over that theme's own: a fill, border, and text per status; background, lines, boxes‹0›
+  graph.font       unset  ‹2›(default; either)‹0›
+                   ‹2›the font to draw in; unset, the renderer's own‹0›
+  graph.renderer   unset  ‹2›(default; either)‹0›
+                   ‹2›for images: mermaid, graphviz, or auto (graphviz for dense graphs); unset, whichever is installed‹0›
+  me               unset  ‹2›(default; personal)‹0›
+                   ‹2›your handle in people.yml, when git's user.email doesn't say‹0›
+  tui.opening_tab  auto  ‹2›(default; personal)‹0›
+                   ‹2›the tab the TUI opens on: auto (For me when it has something), or a tab‹0›
+  tui.hide_done    false  ‹2›(default; personal)‹0›
+                   ‹2›start with finished items hidden‹0›
+  timezone         unset  ‹2›(default; personal)‹0›
+                   ‹2›the time zone to show dates and times in, like Europe/Berlin or UTC; unset, this computer's‹0›
+  keys             {}  ‹2›(default; personal)‹0›
+                   ‹2›TUI key bindings, action: key; `hark config --keys` lists the actions‹0›
