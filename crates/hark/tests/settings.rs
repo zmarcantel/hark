@@ -16,9 +16,7 @@ use common::{Did, Repo};
 /// Run with a home directory of its own, and no `HARK_CONFIG`.
 fn at_home(repo: &Repo, more: &[(&str, &Path)], args: &[&str]) -> Did {
     let mut run = repo.hark(args);
-    run.env_remove("HARK_CONFIG")
-        .env("HOME", repo.path("home"))
-        .env_remove("XDG_CONFIG_HOME");
+    run.env_remove("HARK_CONFIG").env("HOME", repo.path("home"));
     for (name, value) in more {
         run.env(name, value);
     }

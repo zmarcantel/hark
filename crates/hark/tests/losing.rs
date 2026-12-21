@@ -262,6 +262,10 @@ fn a_directory_that_cant_be_listed_isnt_an_empty_one() {
     repo.run(&["check"]).fine();
 }
 
+/// Too few file handles for as many files as are read at once, which is made the same however many cores there are.
+const SCARCE: [u32; 6] = [8, 7, 6, 5, 9, 10];
+const AT_ONCE: &str = "RAYON_NUM_THREADS=16";
+
 /// A run that's short of file handles can read only some of the files. The next has enough.
 #[test]
 fn a_file_that_couldnt_be_read_is_tried_again() {
@@ -270,11 +274,11 @@ fn a_file_that_couldnt_be_read_is_tried_again() {
     let program = env!("CARGO_BIN_EXE_hark");
     let mut failed = false;
     // How many are open at once is chance, so until there aren't enough.
-    for limit in [8, 7, 9, 10].into_iter().cycle().take(100) {
+    for limit in SCARCE.into_iter().cycle().take(100) {
         if failed {
             break;
         }
-        let script = format!("ulimit -n {limit}; HARK_STORE_FROM=1 exec {program} check");
+        let script = format!("ulimit -n {limit}; {AT_ONCE} HARK_STORE_FROM=1 exec {program} check");
         let did: common::Did = repo.command("/bin/sh").args(["-c", &script]).output().unwrap().into();
         failed |= (did.out + &did.err).contains("can't read it");
         repo.command(program)
@@ -314,13 +318,13 @@ fn a_search_doesnt_keep_what_it_couldnt_read() {
     let all = found(&run(&format!("HARK_STORE_FROM=100000 {program} {search}")).fine());
     assert_eq!(all, MANY);
     let mut short = false;
-    for limit in [8, 7, 9, 10].into_iter().cycle().take(100) {
+    for limit in SCARCE.into_iter().cycle().take(100) {
         if short {
             break;
         }
         let _ = fs::remove_dir_all(repo.path(".git/hark"));
         run(&format!("{program} check")).fine(); // what it keeps of them is enough to load the plan
-        short |= found(&run(&format!("ulimit -n {limit}; exec {program} {search}"))) < all;
+        short |= found(&run(&format!("ulimit -n {limit}; {AT_ONCE} exec {program} {search}"))) < all;
         assert_eq!(
             found(&run(&format!("{program} {search}")).fine()),
             all,

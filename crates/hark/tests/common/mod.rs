@@ -139,6 +139,7 @@ impl Repo {
         command
             .env("GIT_CONFIG_GLOBAL", self.path("gitconfig"))
             .env("HOME", self.dir.path())
+            .env_remove("XDG_CONFIG_HOME")
             .stdin(Stdio::null());
         command
     }
@@ -154,7 +155,10 @@ impl Repo {
         let mut command = self.command("script");
         let hark = env!("CARGO_BIN_EXE_hark");
         if cfg!(target_os = "linux") {
-            command.args(["-q", "-e", "-c", &[&[hark], args].concat().join(" "), "/dev/null"]);
+            // It takes one line, for a shell to read.
+            let quoted = |word: &&str| format!("'{}'", word.replace('\'', r"'\''"));
+            let line: Vec<String> = [&[hark], args].concat().iter().map(quoted).collect();
+            command.args(["-q", "-e", "-c", &line.join(" "), "/dev/null"]);
         } else {
             command.args(["-q", "/dev/null", hark]).args(args);
         }

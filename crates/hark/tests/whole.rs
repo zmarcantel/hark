@@ -225,16 +225,9 @@ fn an_editor_keeps_nobody_waiting() {
         ];
         repo.write("editor", &editor.join("\n"));
         fs::set_permissions(repo.path("editor"), fs::Permissions::from_mode(0o755)).unwrap();
-        // `script` gives it a terminal, without which it would read its input instead.
-        let script = if cfg!(target_os = "macos") {
-            vec!["-q", "/dev/null", hark]
-        } else {
-            vec!["-qec", hark, "/dev/null"]
-        };
+        // Without a terminal, it would read its input instead.
         let did: Did = repo
-            .command("script")
-            .args(script)
-            .args(args)
+            .in_terminal(args)
             .env("VISUAL", repo.path("editor"))
             .output()
             .unwrap()
