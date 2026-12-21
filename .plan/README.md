@@ -17,7 +17,7 @@ Milestones are versions: each says what has to be true for that version to go ou
 
 **[v0.1](tasks/000/T00001-w2-release-v0-1.md) gets hark to other people.** Nearly all of it is publishing, which can't be tried until it's
 done, so it holds no new features. One fault is in it because it loses work: `init`
-([T00002](tasks/000/T00002-3o-never-let-init-touch-a-plan-made-while-it-was.md)) can write over a plan made while it was
+([T00002](tasks/000/T00002-3o-never-let-init-touch-a-plan-made-while-it-was.md)) could write over a plan made while it was
 asking its questions.
 
 **[v0.2](tasks/000/T0000A-6e-release-v0-2.md) is what could wait.** Two audits before v0.1 found small faults and missing tests, none of which

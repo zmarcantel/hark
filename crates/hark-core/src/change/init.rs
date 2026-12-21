@@ -29,7 +29,7 @@ use crate::{
     people::{PEOPLE_FILE, Person, PersonError, form, me_from, parse_form},
     plan::{PLAN_DIR, Plan},
     storage::files,
-    storage::{Disk, LockError, Storage, WAIT, find_root},
+    storage::{Disk, LockError, PlanLock, Storage, WAIT, find_root},
 };
 
 pub(crate) const DEFAULT_PREFIX: &str = "T";
@@ -102,14 +102,21 @@ pub fn place(given: Option<&Path>) -> Result<PathBuf> {
             git::current_toplevel().unwrap_or(here).join(PLAN_DIR)
         }
     };
-    let found = fs::symlink_metadata(&place).ok();
-    if found.as_ref().is_some_and(fs::Metadata::is_symlink) {
-        return Err(InitError::Linked(place));
-    }
-    if found.is_some() && !fs::read_dir(&place).is_ok_and(|mut inside| inside.next().is_none()) {
-        return Err(InitError::NotEmpty(place));
+    if fs::symlink_metadata(&place).is_ok() {
+        check_empty(&place)?;
     }
     Ok(place)
+}
+
+/// An error unless this is a directory with nothing in it.
+fn check_empty(place: &Path) -> Result<()> {
+    if files::is_symlink(place) {
+        Err(InitError::Linked(place.to_owned()))
+    } else if fs::read_dir(place).is_ok_and(|mut inside| inside.next().is_none()) {
+        Ok(())
+    } else {
+        Err(InitError::NotEmpty(place.to_owned()))
+    }
 }
 
 /// A prefix as written: capitals, whatever case it was typed in.
@@ -297,30 +304,67 @@ pub fn yes(answer: &str, default: bool) -> bool {
 
 /// Make the plan. Gives back what was done, a line each. All or nothing: what's there when it fails
 /// would only stop the next try.
+///
+/// There may be a plan by now, made while this one's questions were asked. So it takes its turn to change the
+/// plan before it looks again, and keeps it until it's done: nobody else's `init` comes between.
 pub fn create(root: &Path, choices: &Choices, env: &Arc<Env>) -> Result<Vec<String>> {
     let existed = root.exists();
-    let made = make(root, choices, env);
-    if made.is_err() {
-        // It was empty, or wasn't there: see `place`. What can't be taken away again is only left over.
-        let _ = files::remove_dir_all(root);
-        if existed {
-            let _ = files::create_dir_all(root);
+    files::create_dir_all(root).map_err(|source| InitError::File {
+        path: root.to_owned(),
+        source,
+    })?;
+    let held = Disk::at(root).hold(WAIT)?;
+    check_empty(root)?;
+    let mut made = Vec::new();
+    let done = make(root, choices, env, &held, &mut made);
+    if done.is_err() {
+        take_away(root, &made);
+        if !existed {
+            files::remove_dir_if_empty(root);
         }
     }
-    made
+    done
 }
 
-fn make(root: &Path, choices: &Choices, env: &Arc<Env>) -> Result<Vec<String>> {
-    let failed = |path: &Path| {
-        let path = path.to_owned();
-        move |source| InitError::File { path, source }
-    };
+/// Take away these files of the plan, and the directories that leaves empty. What can't be is only left over.
+fn take_away(root: &Path, made: &[PathBuf]) {
+    for path in made {
+        let _ = files::remove(root, path);
+        path.ancestors()
+            .skip(1)
+            .take_while(|d| *d != root)
+            .for_each(files::remove_dir_if_empty);
+    }
+    files::remove_dir_if_empty(&root.join(TASKS));
+}
+
+/// The files that it makes go in `made`, even when it fails after.
+fn make(
+    root: &Path,
+    choices: &Choices,
+    env: &Arc<Env>,
+    held: &PlanLock,
+    made: &mut Vec<PathBuf>,
+) -> Result<Vec<String>> {
     let tasks = root.join(TASKS);
-    files::create_dir_all(&tasks).map_err(failed(&tasks))?;
-    let write = |name: &str, text: &str| files::write(root, &root.join(name), text.as_bytes());
+    files::create_dir_all(&tasks).map_err(|source| InitError::File {
+        path: tasks.clone(),
+        source,
+    })?;
+    // Never over a file that's there: git takes no turn, and could have brought one since.
+    let write = |made: &mut Vec<PathBuf>, name: &str, text: &str| {
+        let path = root.join(name);
+        if fs::symlink_metadata(&path).is_ok() {
+            return Err(InitError::NotEmpty(root.to_owned()));
+        }
+        files::write(root, &path, text.as_bytes())?;
+        made.push(path);
+        Ok(())
+    };
     let settings = config::REPO_FILES[0];
     let prefix = render_str(&choices.prefix, false);
     write(
+        made,
         settings,
         &format!(
             "# The plan's settings, shared by everyone; `{NAME} config` lists them all.\n\
@@ -333,10 +377,10 @@ fn make(root: &Path, choices: &Choices, env: &Arc<Env>) -> Result<Vec<String>> {
         format!("created {}", root.display()),
         format!("  {settings}: ids like {}", ids.format(1)),
     ];
-    let held = Disk::at(root).hold(WAIT)?;
     let mut plan = Plan::load(root, env);
     if let Some(me) = &choices.me {
-        plan = ops::save_person(&plan, me, None)?.apply(&plan, &held)?;
+        plan = ops::save_person(&plan, me, None)?.apply(&plan, held)?;
+        made.push(root.join(PEOPLE_FILE));
         done.push(format!("  {PEOPLE_FILE}: you, as {}", me.handle));
     }
     let mut first = None;
@@ -348,8 +392,9 @@ fn make(root: &Path, choices: &Choices, env: &Arc<Env>) -> Result<Vec<String>> {
                 ..NewItem::task(title)
             }],
         )?;
-        change.apply(&plan, &held)?;
+        change.apply(&plan, held)?;
         for place in change.files.keys() {
+            made.push(place.on_disk(root));
             first = Some(format!(
                 "**[{}: {title}]({place}).** What it delivers, and why it comes first.",
                 ids.format(1)
@@ -361,7 +406,7 @@ fn make(root: &Path, choices: &Choices, env: &Arc<Env>) -> Result<Vec<String>> {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    write("README.md", &readme(&project, &ids, first.as_deref()))?;
+    write(made, "README.md", &readme(&project, &ids, first.as_deref()))?;
     done.push("  README.md: the index, for the reasoning behind the order".to_owned());
     if choices.hooks {
         // They go in the repository the plan is in, wherever this was run.
@@ -425,4 +470,27 @@ every item, because {NAME} prints that, worked out from the files:
 ",
         commands.join("\n")
     )
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::disallowed_methods, clippy::unwrap_used)]
+    use super::*;
+
+    #[test]
+    fn only_what_was_made_is_taken_away() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        fs::create_dir_all(root.join("tasks/000")).unwrap();
+        fs::create_dir_all(root.join("tasks/001")).unwrap();
+        let [config, mine, theirs] = ["config.yml", "tasks/000/a.md", "tasks/001/b.md"].map(|f| root.join(f));
+        for file in [&config, &mine, &theirs] {
+            fs::write(file, "x").unwrap();
+        }
+        take_away(root, &[config.clone(), mine]);
+        assert!(!config.exists() && !root.join("tasks/000").exists());
+        assert!(theirs.exists());
+        take_away(root, &[theirs]);
+        assert!(!root.join("tasks").exists() && root.exists());
+    }
 }

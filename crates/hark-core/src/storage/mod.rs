@@ -22,7 +22,7 @@ pub mod files {
     };
     pub(crate) use hark_files::files::{
         PASSING, SYMLINK, Scratch, Stamp, Uninterrupted, create_dir_all, is_symlink, keep_scratch, open_lock, remove,
-        remove_dir_all, remove_dir_if_empty, remove_own, remove_unfinished, symlinks, write,
+        remove_dir_if_empty, remove_own, remove_unfinished, symlinks, write,
     };
 }
 pub mod platform {

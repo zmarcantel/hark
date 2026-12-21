@@ -275,11 +275,6 @@ pub fn remove_dir_if_empty(path: &Path) {
     let _ = fs::remove_dir(path); // which fails unless it is
 }
 
-/// Take away a directory and all that's in it.
-pub fn remove_dir_all(path: &Path) -> io::Result<()> {
-    fs::remove_dir_all(path)
-}
-
 /// Take away a file of hark's own or of git's. A symlink goes itself, not what it leads to.
 pub fn remove_own(path: &Path) -> io::Result<()> {
     fs::remove_file(path)

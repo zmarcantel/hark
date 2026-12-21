@@ -175,6 +175,11 @@ fn from_below_the_top_the_plan_goes_at_the_top() {
 
 /// Answer each question as it comes: all that was said, and how it ended.
 fn guided(repo: &Repo, args: &[&str], answers: &[&str]) -> (i32, String) {
+    guided_while(repo, args, answers, || {})
+}
+
+/// The same, doing something while the last question waits for its answer.
+fn guided_while(repo: &Repo, args: &[&str], answers: &[&str], mut meanwhile: impl FnMut()) -> (i32, String) {
     let mut command = repo.in_terminal(&[&["init"], args].concat());
     command
         .env("NO_COLOR", "1")
@@ -189,6 +194,9 @@ fn guided(repo: &Repo, args: &[&str], answers: &[&str]) -> (i32, String) {
         if said.ends_with(b": ") || said.ends_with(b"] ") {
             match (answers.next(), &mut keys) {
                 (Some(answer), Some(keys)) => {
+                    if answers.len() == 0 {
+                        meanwhile();
+                    }
                     keys.write_all(format!("{answer}\n").as_bytes()).unwrap();
                     keys.flush().unwrap();
                 }
@@ -253,4 +261,60 @@ fn each_answer_is_taken_and_a_bad_one_asked_again() {
         code == 0 && said.contains("git doesn't know who you are yet; add yourself later with: hark people add --me"),
         "{said}"
     );
+}
+
+/// Another `init`, or a `git pull`, can bring a plan while this one waits for its answers.
+#[test]
+fn a_plan_made_while_it_asked_is_left_alone() {
+    let repo = bare(true);
+    let mut theirs = Vec::new();
+    let (code, said) = guided_while(&repo, &[], &["", "", "", "Mine"], || {
+        repo.run(&["init", "--prefix", "WQ", "--milestone", "Theirs"]).fine();
+        repo.write(".plan/README.md", "# What they wrote\n");
+        theirs = repo.files();
+    });
+    assert!(
+        code == 1 && said.contains("already exists and isn't empty"),
+        "{code}: {said}"
+    );
+    assert!(!theirs.is_empty());
+    assert_eq!(repo.files(), theirs);
+}
+
+#[test]
+fn of_several_at_once_one_makes_the_plan() {
+    let repo = bare(true);
+    let started: Vec<_> = ["WQ", "XY", "ZZ", "QQ", "WW", "YY"]
+        .into_iter()
+        .map(|prefix| {
+            let mut init = repo.hark(&["init", "--prefix", prefix, "--milestone", prefix]);
+            let init = init.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+            (prefix, init)
+        })
+        .collect();
+    let ended: Vec<(&str, Did)> = started
+        .into_iter()
+        .map(|(prefix, init)| (prefix, init.wait_with_output().unwrap().into()))
+        .collect();
+    let made: Vec<&str> = ended.iter().filter(|(_, did)| did.code == 0).map(|(p, _)| *p).collect();
+    assert_eq!(made.len(), 1, "{ended:?}");
+    let config = repo.read(".plan/config.yml");
+    assert!(
+        config.contains(&format!("id_prefix: {}\n", made.concat())),
+        "{config} {ended:?}"
+    );
+    repo.run(&["check"]).fine();
+    assert!(repo.run(&["list"]).out.contains(&format!("{}00001", made.concat())));
+}
+
+/// What can't be finished is taken away again: all that it made, and the directory only if that's new too.
+#[test]
+fn a_plan_that_fails_partway_leaves_nothing() {
+    let repo = bare(true);
+    let fails = ["init", "--milestone", "One\nTwo"];
+    repo.run(&fails).refused();
+    assert!(!repo.plan().exists());
+    fs::create_dir(repo.plan()).unwrap();
+    repo.run(&fails).refused();
+    assert_eq!(fs::read_dir(repo.plan()).unwrap().count(), 0);
 }

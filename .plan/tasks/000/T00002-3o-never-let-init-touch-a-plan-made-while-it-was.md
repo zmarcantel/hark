@@ -2,10 +2,12 @@
 id: T00002
 title: Never let init touch a plan made while it was asking
 kind: task
-status: todo
+status: done
 parent: T00001
 labels: [bug]
 assignees: [zach]
+started: 2026-12-21
+finished: 2026-12-21
 ---
 
 # T00002: Never let init touch a plan made while it was asking
