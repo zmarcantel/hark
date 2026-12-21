@@ -386,3 +386,41 @@ fn each_file_out_of_place_is_told() {
         ]
     );
 }
+
+/// A name that isn't UTF-8, which only some systems allow, is told of once, by check, and everything else passes
+/// over it: nothing shows it with a character that stands in for what couldn't be read.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_name_that_isnt_utf8_is_told_of_once() {
+    use std::{fs, os::unix::ffi::OsStrExt};
+    let repo = Repo::with_git();
+    let text = repo.read(&repo.task("T00001"));
+    let tasks = repo.path(".plan/tasks");
+    fs::write(
+        tasks
+            .join("000")
+            .join(std::ffi::OsStr::from_bytes(b"T00002-ab-caf\xe9.md")),
+        &text,
+    )
+    .unwrap();
+    fs::create_dir(tasks.join(std::ffi::OsStr::from_bytes(b"0\xff1"))).unwrap();
+    let told = told(&repo);
+    assert_eq!(
+        told.iter().filter(|t| t.contains("its name isn't UTF-8")).count(),
+        2,
+        "{told:?}"
+    );
+    assert!(
+        told.iter()
+            .any(|t| t == "error: tasks/000/T00002-ab-caf\\xe9.md: its name isn't UTF-8, so it isn't read; rename it")
+            && told.iter().any(|t| t.starts_with("error: tasks/0\\xff1: ")),
+        "{told:?}"
+    );
+    for args in [&["list"][..], &["next"], &["show", "T00001"], &["new", "Another"]] {
+        let did = repo.run(args);
+        assert!(
+            !did.out.contains('\u{FFFD}') && !did.err.contains('\u{FFFD}'),
+            "{args:?}: {did:?}"
+        );
+    }
+}

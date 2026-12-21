@@ -19,4 +19,6 @@ disallowed-methods = [
     { path = "tempfile::tempfile", reason = "write through hark_files, which refuses symlinks" },
     { path = "tempfile::Builder::new", reason = "write through hark_files, which refuses symlinks" },
     { path = "tempfile::NamedTempFile::new", reason = "write through hark_files, which refuses symlinks" },
+    # Where a process is belongs to all of it: its other threads, and whatever runs hark as a library.
+    { path = "std::env::set_current_dir", reason = "pass the directory to what needs it instead" },
 ]

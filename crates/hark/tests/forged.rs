@@ -351,6 +351,36 @@ fn a_graph_isnt_written_through_a_planted_symlink() {
     repo.run(&["graph", "-o", "outside/x.mmd"]).fine();
 }
 
+/// A symlink of the user's own, outside the repository, isn't written through either, and is called what it is.
+#[test]
+fn a_graph_onto_a_symlink_of_your_own_says_what_it_is() {
+    let repo = Repo::with_git();
+    repo.task("T00001");
+    let elsewhere = tempfile::tempdir().unwrap();
+    fs::write(elsewhere.path().join("real.mmd"), "mine").unwrap();
+    let link = elsewhere.path().join("link.mmd");
+    std::os::unix::fs::symlink(elsewhere.path().join("real.mmd"), &link).unwrap();
+    let did = repo.run(&["graph", "-o", link.to_str().unwrap()]).refused();
+    assert!(
+        did.err
+            .contains("link.mmd is a symlink, and nothing is written through one: name the file it leads to")
+            && !did.err.contains("in the repository")
+            && !did.err.contains("can't write"),
+        "{did:?}"
+    );
+    assert_eq!(fs::read_to_string(elsewhere.path().join("real.mmd")).unwrap(), "mine");
+    let real = elsewhere.path().join("real.mmd");
+    repo.run(&["graph", "-o", real.to_str().unwrap()]).fine();
+
+    // One in the repository is still that, and says so in a sentence of its own.
+    std::os::unix::fs::symlink(&real, repo.path("here.mmd")).unwrap();
+    let did = repo.run(&["graph", "-o", "here.mmd"]).refused();
+    assert!(
+        did.err.contains("here.mmd is a symlink in the repository") && !did.err.contains("can't write"),
+        "{did:?}"
+    );
+}
+
 #[test]
 fn a_repositorys_trailers_cant_be_those_that_name_people() {
     let repo = Repo::with_git();

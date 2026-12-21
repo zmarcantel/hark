@@ -702,7 +702,7 @@ pub(crate) fn highest(top: &Path, plan_dir: &str, ids: &Ids, here: u64) -> u64 {
             .into_iter()
             .flatten()
             .flatten()
-            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter_map(|e| e.file_name().into_string().ok()) // check tells of the others
             .collect()
     };
     let others = ask(&["worktree", "list", "--porcelain"]);

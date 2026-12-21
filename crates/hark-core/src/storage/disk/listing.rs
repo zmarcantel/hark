@@ -63,17 +63,36 @@ pub(super) fn list(root: &Path, ids: &Ids, stamps: bool) -> Listed {
     out
 }
 
+/// What's said of a name that isn't text, here and nowhere else: everything else passes over it.
+const NOT_UTF8: &str = "its name isn't UTF-8, so it isn't read; rename it";
+
+/// A name that isn't text, as its bytes, with those that aren't printable ASCII written as `\xe9`: so it can be
+/// found, which a stand-in character can't.
+fn escaped(name: &std::ffi::OsStr) -> String {
+    name.as_encoded_bytes().escape_ascii().to_string()
+}
+
 fn list_bucket(root: &Path, top: &str, bucket: &fs::DirEntry, ids: &Ids, stamps: bool) -> Listed {
     let now = SystemTime::now(); // before looking at any: a change after that is too new to trust
     let mut out = Listed {
         tasks: Vec::new(),
         files: Files::default(),
     };
+    if bucket.file_name().to_str().is_none() {
+        out.files
+            .stray(format!("{top}/{}", escaped(&bucket.file_name())), NOT_UTF8.to_owned());
+        return out;
+    }
     let place = format!("{top}/{}", bucket.file_name().to_string_lossy());
     match bucket.file_type() {
         Ok(t) if t.is_symlink() => out.files.symlink(place),
         Ok(t) if t.is_dir() && !place.contains("/.") => {
             for entry in entries(&mut out.files, root, &place) {
+                if entry.file_name().to_str().is_none() {
+                    out.files
+                        .stray(format!("{place}/{}", escaped(&entry.file_name())), NOT_UTF8.to_owned());
+                    continue;
+                }
                 let inside = format!("{place}/{}", entry.file_name().to_string_lossy());
                 match entry.file_type() {
                     Ok(t) if t.is_symlink() => out.files.symlink(inside),
@@ -100,4 +119,20 @@ fn list_bucket(root: &Path, top: &str, bucket: &fs::DirEntry, ids: &Ids, stamps:
         }
     }
     out
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+    use super::escaped;
+
+    #[test]
+    fn a_name_that_isnt_text_is_shown_as_its_bytes() {
+        assert_eq!(
+            escaped(OsStr::from_bytes(b"T00002-ab-caf\xe9.md")),
+            "T00002-ab-caf\\xe9.md"
+        );
+        assert_eq!(escaped(OsStr::from_bytes(b"0\xff1")), "0\\xff1");
+    }
 }

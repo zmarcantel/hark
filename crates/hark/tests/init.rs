@@ -318,3 +318,20 @@ fn a_plan_that_fails_partway_leaves_nothing() {
     repo.run(&fails).refused();
     assert_eq!(fs::read_dir(repo.plan()).unwrap().count(), 0);
 }
+
+/// The hooks go in the repository that the plan is in, from wherever init was run, and work there.
+#[test]
+fn hooks_go_in_the_plans_repository_from_anywhere() {
+    let repo = bare(true);
+    fs::create_dir_all(repo.path("src/deep")).unwrap();
+    let mut hark = repo.hark(&["--dir", "../../.plan", "init", "--yes", "--prefix", "T", "--hooks"]);
+    let did: Did = hark.current_dir(repo.path("src/deep")).output().unwrap().into();
+    assert!(did.out.contains("commit trailers now update the plan"), "{did:?}");
+    assert!(repo.path(".git/hooks/commit-msg").exists(), "{did:?}");
+    assert!(!repo.path("src/deep/.git").exists() && !repo.path("src/deep/.plan").exists());
+    let new = repo.run(&["new", "First", "--ids"]).fine();
+    assert_eq!(new.out.trim(), "T00001");
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-qm", "First\n\nFixes: T00001"]);
+    assert!(repo.run(&["show", "T00001"]).fine().out.contains("task, done"));
+}

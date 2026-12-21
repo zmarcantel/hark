@@ -410,14 +410,7 @@ fn make(
     done.push("  README.md: the index, for the reasoning behind the order".to_owned());
     if choices.hooks {
         // They go in the repository the plan is in, wherever this was run.
-        let here = env::current_dir();
-        let installed = env::set_current_dir(around(root))
-            .map_err(|e| e.to_string())
-            .and_then(|()| hooks::install(std::path::Path::new(".")).map_err(|e| e.to_string()));
-        if let Ok(here) = here {
-            let _ = env::set_current_dir(here);
-        }
-        match installed {
+        match hooks::install(&around(root)).map_err(|e| e.to_string()) {
             Err(why) => done.push(format!("  git hooks: NOT installed: {why}")),
             Ok(installed) => {
                 let left_out: Vec<_> = installed

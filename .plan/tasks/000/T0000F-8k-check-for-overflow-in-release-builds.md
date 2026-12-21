@@ -2,9 +2,10 @@
 id: T0000F
 title: Check for overflow in release builds
 kind: task
-status: todo
+status: done
 parent: T0000B
 assignees: [zach]
+finished: 2026-12-21
 ---
 
 # T0000F: Check for overflow in release builds

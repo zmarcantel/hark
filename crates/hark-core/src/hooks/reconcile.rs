@@ -413,10 +413,13 @@ impl Hook<'_> {
     fn places_on_disk(&self) -> Vec<String> {
         let mut out = Vec::new();
         for top in [TASKS, ARCHIVE] {
+            // A name that isn't UTF-8 is check's to tell of, and passed over here.
             for bucket in fs::read_dir(self.root.join(top)).into_iter().flatten().flatten() {
                 let files = fs::read_dir(bucket.path()).into_iter().flatten().flatten();
-                let bucket = bucket.file_name().to_string_lossy().into_owned();
-                out.extend(files.map(|f| format!("{top}/{bucket}/{}", f.file_name().to_string_lossy())));
+                let Ok(bucket) = bucket.file_name().into_string() else {
+                    continue;
+                };
+                out.extend(files.filter_map(|f| Some(format!("{top}/{bucket}/{}", f.file_name().into_string().ok()?))));
             }
         }
         out

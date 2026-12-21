@@ -440,7 +440,12 @@ pub(super) fn graph(c: &mut Context, args: &GraphArgs) -> Result<Outcome> {
     let around = git::toplevel(&here).unwrap_or(here);
     files::check_no_symlink(&around, output).map_err(|e| CliError::Said(e.to_string()))?;
     let top = git::toplevel(&plan.root).unwrap_or_else(|_| plan.root.clone());
-    files::write_output(&top, output, &data).map_err(|e| CliError::Said(format!("can't write {e}")))?;
+    files::write_output(&top, output, &data).map_err(|e| {
+        CliError::Said(match e {
+            files::FileError::Io { .. } => format!("can't write {e}"),
+            refused => refused.to_string(), // which says what it is, and why
+        })
+    })?;
     c.out.text(format!("wrote {}: {size}, {word}{how}", output.display()))?;
     Ok(Outcome::Fine)
 }

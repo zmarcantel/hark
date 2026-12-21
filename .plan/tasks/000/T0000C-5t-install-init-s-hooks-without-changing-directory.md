@@ -2,10 +2,11 @@
 id: T0000C
 title: Install init's hooks without changing directory
 kind: task
-status: todo
+status: done
 parent: T0000B
 labels: [bug]
 assignees: [zach]
+finished: 2026-12-21
 ---
 
 # T0000C: Install init's hooks without changing directory

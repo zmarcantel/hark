@@ -1,2 +1,6 @@
 # This crate is what writes to a disk, so the functions that do, which the workspace's clippy.toml disallows,
 # are only allowed here. It takes the place of that one: clippy reads the nearest.
+disallowed-methods = [
+    # Where a process is belongs to all of it: its other threads, and whatever runs hark as a library.
+    { path = "std::env::set_current_dir", reason = "pass the directory to what needs it instead" },
+]

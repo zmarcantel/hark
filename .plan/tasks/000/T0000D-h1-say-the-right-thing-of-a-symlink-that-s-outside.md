@@ -2,10 +2,11 @@
 id: T0000D
 title: Say the right thing of a symlink that's outside the repository
 kind: task
-status: todo
+status: done
 parent: T0000B
 labels: [bug]
 assignees: [zach]
+finished: 2026-12-21
 ---
 
 # T0000D: Say the right thing of a symlink that's outside the repository

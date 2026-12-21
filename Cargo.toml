@@ -52,3 +52,6 @@ unimplemented = "deny"
 lto = "fat"
 codegen-units = 1
 strip = true
+# An overflow is a bug, and stops the program, as it does in the tests, rather than giving a wrong number. Measured
+# with `just bench`, in each order: any cost is under the noise of a run.
+overflow-checks = true

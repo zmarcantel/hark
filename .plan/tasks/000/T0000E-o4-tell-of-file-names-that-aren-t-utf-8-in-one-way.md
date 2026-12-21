@@ -2,10 +2,11 @@
 id: T0000E
 title: Tell of file names that aren't UTF-8 in one way
 kind: task
-status: todo
+status: done
 parent: T0000B
 labels: [bug]
 assignees: [zach]
+finished: 2026-12-21
 ---
 
 # T0000E: Tell of file names that aren't UTF-8 in one way

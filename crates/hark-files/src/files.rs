@@ -35,6 +35,8 @@ pub enum FileError {
     Linked(PathBuf),
     #[error("{0} is a symlink in the repository, and it could lead anywhere, so nothing is written through it")]
     Leads(PathBuf),
+    #[error("{0} is a symlink, and nothing is written through one: name the file it leads to")]
+    Points(PathBuf),
     #[error("{0} isn't in the plan")]
     Outside(PathBuf),
     #[error("{0} {NOT_PLAIN}")]
@@ -212,7 +214,13 @@ pub fn write_output(top: &Path, path: &Path, data: &[u8]) -> Result<(), FileErro
     match fs::metadata(path) {
         // A terminal, a pipe: there's nothing to replace, and it's to stay.
         Ok(found) if !found.is_file() && !found.is_dir() => fs::write(path, data).map_err(failed),
-        _ if is_symlink(path) => Err(FileError::Leads(path.to_owned())),
+        // Even one of the user's own, which could lead anywhere they meant: a file of theirs is replaced, not
+        // written into.
+        _ if is_symlink(path) => Err(if in_repository(top, path) {
+            FileError::Leads(path.to_owned())
+        } else {
+            FileError::Points(path.to_owned())
+        }),
         _ => replace(
             path.parent()
                 .filter(|d| !d.as_os_str().is_empty())
@@ -222,6 +230,18 @@ pub fn write_output(top: &Path, path: &Path, data: &[u8]) -> Result<(), FileErro
             true,
         )
         .map_err(failed),
+    }
+}
+
+/// Whether `path` is in the repository at `top`, by where its directory really is.
+fn in_repository(top: &Path, path: &Path) -> bool {
+    let directory = path
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    match (fs::canonicalize(top), fs::canonicalize(directory)) {
+        (Ok(top), Ok(directory)) => directory.starts_with(top),
+        _ => true, // what can't be told is taken as the more careful of the two
     }
 }
 

@@ -78,3 +78,15 @@ fn an_allowance_is_found_wherever_it_is() {
     assert_eq!(found.len(), 5, "{found:?}");
     assert!(!found.iter().any(|l| l.contains("allow(y)")), "{found:?}");
 }
+
+/// The program people install stops at an overflow, as the tests do, rather than going on with a wrong number.
+#[test]
+fn a_release_checks_for_overflow() {
+    let manifest = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml")).unwrap();
+    let release = manifest.split("[profile.release]").nth(1).unwrap_or_default();
+    let release = release.split("\n[").next().unwrap_or_default();
+    assert!(
+        release.lines().any(|l| l.trim() == "overflow-checks = true"),
+        "{release}"
+    );
+}
