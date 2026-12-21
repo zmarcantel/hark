@@ -2,11 +2,12 @@
 id: T00003
 title: Pass every test on GitHub
 kind: task
-status: in-progress
+status: done
 parent: T00001
 labels: [ci]
 assignees: [zach]
 started: 2026-12-21
+finished: 2026-12-21
 ---
 
 # T00003: Pass every test on GitHub
