@@ -1,5 +1,6 @@
 ---
 name: hark
+license: FSL-1.1-MIT, in LICENSE.md
 description: hark, the repository's task tracker. It is one Markdown file per task, milestone, or decision under .plan/tasks/ (ids like T00042, sharded into buckets such as .plan/tasks/000/), with a prose index in .plan/README.md. Use this skill whenever work touches the plan, even if the user doesn't say "plan" or "hark". That includes deciding or asking what to work on next, starting or finishing a task, adding, splitting, dropping, or reordering work, recording a dependency between pieces of work, deferring or settling a decision, or editing any file under .plan/. Also use it when someone mentions a task id or a milestone. It applies to repositories that have a .plan/ directory, or when the user asks to start one.
 ---
 

@@ -8,6 +8,7 @@
     {
       "name": "hark",
       "source": "./",
+      "license": "FSL-1.1-MIT",
       "description": "Plan work as Markdown files under .plan/: what's next, what's blocked, what's due, kept checked."
     }
   ]
