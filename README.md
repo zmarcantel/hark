@@ -311,3 +311,4 @@ Settings → Privacy & Security → Developer Tools, and keep Spotlight out of `
 hark is released under the [Functional Source License, Version 1.1, MIT Future License](LICENSE.md) (FSL-1.1-MIT).
 You may use, change, and share it for any purpose, at work included, except to offer a product or service that
 competes with hark. Two years after each version is released, that version becomes available under the MIT license.
+The libraries it's built from have licenses of their own, in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md).

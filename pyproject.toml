@@ -11,7 +11,7 @@ dynamic = ["version"]
 description = "A project's plan in its repository, as Markdown files that people and agents read, check, and change"
 readme = "README.md"
 license = "FSL-1.1-MIT"
-license-files = ["LICENSE.md"]
+license-files = ["LICENSE.md", "THIRD-PARTY-LICENSES.md"]
 requires-python = ">=3.8"
 keywords = ["planning", "tasks", "markdown", "git", "project-management"]
 classifiers = [
@@ -34,4 +34,7 @@ bindings = "bin"
 manifest-path = "crates/hark/Cargo.toml"
 strip = true
 # Only what the wheel's program is built from; the rest of the repository stays out of the sdist.
-include = [{ path = "LICENSE.md", format = "sdist" }]
+include = [
+    { path = "LICENSE.md", format = "sdist" },
+    { path = "THIRD-PARTY-LICENSES.md", format = "sdist" },
+]

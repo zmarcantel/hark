@@ -1,0 +1,36 @@
+#!/bin/sh
+# Write THIRD-PARTY-LICENSES.md: every library that the `hark` program is built from, on any of its systems, and the
+# license it's shared under, from Cargo.lock and the crates themselves. The wheels carry it. about.toml says which
+# licenses may be in it: one that isn't is an error.
+#
+#   scripts/notices            # write it
+#   scripts/notices --check    # an error if it isn't what it would be: what CI runs
+#
+# Needs cargo-about at this version, which CI installs:
+#
+#   cargo install cargo-about@0.9.3 --locked --features cli
+set -eu
+cd "$(dirname "$0")/.."
+
+VERSION=0.9.3
+FILE=THIRD-PARTY-LICENSES.md
+
+case "$(cargo about --version 2>/dev/null)" in
+  "cargo-about $VERSION") ;;
+  *) echo "needs cargo-about $VERSION: cargo install cargo-about@$VERSION --locked --features cli" >&2; exit 1 ;;
+esac
+
+made=$(mktemp)
+trap 'rm -f "$made"' EXIT
+cargo fetch --locked --quiet
+cargo about generate --frozen --fail --manifest-path crates/hark/Cargo.toml scripts/notices.hbs --output-file "$made"
+
+case "${1:-}" in
+  "") cp "$made" "$FILE" ;;
+  --check)
+    if ! diff -u "$FILE" "$made"; then
+      echo "$FILE isn't what the libraries say now: run scripts/notices, and commit what it writes" >&2
+      exit 1
+    fi ;;
+  *) echo "usage: scripts/notices [--check]" >&2; exit 2 ;;
+esac

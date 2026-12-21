@@ -30,6 +30,18 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+  notices:
+    # The wheels carry THIRD-PARTY-LICENSES.md: it has to be up to date, and every license in it one that's allowed.
+    name: The notices are up to date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - run: scripts/notices --check
+
   test:
     name: Tests, ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -138,3 +150,5 @@ jobs:
           hark new "Try hark"
           hark check
           hark next
+      - name: It carries the licenses
+        run: unzip -l dist/*.whl | grep -E 'licenses/(LICENSE|THIRD-PARTY-LICENSES)\.md' | wc -l | grep -qx 2

@@ -1,0 +1,20 @@
+# Third-party licenses
+
+The `hark` program is built from these libraries, which their authors share under these licenses. hark's own is in
+LICENSE.md. Made by scripts/notices from Cargo.lock: don't change it by hand.
+
+{{#each licenses}}
+{{#unless (eq id "FSL-1.1-MIT")}}
+## {{name}}
+
+Used by:
+{{#each used_by}}
+- [{{crate.name}} {{crate.version}}]({{#if crate.repository}}{{crate.repository}}{{else}}https://crates.io/crates/{{crate.name}}{{/if}})
+{{/each}}
+
+```
+{{{text}}}
+```
+
+{{/unless}}
+{{/each}}

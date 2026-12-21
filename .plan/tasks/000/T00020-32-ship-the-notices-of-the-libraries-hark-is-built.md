@@ -2,10 +2,12 @@
 id: T00020
 title: Ship the notices of the libraries hark is built from
 kind: task
-status: todo
+status: done
 parent: T00001
 labels: [release]
 assignees: [zach]
+started: 2026-12-21
+finished: 2026-12-21
 ---
 
 # T00020: Ship the notices of the libraries hark is built from

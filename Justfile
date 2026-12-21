@@ -37,6 +37,10 @@ fmt:
 ## releasing: see .github/workflows/release.yml
 ##------------------------------------------------------------------------------
 
+# Write THIRD-PARTY-LICENSES.md again, after a dependency changes: needs cargo-about, as scripts/notices says.
+notices:
+    scripts/notices
+
 # Set the version everywhere it's written, as in `just version 0.2.0`.
 version new:
     scripts/set-version {{ new }}

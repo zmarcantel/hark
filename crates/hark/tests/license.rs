@@ -40,11 +40,39 @@ fn everything_that_names_the_license_names_the_same_one() {
     for (place, says) in [
         ("Cargo.toml", format!("license = \"{NAME}\"")),
         ("pyproject.toml", format!("license = \"{NAME}\"")),
-        ("pyproject.toml", "license-files = [\"LICENSE.md\"]".to_owned()),
+        (
+            "pyproject.toml",
+            "license-files = [\"LICENSE.md\", \"THIRD-PARTY-LICENSES.md\"]".to_owned(),
+        ),
         (".claude-plugin/plugin.json", format!("\"license\": \"{NAME}\"")),
         (".claude-plugin/marketplace.json", format!("\"license\": \"{NAME}\"")),
         ("skills/hark/SKILL.md", format!("license: {NAME}")),
     ] {
         assert!(read(place).contains(&says), "{place} doesn't say {says}");
     }
+}
+
+/// The notices are of every system that hark is built for.
+#[test]
+fn the_notices_are_of_every_target() {
+    let about = read("about.toml");
+    let targets = read("scripts/targets");
+    // The lines that list them: linux="…", mac="…" and windows="…".
+    let named: Vec<&str> = targets
+        .lines()
+        .filter_map(|l| ["linux=", "mac=", "windows="].iter().find_map(|n| l.strip_prefix(n)))
+        .flat_map(|l| l.split('"').nth(1).unwrap_or_default().split_whitespace())
+        .collect();
+    assert_eq!(named.len(), 6, "{named:?}");
+    for target in named {
+        assert!(
+            about.contains(&format!("\"{target}\"")),
+            "about.toml leaves out {target}"
+        );
+    }
+    let notices = read("THIRD-PARTY-LICENSES.md");
+    assert!(
+        notices.starts_with("# Third-party licenses") && notices.contains("ratatui"),
+        "{notices:.200}"
+    );
 }
