@@ -4,8 +4,6 @@
 //! `App` is all of it but the terminal: it's given keys and draws into a buffer, which is how the tests
 //! use it. `run` gives it a terminal.
 
-#![cfg_attr(test, allow(clippy::disallowed_methods))] // what a test writes is its own
-
 mod acts;
 mod body;
 mod canvas;

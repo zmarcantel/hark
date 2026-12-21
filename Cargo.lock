@@ -540,22 +540,32 @@ name = "hark-tasks-core"
 version = "0.1.0"
 dependencies = [
  "criterion",
+ "hark-tasks-files",
  "jiff",
  "notify",
  "postcard",
  "pulldown-cmark",
  "rayon",
- "rustix",
  "saphyr-parser",
  "serde",
  "serde_json",
- "signal-hook",
  "similar",
  "strum",
  "tempfile",
  "thiserror",
  "unicode-normalization",
  "unicode-width",
+]
+
+[[package]]
+name = "hark-tasks-files"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "serde",
+ "signal-hook",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -1640,6 +1650,7 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "hark-tasks-core",
+ "hark-tasks-files",
  "hark-tasks-tui",
  "ratatui",
 ]

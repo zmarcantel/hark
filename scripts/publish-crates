@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-CRATES="hark-tasks-core hark-tasks-cli hark-tasks-tui hark-tasks"
+CRATES="hark-tasks-files hark-tasks-core hark-tasks-cli hark-tasks-tui hark-tasks"
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
 
 if [ "${1:-}" = --dry-run ]; then

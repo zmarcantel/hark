@@ -37,19 +37,10 @@
 //! Change::default().files;
 //! ```
 
-#![cfg_attr(test, allow(clippy::disallowed_methods))] // what a test writes is its own
-
-/// What the program is called: its command, its directory in `.git/`, its settings files, its variables
-/// and its git hooks. The only place that says so. `name!()` is for building other constants.
+/// What the program is called.
 pub const NAME: &str = name!();
-
 #[doc(hidden)]
-#[macro_export]
-macro_rules! name {
-    () => {
-        "hark"
-    };
-}
+pub use hark_files::name;
 
 /// An environment variable of the program's own.
 #[doc(hidden)]

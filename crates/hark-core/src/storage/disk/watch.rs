@@ -67,7 +67,7 @@ pub(super) fn watch(root: &Path, to: &Sender<String>, told_if_can: bool) -> Opti
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::disallowed_methods, clippy::unwrap_used)]
 mod tests {
     use notify::event::{AccessKind, AccessMode, CreateKind, DataChange, Flag, RemoveKind};
 

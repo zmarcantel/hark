@@ -85,13 +85,10 @@ struct Chart<'c> {
 
 /// Whole columns from a length that's never negative.
 fn whole(n: f64) -> usize {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let n = n.max(0.0) as usize;
-    n
+    n.max(0.0) as usize
 }
 
 impl Chart<'_> {
-    #[allow(clippy::cast_precision_loss)]
     fn columns(&self, hours: f64) -> f64 {
         self.schedule.week.days_in(Hours(hours)) * self.zoom as f64
     }

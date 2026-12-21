@@ -145,7 +145,7 @@ pub(super) fn undo(root: &Path) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::disallowed_methods, clippy::unwrap_used)]
     use super::*;
     use crate::{change::FileChange, format::place::Place};
 

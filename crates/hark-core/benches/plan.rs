@@ -1,17 +1,9 @@
 //! How long the work at the heart of every command takes, on plans of 1,000 and 10,000 items:
 //! `cargo bench --package hark-tasks-core`, or `just bench`. Each plan is made up in a temporary directory,
 //! with milestones over tasks, requirements between them, labels, and bodies with links.
-#![allow(
-    clippy::disallowed_methods,
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
+use std::{error::Error, hint::black_box, io, path::Path, sync::Arc};
 
-use std::{fmt::Write as _, fs, hint::black_box, path::Path, sync::Arc};
-
-use criterion::{BatchSize, BenchmarkId, Criterion, criterion_group, criterion_main};
+use criterion::{BatchSize, BenchmarkId, Criterion};
 use hark_core::{
     change::three_way::{Marks, merge},
     config::Env,
@@ -21,6 +13,7 @@ use hark_core::{
         query::Query,
         search::{In, Words},
     },
+    storage::files,
 };
 use tempfile::TempDir;
 
@@ -31,57 +24,53 @@ const WORDS: [&str; 12] = [
     "feed",
 ];
 
+/// The one at `n`, starting over after the last.
+fn pick(from: &[&'static str], n: usize) -> &'static str {
+    from.iter()
+        .cycle()
+        .nth(n % from.len().max(1))
+        .copied()
+        .unwrap_or_default()
+}
+
 /// The text of item `n` (from 1): every tenth a milestone over the nine after it, and each task but the
 /// first under a milestone requiring the one before it.
 fn item(n: usize) -> (String, String) {
     let id = format!("T{n:05X}");
     let milestone = n % 10 == 1;
-    let title = format!("{} {} {n}", WORDS[n % WORDS.len()], WORDS[(n * 7) % WORDS.len()]);
+    let title = format!("{} {} {n}", pick(&WORDS, n), pick(&WORDS, n * 7));
     let mut front = format!("id: {id}\ntitle: {title}\n");
     if milestone {
         front.push_str("kind: milestone\nstatus: todo\n");
     } else {
         let parent = n - (n - 1) % 10;
-        let status = ["todo", "todo", "in-progress", "done"][n % 4];
-        write!(front, "kind: task\nstatus: {status}\nparent: T{parent:05X}\n").unwrap();
+        let status = pick(&["todo", "todo", "in-progress", "done"], n);
+        front += &format!("kind: task\nstatus: {status}\nparent: T{parent:05X}\n");
         if n % 10 > 2 {
-            writeln!(front, "requires: [T{:05X}]", n - 1).unwrap();
+            front += &format!("requires: [T{:05X}]\n", n - 1);
         }
-        write!(
-            front,
-            "labels: [{}]\nestimate: {{total: {}d}}\n",
-            LABELS[n % LABELS.len()],
-            n % 5 + 1
-        )
-        .unwrap();
+        front += &format!("labels: [{}]\nestimate: {{total: {}d}}\n", pick(&LABELS, n), n % 5 + 1);
     }
     let mut body = format!("# {id}: {title}\n\n");
     for line in 0..6 {
-        let words: Vec<&str> = (0..14).map(|w| WORDS[(n + line * 3 + w) % WORDS.len()]).collect();
-        writeln!(body, "{}.", words.join(" ")).unwrap();
+        let words: Vec<&str> = (0..14).map(|w| pick(&WORDS, n + line * 3 + w)).collect();
+        body += &format!("{}.\n", words.join(" "));
     }
     if !milestone && n % 10 > 2 {
-        write!(
-            body,
-            "\n## Links\n\n- Requires: [T{0:05X}: before](T{0:05X}-x.md)\n",
-            n - 1
-        )
-        .unwrap();
+        body += &format!("\n## Links\n\n- Requires: [T{0:05X}: before](T{0:05X}-x.md)\n", n - 1);
     }
     let place = format!("tasks/{:03X}/{id}-x.md", n >> 8);
     (place, format!("---\n{front}---\n\n{body}"))
 }
 
-fn made(size: usize) -> TempDir {
-    let dir = TempDir::new().unwrap();
+fn made(size: usize) -> io::Result<TempDir> {
+    let dir = TempDir::new()?;
     let plan = dir.path().join(".plan");
     for n in 1..=size {
         let (place, text) = item(n);
-        let path = plan.join(place);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, text).unwrap();
+        files::write_own(&plan.join(place), text.as_bytes())?;
     }
-    dir
+    Ok(dir)
 }
 
 fn env() -> Arc<Env> {
@@ -96,10 +85,10 @@ fn load(root: &Path, env: &Arc<Env>) -> Plan {
     Plan::load(&root.join(".plan"), env)
 }
 
-fn plans(c: &mut Criterion) {
+fn plans(c: &mut Criterion) -> Result<(), Box<dyn Error>> {
     let env = env();
     for size in SIZES {
-        let dir = made(size);
+        let dir = made(size)?;
         let plan = load(dir.path(), &env);
         assert_eq!(plan.len(), size);
         let mut group = c.benchmark_group(format!("{size} items"));
@@ -112,7 +101,7 @@ fn plans(c: &mut Criterion) {
         group.bench_function("next", |b| {
             b.iter(|| black_box(plan.work_lists(Some("ana")).ready.len()))
         });
-        let query: Query = "label:net is:open -is:blocked".parse().unwrap();
+        let query: Query = "label:net is:open -is:blocked".parse()?;
         group.bench_function("query", |b| {
             b.iter(|| {
                 let matcher = query.matcher(&plan);
@@ -128,12 +117,13 @@ fn plans(c: &mut Criterion) {
         });
         group.finish();
     }
+    Ok(())
 }
 
-fn files(c: &mut Criterion) {
+fn texts(c: &mut Criterion) {
     let (_, text) = item(23);
     c.bench_function("parse one item", |b| {
-        b.iter(|| black_box(parse::split(black_box(&text)).unwrap()))
+        b.iter(|| black_box(parse::split(black_box(&text)).is_ok()))
     });
 
     // Two people's changes to one long item, in different places.
@@ -158,12 +148,17 @@ fn files(c: &mut Criterion) {
     group.bench_function("load, made anew", |b| {
         b.iter_batched(
             || made(1_000),
-            |dir| black_box(load(dir.path(), &env).len()),
+            |dir| black_box(dir.map(|d| load(d.path(), &env).len())),
             BatchSize::PerIteration,
         )
     });
     group.finish();
 }
 
-criterion_group!(benches, plans, files);
-criterion_main!(benches);
+fn main() -> Result<(), Box<dyn Error>> {
+    let mut c = Criterion::default().configure_from_args();
+    plans(&mut c)?;
+    texts(&mut c);
+    c.final_summary();
+    Ok(())
+}

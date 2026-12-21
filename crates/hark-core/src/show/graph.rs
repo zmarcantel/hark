@@ -148,7 +148,7 @@ pub(crate) enum Look {
     Outside,
 }
 
-words!(Look);
+words!(Look: ALL, WORDS);
 
 impl Look {
     /// Mermaid class names can't hold a hyphen.

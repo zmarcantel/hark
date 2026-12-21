@@ -9,14 +9,30 @@
 //! working something out twice.
 
 mod disk;
-pub mod files;
 pub(crate) mod lock;
 #[cfg(test)]
 mod memory;
-pub mod platform;
-pub mod programs;
 #[cfg(test)]
 mod tests;
+
+/// Writing to a disk. What takes a plan's lock and its journal to do right is for this crate alone.
+pub mod files {
+    pub use hark_files::files::{
+        FileError, check_no_symlink, create_new, read, stops_on_signals_itself, write_output, write_own,
+    };
+    pub(crate) use hark_files::files::{
+        PASSING, SYMLINK, Scratch, Stamp, Uninterrupted, create_dir_all, is_symlink, keep_scratch, open_lock, remove,
+        remove_dir_all, remove_dir_if_empty, remove_own, remove_unfinished, symlinks, write,
+    };
+}
+pub mod platform {
+    pub use hark_files::platform::{STOPS, browse, names, settle};
+    pub(crate) use hark_files::platform::{make_runnable, open_directory, runnable, trace};
+}
+pub mod programs {
+    pub(crate) use hark_files::programs::on_path;
+    pub use hark_files::programs::{command, found};
+}
 
 use std::{
     any::Any,

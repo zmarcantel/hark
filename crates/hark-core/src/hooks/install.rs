@@ -35,7 +35,7 @@ enum Kind {
     PrePush,
 }
 
-words!(Kind);
+words!(Kind: ALL);
 
 impl Kind {
     fn name(self) -> &'static str {

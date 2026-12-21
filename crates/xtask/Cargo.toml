@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 hark-core.workspace = true
+hark-files.workspace = true
 hark-tui.workspace = true
 ratatui.workspace = true
 

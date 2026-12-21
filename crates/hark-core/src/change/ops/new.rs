@@ -115,7 +115,7 @@ enum Field {
     Assignees,
     Body,
 }
-words!(Field);
+words!(Field: WORDS, parse);
 
 fn draft(value: serde_json::Value) -> std::result::Result<NewItem, String> {
     let serde_json::Value::Object(fields) = value else {

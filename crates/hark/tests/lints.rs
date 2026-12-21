@@ -1,0 +1,80 @@
+//! The lints are denied for a reason, so only tests may say otherwise.
+#![allow(clippy::unwrap_used)]
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+fn sources(directory: &Path, out: &mut Vec<PathBuf>) {
+    for entry in fs::read_dir(directory).unwrap().map(|e| e.unwrap().path()) {
+        if entry.is_dir() {
+            sources(&entry, out);
+        } else if entry.extension().is_some_and(|e| e == "rs") {
+            out.push(entry);
+        }
+    }
+}
+
+/// The lines that allow a lint, or expect it, but in what's compiled only for tests: from a `#[cfg(test)]` to the
+/// `}` or `;` that ends what it's on, which is as far in as it is.
+fn allowances(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut lines = text.lines();
+    while let Some(line) = lines.next() {
+        let code = line.trim_start();
+        let margin = line.strip_suffix(code).unwrap();
+        if code == "#[cfg(test)]" {
+            let ends = |l: &&str| {
+                l.strip_prefix(margin)
+                    .is_some_and(|l| l.starts_with('}') || !l.starts_with([' ', '#', '/']) && l.ends_with([';', '}']))
+            };
+            lines.by_ref().find(ends);
+        } else if !code.starts_with("//") && ["allow(", "expect("].iter().any(|a| in_attribute(code, a)) {
+            out.push(line);
+        }
+    }
+    out
+}
+
+/// Whether a line has this in an attribute: `#[allow(`, `#![allow(`, or after a condition.
+fn in_attribute(code: &str, what: &str) -> bool {
+    (code.starts_with("#[") || code.starts_with("#![") || code.starts_with(what)) && code.contains(what)
+}
+
+#[test]
+fn only_tests_allow_what_the_lints_deny() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let mut files = Vec::new();
+    for package in fs::read_dir(crates).unwrap().map(|e| e.unwrap().path()) {
+        for part in ["src", "benches"].map(|p| package.join(p)) {
+            if part.is_dir() {
+                sources(&part, &mut files);
+            }
+        }
+    }
+    assert!(files.len() > 50, "{files:?}");
+    // The one file that's a test module of its own, as the `mod` that names it says.
+    files.retain(|f| !f.ends_with("hark-core/src/storage/tests.rs"));
+    // The tests' screen, which xtask draws with too.
+    files.push(crates.join("hark/tests/common/screen.rs"));
+    let mut found = Vec::new();
+    for file in files {
+        let text = fs::read_to_string(&file).unwrap();
+        found.extend(
+            allowances(&text)
+                .into_iter()
+                .map(|l| format!("{}: {l}", file.display())),
+        );
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+#[test]
+fn an_allowance_is_found_wherever_it_is() {
+    let shipped = "#![allow(clippy::panic)]\n#![cfg_attr(test, allow(dead_code))]\n#[cfg(test)]\nmod a;\n#[expect(x)]\n\
+                   #[cfg(test)]\nmod tests {\n    #![allow(y)]\n}\n    #[allow(z)]\n#![\nallow(w)]\n// #[allow(v)]\n";
+    let found = allowances(shipped);
+    assert_eq!(found.len(), 5, "{found:?}");
+    assert!(!found.iter().any(|l| l.contains("allow(y)")), "{found:?}");
+}

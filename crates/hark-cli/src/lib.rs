@@ -2,8 +2,6 @@
 //!
 //! The terminal UI isn't a part of this: `main` is given the way to open it, so that neither needs the other.
 
-#![cfg_attr(test, allow(clippy::disallowed_methods))] // what a test writes is its own
-
 mod about;
 mod args;
 mod branch;

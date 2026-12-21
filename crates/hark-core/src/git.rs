@@ -205,7 +205,7 @@ pub(crate) fn cache_dir_and(top: &Path, commit: &str) -> Result<(PathBuf, String
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::disallowed_methods, clippy::unwrap_used)]
     use std::fs;
 
     use super::*;

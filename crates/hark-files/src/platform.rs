@@ -8,7 +8,7 @@ pub use windows::*;
 
 /// What a file's last change left on it, besides its time and size. Zeroes where there's no telling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Trace {
+pub struct Trace {
     /// When anything about the file last changed, in ns since 1970: unlike the time it was written,
     /// nobody can set it.
     pub changed: i128,
@@ -38,7 +38,7 @@ mod unix {
 
     use super::Trace;
 
-    pub(crate) fn trace(found: &Metadata) -> Trace {
+    pub fn trace(found: &Metadata) -> Trace {
         Trace {
             changed: i128::from(found.ctime()) * 1_000_000_000 + i128::from(found.ctime_nsec()),
             inode: found.ino(),
@@ -46,11 +46,11 @@ mod unix {
     }
 
     /// What a new file may be done with: what the umask leaves of everything but running it.
-    pub(crate) fn new_file_permissions() -> Option<Permissions> {
+    pub fn new_file_permissions() -> Option<Permissions> {
         Some(Permissions::from_mode(0o666))
     }
 
-    pub(crate) fn runnable(found: &Metadata) -> bool {
+    pub fn runnable(found: &Metadata) -> bool {
         found.permissions().mode() & 0o111 != 0
     }
 
@@ -59,14 +59,13 @@ mod unix {
         std::iter::once(program.to_owned())
     }
 
-    #[allow(clippy::disallowed_methods)] // called for a file that `files` has just written
-    pub(crate) fn make_runnable(path: &Path) -> io::Result<()> {
+    pub fn make_runnable(path: &Path) -> io::Result<()> {
         std::fs::set_permissions(path, Permissions::from_mode(0o755))
     }
 
     /// Hand what a file holds to the disk, so that it's there before its name is. On a Mac the disk may still keep
     /// it to itself for a while, until `settle`.
-    pub(crate) fn hand_over(file: &File) -> io::Result<()> {
+    pub fn hand_over(file: &File) -> io::Result<()> {
         rustix::fs::fsync(file).map_err(io::Error::from)
     }
 
@@ -77,7 +76,7 @@ mod unix {
     }
 
     /// A directory, open, to lock.
-    pub(crate) fn open_directory(path: &Path) -> io::Result<File> {
+    pub fn open_directory(path: &Path) -> io::Result<File> {
         File::open(path)
     }
 
@@ -88,7 +87,7 @@ mod unix {
         } else {
             "xdg-open"
         };
-        super::start(crate::storage::programs::command(&crate::storage::programs::found(program)?).arg(address))
+        super::start(crate::programs::command(&crate::programs::found(program)?).arg(address))
     }
 
     /// What asks a program to stop, and can be made to wait.
@@ -110,15 +109,15 @@ mod windows {
 
     use super::Trace;
 
-    pub(crate) fn trace(_: &Metadata) -> Trace {
+    pub fn trace(_: &Metadata) -> Trace {
         Trace { changed: 0, inode: 0 }
     }
 
-    pub(crate) fn new_file_permissions() -> Option<Permissions> {
+    pub fn new_file_permissions() -> Option<Permissions> {
         None
     }
 
-    pub(crate) fn runnable(_: &Metadata) -> bool {
+    pub fn runnable(_: &Metadata) -> bool {
         true
     }
 
@@ -128,11 +127,11 @@ mod windows {
             .into_iter()
     }
 
-    pub(crate) fn make_runnable(_: &Path) -> io::Result<()> {
+    pub fn make_runnable(_: &Path) -> io::Result<()> {
         Ok(())
     }
 
-    pub(crate) fn hand_over(file: &File) -> io::Result<()> {
+    pub fn hand_over(file: &File) -> io::Result<()> {
         file.sync_all()
     }
 
@@ -140,8 +139,7 @@ mod windows {
     pub fn settle(_: &Path) {}
 
     /// A directory, open, to lock: Windows opens one only when told that it may be one.
-    #[allow(clippy::disallowed_methods)] // only to read
-    pub(crate) fn open_directory(path: &Path) -> io::Result<File> {
+    pub fn open_directory(path: &Path) -> io::Result<File> {
         const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
         OpenOptions::new()
             .read(true)
@@ -151,7 +149,7 @@ mod windows {
 
     pub fn browse(address: &str) -> io::Result<()> {
         super::start(
-            crate::storage::programs::command(&crate::storage::programs::found("rundll32")?)
+            crate::programs::command(&crate::programs::found("rundll32")?)
                 .args(["url.dll,FileProtocolHandler", address]),
         )
     }

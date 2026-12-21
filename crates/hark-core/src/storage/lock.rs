@@ -68,7 +68,7 @@ pub fn acquire(directory: &Path, wait: Duration) -> Result<DirLock, LockError> {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::disallowed_methods, clippy::unwrap_used)]
     use super::*;
 
     #[test]

@@ -337,7 +337,7 @@ pub(super) fn bodies(root: &Path, wanted: &[Wanted], ids: &Ids) -> Bodies {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+    #![allow(clippy::disallowed_methods, clippy::unwrap_used, clippy::indexing_slicing)]
     use super::*;
 
     #[test]
@@ -354,7 +354,8 @@ mod tests {
             .unwrap();
         let ids = Ids::new("T");
         let facts = Arc::new(read_facts(b"---\nid: T00001\n---\n# T00001: x\n", "T00001-x.md", &ids));
-        let stamp = Stamp::of(&file);
+        let now = std::time::SystemTime::now();
+        let stamp = Stamp::from_metadata(&fs::metadata(&file).unwrap(), now);
         // A file just made is too new to trust the times of; then there's nothing to keep.
         let entries: Vec<Entry> = stamp
             .into_iter()

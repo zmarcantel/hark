@@ -4,9 +4,8 @@
 //! its text written over a file of yours. So nothing is written through a symlink that a repository could
 //! hold. In a plan nothing needs one, so there each is an error, and none is read through either.
 //!
-//! No other module may write: `clippy.toml` names the functions that do, and they're allowed only here.
-#![allow(clippy::disallowed_methods)]
-
+//! Nothing outside this crate may write: the workspace's `clippy.toml` disallows the functions that do, and only
+//! this crate has one of its own.
 use std::{
     env,
     fs::{self, File},
@@ -22,9 +21,9 @@ use std::{
 
 use thiserror::Error;
 
-use crate::storage::platform;
+use crate::platform;
 
-pub(crate) const SYMLINK: &str = concat!(
+pub const SYMLINK: &str = concat!(
     "is a symlink, which ",
     crate::name!(),
     " won't follow: put the file itself there"
@@ -67,13 +66,13 @@ fn too_long() -> String {
     )
 }
 
-pub(crate) fn is_symlink(path: &Path) -> bool {
+pub fn is_symlink(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink())
 }
 
 /// The plan's directory, if it's a symlink, or those directly in it: its settings, its people, its
 /// README, tasks/ and archive/. Loading looks at what's in tasks/ and archive/ as it lists them.
-pub(crate) fn symlinks(root: &Path) -> Vec<PathBuf> {
+pub fn symlinks(root: &Path) -> Vec<PathBuf> {
     if is_symlink(root) {
         return vec![root.to_owned()];
     }
@@ -113,7 +112,7 @@ fn check_own(root: &Path, path: &Path) -> Result<(), FileError> {
 }
 
 /// More than any file of a plan holds: a novel is half of it.
-pub(crate) const LONGEST: u64 = 1 << 20;
+pub const LONGEST: u64 = 1 << 20;
 
 /// A file's bytes, or None if it isn't there.
 ///
@@ -140,7 +139,7 @@ pub fn read(path: &Path) -> Result<Option<Vec<u8>>, FileError> {
 }
 
 /// Give a plan's file these bytes, all of them or none.
-pub(crate) fn write(root: &Path, path: &Path, data: &[u8]) -> Result<(), FileError> {
+pub fn write(root: &Path, path: &Path, data: &[u8]) -> Result<(), FileError> {
     check_own(root, path)?;
     let failed = |source| FileError::Io {
         path: path.to_owned(),
@@ -181,10 +180,10 @@ fn replace(directory: &Path, path: &Path, data: &[u8], lasting: bool) -> io::Res
 const UNDER_WAY: (&str, &str) = (concat!(".", crate::name!(), "-"), ".tmp");
 
 /// What nothing but a change under way is called: a file being written, or the journal.
-pub(crate) const PASSING: &str = concat!(".", crate::name!(), "-*");
+pub const PASSING: &str = concat!(".", crate::name!(), "-*");
 
 /// Take away what writes that were stopped left in a directory. Only while nothing else writes there.
-pub(crate) fn remove_unfinished(directory: &Path) {
+pub fn remove_unfinished(directory: &Path) {
     let left = |e: &fs::DirEntry| {
         e.file_name()
             .to_str()
@@ -260,36 +259,36 @@ pub fn create_new(path: &Path, data: &[u8]) -> io::Result<()> {
 }
 
 /// A file to lock, whose content is nothing.
-pub(crate) fn open_lock(path: &Path) -> io::Result<File> {
+pub fn open_lock(path: &Path) -> io::Result<File> {
     if let Some(directory) = path.parent() {
         fs::create_dir_all(directory)?;
     }
     File::create(path)
 }
 
-pub(crate) fn create_dir_all(path: &Path) -> io::Result<()> {
+pub fn create_dir_all(path: &Path) -> io::Result<()> {
     fs::create_dir_all(path)
 }
 
 /// Take a directory away if it's empty.
-pub(crate) fn remove_dir_if_empty(path: &Path) {
+pub fn remove_dir_if_empty(path: &Path) {
     let _ = fs::remove_dir(path); // which fails unless it is
 }
 
 /// Take away a directory and all that's in it.
-pub(crate) fn remove_dir_all(path: &Path) -> io::Result<()> {
+pub fn remove_dir_all(path: &Path) -> io::Result<()> {
     fs::remove_dir_all(path)
 }
 
 /// Take away a file of hark's own or of git's. A symlink goes itself, not what it leads to.
-pub(crate) fn remove_own(path: &Path) -> io::Result<()> {
+pub fn remove_own(path: &Path) -> io::Result<()> {
     fs::remove_file(path)
 }
 
 /// A directory of our own in the system's temporary one, that nobody else can write in. It goes when this
 /// does.
 #[derive(Debug)]
-pub(crate) struct Scratch(tempfile::TempDir);
+pub struct Scratch(tempfile::TempDir);
 
 impl Scratch {
     pub fn new() -> Result<Scratch, FileError> {
@@ -314,7 +313,7 @@ impl Scratch {
 }
 
 /// A new file in the system's temporary directory that stays until it's removed, for a person to write in.
-pub(crate) fn keep_scratch(prefix: &str, suffix: &str, data: &[u8]) -> io::Result<PathBuf> {
+pub fn keep_scratch(prefix: &str, suffix: &str, data: &[u8]) -> io::Result<PathBuf> {
     let (mut file, path) = tempfile::Builder::new()
         .prefix(prefix)
         .suffix(suffix)
@@ -328,7 +327,7 @@ pub(crate) fn keep_scratch(prefix: &str, suffix: &str, data: &[u8]) -> io::Resul
 /// While this lives, ctrl+c and a polite kill wait: a change to several files is either all made or
 /// not begun. It takes milliseconds, and then the signal does what it would have done, unless
 /// [`stops_on_signals_itself`] was said.
-pub(crate) struct Uninterrupted {
+pub struct Uninterrupted {
     switches: Option<&'static Switches>,
 }
 
@@ -395,7 +394,7 @@ impl Switches {
     }
 }
 
-pub(crate) fn remove(root: &Path, path: &Path) -> Result<(), FileError> {
+pub fn remove(root: &Path, path: &Path) -> Result<(), FileError> {
     check_own(root, path)?;
     fs::remove_file(path).map_err(|source| FileError::Io {
         path: path.to_owned(),
@@ -405,7 +404,7 @@ pub(crate) fn remove(root: &Path, path: &Path) -> Result<(), FileError> {
 
 /// What changes when a file does, whoever changes it and whatever time they leave on it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-pub(crate) struct Stamp {
+pub struct Stamp {
     modified: i128,
     changed: i128,
     size: u64,

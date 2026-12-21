@@ -15,6 +15,6 @@ if len(sys.argv) != 2 or not re.fullmatch(r"\d+\.\d+\.\d+", sys.argv[1]):
 new = rf'\g<1>{sys.argv[1]}"'
 text, own = re.subn(r'(?m)^(version = ")[^"]*"', new, FILE.read_text())
 text, crates = re.subn(r'(?m)^(hark-\w+ = \{ package = "[^"]*", path = "[^"]*", version = ")[^"]*"', new, text)
-if (own, crates) != (1, 3):
-    sys.exit(f"{FILE} has {own} versions of its own and {crates} of its crates, not 1 and 3")
+if (own, crates) != (1, 4):
+    sys.exit(f"{FILE} has {own} versions of its own and {crates} of its crates, not 1 and 4")
 FILE.write_text(text)

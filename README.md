@@ -287,8 +287,9 @@ kept in UTC and shown in your time zone; how many hours make a day and days a we
 
 ## Developing
 
-hark is a Cargo workspace: `crates/hark-core` is everything about plans, `hark-cli` and `hark-tui` are two
-ways to ask it, `crates/hark` is the program and its tests, and `crates/xtask` draws the pictures above.
+hark is a Cargo workspace: `crates/hark-core` is everything about plans, `hark-files` is all that writes to a disk,
+`hark-cli` and `hark-tui` are two ways to ask it, `crates/hark` is the program and its tests, and `crates/xtask` draws
+the pictures above.
 What comes next is in [.plan](.plan/README.md), which is hark's own plan: `cargo run -- next` lists it.
 
 The tasks are in the [Justfile](Justfile), and the tests run with [cargo-nextest](https://nexte.st):

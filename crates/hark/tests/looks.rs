@@ -12,6 +12,7 @@
 
 mod common;
 #[path = "common/screen.rs"]
+#[allow(dead_code)] // each test needs some of it
 mod screen;
 
 use std::{fmt::Write as _, fs, path::Path, sync::Arc};

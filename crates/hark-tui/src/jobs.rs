@@ -168,7 +168,7 @@ impl Jobs {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
+#[allow(clippy::disallowed_methods, clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
     use hark_core::config::Env;

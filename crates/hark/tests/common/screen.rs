@@ -1,12 +1,4 @@
 //! The terminal UI without a terminal: keys in, and the screen it draws as text.
-#![allow(
-    dead_code,
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    clippy::string_slice
-)]
 
 use std::{path::Path, sync::Arc};
 
@@ -80,7 +72,9 @@ impl Screen {
     /// Press keys, by their names, separated by spaces.
     pub fn press(&mut self, keys: &str) -> &mut Screen {
         for key in keys.split(' ') {
-            self.app.key(Key::parse(key).unwrap_or_else(|| panic!("no key {key}")));
+            let known = Key::parse(key);
+            assert!(known.is_some(), "no key {key}");
+            known.into_iter().for_each(|k| self.app.key(k));
             self.settle();
         }
         self
@@ -125,12 +119,12 @@ impl Screen {
 
     /// Where a text is on screen: the column and row of its first letter.
     pub fn find(&self, text: &str) -> Option<(u16, u16)> {
-        let found = self
+        let (x, y) = self
             .lines()
             .into_iter()
             .enumerate()
-            .find_map(|(y, line)| line.find(text).map(|at| (line[..at].chars().count(), y)));
-        found.map(|(x, y)| (u16::try_from(x).unwrap(), u16::try_from(y).unwrap()))
+            .find_map(|(y, line)| line.split_once(text).map(|(before, _)| (before.chars().count(), y)))?;
+        Some((u16::try_from(x).ok()?, u16::try_from(y).ok()?))
     }
 
     #[track_caller]
@@ -147,10 +141,9 @@ impl Screen {
 
     #[track_caller]
     pub fn click(&mut self, text: &str) -> &mut Screen {
-        let at = self
-            .find(text)
-            .unwrap_or_else(|| panic!("no {text:?} to click in\n{}", self.text()));
-        self.mouse(MouseEventKind::Down(MouseButton::Left), at)
+        let at = self.find(text);
+        assert!(at.is_some(), "no {text:?} to click in\n{}", self.text());
+        self.mouse(MouseEventKind::Down(MouseButton::Left), at.unwrap_or_default())
     }
 
     pub fn mouse(&mut self, kind: MouseEventKind, (column, row): (u16, u16)) -> &mut Screen {

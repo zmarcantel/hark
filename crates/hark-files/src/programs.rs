@@ -10,7 +10,7 @@ use std::{
     process::Command,
 };
 
-use crate::storage::platform;
+use crate::platform;
 
 /// Where to look when there's no PATH, as the system does.
 const WITHOUT_PATH: &str = "/usr/bin:/bin";
@@ -32,7 +32,7 @@ pub fn command(program: &Path) -> Command {
 }
 
 /// The program on PATH by this name, as a shell would find it, but only where PATH names whole paths.
-pub(crate) fn on_path(name: &str) -> Option<PathBuf> {
+pub fn on_path(name: &str) -> Option<PathBuf> {
     let mut directories = directories().into_iter();
     let runs = |p: &PathBuf| fs::metadata(p).is_ok_and(|m| m.is_file() && platform::runnable(&m));
     directories.find_map(|d| platform::names(name).map(|file| d.join(file)).find(runs))

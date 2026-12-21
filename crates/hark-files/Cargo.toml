@@ -1,0 +1,24 @@
+[package]
+name = "hark-tasks-files"
+description = "All that hark writes to a disk, never through a symlink of the repository's"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+
+[lib]
+name = "hark_files"
+
+[dependencies]
+serde.workspace = true
+signal-hook.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
+[lints]
+workspace = true

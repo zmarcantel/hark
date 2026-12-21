@@ -384,7 +384,6 @@ const LONGEST: usize = 4096;
 
 /// The target in angle brackets that starts here: None if what starts here isn't one, and Some(None) if it
 /// never ends.
-#[allow(clippy::option_option)]
 fn angled(markdown: &str, start: usize) -> Option<Option<Range<usize>>> {
     let inside = text::slice_from(markdown, start).strip_prefix('<')?;
     let end = inside

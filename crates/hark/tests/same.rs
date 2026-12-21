@@ -6,6 +6,7 @@
 #[path = "common/mod.rs"]
 mod common;
 #[path = "common/screen.rs"]
+#[allow(dead_code)] // each test needs some of it
 mod screen;
 
 use std::{collections::BTreeMap, fs, path::Path, time::Duration};

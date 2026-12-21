@@ -658,7 +658,7 @@ fn flatten<'m>(data: &'m Map, prefix: &str, out: &mut Vec<(String, &'m Value)>) 
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::disallowed_methods, clippy::unwrap_used)]
     use super::*;
 
     fn with(repo: &str, user: &str) -> Loaded {

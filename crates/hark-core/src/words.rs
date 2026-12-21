@@ -2,24 +2,19 @@
 //! `words!` gives each the same few ways to use them.
 
 /// For an enum that derives strum's `IntoStaticStr`, `EnumString`, `VariantArray` and `VariantNames`:
-/// `word`, `parse`, every value, every word, and `Display` as its word.
+/// `word`, `parse`, every value, every word, and `Display` as its word. One that nothing outside its module
+/// uses names which of `ALL`, `WORDS` and `parse` it needs.
 macro_rules! words {
     ($name:ident) => {
-        #[allow(dead_code, reason = "not every one of these needs all of them")]
+        words!($name: ALL, WORDS, parse);
+    };
+    ($name:ident: $($what:ident),+) => {
         impl $name {
-            /// Every one, in the order they're declared.
-            pub const ALL: &'static [$name] = <$name as ::strum::VariantArray>::VARIANTS;
-            /// Every one's word, in the same order.
-            pub const WORDS: &'static [&'static str] = <$name as ::strum::VariantNames>::VARIANTS;
+            $(words!(@ $what $name);)+
 
             /// As it's written.
             pub fn word(self) -> &'static str {
                 self.into()
-            }
-
-            /// The one this word is, written exactly so.
-            pub fn parse(word: &str) -> Option<$name> {
-                word.parse().ok()
             }
         }
 
@@ -27,6 +22,20 @@ macro_rules! words {
             fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
                 f.pad(self.word())
             }
+        }
+    };
+    (@ ALL $name:ident) => {
+        /// Every one, in the order they're declared.
+        pub const ALL: &'static [$name] = <$name as ::strum::VariantArray>::VARIANTS;
+    };
+    (@ WORDS $name:ident) => {
+        /// Every one's word, in the same order.
+        pub const WORDS: &'static [&'static str] = <$name as ::strum::VariantNames>::VARIANTS;
+    };
+    (@ parse $name:ident) => {
+        /// The one this word is, written exactly so.
+        pub fn parse(word: &str) -> Option<$name> {
+            word.parse().ok()
         }
     };
 }
