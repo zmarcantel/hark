@@ -2,10 +2,11 @@
 id: T00005
 title: Set up GitHub for releases
 kind: task
-status: todo
+status: done
 parent: T00001
 labels: [release]
 assignees: [zach]
+finished: 2026-12-21
 ---
 
 # T00005: Set up GitHub for releases

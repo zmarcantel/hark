@@ -2,11 +2,12 @@
 id: T00006
 title: Set up publishing to PyPI
 kind: task
-status: todo
+status: done
 parent: T00001
 labels: [release]
 assignees: [zach]
 requires: [T00005]
+finished: 2026-12-21
 ---
 
 # T00006: Set up publishing to PyPI
