@@ -713,6 +713,27 @@ fn a_new_item_goes_under_this_one() {
     assert!(made.contains("parent: T00001"), "{made}");
 }
 
+/// Shift-N makes one under nothing, wherever the cursor is, and whatever's shown.
+#[test]
+fn a_new_item_goes_at_the_top() {
+    let repo = plan();
+    let mut s = open(&repo, "T00004");
+    s.press("N")
+        .say("Apart")
+        .press("enter")
+        .sees("T00006 — task")
+        .sees("Apart");
+    let made = fs::read_to_string(repo.plan().join("tasks/000/T00006-apart.md")).unwrap();
+    assert!(!made.contains("parent:"), "{made}");
+    let mut s = main(&repo);
+    s.press("3 down z N")
+        .say("Also apart")
+        .press("enter")
+        .sees("T00007 — task");
+    let made = fs::read_to_string(repo.plan().join("tasks/000/T00007-also-apart.md")).unwrap();
+    assert!(!made.contains("parent:"), "{made}");
+}
+
 #[test]
 fn a_new_item_with_everything_known() {
     let repo = plan();

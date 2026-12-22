@@ -123,6 +123,7 @@ impl Reading {
             vec![
                 (key(Action::Edit(Edit::Status)), "status"),
                 (key(Action::Edit(Edit::New)), "new item, under the selected one"),
+                (key(Action::Edit(Edit::NewTop)), "new item, at the top: under nothing"),
                 (
                     two(Action::Edit(Edit::Undo), Action::Edit(Edit::Redo)),
                     "undo / redo a change made here since you opened it",

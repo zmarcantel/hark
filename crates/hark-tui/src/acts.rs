@@ -28,7 +28,8 @@ pub fn act(state: &mut State, edit: Edit, current: Option<ItemId>) {
         Edit::Undo => state.undo(),
         Edit::Redo => state.redo(),
         Edit::Go => go(state),
-        Edit::New => new(state, current),
+        Edit::New => new(state, current, false),
+        Edit::NewTop => new(state, current, true),
         _ => {
             let plan = state.plan().clone();
             match current.as_ref().and_then(|i| plan.get(i)) {
@@ -124,7 +125,7 @@ fn on_item(state: &mut State, edit: Edit, plan: &Plan, item: &Item) {
         Edit::People => people(state, item),
         Edit::Watch => watch(state, item),
         // Done without an item, before this.
-        Edit::Undo | Edit::Redo | Edit::Go | Edit::New => {}
+        Edit::Undo | Edit::Redo | Edit::Go | Edit::New | Edit::NewTop => {}
     }
 }
 
@@ -341,10 +342,13 @@ fn go(state: &mut State) {
     ));
 }
 
-fn new(state: &mut State, current: Option<ItemId>) {
+/// Under the item the cursor is on, or what's shown is under; at the top, under nothing.
+fn new(state: &mut State, current: Option<ItemId>, top: bool) {
     let plan = state.plan().clone();
     let here = current.as_ref().and_then(|i| plan.get(i));
-    let parent = here.map(|i| i.id.clone()).or_else(|| state.root.clone());
+    let parent = (!top)
+        .then(|| here.map(|i| i.id.clone()).or_else(|| state.root.clone()))
+        .flatten();
     let suggested = parents(
         &plan,
         [current.clone(), here.and_then(|i| i.parent.clone()), state.root.clone()],

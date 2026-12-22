@@ -2,11 +2,12 @@
 id: T00022
 title: Task creation in TUI cannot create root level task
 kind: task
-status: todo
+status: done
 parent: T0000A
 labels: [tui, feature]
 owner: zach
 assignees: [zach]
+finished: 2026-12-21
 ---
 
 # T00022: Task creation in TUI cannot create root level task

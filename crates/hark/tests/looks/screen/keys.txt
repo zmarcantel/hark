@@ -18,6 +18,7 @@
  none  │  Changes                                                                        ▐  │
        │  s               status                                                         ▐  │
        │  n               new item, under the selected one                               ▐  │
+       │  N               new item, at the top: under nothing                            ▐  │
        │  u / ^r          undo / redo a change made here since you opened it             ▐  │
        │  e               edit the body here                                             ▐  │
        │  E               edit the whole file in your own editor: $VISUAL, or $EDITOR    ▐  │
@@ -28,7 +29,6 @@
        │  r / R           add / remove a requirement                                     ▐  │
        │  p               estimate: 3d, 3d/1d, or /4h                                    ▐  │
        │  d               due date                                                       ▐  │
-       │  l               labels                                                         ▐  │
        │                                                                                    │
        │  ? or escape to close                                                              │
  ? Keys╰────────────────────────────────────────────────────────────────────────────────────╯mmands
@@ -53,6 +53,7 @@ ippppppbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ijjjjiibffgggggggffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffccccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
@@ -61,7 +62,6 @@ iiiiiiibffcfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
-iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbiiiiiii

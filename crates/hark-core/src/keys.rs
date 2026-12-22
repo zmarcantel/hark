@@ -85,6 +85,7 @@ actions! {
     Edit {
         Status: "status", "s", "Status";
         New: "new", "n", "New";
+        NewTop: "new-top", "N", "New at the top";
         Body: "edit", "e", "Edit";
         InEditor: "external-edit", "E", "$EDITOR";
         Go: "go", ":", "Go to";
