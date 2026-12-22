@@ -22,3 +22,6 @@ asking its questions.
 
 **[v0.2](tasks/000/T0000A-6e-release-v0-2.md) is what could wait.** Two audits before v0.1 found small faults and missing tests, none of which
 loses anything. What people run into once they use v0.1 goes here too, and may well matter more.
+
+**[v0.3](tasks/000/T00028-6l-release-v0-3.md) comes after.** It begins with writing down the terminal UI's rules
+([T00029](tasks/000/T00029-q9-write-guidelines-for-the-terminal-ui.md)), so that what's added to it later keeps to them.
