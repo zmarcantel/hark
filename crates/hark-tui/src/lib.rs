@@ -290,6 +290,8 @@ impl App {
             },
             Action::Edit(edit) => {
                 let current = self.current();
+                let page = self.over.last().and_then(|o| o.layer.page());
+                self.state.on_page(page);
                 acts::act(&mut self.state, edit, current);
             }
             Action::Look(view) if leads_here(view) => {

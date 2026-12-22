@@ -17,7 +17,7 @@ use super::{
 };
 use hark_core::{
     change::Change,
-    change::request::{Refused, Reply, Request},
+    change::request::{Items, Refused, Reply, Request},
     change::workspace::{Loaded, Workspace},
     config::{Setting, Workers},
     editor::{self, EditorError, Written},
@@ -76,6 +76,11 @@ pub trait Layer {
 
     /// The item that they change.
     fn current(&self, _core: &State) -> Option<ItemId> {
+        None
+    }
+
+    /// The item it's all about, if it's one item's page: undo there is for that item.
+    fn page(&self) -> Option<ItemId> {
         None
     }
 
@@ -273,12 +278,21 @@ pub struct State {
     pub edit: fn(&str, &str, &str) -> Result<Written, EditorError>,
     frame: usize,
     passing: Passing,
-    undoable: Vec<Change>,
-    redoable: Vec<Change>,
+    undoable: Vec<Did>,
+    redoable: Vec<Did>,
+    /// The item whose page the last edit was asked for on, if it was on one.
+    page: Option<ItemId>,
     /// What holds the plan, and changes it.
     space: Workspace,
     /// Which of its plans is shown.
     shown: u64,
+}
+
+/// A change made here, and the items whose pages can take it back: those it was asked of, what it made, and the
+/// one it was asked for on. Not the others it had to touch, such as those that link to an item with a new title.
+struct Did {
+    change: Change,
+    items: Vec<ItemId>,
 }
 
 impl State {
@@ -316,6 +330,7 @@ impl State {
             passing: Passing::default(),
             undoable: Vec::new(),
             redoable: Vec::new(),
+            page: None,
         };
         for problem in state.keymap.problems(&state.plan().config) {
             state.say(MessageLevel::Warning, format!("Your config's {problem}."));
@@ -576,13 +591,13 @@ impl State {
             self.last_error.clone()
         })?;
         if let Reply::Done(done) = &reply {
-            self.did(done.change.clone(), &done.warnings);
+            self.did(request, done.change.clone(), &done.warnings);
         }
         Ok(reply)
     }
 
     /// Say what a change did, and keep it to be undone.
-    fn did(&mut self, change: Change, warnings: &[Problem]) {
+    fn did(&mut self, request: &Request, change: Change, warnings: &[Problem]) {
         if change.is_empty() {
             return self.tell("No change.");
         }
@@ -596,10 +611,21 @@ impl State {
             .chain(change.hint.clone())
             .chain(warnings.iter().map(ToString::to_string));
         self.say(severity, text::join(said, "\n"));
-        self.undoable.push(change);
+        let named = named(request);
+        let items = self
+            .plan()
+            .in_order()
+            .filter(|i| named.contains(&i.name()))
+            .map(|i| i.id.clone());
+        let mut items: Vec<ItemId> = items.chain(change.created.iter().cloned()).collect();
+        if matches!(request, Request::New(_)) {
+            items.extend(self.page.clone());
+        }
+        self.undoable.push(Did { change, items });
         self.redoable.clear();
     }
 
+    /// On an item's page, only what was done to that item.
     pub fn undo(&mut self) {
         self.step(true);
     }
@@ -608,16 +634,27 @@ impl State {
         self.step(false);
     }
 
+    /// Edits are asked for on this item's page now, or on none.
+    pub fn on_page(&mut self, page: Option<ItemId>) {
+        self.page = page;
+    }
+
     /// Take the last edit back, or make it again: only those made here.
     fn step(&mut self, back: bool) {
         let (word, did) = if back { ("undo", "Undid") } else { ("redo", "Redid") };
-        let Some(change) = (if back { self.undoable.pop() } else { self.redoable.pop() }) else {
-            return self.tell(format!("Nothing to {word}."));
+        let page = self.page.clone();
+        let here = |did: &Did| page.as_ref().is_none_or(|p| did.items.contains(p));
+        let from = if back { &mut self.undoable } else { &mut self.redoable };
+        let Some(at) = from.iter().rposition(here) else {
+            let place = page.map(|p| format!(" in {p}")).unwrap_or_default();
+            return self.tell(format!("Nothing to {word}{place}."));
         };
+        let taken = from.remove(at);
+        let change = &taken.change;
         let made = if back {
-            self.space.undo(&change)
+            self.space.undo(change)
         } else {
-            self.space.redo(&change)
+            self.space.redo(change)
         };
         self.show_plan(); // which may have been read again, even if this was refused
         match &made {
@@ -625,11 +662,24 @@ impl State {
             Err(why) => self.warn(format!("Can't {word} \"{}\": {why}", change.summary)),
         }
         // What couldn't be taken back stays to be tried again.
-        if back == made.is_ok() {
-            self.redoable.push(change)
-        } else {
-            self.undoable.push(change)
+        match (back, made.is_ok()) {
+            (true, true) => self.redoable.push(taken),
+            (false, true) => self.undoable.push(taken),
+            (true, false) => self.undoable.insert(at, taken),
+            (false, false) => self.redoable.insert(at, taken),
         }
+    }
+}
+
+/// The items a request is to change, by the names of their files, as everything here asks for them.
+fn named<'a>(request: &'a Request) -> Vec<&'a str> {
+    match request {
+        Request::Each {
+            items: Items::Named(names),
+            ..
+        } => names.iter().map(String::as_str).collect(),
+        Request::Title { item, .. } | Request::Write { item, .. } => vec![item.as_ref()],
+        _ => Vec::new(),
     }
 }
 

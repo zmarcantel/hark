@@ -173,6 +173,10 @@ impl Layer for ItemScreen {
         Some(self.id.clone())
     }
 
+    fn page(&self) -> Option<ItemId> {
+        Some(self.id.clone())
+    }
+
     fn refresh(&mut self, state: &mut State, top: bool) -> Step {
         let plan = state.plan().clone();
         let there = plan.get(&self.id);

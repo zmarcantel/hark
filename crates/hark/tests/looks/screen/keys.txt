@@ -19,7 +19,7 @@
        │  s               status                                                         ▐  │
        │  n               new item, under the selected one                               ▐  │
        │  N               new item, at the top: under nothing                            ▐  │
-       │  u / ^r          undo / redo a change made here since you opened it             ▐  │
+       │  u / ^r          undo / redo a change; on an item's page, only its own          ▐  │
        │  e               edit the body here, or as tui.editor says                      ▐  │
        │  E               edit the whole file in your own editor: $VISUAL, or $EDITOR    ▐  │
        │  t               title                                                          ▐  │

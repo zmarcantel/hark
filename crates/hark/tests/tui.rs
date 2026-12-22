@@ -965,19 +965,25 @@ fn finishing_everything_under_an_item() {
 #[test]
 fn undo_and_redo() {
     let repo = plan();
-    let mut s = open(&repo, "T00004");
+    let mut s = main(&repo);
+    s.press("3");
+    let go = |s: &mut Screen, id: &str| {
+        s.press(":").say(id).press("enter");
+    };
     let mut seen = vec![repo.files()];
-    s.press("d").answer("2031-01-01");
+    go(&mut s, "4");
+    s.press("d").answer("2031-01-01").press("escape");
     seen.push(repo.files());
-    s.press(":")
-        .say("2")
+    go(&mut s, "2");
+    s.press("t").answer("Other").press("y").press("escape");
+    seen.push(repo.files());
+    s.press("n")
+        .say("New one")
         .press("enter")
-        .press("t")
-        .answer("Other")
-        .press("y");
+        .sees("T00006 — task")
+        .press("escape");
     seen.push(repo.files());
-    s.press("n").say("New one").press("enter").sees("T00006 — task");
-    seen.push(repo.files());
+    // From a list, whatever they were to, the last first.
     for state in seen[..3].iter().rev() {
         s.press("u");
         assert!(repo.files() == *state, "{}", s.said());
@@ -990,9 +996,70 @@ fn undo_and_redo() {
     }
     s.press("ctrl+r");
     assert_eq!(s.said(), "Nothing to redo.");
-    s.press("u").press("home l").answer("new"); // a new change leaves nothing to redo
+    s.press("u");
+    go(&mut s, "4");
+    s.press("l").answer("new").press("escape"); // a new change leaves nothing to redo
     s.press("ctrl+r");
     assert_eq!(s.said(), "Nothing to redo.");
+}
+
+/// What was done last may have been to another item, and days ago.
+#[test]
+fn undo_on_an_items_page_is_for_that_item() {
+    let repo = plan();
+    let mut s = open(&repo, "T00004");
+    let before = repo.files();
+    s.press("d").answer("2031-01-01");
+    let dated = repo.files();
+    s.press(":").say("2").press("enter").press("u");
+    s.sees("Nothing to undo in T00002.")
+        .press("ctrl+r")
+        .sees("Nothing to redo in T00002.");
+    assert_eq!(repo.files(), dated);
+
+    // A new title is one change to it, with the links that show it.
+    s.press("t").answer("Other").press("y");
+    let titled = repo.files();
+    assert!(repo.read(&place("T00003")).contains("T00002: Other"));
+    s.press(":").say("3").press("enter").press("u");
+    s.sees("Nothing to undo in T00003.");
+    assert_eq!(repo.files(), titled);
+    // Not the last that was done, but the last to this one.
+    s.press("escape escape").sees("T00004 — ").press("u");
+    assert!(!repo.read(&place("T00004")).contains("due:"), "{}", s.said());
+    assert!(repo.read(&place("T00003")).contains("T00002: Other"));
+    s.press("ctrl+r");
+    assert_eq!(repo.files(), titled);
+    s.press("u").press(":").say("2").press("enter").press("u");
+    assert_eq!(repo.files(), before);
+}
+
+#[test]
+fn an_item_made_from_a_page_is_undone_there_or_on_its_own() {
+    let repo = plan();
+    let before = repo.files();
+    let mut s = open(&repo, "T00004");
+    let make = |s: &mut Screen| {
+        s.press("n").say("New one").press("enter").sees("T00006 — task");
+    };
+    make(&mut s);
+    s.press("u").sees("T00004 — ");
+    assert_eq!(repo.files(), before);
+    make(&mut s);
+    s.press("escape").sees("T00004 — ").press("u");
+    assert_eq!(repo.files(), before);
+    s.press("ctrl+r");
+    assert!(s.app.plan().get("T00006").is_some());
+
+    // Once it has been changed, that isn't lost with it.
+    s.press(":")
+        .say("6")
+        .press("enter")
+        .press("d")
+        .answer("2031-01-01")
+        .press("escape");
+    s.press("u").sees("changed on disk since");
+    assert!(s.app.plan().get("T00006").is_some());
 }
 
 #[test]
@@ -1538,21 +1605,21 @@ fn messages_replace_each_other_but_an_error_stays() {
     let repo = plan();
     let mut s = open(&repo, "T00002");
     s.press("u")
-        .sees("Nothing to undo.")
+        .sees("Nothing to undo in T00002.")
         .press("ctrl+r")
-        .sees("Nothing to redo.")
-        .misses("Nothing to undo.");
-    s.press("ctrl+d").misses("Nothing to redo.");
+        .sees("Nothing to redo in T00002.")
+        .misses("Nothing to undo in T00002.");
+    s.press("ctrl+d").misses("Nothing to redo in T00002.");
     s.press("R u ctrl+d r")
         .say("T00003")
         .press("enter")
         .sees("cycle")
         .press("escape u")
         .sees("cycle")
-        .misses("Nothing to undo.");
+        .misses("Nothing to undo in T00002.");
     s.press("escape").sees("1 unread message");
     s.press("M")
-        .sees("Nothing to undo.")
+        .sees("Nothing to undo in T00002.")
         .sees("requires nothing")
         .press("M")
         .misses("unread");

@@ -55,9 +55,9 @@ files as you or an agent change them:
 
 <p align="center"><img src="https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tour.gif" alt="A tour of hark's terminal UI: For me, Now, Outline, search, Browse, Gantt, an item, vim's keys in the body editor, and a status change"></p>
 
-`?` lists every key, and `ctrl+p` every command. A few to start with: `/` searches every view, `:` and an id goes to an
-item, `n` makes a new one, `s` sets its status, `u` undoes your last change, `e` edits its body, with vim's keys
-[if you like](#settings), and `E` opens the file in your own editor.
+`?` lists every key, and `ctrl+p` every command. A few to start with: `/` searches every view, `:` and an id goes to
+an item, `n` makes a new one, `s` sets its status, `u` undoes your last change (on an item's page, the last one to
+that item), `e` edits its body, with vim's keys [if you like](#settings), and `E` opens the file in your own editor.
 
 Up close:
 

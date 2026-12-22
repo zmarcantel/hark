@@ -126,7 +126,7 @@ impl Reading {
                 (key(Action::Edit(Edit::NewTop)), "new item, at the top: under nothing"),
                 (
                     two(Action::Edit(Edit::Undo), Action::Edit(Edit::Redo)),
-                    "undo / redo a change made here since you opened it",
+                    "undo / redo a change; on an item's page, only its own",
                 ),
                 (
                     key(Action::Edit(Edit::Body)),
