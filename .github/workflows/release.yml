@@ -182,16 +182,23 @@ jobs:
           merge-multiple: true
           path: dist
       - run: cd dist && sha256sum * > SHA256SUMS
-      - run: |
+      # The notes, and under them a link to all that changed. GitHub's own are of pull requests, which here are
+      # mostly the one that pins the skill.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
           git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
-          scripts/release-notes "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+          before=$(gh release list --json tagName --jq 'map(.tagName | select(. != env.GITHUB_REF_NAME))[0]')
+          {
+            scripts/release-notes "$GITHUB_REF_NAME"
+            printf '\n**Full Changelog**: %s/compare/%s...%s\n' \
+              "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$before" "$GITHUB_REF_NAME"
+          } > "$RUNNER_TEMP/notes.md"
       - uses: softprops/action-gh-release@v3
         with:
           name: hark ${{ needs.version.outputs.version }}
           files: dist/*
           body_path: ${{ runner.temp }}/notes.md
-          # Under those, a link to all that changed.
-          generate_release_notes: true
 
   pin:
     # The skill runs the version it names, checked against these checksums: a pull request moves it on.
