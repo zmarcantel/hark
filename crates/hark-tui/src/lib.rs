@@ -333,6 +333,12 @@ impl App {
                 self.act(action);
                 return self.follow();
             }
+            Hit::Item(id) => {
+                if let Some(id) = self.state.plan().canonical(&id) {
+                    self.state.open(ItemScreen::new(&id));
+                }
+                return self.follow();
+            }
             Hit::Commit(sha) => {
                 // From a dialog too, which is done with then.
                 if self.over.last().is_some_and(|o| !o.layer.fills()) {

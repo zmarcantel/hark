@@ -23,6 +23,8 @@ pub enum Hit {
         column: usize,
     },
     Link(String),
+    /// An item, by its id.
+    Item(String),
     /// A commit, by its hash.
     Commit(String),
     /// One of an item's kinds, chosen.
@@ -136,6 +138,26 @@ impl<'b> Canvas<'b> {
             at += self.text(at, y, room, said, base.patch(self.theme.drawn(style)));
         }
         at - x
+    }
+
+    /// `line`, where each id that's shown as a link opens its item.
+    pub fn line_with_links(&mut self, x: u16, y: u16, width: u16, line: Line) {
+        let line = line.fit(width.into());
+        let mut at = x;
+        for (style, said) in line.spans() {
+            let wide = cells(text::width(said));
+            if style.link {
+                let spot = Rect {
+                    x: at,
+                    y,
+                    width: wide,
+                    height: 1,
+                };
+                self.hit(spot, Hit::Item(said.to_owned()));
+            }
+            at += wide;
+        }
+        self.line(x, y, width, line);
     }
 
     /// Lines broken to fit. Gives back how many there were.

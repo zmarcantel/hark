@@ -13,12 +13,16 @@
 <rect x="512.4" y="18" width="16.8" height="18" fill="#1c1f23"/>
 <rect x="529.2" y="18" width="58.8" height="18" fill="#1c1f23"/>
 <rect x="588.0" y="18" width="420.0" height="18" fill="#1c1f23"/>
-<rect x="0.0" y="36" width="1008.0" height="18" fill="#1c1f23"/>
+<rect x="0.0" y="36" width="42.0" height="18" fill="#1c1f23"/>
+<rect x="42.0" y="36" width="50.4" height="18" fill="#1c1f23"/>
+<rect x="92.4" y="36" width="915.6" height="18" fill="#1c1f23"/>
 <rect x="0.0" y="54" width="8.4" height="18" fill="#1c1f23"/>
 <rect x="8.4" y="54" width="193.2" height="18" fill="#1c1f23"/>
 <rect x="201.6" y="54" width="806.4" height="18" fill="#1c1f23"/>
 <rect x="0.0" y="72" width="8.4" height="18" fill="#1c1f23"/>
-<rect x="8.4" y="72" width="235.2" height="18" fill="#1c1f23"/>
+<rect x="8.4" y="72" width="176.4" height="18" fill="#1c1f23"/>
+<rect x="184.8" y="72" width="50.4" height="18" fill="#1c1f23"/>
+<rect x="235.2" y="72" width="8.4" height="18" fill="#1c1f23"/>
 <rect x="243.6" y="72" width="764.4" height="18" fill="#1c1f23"/>
 <rect x="0.0" y="558" width="8.4" height="18" fill="#242f38"/>
 <rect x="8.4" y="558" width="8.4" height="18" fill="#242f38"/>
@@ -51,14 +55,20 @@
 <text x="310.8" y="32" fill="#ff5c7a" textLength="142.8" xml:space="preserve">blocked by T00006</text>
 <text x="470.4" y="32" fill="#8e959c" textLength="42.0" xml:space="preserve">2d/2d</text>
 <text x="529.2" y="32" fill="#8e959c" textLength="58.8" xml:space="preserve">offline</text>
-<text x="0.0" y="50" fill="#e0e0e0" textLength="1008.0" xml:space="preserve"> in: T00005 Listen offline                                                                                              </text>
+<text x="0.0" y="50" fill="#e0e0e0" textLength="42.0" xml:space="preserve"> in: </text>
+<text x="42.0" y="50" fill="#4aa8f0" text-decoration="underline" textLength="50.4" xml:space="preserve">T00005</text>
+<text x="92.4" y="50" fill="#e0e0e0" textLength="915.6" xml:space="preserve"> Listen offline                                                                                              </text>
 <text x="8.4" y="68" fill="#a885ff" textLength="193.2" xml:space="preserve">owner ben; assigned ben</text>
-<text x="8.4" y="86" fill="#8e959c" textLength="235.2" xml:space="preserve">due 2027-01-08 (from T00005)</text>
+<text x="8.4" y="86" fill="#8e959c" textLength="176.4" xml:space="preserve">due 2027-01-09 (from </text>
+<text x="184.8" y="86" fill="#4aa8f0" text-decoration="underline" textLength="50.4" xml:space="preserve">T00005</text>
+<text x="235.2" y="86" fill="#8e959c" textLength="8.4" xml:space="preserve">)</text>
 <text x="663.6" y="104" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
 <text x="680.4" y="104" fill="#e0e0e0" font-weight="bold" textLength="67.2" xml:space="preserve">Requires</text>
 <text x="0.0" y="122" fill="#e0e0e0" textLength="663.6" xml:space="preserve"> Use HTTP range requests to pick up where a download stopped; fall back to     </text>
 <text x="663.6" y="122" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
-<text x="680.4" y="122" fill="#ffa62b" textLength="310.8" xml:space="preserve">◐ T00006  Download queue with retries</text>
+<text x="680.4" y="122" fill="#ffa62b" textLength="16.8" xml:space="preserve">◐ </text>
+<text x="697.2" y="122" fill="#4aa8f0" text-decoration="underline" textLength="50.4" xml:space="preserve">T00006</text>
+<text x="747.6" y="122" fill="#ffa62b" textLength="243.6" xml:space="preserve">  Download queue with retries</text>
 <text x="0.0" y="140" fill="#e0e0e0" textLength="663.6" xml:space="preserve"> starting over when a host ignores them.                                       </text>
 <text x="663.6" y="140" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
 <text x="663.6" y="158" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>

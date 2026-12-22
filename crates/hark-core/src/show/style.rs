@@ -46,6 +46,11 @@ impl Style {
         ..Style::PLAIN
     };
 
+    #[must_use]
+    pub const fn linked(self) -> Style {
+        Style { link: true, ..self }
+    }
+
     pub const fn color(color: Color) -> Style {
         Style {
             color: Some(color),
@@ -102,7 +107,7 @@ impl Line {
                 Some((before, after)) => {
                     done = true;
                     out.push(style, before);
-                    out.push(Style { link: true, ..style }, said.as_ref());
+                    out.push(style.linked(), said.as_ref());
                     out.push(style, after);
                 }
                 None => out.push(style, text),

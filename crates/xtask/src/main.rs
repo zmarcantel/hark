@@ -135,7 +135,7 @@ fn media() -> Done {
 /// A walk through the TUI as a GIF: a few seconds on each screen.
 fn tour(project: &Path, who: &std::sync::Arc<hark_core::config::Env>, images: &Path, scratch: &Path) -> Done {
     // What's pressed, and how long what it shows stays, in tenths of a second.
-    let steps: [(&str, u32); 9] = [
+    let steps: [(&str, u32); 11] = [
         ("1", 25),
         ("2", 25),
         ("3", 25),
@@ -145,6 +145,9 @@ fn tour(project: &Path, who: &std::sync::Arc<hark_core::config::Env>, images: &P
         ("6", 30),
         ("3", 10),
         (": 6 enter", 30),
+        // To its commits, and into the one that started it.
+        ("shift+tab down", 12),
+        ("enter", 30),
     ];
     // A flurry of vim's keys in an item's body: five seconds of it at most.
     let vim: [(&str, u32); 14] = [
@@ -163,7 +166,7 @@ fn tour(project: &Path, who: &std::sync::Arc<hark_core::config::Env>, images: &P
         (".", 2),
         (": w q", 4),
     ];
-    let last: [(&str, u32); 3] = [("escape 2", 15), (": e enter", 20), ("s", 30)];
+    let last: [(&str, u32); 3] = [("escape escape 2", 15), (": e enter", 20), ("s", 30)];
     let frames = scratch.join("frames");
     let start = |who| {
         Screen::started(

@@ -207,6 +207,7 @@ impl View for Browse {
                         width,
                         Beside {
                             side: Some(inside(plan, item)),
+                            plain: true,
                             ..Beside::default()
                         },
                     )

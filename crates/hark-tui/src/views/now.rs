@@ -171,6 +171,7 @@ impl View for Now {
                 Beside {
                     marks,
                     side: Some(side.join(inside(plan, item))),
+                    plain: true,
                     ..Beside::default()
                 },
             )
@@ -290,6 +291,7 @@ impl View for Mine {
                 width,
                 Beside {
                     side: Some(side.join(inside(plan, item))),
+                    plain: true,
                     ..Beside::default()
                 },
             )

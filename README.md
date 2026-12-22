@@ -53,7 +53,7 @@ same commands and the rules that keep a plan trustworthy. There's no server, no 
 `hark` on its own opens the terminal UI. Its views share one search, edits happen in place, and it follows the
 files as you or an agent change them:
 
-<p align="center"><img src="https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tour.gif" alt="A tour of hark's terminal UI: For me, Now, Outline, search, Browse, Gantt, an item, vim's keys in the body editor, and a status change"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tour.gif" alt="A tour of hark's terminal UI: For me, Now, Outline, search, Browse, Gantt, an item, one of its commits, vim's keys in the body editor, and a status change"></p>
 
 `?` lists every key, and `ctrl+p` every command. A few to start with: `/` searches every view, `:` and an id goes to
 an item, `n` makes a new one, `s` sets its status, `u` undoes your last change (on an item's page, the last one to

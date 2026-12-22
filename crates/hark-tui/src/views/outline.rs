@@ -255,6 +255,7 @@ impl View for Outline {
                 room,
                 Beside {
                     marks,
+                    plain: true,
                     ..Beside::default()
                 },
             ))

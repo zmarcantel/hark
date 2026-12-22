@@ -202,7 +202,15 @@ impl View for Coverage {
         self.linking
             .draw(canvas, list, LINKING, self.on_linking, |_, id, width| {
                 match plan.get(id) {
-                    Some(item) => render::fitted(plan, item, width, Beside::default()),
+                    Some(item) => render::fitted(
+                        plan,
+                        item,
+                        width,
+                        Beside {
+                            plain: true,
+                            ..Beside::default()
+                        },
+                    ),
                     None => Line::dim(format!(
                         "{id}  archived: {}",
                         plan.archived()

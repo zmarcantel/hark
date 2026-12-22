@@ -2250,6 +2250,53 @@ fn a_commit_opens_from_an_item_and_leads_to_others() {
     s.press("escape").sees("1 For me");
 }
 
+/// Links are marked among other text, and in lists beside it, but not in a view where every row opens.
+#[test]
+fn what_leads_somewhere_is_underlined() {
+    let repo = plan();
+    repo.item(
+        "T00006",
+        "title: Again\nkind: task\nstatus: dropped\nduplicate: T00003",
+        "",
+    );
+    swap(&repo, "T00001", "status: todo", "status: todo\ndue: 2099-01-01");
+    let mut s = open(&repo, "T00004");
+    let above = "in: T00001 Milestone › T00003 Second";
+    s.sees(above).sees("(from T00001)");
+    let at = |s: &Screen, text: &str, on: usize| {
+        let (x, y) = s.find(text).unwrap();
+        (x + u16::try_from(on).unwrap(), y)
+    };
+    let marked = |s: &Screen, at: (u16, u16)| s.buffer[at].modifier.contains(Modifier::UNDERLINED);
+    let click = |s: &mut Screen, at| {
+        s.mouse(MouseEventKind::Down(ratatui::crossterm::event::MouseButton::Left), at);
+    };
+    let (first, title, second) = (at(&s, above, 4), at(&s, above, 11), at(&s, above, 23));
+    assert!(marked(&s, first) && !marked(&s, title) && marked(&s, second));
+    click(&mut s, title);
+    s.sees("T00004 — task");
+    click(&mut s, second);
+    s.sees("T00003 — task").press("escape");
+    click(&mut s, first);
+    s.sees("T00001 — milestone").press("escape");
+    let from = at(&s, "(from T00001)", 6);
+    assert!(marked(&s, from));
+    click(&mut s, from);
+    s.sees("T00001 — milestone");
+
+    let mut s = open(&repo, "T00006");
+    s.sees("duplicate of: T00003 Second")
+        .click("T00003 Second")
+        .sees("T00003 — task");
+    assert!(underlined(&s, "T00002  First"));
+    let mut s = main(&repo);
+    for key in ["2", "3", "4", "7"] {
+        s.press(key);
+        let id = if key == "7" { "T00005" } else { "T00002" };
+        assert!(!underlined(&s, id), "{key}:\n{}", s.text());
+    }
+}
+
 #[test]
 fn a_hash_in_text_opens_its_commit() {
     let (repo, sha) = committed();

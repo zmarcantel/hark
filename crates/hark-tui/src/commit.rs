@@ -217,7 +217,7 @@ impl Layer for CommitScreen {
                     });
                     // One that's archived or gone has no page to open.
                     let line = match plan.get(id) {
-                        Some(item) => render::fitted(plan, item, room, Beside::default()).linked(id.to_string()),
+                        Some(item) => render::fitted(plan, item, room, Beside::default()),
                         None => Line::dim(format!("  {id}  not in the plan now")),
                     };
                     if trailer.is_empty() {

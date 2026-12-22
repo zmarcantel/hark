@@ -16,8 +16,9 @@ down, a new screen looks and works like the others from the start, and a rule ca
 
 One page in `docs/`, linked from CONTRIBUTING, with what's already agreed:
 
-- **Links:** blue and underlined means "this takes you somewhere", for references in text; in a list, only the id or
-  hash is underlined. Bold blue without an underline is a heading.
+- **Links:** blue and underlined means "this takes you somewhere": a reference in text, or the id or hash in a list's
+  row. That's the default, and a list can turn it off, as the main views do: every row opens there, so marking each says
+  nothing. Bold blue without an underline is a heading.
 - **Keys, tabs, and buttons** do something rather than lead somewhere, so they don't look like links.
 - **Danger:** a question whose yes loses work, or can't be undone, starts on No, and its Yes is red.
 - **Undo:** on an item's page it's for that item; on a screen of many, for the last change to any.

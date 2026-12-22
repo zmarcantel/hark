@@ -89,6 +89,7 @@ impl View for Decisions {
                     marks,
                     side: Some(outcome.unwrap_or_default()),
                     skip: &[Badge::Kind],
+                    plain: true,
                 },
             )
         });

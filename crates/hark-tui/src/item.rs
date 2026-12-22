@@ -24,7 +24,6 @@ use hark_core::{
     plan::{Item, Plan},
     show::render::{self, Badge, Beside},
     show::style::{Color, Line, Style},
-    text,
 };
 
 const REQUIRES: usize = 0;
@@ -130,18 +129,24 @@ impl ItemScreen {
 }
 
 /// The lines above an item's text: itself, where it is, who's on it, and how it's going.
+fn link(id: &ItemId) -> Line {
+    Line::styled(Style::PLAIN.linked(), id.to_string())
+}
+
 fn about(plan: &Plan, item: &Item) -> Vec<Line> {
     let mut out = vec![render::line_without(plan, item, "", &[Badge::People, Badge::Due])]; // said in full further down
     let mut trail = plan.ancestors(item);
     trail.reverse();
     if !trail.is_empty() {
-        out.push(Line::plain(format!(
-            "in: {}",
-            text::join(trail.iter().map(|a| format!("{} {}", a.id, a.shown())), " › ")
-        )));
+        let named = trail.iter().map(|a| link(&a.id).and(format!(" {}", a.shown())));
+        let all = named.reduce(|one, two| one.and(" › ").join(two)).unwrap_or_default();
+        out.push(Line::plain("in: ").join(all));
     }
     if let Some(of) = &item.duplicate {
-        out.push(Line::plain(format!("duplicate of: {}", render::named(plan, of))));
+        out.push(Line::plain("duplicate of: ").join(match plan.get(of) {
+            Some(other) => link(of).and(format!(" {}", other.shown())),
+            None => Line::plain(of.to_string()),
+        }));
     }
     let who = render::people_line(item);
     if !who.is_empty() {
@@ -153,12 +158,11 @@ fn about(plan: &Plan, item: &Item) -> Vec<Line> {
     }
     if let Some((due, of)) = plan.effective_due(item) {
         let style = if plan.is_overdue(item) { Style::WARN } else { Style::DIM };
-        let from = if of.id == item.id {
-            String::new()
-        } else {
-            format!(" (from {})", of.id)
-        };
-        details.push(Line::styled(style, format!("due {due}{from}")));
+        let mut said = Line::styled(style, format!("due {due}"));
+        if of.id != item.id {
+            said = said.with(style, " (from ").join(link(&of.id)).with(style, ")");
+        }
+        details.push(said);
     }
     if item.started.is_some() || item.finished.is_some() {
         details.push(Line::dim(render::dates(&plan.week, item)));
@@ -273,7 +277,7 @@ impl Layer for ItemScreen {
         let high = cells(lines.len()).min(area.height / 2);
         canvas.fill(Rect { height: high, ..area }, canvas.theme.raised);
         for (y, line) in (area.y..area.y + high).zip(lines) {
-            canvas.line(area.x + 1, y, wide, line);
+            canvas.line_with_links(area.x + 1, y, wide, line);
         }
         let body = Rect {
             y: area.y + high,
@@ -481,7 +485,17 @@ impl Layer for Closure {
             let far = distance.get(id).copied().unwrap_or(0);
             let lead = Line::dim(format!("{far:>9}  "));
             plan.get(id)
-                .map(|i| lead.join(render::fitted(plan, i, width.saturating_sub(11), Beside::default())))
+                .map(|i| {
+                    lead.join(render::fitted(
+                        plan,
+                        i,
+                        width.saturating_sub(11),
+                        Beside {
+                            plain: true,
+                            ..Beside::default()
+                        },
+                    ))
+                })
                 .unwrap_or_default()
         });
     }

@@ -210,6 +210,8 @@ pub struct Beside<'a> {
     /// Such as where the item sits: a column of its own at the right, when there's room for one.
     pub side: Option<Line>,
     pub skip: &'a [Badge],
+    /// Don't show the id as a link. For a view that's all items: every row opens there, so marking each says nothing.
+    pub plain: bool,
 }
 
 /// `line` in exactly the room there is, so that one long title never hides what's beside it: the title
@@ -227,8 +229,11 @@ pub fn fitted(plan: &Plan, item: &Item, width: usize, beside: Beside<'_>) -> Lin
         width
     };
     let (mark, style) = status_mark(item.status);
-    let lead = format!("{mark} {}  ", item.id);
-    let lead_width = text::width(&lead);
+    let id_style = if beside.plain { style } else { style.linked() };
+    let lead = Line::styled(style, format!("{mark} "))
+        .with(id_style, item.id.to_string())
+        .with(style, "  ");
+    let lead_width = lead.width();
     let mut parts: Vec<(Badge, Line)> = beside.marks.into_iter().map(|m| (Badge::Mark, m)).collect();
     parts.extend(badges(plan, item, beside.skip));
     let rest = |parts: &[(Badge, Line)]| parts.iter().map(|(_, p)| GAP + p.width()).sum::<usize>();
@@ -266,7 +271,7 @@ pub fn fitted(plan: &Plan, item: &Item, width: usize, beside: Beside<'_>) -> Lin
         }
     }
     let title = Line::styled(style, item.shown()).fit(room.saturating_sub(lead_width + rest(&parts)).max(8));
-    let mut out = Line::styled(style, lead).join(title);
+    let mut out = lead.join(title);
     for (_, part) in parts {
         out = out.and(" ".repeat(GAP)).join(part);
     }

@@ -31,33 +31,33 @@
 
 ......aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 cccccccccccccccccccccccccccccccccccdddddddddddddddddddddddddcceeeeecceeecccccccccccccccccccccccccccc
-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
-cfffffffffffffffffcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
-ceeeeeeeeeeeeeeeeeeeeeeeeeeeeccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgiiiiiiiiggggggggggggggggggggggggggggggg
-gjjjjjggggggggggggggggggggggggggggggggggggggggggggggggggggghgkkkkkkkkkkkkkkkkkkkkkkkggllllllllllllll
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghmmmmmmmmmmmmmmmmmmmmmmmnnnnnnnnmmoooommm
-gppggggggggggqqqqqqggqqqqqqgggggggggggggggggggggggggggggggghgggggggggggggggggggggggggggggggggggggggg
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgrrrrrrrrggggggggggggggggggggggggggggggg
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgssssggggggggggggggggggggggggggggggggggg
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgggggggggggggggggggggggggggggggggggggggg
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgrrrrrrrrggggggggggggggggggggggggggggggg
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgssssggggggggggggggggggggggggggggggggggg
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgggggggggggggggggggggggggggggggggggggggg
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgrrrrrrrrggggggggggggggggggggggggggggggg
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgssssggggggggggggggggggggggggggggggggggg
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgggggggggggggggggggggggggggggggggggggggg
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgrrrrrrrgggggggggggggggggggggggggggggggg
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgssssggggggggggggggggggggggggggggggggggg
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgggggggggggggggggggggggggggggggggggggggg
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgggggggggggggggggggggggggggggggggggggggg
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgggggggggggggggggggggggggggggggggggggggg
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgggggggggggggggggggggggggggggggggggggggg
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgggggggggggggggggggggggggggggggggggggggg
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgggggggggggggggggggggggggggggggggggggggg
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgggggggggggggggggggggggggggggggggggggggg
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgggggggggggggggggggggggggggggggggggggggg
-ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggghgggggggggggggggggggggggggggggggggggggggg
+cccccffffffccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+cgggggggggggggggggcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+ceeeeeeeeeeeeeeeeeeeeeffffffeccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihjjjjjjjjhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hkkkkkhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihllmmmmmmlllllllllllllllhhnnnnnnnnnnnnnn
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhioooppppppooooooooooooooqqqqqqqqoorrrrooo
+hsshhhhhhhhhhmmmmmmhhmmmmmmhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihtttttttthhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihuuuuhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihtttttttthhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihuuuuhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihtttttttthhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihuuuuhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihttttttthhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihuuuuhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
 a.aaaaaaa...aaaaaaa.aaaaaaaa.aaaaaaaaaaa.aaaaaaaaa.aaaaaa.aaaaaaa.aaaaaaaaaa.aaaaaaaaaaa..aaaaaaaaaa
 . Rgb(255, 166, 43) on Rgb(36, 47, 56) BOLD
 a Rgb(224, 224, 224) on Rgb(36, 47, 56) NONE
@@ -65,17 +65,19 @@ b Rgb(224, 224, 224) on Rgb(36, 47, 56) BOLD
 c Rgb(224, 224, 224) on Rgb(28, 31, 35) NONE
 d Rgb(255, 92, 122) on Rgb(28, 31, 35) NONE
 e Rgb(142, 149, 156) on Rgb(28, 31, 35) NONE
-f Rgb(168, 133, 255) on Rgb(28, 31, 35) NONE
-g Rgb(224, 224, 224) on Rgb(18, 20, 22) NONE
-h Rgb(46, 59, 69) on Rgb(18, 20, 22) NONE
-i Rgb(74, 168, 240) on Rgb(18, 20, 22) BOLD
-j Rgb(255, 166, 43) on Rgb(18, 20, 22) BOLD
-k Rgb(255, 166, 43) on Rgb(18, 20, 22) NONE
-l Rgb(255, 92, 122) on Rgb(18, 20, 22) BOLD
-m Rgb(224, 224, 224) on Rgb(107, 74, 26) NONE
-n Rgb(229, 122, 208) on Rgb(107, 74, 26) NONE
-o Rgb(168, 133, 255) on Rgb(107, 74, 26) NONE
-p Rgb(74, 168, 240) on Rgb(18, 20, 22) NONE
-q Rgb(74, 168, 240) on Rgb(18, 20, 22) UNDERLINED
-r Rgb(224, 224, 224) on Rgb(18, 20, 22) BOLD
-s Rgb(142, 149, 156) on Rgb(18, 20, 22) NONE
+f Rgb(74, 168, 240) on Rgb(28, 31, 35) UNDERLINED
+g Rgb(168, 133, 255) on Rgb(28, 31, 35) NONE
+h Rgb(224, 224, 224) on Rgb(18, 20, 22) NONE
+i Rgb(46, 59, 69) on Rgb(18, 20, 22) NONE
+j Rgb(74, 168, 240) on Rgb(18, 20, 22) BOLD
+k Rgb(255, 166, 43) on Rgb(18, 20, 22) BOLD
+l Rgb(255, 166, 43) on Rgb(18, 20, 22) NONE
+m Rgb(74, 168, 240) on Rgb(18, 20, 22) UNDERLINED
+n Rgb(255, 92, 122) on Rgb(18, 20, 22) BOLD
+o Rgb(224, 224, 224) on Rgb(107, 74, 26) NONE
+p Rgb(74, 168, 240) on Rgb(107, 74, 26) UNDERLINED
+q Rgb(229, 122, 208) on Rgb(107, 74, 26) NONE
+r Rgb(168, 133, 255) on Rgb(107, 74, 26) NONE
+s Rgb(74, 168, 240) on Rgb(18, 20, 22) NONE
+t Rgb(224, 224, 224) on Rgb(18, 20, 22) BOLD
+u Rgb(142, 149, 156) on Rgb(18, 20, 22) NONE
