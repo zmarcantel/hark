@@ -1285,3 +1285,81 @@ fn a_plan_is_the_hooks_business_once_git_has_it() {
         "{did:?}"
     );
 }
+
+/// A merge whose ids collide while the plan has changes of yours that aren't committed: those are left as they
+/// were, nothing is renumbered, and what to run once it's clean is said.
+#[test]
+fn a_merge_with_plan_changes_not_committed_leaves_them() {
+    let repo = colliding();
+    repo.made("T00004", "Mine", "");
+    repo.commit("Make one");
+    repo.git(&["switch", "-q", "main"]);
+    repo.made("T00004", "Theirs", "");
+    repo.commit("Make another");
+    let unfinished = repo.read(".plan/tasks/000/T00001-x.md") + "\nHalf a thought.\n";
+    repo.write(".plan/tasks/000/T00001-x.md", &unfinished);
+    let did = repo.git(&["merge", "-q", "--no-edit", "mine"]);
+    assert!(
+        did.err.contains("has uncommitted changes, so nothing was renumbered")
+            && did.err.contains("hark renumber T00004-mine.md"),
+        "{did:?}"
+    );
+    assert_eq!(repo.read(".plan/tasks/000/T00001-x.md"), unfinished);
+    assert_eq!(
+        repo.git(&["status", "--porcelain"]).out,
+        " M .plan/tasks/000/T00001-x.md\n"
+    );
+    assert!(repo.path(".plan/tasks/000/T00004-mine.md").exists());
+
+    // Once it's committed, what was said puts it right.
+    repo.commit("Finish the thought");
+    repo.run(&["renumber", "T00004-mine.md"]).fine();
+    repo.run(&["check"]).fine();
+    assert!(repo.read(".plan/tasks/000/T00005-mine.md").contains("id: T00005"));
+    assert!(repo.read(".plan/tasks/000/T00004-theirs.md").contains("id: T00004"));
+}
+
+/// A commit made again for a renumbering is by the same people, at the same times.
+#[test]
+fn a_renumbered_commit_keeps_its_author_and_dates() {
+    let repo = colliding();
+    repo.made("T00004", "Mine", "");
+    repo.git(&["add", "-A"]);
+    let did: Did = repo
+        .command("git")
+        .args([
+            "commit",
+            "-q",
+            "-m",
+            "Make one",
+            "--author",
+            "Ada Lovelace <ada@example.com>",
+        ])
+        .env("GIT_AUTHOR_DATE", "1001221212 +0530")
+        .output()
+        .unwrap()
+        .into();
+    assert_eq!(did.code, 0, "{did:?}");
+    repo.git(&["switch", "-q", "main"]);
+    repo.made("T00004", "Theirs", "");
+    repo.commit("Make another");
+    repo.git(&["switch", "-q", "mine"]);
+    // The rebase gives what it makes the author's date as its committer's, which the hook's own clock isn't.
+    let did = repo.git(&["rebase", "-q", "--committer-date-is-author-date", "main"]);
+    assert!(did.err.contains("renumbered T00004-mine.md → T00005"), "{did:?}");
+    assert!(repo.read(".plan/tasks/000/T00005-mine.md").contains("id: T00005"));
+    let who = |at: &str| {
+        repo.git(&["log", "-1", "--date=raw", "--format=%an <%ae> %ad|%cn <%ce> %cd", at])
+            .out
+    };
+    let (author, committer) = who("HEAD")
+        .trim_end()
+        .split_once('|')
+        .map(|(a, c)| (a.to_owned(), c.to_owned()))
+        .unwrap();
+    assert_eq!(author, "Ada Lovelace <ada@example.com> 1001221212 +0530");
+    let ours = who("main~");
+    let ours = ours.split_once('|').unwrap().1;
+    let (name, _) = ours.rsplit_once('>').unwrap();
+    assert_eq!(committer, format!("{name}> 1001221212 +0530"));
+}

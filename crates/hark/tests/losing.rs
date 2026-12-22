@@ -212,6 +212,47 @@ fn a_save_in_the_middle_of_a_change_isnt_written_over() {
     assert!(tried > 3, "only {tried} were in time");
 }
 
+/// The same, where another program has saved one that was written, too: it can't be put back, and what's left as
+/// it was is told by name.
+#[test]
+fn a_save_whose_undo_is_in_the_way_says_what_it_left() {
+    let args = label_all();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let mut tried = 0;
+    for _ in 0..12 {
+        let repo = plan_of(MANY);
+        let place = |n: usize| repo.path(&format!(".plan/tasks/000/T{n:05X}-x.md"));
+        let (first, last) = (place(1), place(MANY));
+        let before = fs::metadata(&first).unwrap().ino();
+        let running = repo
+            .hark(&args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        while fs::metadata(&first).unwrap().ino() == before {}
+        // The first as the change made it, then the last, which stops it if it's yet to be written.
+        let mine_first = format!("{}\nMine.\n", fs::read_to_string(&first).unwrap());
+        fs::write(&first, &mine_first).unwrap();
+        let theirs = fs::read_to_string(&last).unwrap();
+        let mine_last = format!("{theirs}\nMine too.\n");
+        fs::write(&last, &mine_last).unwrap();
+        let did: common::Did = running.wait_with_output().unwrap().into();
+        if did.code == 0 {
+            continue; // too late to be in its way
+        }
+        tried += 1;
+        let did = did.refused();
+        assert!(
+            did.err.contains("couldn't be put back as they were") && did.err.contains("T00001-x.md: changed meanwhile"),
+            "{did:?}"
+        );
+        assert_eq!(fs::read_to_string(&first).unwrap(), mine_first);
+        assert_eq!(fs::read_to_string(&last).unwrap(), mine_last);
+    }
+    assert!(tried > 3, "only {tried} were in time");
+}
+
 struct Closed(PathBuf);
 
 impl Closed {

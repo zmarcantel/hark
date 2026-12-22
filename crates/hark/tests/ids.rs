@@ -295,6 +295,62 @@ fn two_items_of_one_id_arent_pushed() {
     repo.git(&["push", "-q", "origin", ":mine"]);
 }
 
+/// One clone merges without the hooks, as a web page does, and pushes. Another pulls it: with the hooks, they
+/// put it right; without, `check` says what's wrong and `renumber` puts it right. Either way the first gets that.
+#[test]
+fn a_pair_that_was_pushed_is_put_right_in_another_clone() {
+    for hooked in [false, true] {
+        let repo = plain();
+        repo.write(".git/info/exclude", "far.git\nother\n");
+        far(&repo, &["main"]);
+        repo.git(&["clone", "-q", "far.git", "other"]);
+        let other = |program: &str, args: &[&str]| -> Did {
+            repo.command(program)
+                .args(args)
+                .current_dir(repo.path("other"))
+                .output()
+                .unwrap()
+                .into()
+        };
+        let hark = env!("CARGO_BIN_EXE_hark");
+        if hooked {
+            other(hark, &["hooks", "install"]).fine();
+        }
+
+        both(&repo);
+        merge(&repo, "mine"); // with no hooks to settle it
+        repo.git(&["push", "-q", "origin", "main"]);
+
+        let did = other("git", &["pull", "-q", "--ff-only"]).fine();
+        if hooked {
+            assert!(
+                did.err.contains("renumbered T00004-mine.md → T00005, staged")
+                    && did.err.contains("commit what's staged before you push"),
+                "{did:?}"
+            );
+        } else {
+            let did = other(hark, &["check"]);
+            assert!(
+                did.code != 0 && did.out.contains("T00004-mine.md") && did.out.contains("T00004-theirs.md"),
+                "{did:?}"
+            );
+            other(hark, &["renumber", "T00004-mine.md"]).fine();
+        }
+        other(hark, &["check"]).fine();
+        other("git", &["add", "-A"]).fine();
+        other("git", &["commit", "-qm", "Settle"]).fine();
+        other("git", &["push", "-q"]).fine();
+
+        repo.git(&["pull", "-q", "--ff-only", "origin", "main"]);
+        repo.run(&["check"]).fine();
+        assert!(
+            repo.read(".plan/tasks/000/T00005-mine.md").contains("id: T00005"),
+            "hooked: {hooked}"
+        );
+        assert!(repo.read(".plan/tasks/000/T00004-theirs.md").contains("id: T00004"));
+    }
+}
+
 /// Two of one id that the remote has already are for CI to catch, not every push: a new branch of other work
 /// goes, and one that brings a pair of its own doesn't.
 #[test]

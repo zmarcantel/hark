@@ -2,10 +2,11 @@
 id: T00013
 title: Write the tests that are missing
 kind: task
-status: todo
+status: done
 parent: T0000A
 labels: [tests]
 assignees: [zach]
+finished: 2026-12-21
 ---
 
 # T00013: Write the tests that are missing

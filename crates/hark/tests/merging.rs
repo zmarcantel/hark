@@ -436,7 +436,8 @@ fn merges_at_the_edges() {
 }
 
 /// Whatever two people do to a body: if it's said to be clean, every line that either wrote is in it, and none
-/// that either took out; and if it isn't, every line that either wrote is still there.
+/// that either took out; and if it isn't, every line that either wrote is still there. Either way, the lines that
+/// neither touched are there once each, in the order they were.
 #[test]
 fn nothing_written_is_ever_lost() {
     let mut seed = 7_u64;
@@ -471,6 +472,9 @@ fn nothing_written_is_ever_lost() {
         let (found, clean) = merged(&text(&base), &text(&sides[0]), &text(&sides[1]));
         let has = |l: &String| found.lines().any(|f| f == l);
         assert!(wrote.iter().all(has), "{round}: {base:?} {sides:?}\n{found}");
+        let untouched: Vec<&String> = base.iter().filter(|l| !took.contains(l)).collect();
+        let left: Vec<&str> = found.lines().filter(|f| untouched.iter().any(|l| l == f)).collect();
+        assert_eq!(left, untouched, "{round}: {base:?} {sides:?}\n{found}");
         assert!(!clean || !took.iter().any(has), "{round}: {base:?} {sides:?}\n{found}");
         assert_eq!(clean, !found.contains("<<<<<<< "), "{round}");
         if clean { cleanly += 1 } else { marked += 1 }

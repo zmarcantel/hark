@@ -1,4 +1,4 @@
-//! The skill's documents and the program agree on every command and option.
+//! The skill's documents, the README, and the program agree on every command and option.
 #![allow(
     clippy::disallowed_methods,
     clippy::unwrap_used,
@@ -13,6 +13,7 @@ use hark_cli as cli;
 
 const SKILL: &str = include_str!("../../../skills/hark/SKILL.md");
 const FORMAT: &str = include_str!("../../../skills/hark/references/format.md");
+const README: &str = include_str!("../../../README.md");
 
 /// Everything set as code: in backquotes, and the lines of fenced blocks.
 fn code(text: &str) -> Vec<String> {
@@ -76,7 +77,7 @@ fn the_skill_has_every_command_and_option() {
 fn the_documents_name_no_command_or_option_that_isnt_there() {
     let root = cli::command();
     let mut wrong = BTreeSet::new();
-    for (place, text) in [("SKILL.md", SKILL), ("format.md", FORMAT)] {
+    for (place, text) in [("SKILL.md", SKILL), ("format.md", FORMAT), ("README.md", README)] {
         for line in code(text) {
             let mut words = line.split_whitespace().skip_while(|w| *w != "hark").skip(1);
             let Some(name) = words.next().filter(|w| w.chars().all(|c| c.is_ascii_lowercase())) else {

@@ -2,10 +2,11 @@
 id: T00015
 title: Test repairing a merge that was pushed, across two clones
 kind: task
-status: todo
+status: done
 parent: T00013
 labels: [tests]
 assignees: [zach]
+finished: 2026-12-21
 ---
 
 # T00015: Test repairing a merge that was pushed, across two clones

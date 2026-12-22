@@ -2,10 +2,11 @@
 id: T00017
 title: Test a failed save whose undo fails too
 kind: task
-status: todo
+status: done
 parent: T00013
 labels: [tests]
 assignees: [zach]
+finished: 2026-12-21
 ---
 
 # T00017: Test a failed save whose undo fails too
