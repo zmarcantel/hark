@@ -161,9 +161,22 @@ impl Screen {
 fn the_screen_ends_with_its_terminal() {
     let repo = Repo::new();
     repo.task("T00001");
+    ends_with_its_terminal(repo.in_terminal(&["tui"]));
+}
+
+/// The same where what started it holds on to the terminal, which is then still one, with nothing at the other end.
+#[cfg(unix)]
+#[test]
+fn the_screen_ends_with_a_terminal_that_something_keeps() {
+    let repo = Repo::new();
+    repo.task("T00001");
+    ends_with_its_terminal(repo.in_kept_terminal(&["tui"]));
+}
+
+#[cfg(unix)]
+fn ends_with_its_terminal(mut command: Command) {
     let outside = tempfile::tempdir().unwrap();
     let seen = outside.path().join("seen");
-    let mut command = repo.in_terminal(&["tui"]);
     let mut script = command
         .env("TERM", "xterm-256color")
         .stdin(Stdio::piped())

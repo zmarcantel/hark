@@ -154,13 +154,24 @@ impl Repo {
     /// that `script` makes has no size, and a screen drawn on it is nothing. Bash, which `script` runs it with on
     /// Linux, sets COLUMNS to the terminal's width after `stty`, so the two have to agree.
     pub fn in_terminal(&self, args: &[&str]) -> Command {
+        // exec, so that what runs under `script` is hark itself.
+        self.under_script("exec", args)
+    }
+
+    /// The same, started by a shell that takes no notice when the terminal goes, and so keeps it from being taken
+    /// away: as `login` does in macOS's `screen`.
+    pub fn in_kept_terminal(&self, args: &[&str]) -> Command {
+        self.under_script("trap '' HUP;", args)
+    }
+
+    fn under_script(&self, how: &str, args: &[&str]) -> Command {
         let mut command = self.command("script");
         let hark = env!("CARGO_BIN_EXE_hark");
         let quoted = |word: &&str| format!("'{}'", word.replace('\'', r"'\''"));
         let words: Vec<String> = [&[hark], args].concat().iter().map(quoted).collect();
-        // exec, so that what runs under `script` is hark itself.
+        // Something after it, or a shell may run the last command in its own place.
         let line = format!(
-            "stty rows \"${{LINES:-50}}\" cols \"${{COLUMNS:-200}}\" && exec {}",
+            "stty rows \"${{LINES:-50}}\" cols \"${{COLUMNS:-200}}\" && {how} {}; exit $?",
             words.join(" ")
         );
         if cfg!(target_os = "linux") {

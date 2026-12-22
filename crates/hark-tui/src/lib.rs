@@ -591,7 +591,7 @@ fn leave_if_stuck(stopped: Arc<AtomicBool>, listening: Arc<AtomicBool>) {
         let mut stuck = 0;
         loop {
             thread::sleep(LOOK);
-            if had_terminal && !io::stdout().is_terminal() {
+            if had_terminal && (!io::stdout().is_terminal() || hark_core::storage::platform::is_hung_up()) {
                 stopped.store(true, Ordering::Relaxed);
             }
             stuck = if stopped.load(Ordering::Relaxed) && listening.load(Ordering::Relaxed) {

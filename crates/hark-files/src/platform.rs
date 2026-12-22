@@ -90,6 +90,16 @@ mod unix {
         super::start(crate::programs::command(&crate::programs::found(program)?).arg(address))
     }
 
+    /// Whether there's nothing at the other end of the terminal that's drawn on any more. It may be a terminal still
+    /// for as long as another program holds on to it.
+    pub fn is_hung_up() -> bool {
+        use rustix::event::{PollFd, PollFlags, Timespec, poll};
+        let output = io::stdout();
+        let mut asked = [PollFd::new(&output, PollFlags::HUP)];
+        poll(&mut asked, Some(&Timespec::default())).is_ok()
+            && asked.iter().any(|a| a.revents().contains(PollFlags::HUP))
+    }
+
     /// What asks a program to stop, and can be made to wait.
     pub const STOPS: [i32; 3] = [
         signal_hook::consts::SIGINT,
@@ -152,6 +162,10 @@ mod windows {
             crate::programs::command(&crate::programs::found("rundll32")?)
                 .args(["url.dll,FileProtocolHandler", address]),
         )
+    }
+
+    pub fn is_hung_up() -> bool {
+        false
     }
 
     pub const STOPS: [i32; 2] = [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM];
