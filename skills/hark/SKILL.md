@@ -30,7 +30,7 @@ for a status change or a question, this page is enough.
   command writes it, so edit it yourself. Each command waits its turn and is made whole
   or not at all, so you can run several at once and never need to retry one that said it worked. An edit of your own
   made from text read before someone else's change loses that change, and nothing can tell.
-- **Some things are the user's**: answering a decision, estimates, due dates, who does what, adding people, archiving,
+- **Some things are the user's**: answering a decision, impacts, estimates, due dates, who does what, adding people, archiving,
   anything about their personal settings file, and, when a plan is started, its id prefix and whether to install the
   git hooks. Propose; don't decide. Never invent an answer or an estimate to get
   a command through.
@@ -48,7 +48,7 @@ for a status change or a question, this page is enough.
 
 | Command | What it does |
 | --- | --- |
-| `hark next [--for HANDLE] [--label L] [--where Q] [-n N \| --all]` | What's in progress, what's ready to start, and which decisions work is waiting on (JSON: `decisions`, each with `holds_up`, how many items it holds up). Each section has its 50 most urgent: yours first, then the soonest due, then plan order. When it says "and N more", narrow it with `--where` rather than list it all. |
+| `hark next [--for HANDLE] [--label L] [--where Q] [-n N \| --all]` | What's in progress, what's ready to start, and which decisions work is waiting on (JSON: `decisions`, each with `holds_up`, how many items it holds up). Each section has its 50 most urgent: yours first, then the soonest due, then plan order; what's ready goes by impact before when it's due. When it says "and N more", narrow it with `--where` rather than list it all. |
 | `hark mine [HANDLE] [-n N] [--all] [--days N]` | Open work that involves you or someone else: assigned, owned, mentioning, watched; and their commits of the last 14 days. `--all` adds finished work. |
 | `hark standup [--since FROM] [--for HANDLE \| --team] [--where Q] [-n N \| --all]` | What changed since the last working day, what's in progress (stale marked), assigned work that's blocked, decisions owed, and the next five ready. Ten of each otherwise, unless `-n` or `--all` says. |
 | `hark list [T00001] [--depth N] [--open] [--label L] [--where Q] [-n N \| --all] [--parents]` | The tree in order, from the top or from one item, with what blocks each, estimates, and due dates. The first 200 items; `--depth 1` for an overview of a big plan. A match is shown under its parents; JSON holds only matches unless `--parents`. |
@@ -79,6 +79,7 @@ on `list`, `search`, `next`, or `show` keeps only those fields, and implies `--f
 | `in:T00001` | That item and everything under it |
 | `is:ready` `is:blocked` `is:open` `is:overdue` `is:at-risk` `is:over` `is:stale` | What the views work out. `over` is past its estimate; `stale` is in progress with no commit or change for 14 days (`--stale-days N`) |
 | `due:<2027-02-01` `due:none` | By its own due date or one it inherits: `<`, `<=`, `>`, `>=`, or the date alone; `none` or `any` |
+| `impact:L` `impact:>=M` `impact:none` | By how much it matters, from XS to XL, compared likewise |
 | `estimate:>3d` `estimate:none` | Likewise; `none` is work nobody has sized |
 | `owner:ana` `assignee:ana` `watcher:ana` `mentions:ana` `who:ana` | Involving someone; `who` is any of these. `me` is you, `none` nobody (`assignee:none`: work nobody has taken), `any` somebody |
 | `type:bug` `type:none` `type:any` | By a group of labels the config names (see Settings): one of its labels, none of them, or any |
@@ -94,7 +95,7 @@ invalid, saying why. A plan with errors already can still be changed, as long as
 `--dry-run`, which prints the diff, but `people` and `branch`. A new file's name has a random part, which the real
 run picks again: use the path it prints, not the one in the diff.
 
-`status`, `require`, `unrequire`, `move`, `drop`, `estimate`, `due`, `label`, `owner`, `assign`, and `watch` take
+`status`, `require`, `unrequire`, `move`, `drop`, `impact`, `estimate`, `due`, `label`, `owner`, `assign`, and `watch` take
 several items, or every item a query matches (`--where`), as one change:
 `hark status done T00004 T00005`, `hark label add net --where 'in:T00028'`. In a terminal, `--where` lists what it
 matched and asks first unless given `--yes`; anywhere else it doesn't ask, so look with `--dry-run` first.
@@ -102,19 +103,20 @@ matched and asks first unless given `--yes`; anywhere else it doesn't ask, so lo
 | Command | What it does |
 | --- | --- |
 | `hark init [--prefix P] [--hooks \| --no-hooks] [--me \| --no-me] [--milestone TITLE] [--yes]` | Starts a plan at the top of the repository: `.plan/` with `tasks/`, `config.yml`, `README.md`, and `people.yml`. With `--yes` it asks nothing: it adds the user if git knows them, unless `--no-me`, and installs the hooks only with `--hooks`. See "Starting a plan" below. |
-| `hark new "Title" [--milestone \| --decision] [--parent T00001] [--label a,b] [--requires T00003] [--estimate 3d] [--due 2027-02-26] [--owner ana] [--assign ben,me] [--body-file FILE] [--ids]` | Makes an item with the next id and prints its path, or its id with `--ids`. `--body-file` (`-` for stdin) is the body, instead of the template. |
-| `hark new --from FILE` | Many items in one change, from JSON: a list, or an object a line. Each has a `title`, and may have `name`, `kind`, `parent`, `labels`, `requires`, `estimate`, `due`, `owner`, `assignees`, and `body`; `parent` and `requires` may give another's `name`. Use it whenever you'd make more than two. |
+| `hark new "Title" [--milestone \| --decision] [--parent T00001] [--label a,b] [--requires T00003] [--impact L] [--estimate 3d] [--due 2027-02-26] [--owner ana] [--assign ben,me] [--body-file FILE] [--ids]` | Makes an item with the next id and prints its path, or its id with `--ids`. `--body-file` (`-` for stdin) is the body, instead of the template. |
+| `hark new --from FILE` | Many items in one change, from JSON: a list, or an object a line. Each has a `title`, and may have `name`, `kind`, `parent`, `labels`, `requires`, `impact`, `estimate`, `due`, `owner`, `assignees`, and `body`; `parent` and `requires` may give another's `name`. Use it whenever you'd make more than two. |
 | `hark status todo\|in-progress\|done T00004 …` | Sets the status, and the `started` and `finished` dates, as today's. `done` is refused while anything it requires is open, or anything under it, unless that's finished in the same command. A decision is the exception: it may be settled whenever its answer is known. Rarely, `--on` a past day records when it really happened. |
 | `hark status done T00001 --cascade [--answer T00007='Postgres' …]` | Finishes everything under an item too. A decision among them needs its answer: in a terminal it asks; anywhere else it writes nothing and lists the decisions to answer with `--answer`. |
 | `hark require --on T00005[,T00006] T00011 …`, `hark unrequire --on T00005 T00011 …` | Adds or removes requirements, keeping the `- Requires:` line in step. |
 | `hark move --to T00028 T00018 …`, `hark move --top T00018` | A new parent, or none. |
 | `hark drop "why" T00037 …` | Drops an item, recording why under `## Notes`. Refused while anything requires it, it has open children, or it's done. |
 | `hark drop --duplicate-of T00036 T00037 …` | Drops items that say again what T00036 does. Whatever required them requires T00036 instead. |
+| `hark impact L T00004 …`, `hark impact none T00004` | How much it matters: `XS`, `S`, `M`, `L`, or `XL`. It decides between items where neither waits for the other, and isn't passed down to what's under one. |
 | `hark estimate 3d [--remaining 1d] T00004 …`, `hark estimate --remaining 4h T00004` (only once it has a total), `hark estimate none T00004` | Sets an estimate, what remains of it, or neither. Hours, days, weeks: `6h`, `1d4h`, `2w`. |
 | `hark due 2027-02-26 T00004 …`, `hark due none T00004` | Sets or removes a due date, for the item and all under it. |
 | `hark label add\|remove\|swap net[,offline] T00004 …` | Labels are lowercase, with hyphens for spaces. Adding a label from a group (see Settings) to an item with another from it is refused; `swap` adds it in that one's place, or just adds it where there's none. Two from one group at once are always refused. |
 | `hark owner ana T00004 …`, `hark owner none T00004` | Who answers for it. |
-| `hark assign ana[,me] T00004 …`, `hark assign add\|remove ana T00004`, `hark assign none T00004` | Who is doing it. For this, `owner`, `due`, and `estimate`, `--clear` is the same as `none`. |
+| `hark assign ana[,me] T00004 …`, `hark assign add\|remove ana T00004`, `hark assign none T00004` | Who is doing it. For this, `owner`, `due`, `impact`, and `estimate`, `--clear` is the same as `none`. |
 | `hark watch add\|remove [ana[,ben]] T00004 …` | Watchers; with no handles, you. |
 | `hark title T00004 "New title" [--update-links]` | Changes the title and heading; the file name stays. Other items' links that show the old title are listed, or changed with `--update-links`. |
 | `hark edit T00004 --section Outcome [--create] < text` | Replaces one section; `--create` adds it if it's missing. |

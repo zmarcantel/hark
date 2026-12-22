@@ -143,6 +143,7 @@ pub enum Badge {
     Mark,
     Kind,
     State,
+    Impact,
     Estimate,
     Due,
     People,
@@ -173,6 +174,7 @@ fn badges(plan: &Plan, item: &Item, skip: &[Badge]) -> Vec<(Badge, Line)> {
         plan.is_ready(item)
             .then(|| Line::styled(Style::color(Color::Cyan), "ready"))
     });
+    add(Badge::Impact, &|| item.impact.map(|i| Line::dim(format!("impact {i}"))));
     add(Badge::Estimate, &|| estimate_badge(plan, item));
     add(Badge::Due, &|| due_badge(plan, item, Due::Whole));
     add(Badge::People, &|| people_badge(item));
@@ -215,7 +217,7 @@ pub struct Beside<'a> {
 }
 
 /// `line` in exactly the room there is, so that one long title never hides what's beside it: the title
-/// is cut first; then labels, who, and the estimate are left out, in that order; when it's due always
+/// is cut first; then labels, who, the impact, and the estimate are left out, in that order; when it's due always
 /// stays.
 pub fn fitted(plan: &Plan, item: &Item, width: usize, beside: Beside<'_>) -> Line {
     let side_width = if beside.side.is_some() && width >= SIDE_FROM {
@@ -243,6 +245,7 @@ pub fn fitted(plan: &Plan, item: &Item, width: usize, beside: Beside<'_>) -> Lin
         Shorter::Drop(Badge::Labels),
         Shorter::Due(Due::NoSource),
         Shorter::Drop(Badge::People),
+        Shorter::Drop(Badge::Impact),
         Shorter::Drop(Badge::Estimate),
         Shorter::Due(Due::Short),
         Shorter::Blocked,

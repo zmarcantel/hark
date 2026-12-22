@@ -8,6 +8,7 @@
 //! in:T00001             the item and everything under it, at any depth
 //! is:ready  is:blocked  is:open  is:overdue  is:at-risk  is:over  is:stale
 //! title:foo  text:foo   "foo" in the title, or in the body
+//! impact:>=m            at least that much; none, or any
 //! owner:ana  assignee:ana  watcher:ana  mentions:ana  who:ana (any of those); me for yourself
 //! type:bug  type:none   a label from a group the config names, or none from it, or any
 //! a b, a and b          both          a or b      either
@@ -31,7 +32,7 @@ use thiserror::Error;
 use crate::{
     config::LabelGroup,
     format::characters::folded,
-    format::item::{ItemId, Kind, Role, Status},
+    format::item::{Impact, ItemId, Kind, Role, Status},
     format::units::{Duration, parse_date},
     history::questions,
     people::{ANYBODY, ME, NOBODY, PEOPLE_FILE, Unknown},
@@ -53,6 +54,7 @@ pub enum Field {
     Title,
     Text,
     Due,
+    Impact,
     Estimate,
     Owner,
     Assignee,
@@ -74,6 +76,7 @@ impl Field {
             Field::Title => "words in the title",
             Field::Text => "words in the body",
             Field::Due => "a date, its own or inherited: <2027-02-01, >=2027-02-01, none, or any",
+            Field::Impact => "how much it matters: L, >=M, none, or any",
             Field::Estimate => "its size: >3d, <=4h, none, or any",
             Field::Owner => "who answers for it; me for you, none, or any",
             Field::Assignee => "who is doing it; me for you, none, or any",
@@ -335,6 +338,7 @@ enum Condition {
     Title(String),
     Body(String),
     Due(Wanted<Date>),
+    Impact(Wanted<Impact>),
     Estimate(Wanted<Duration>),
     /// In this role, or any.
     Person(Option<Role>, String),
@@ -392,6 +396,7 @@ fn read_term(position: usize, field: Option<Field>, written: String) -> Result<T
         Some(f @ Field::Due) => {
             Condition::Due(Wanted::parse(f, &value, |v| parse_date(v).map_err(|e| e.to_string())).map_err(problem)?)
         }
+        Some(f @ Field::Impact) => Condition::Impact(Wanted::parse(f, &value, Impact::typed).map_err(problem)?),
         Some(f @ Field::Estimate) => Condition::Estimate(
             Wanted::parse(f, &value, |v| Duration::from_str(v).map_err(|e| e.to_string())).map_err(problem)?,
         ),
@@ -784,6 +789,7 @@ impl Matcher<'_> {
             Condition::Title(w) => folded(&item.title).contains(w),
             Condition::Body(w) => self.in_body(item, w, false),
             Condition::Due(wanted) => wanted.accepts(plan.effective_due(item).map(|(d, _)| d).as_ref()),
+            Condition::Impact(wanted) => wanted.accepts(item.impact.as_ref()),
             // What a roll-up counts as unestimated: work nobody has sized.
             Condition::Estimate(Wanted::Nothing) => {
                 item.estimate.is_none() && !item.is_decision() && !plan.children(item).any(|c| c.is_live())
@@ -862,6 +868,11 @@ pub fn completions(plan: &Plan, text: &str) -> Vec<(String, String)> {
         Some(Field::Kind) => owned(Kind::WORDS),
         Some(Field::Is) => State::ALL.iter().map(|s| s.word().to_owned()).collect(),
         Some(Field::Due | Field::Estimate) => owned(&["none", "any"]),
+        Some(Field::Impact) => [Impact::WORDS, &["none", "any"]]
+            .concat()
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
         Some(Field::Id) => sorted(plan.items().map(|i| i.id.to_string()).collect()),
         Some(Field::In) => sorted(
             plan.items()

@@ -177,6 +177,45 @@ pub enum Status {
 }
 words!(Status);
 
+/// How much an item matters, from least to most.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    IntoStaticStr,
+    EnumString,
+    VariantArray,
+    VariantNames,
+)]
+#[strum(serialize_all = "UPPERCASE")]
+#[serde(rename_all = "UPPERCASE")]
+pub enum Impact {
+    Xs,
+    S,
+    M,
+    L,
+    Xl,
+}
+words!(Impact);
+
+impl Impact {
+    /// As someone typed it: in any case. In a file it's written one way.
+    pub fn typed(word: &str) -> Result<Impact, String> {
+        Impact::parse(&word.trim().to_uppercase()).ok_or_else(|| Impact::problem(word))
+    }
+
+    pub(crate) fn problem(word: &str) -> String {
+        format!("'{word}' is not one of {}", Impact::WORDS.join(", "))
+    }
+}
+
 /// How an item involves someone. In the order a view groups by: what someone is doing, then
 /// answers for, then is asked about, then only follows.
 #[derive(
@@ -248,6 +287,7 @@ pub struct Record {
     pub requires: Vec<ItemId>,
     /// The item that this one, which was dropped for it, says again.
     pub duplicate: Option<ItemId>,
+    pub impact: Option<Impact>,
     pub estimate: Option<Estimate>,
     pub due: Option<Date>,
     /// When the item went in-progress; `status` records it, and reopening clears it.

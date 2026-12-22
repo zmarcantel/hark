@@ -27,8 +27,8 @@
        │  X               drop, as a duplicate of another item                           ▐  │
        │  m               move under another item                                        ▐  │
        │  r / R           add / remove a requirement                                     ▐  │
+       │  i               impact, from XS to XL                                          ▐  │
        │  p               estimate: 3d, 3d/1d, or /4h                                    ▐  │
-       │  d               due date                                                       ▐  │
        │                                                                                    │
        │  ? or escape to close                                                              │
  ? Keys╰────────────────────────────────────────────────────────────────────────────────────╯mmands
@@ -52,7 +52,7 @@ iiiiiiibffcccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ippppppbfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
 ijjjjiibffgggggggffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffccccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii

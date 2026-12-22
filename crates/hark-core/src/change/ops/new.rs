@@ -53,6 +53,7 @@ pub struct NewItem {
     pub parent: Option<String>,
     pub labels: String,
     pub requires: String,
+    pub impact: Option<String>,
     pub estimate: Option<String>,
     pub due: Option<String>,
     pub owner: Option<String>,
@@ -109,6 +110,7 @@ enum Field {
     Parent,
     Labels,
     Requires,
+    Impact,
     Estimate,
     Due,
     Owner,
@@ -151,6 +153,7 @@ fn draft(value: serde_json::Value) -> std::result::Result<NewItem, String> {
         parent: text(Field::Parent)?,
         labels: words(Field::Labels)?,
         requires: words(Field::Requires)?,
+        impact: text(Field::Impact)?,
         estimate: text(Field::Estimate)?,
         due: text(Field::Due)?,
         owner: text(Field::Owner)?,
@@ -308,6 +311,7 @@ pub(crate) fn new_items(plan: &'_ Plan, all: &[NewItem]) -> Result<Change> {
                 return Err(EditError::RequiresContainer(outer.clone()));
             }
         }
+        let impact = given(&new.impact).map(|i| impact_of(&i)).transpose()?.flatten();
         let total = given(&new.estimate).map(|e| estimate_of(&plan.week, &e)).transpose()?;
         let due = given(&new.due).map(|d| parse_date(d.trim())).transpose()?;
         let owner = given(&new.owner).map(|o| person(plan, &o)).transpose()?;
@@ -344,6 +348,7 @@ pub(crate) fn new_items(plan: &'_ Plan, all: &[NewItem]) -> Result<Change> {
         doc.set(Entry::Requires(
             required.iter().map(|r| making.id(*r).to_string()).collect(),
         ));
+        doc.set(Entry::Impact(impact));
         doc.set(Entry::Estimate(total.map(|total| Planned { total, remaining: None })));
         doc.set(Entry::Due(due));
         let from = place.rsplit_once('/').map_or("", |(directory, _)| directory);

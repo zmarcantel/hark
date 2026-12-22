@@ -103,6 +103,8 @@ pub enum EditError {
     Required { id: ItemId, by: Vec<ItemId> },
     #[error("{id} has open children ({}); drop or move them first", text::join(.open, ", "))]
     OpenChildren { id: ItemId, open: Vec<ItemId> },
+    #[error("impact {0}; or {NONE}")]
+    Impact(String),
     #[error("clearing an estimate takes no durations")]
     ClearAndSet,
     #[error("give what remains once")]

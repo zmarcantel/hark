@@ -10,8 +10,9 @@
  └─   ● T0│                                                                              │
  ▾ ○ T0000│  Kind         task   milestone   decision                                    │
  ├─   ○ T0│  Under       T00001  Record                                                  │
- └─   ✕ T0│  Estimate    like 3d or 1d4h                                                 │
-   ○ T0000│  Due         like 2027-02-26                                                 │ady  paper
+ └─   ✕ T0│  Impact      XS, S, M, L, or XL                                              │
+   ○ T0000│  Estimate    like 3d or 1d4h                                                 │ady  paper
+          │  Due         like 2027-02-26                                                 │
           │  Labels      separated by spaces                                             │
           │  Requires    ids, like T00003 T00005                                         │
           │  Assignees   handles, or me                                                  │
@@ -21,7 +22,6 @@
           │  tab moves on · enter or ctrl+s creates · escape cancels                     │
           │                                                                              │
           ╰──────────────────────────────────────────────────────────────────────────────╯
-
 
 
 
@@ -41,8 +41,9 @@ ggggffffffprrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
 ggggffnnnnprrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrpffffffffff
 gfffffffffprrqqqqrrrrrrrrssssssrtttttttttttrssssssssssrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrpffffffffff
 ggggffffffprrsssssrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrpffffffffff
-ggggffuuuuprrssssssssrrrrsssssssssssssssrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrpffffffffff
-gfffffffffprrsssrrrrrrrrrsssssssssssssssrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrpvvvffggggg
+ggggffuuuuprrssssssrrrrrrssssssssssssssssssrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrpffffffffff
+gfffffffffprrssssssssrrrrsssssssssssssssrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrpvvvffggggg
+ffffffffffprrsssrrrrrrrrrsssssssssssssssrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrpffffffffff
 ffffffffffprrssssssrrrrrrsssssssssssssssssssrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrpffffffffff
 ffffffffffprrssssssssrrrrsssssssssssssssssssssssrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrpffffffffff
 ffffffffffprrsssssssssrrrssssssssssssssrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrpffffffffff
@@ -52,7 +53,6 @@ ffffffffffprrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
 ffffffffffprrsssssssssssssssssssssssssssssssssssssssssssssssssssssssrrrrrrrrrrrrrrrrrrrrrpffffffffff
 ffffffffffprrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrpffffffffff
 ffffffffffppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppffffffffff
-ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff

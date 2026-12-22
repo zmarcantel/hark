@@ -97,6 +97,7 @@ actions! {
         Move: "move", "m", "Move";
         Require: "require", "r", "Require";
         Unrequire: "unrequire", "R", "Unrequire";
+        Impact: "impact", "i", "Impact";
         Estimate: "estimate", "p", "Estimate";
         Due: "due", "d", "Due";
         Labels: "labels", "l", "Labels";

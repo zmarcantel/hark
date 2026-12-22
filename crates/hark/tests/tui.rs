@@ -755,7 +755,7 @@ fn a_new_item_takes_a_label_from_each_group() {
     let mut s = open(&repo, "T00001");
     s.press("n").say("Typed").sees("Type").sees("pick one").sees("Area");
     // A required group has no none, and the item isn't made without it.
-    s.press("tab tab tab tab tab")
+    s.press("tab tab tab tab tab tab")
         .press("enter")
         .sees("Pick its type")
         .sees("New item");
@@ -768,7 +768,7 @@ fn a_new_item_takes_a_label_from_each_group() {
     let mut s = open(&repo, "T00001");
     s.press("n")
         .say("Twice")
-        .press("tab tab tab tab tab right tab tab")
+        .press("tab tab tab tab tab tab right tab tab")
         .say("chore");
     s.press("ctrl+s")
         .sees("bug and chore are both from type")
@@ -805,6 +805,7 @@ fn a_new_item_with_everything_known() {
         .press("tab right")
         .sees("milestone")
         .press("left tab tab");
+    s.say("xl").press("tab");
     s.say("3d")
         .press("tab")
         .say("2031-02-03")
@@ -822,6 +823,7 @@ fn a_new_item_with_everything_known() {
         "parent: T00001",
         "labels: [io, net]",
         "requires: [T00002]",
+        "impact: XL",
         "estimate: {total: 3d}",
         "due: 2031-02-03",
         "assignees: [sam]",
@@ -829,6 +831,35 @@ fn a_new_item_with_everything_known() {
     ] {
         assert!(text.contains(line), "no {line} in {text}");
     }
+}
+
+#[test]
+fn impact_is_picked_and_shown() {
+    let repo = plan();
+    let mut s = open(&repo, "T00002");
+    // With none it starts in the middle, so each is a press or two away.
+    // Leaving changes nothing.
+    s.press("i")
+        .sees("Impact of T00002")
+        .press("escape")
+        .misses("Impact of");
+    assert!(!repo.read(&place("T00002")).contains("impact"));
+    s.press("i")
+        .sees("Impact of T00002")
+        .press("down down enter")
+        .sees("impact XS");
+    assert!(repo.read(&place("T00002")).contains("impact: XS\n"));
+    // On what it has, if it has one.
+    s.press("i up enter").sees("impact S").press("u").sees("impact XS");
+    s.press("i down enter").misses("impact XS");
+    assert!(!repo.read(&place("T00002")).contains("impact"));
+    s.press("i up up enter").press("escape").press("3").sees("impact XL");
+
+    // Where there's no room for both, it's left out before the estimate.
+    repo.run(&["title", "T00002", "The very first thing to do of them all"])
+        .fine();
+    let mut narrow = Screen::with(&repo.plan(), &env(None), (62, 24));
+    narrow.press("3").sees("T00002").sees("2d/2d").misses("impact");
 }
 
 #[test]
@@ -1812,7 +1843,7 @@ fn people_are_found_by_their_usernames() {
 
     let mut s = main(&repo);
     s.press("n").say("New").press("tab");
-    s.press("tab tab tab tab tab tab")
+    s.press("tab tab tab tab tab tab tab")
         .say("qm")
         .sees("→ zach (Zach M, github: qmarc)");
     s.press("right").misses("qmarc").press("ctrl+s").sees("T00004 — task");

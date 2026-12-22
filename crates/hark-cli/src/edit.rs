@@ -162,6 +162,7 @@ pub(super) fn new(c: &mut Context, args: NewArgs) -> Result<Outcome> {
             parent: args.parent,
             labels: args.label.join(" "),
             requires: args.requires.join(" "),
+            impact: args.impact,
             estimate: args.estimate,
             due: args.due,
             owner: args.owner,
@@ -422,6 +423,13 @@ fn change<'c>(command: &'c EachCommand, given: &mut Given<'_>) -> Result<ItemCha
                 remaining: remaining.as_deref().map(Into::into),
             }
         }
+        EachCommand::Impact { clear, .. } => ItemChange::Impact {
+            impact: if *clear {
+                None
+            } else {
+                Some(given.value("an impact: XS, S, M, L, or XL")?.into())
+            },
+        },
         EachCommand::Due { clear, .. } => ItemChange::Due {
             date: if *clear {
                 None

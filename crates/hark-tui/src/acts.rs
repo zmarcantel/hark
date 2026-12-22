@@ -15,7 +15,7 @@ use hark_core::{
     change::ops::{self, Part, words},
     change::request::{Done, ItemChange, Items, Question, Reply, Request, Who},
     config::Editor,
-    format::item::{ItemId, Role, Status},
+    format::item::{Impact, ItemId, Role, Status},
     keys::{Edit, Global},
     people::PEOPLE_FILE,
     plan::{Item, Plan},
@@ -92,6 +92,20 @@ fn on_item(state: &mut State, edit: Edit, plan: &Plan, item: &Item) {
             );
         }
         Edit::Unrequire => unrequire(state, plan, item),
+        Edit::Impact => {
+            let items = Items::from(item);
+            let sizes = Impact::ALL.iter().rev().map(|i| (Some(*i), i.word().to_owned()));
+            state.open(Pick::new(
+                format!("Impact of {}", item.id),
+                sizes.chain([(None, "none".to_owned())]).collect(),
+                // From the middle, each is a press or two away.
+                Some(&item.impact.or(Some(Impact::M))),
+                move |state, impact: Option<Impact>| {
+                    let impact = impact.map(|i| i.word().into());
+                    state.apply(&ItemChange::Impact { impact }.to(items.clone()));
+                },
+            ));
+        }
         Edit::Estimate => estimate(state, item),
         Edit::Due => {
             let (items, due) = (Items::from(item), item.due.map(|d| d.to_string()).unwrap_or_default());

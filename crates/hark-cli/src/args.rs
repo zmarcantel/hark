@@ -21,6 +21,7 @@ pub mod example {
     pub const UNREQUIRE: &str = concat!(hark_core::name!(), " unrequire --on T00003 T00004");
     pub const MOVE: &str = concat!(hark_core::name!(), " move --to T00001 T00004 T00005");
     pub const DROP: &str = concat!(hark_core::name!(), " drop 'not needed' T00004");
+    pub const IMPACT: &str = concat!(hark_core::name!(), " impact L T00004 T00005");
     pub const ESTIMATE: &str = concat!(hark_core::name!(), " estimate 3d T00004 T00005");
     pub const DUE: &str = concat!(hark_core::name!(), " due 2027-02-26 T00004 T00005");
     pub const LABEL: &str = concat!(hark_core::name!(), " label add io,net T00004 T00005");
@@ -105,6 +106,18 @@ pub enum EachCommand {
         #[arg(long, value_name = "ITEM")]
         duplicate_of: Option<String>,
     },
+    /// Set how much items matter: XS, S, M, L, or XL; none removes it
+    ///
+    /// Of items where neither waits for the other, the greater impact comes first; then, of two with the same, the one
+    /// with less left of its estimate. Those with none come last.
+    #[command(after_help = format!("For example: {}", example::IMPACT))]
+    Impact {
+        #[command(flatten)]
+        several: Several,
+        /// Remove the impact; give none
+        #[arg(long)]
+        clear: bool,
+    },
     /// Set items' estimate, or what remains of it; none removes it
     #[command(after_help = format!("For example: {}", example::ESTIMATE))]
     Estimate {
@@ -167,6 +180,7 @@ impl EachCommand {
             EachCommand::Unrequire { several, .. } => (several, example::UNREQUIRE),
             EachCommand::Move { several, .. } => (several, example::MOVE),
             EachCommand::Drop { several, .. } => (several, example::DROP),
+            EachCommand::Impact { several, .. } => (several, example::IMPACT),
             EachCommand::Estimate { several, .. } => (several, example::ESTIMATE),
             EachCommand::Due { several, .. } => (several, example::DUE),
             EachCommand::Label { several, .. } => (several, example::LABEL),
@@ -204,7 +218,8 @@ pub enum Command {
     Search(SearchArgs),
     /// What is in progress, and what can start now
     ///
-    /// Each section shows its most urgent: yours first, then the soonest due, then plan order.
+    /// Each section shows its most urgent: yours first, then the soonest due, then plan order; what's ready
+    /// goes by impact before when it's due.
     Next(NextArgs),
     /// Items, what each requires, and what it blocks
     Show {
@@ -492,9 +507,9 @@ pub struct NewArgs {
     #[arg(long, value_name = "FILE")]
     pub body_file: Option<PathBuf>,
     /// Make many items in one change, from JSON: a list, or an object a line, from a file or - for stdin. Each has a
-    /// title and may have name, kind, parent, labels, requires, estimate, due, owner, assignees, and body; parent and
+    /// title and may have name, kind, parent, labels, requires, impact, estimate, due, owner, assignees, and body; parent and
     /// requires may give another's name
-    #[arg(long, value_name = "FILE", conflicts_with_all = ["title", "body_file", "milestone", "decision", "parent", "label", "requires", "estimate", "due", "owner", "assign"])]
+    #[arg(long, value_name = "FILE", conflicts_with_all = ["title", "body_file", "milestone", "decision", "parent", "label", "requires", "impact", "estimate", "due", "owner", "assign"])]
     pub from: Option<PathBuf>,
     /// Print each id instead of its file's path
     #[arg(long)]
@@ -517,6 +532,9 @@ pub struct NewArgs {
     /// An id; repeat or separate with commas
     #[arg(long)]
     pub requires: Vec<String>,
+    /// How much it matters: XS, S, M, L, or XL
+    #[arg(long)]
+    pub impact: Option<String>,
     /// The total estimate, like 3d or 1d4h
     #[arg(long)]
     pub estimate: Option<String>,

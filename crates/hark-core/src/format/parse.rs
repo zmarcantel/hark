@@ -13,7 +13,7 @@ use crate::{
     format::docs::{DocRef, doc_refs, mask_fences, other_refs},
     format::front::Field,
     format::ids::Ids,
-    format::item::{Handle, ItemId, Kind, Record, Status},
+    format::item::{Handle, Impact, ItemId, Kind, Record, Status},
     format::units::{Estimate, parse_date_field},
     format::yaml::{self, Map, Value},
     people,
@@ -273,6 +273,7 @@ fn read_record(meta: &Map, name: &str, body: &str, ids: &Ids, problems: &mut Pro
         string("owner"),
         string("duplicate"),
     );
+    let impact = string("impact");
     if let Some(title) = &title {
         if title.trim().is_empty() {
             problems.error("'title' is empty");
@@ -313,6 +314,11 @@ fn read_record(meta: &Map, name: &str, body: &str, ids: &Ids, problems: &mut Pro
     {
         problems.error(format!("status '{word}' is not one of {}", Status::WORDS.join(", ")));
     }
+    if let Some(word) = &impact
+        && Impact::parse(word).is_none()
+    {
+        problems.error(format!("impact {}", Impact::problem(word)));
+    }
     // Only null where a value is needed is left to tell: the rest has been.
     for (key, found) in Field::REQUIRED
         .map(Field::name)
@@ -340,6 +346,7 @@ fn read_record(meta: &Map, name: &str, body: &str, ids: &Ids, problems: &mut Pro
         labels,
         requires: requires.into_iter().map(ItemId::new).collect(),
         duplicate: duplicate.map(ItemId::new),
+        impact: impact.as_deref().and_then(Impact::parse),
         estimate,
         due,
         started,

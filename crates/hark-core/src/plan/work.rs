@@ -11,7 +11,8 @@ use super::{Item, Plan, Row};
 use crate::format::item::{Kind, Role, Status};
 
 /// What to look at now, each in order of urgency: yours first, then the soonest due, an item's own
-/// date or an ancestor's, then plan order. Decisions are by how much each holds up first.
+/// date or an ancestor's, then plan order. What's ready goes by impact before when it's due, and of two
+/// alike in both, the one with less left is first. Decisions are by how much each holds up first.
 #[derive(Debug)]
 pub struct WorkLists<'p> {
     pub started: Vec<&'p Item>,
@@ -60,6 +61,9 @@ impl Plan {
             out.sort_by_key(urgency);
             out
         };
+        let mut ready = chosen(&|i| i.kind == Kind::Task && i.status == Status::Todo && self.is_leaf(i) && !blocked(i));
+        // Not left to plan order: there, one that required something may come late for it, though it's done.
+        ready.sort_by_key(|i| (rank(i), Reverse(i.impact), due(i).unwrap_or(Date::MAX), self.worth(i)));
         let mut decisions: Vec<(&Item, usize)> = chosen(&|i| i.is_decision() && i.status == Status::Todo)
             .into_iter()
             .map(|d| (d, self.held_up_by(d)))
@@ -67,7 +71,7 @@ impl Plan {
         decisions.sort_by_key(|(d, holds)| (rank(d), Reverse(*holds)));
         WorkLists {
             started: chosen(&|i| i.status == Status::InProgress && !i.is_milestone()),
-            ready: chosen(&|i| i.kind == Kind::Task && i.status == Status::Todo && self.is_leaf(i) && !blocked(i)),
+            ready,
             decisions,
             overdue: chosen(&|i| i.is_open() && due(i).is_some_and(|d| d < self.today)),
         }

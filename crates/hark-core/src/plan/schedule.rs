@@ -146,9 +146,9 @@ fn duration(plan: &Plan, item: &Item) -> (f64, bool) {
     }
 }
 
-/// A time, to order a heap by.
+/// A time, or a length of it, to order by.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct At(f64);
+pub(crate) struct At(pub f64);
 
 impl Eq for At {}
 

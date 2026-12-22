@@ -79,6 +79,10 @@ pub enum ItemChange<'a> {
         total: Option<Input<'a>>,
         remaining: Option<Input<'a>>,
     },
+    /// None: none.
+    Impact {
+        impact: Option<Input<'a>>,
+    },
     /// None: no date.
     Due {
         date: Option<Input<'a>>,
@@ -409,6 +413,7 @@ fn each(plan: &Plan, items: &[&Item], change: &ItemChange<'_>) -> Worked<Change>
             let new = NewEstimate::typed(total.as_deref(), remaining.as_deref())?;
             to_each(&|i| ops::estimate(plan, i, &new))
         }
+        ItemChange::Impact { impact } => to_each(&|i| ops::set_impact(plan, i, impact.as_deref())),
         ItemChange::Due { date } => to_each(&|i| ops::set_due(plan, i, date.as_deref())),
         ItemChange::Labels { add, remove, swap } => {
             if [add, remove].iter().any(|typed| typed.trim().contains(is_line_end)) {

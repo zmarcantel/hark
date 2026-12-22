@@ -4,7 +4,7 @@
 use serde::Serialize;
 
 use crate::{
-    format::item::{Handle, ItemId, Kind, Status},
+    format::item::{Handle, Impact, ItemId, Kind, Status},
     format::units::Rollup,
     plan::{Item, Plan},
 };
@@ -52,6 +52,7 @@ pub struct ItemData<'p> {
     duplicate: Option<&'p ItemId>,
     blocked_by: Vec<&'p ItemId>,
     ready: bool,
+    impact: Option<Impact>,
     estimate: Option<EstimateData<'p>>,
     children_estimate: Option<RollupData>,
     due: Option<String>,
@@ -94,6 +95,7 @@ pub fn item<'p>(plan: &'p Plan, it: &'p Item) -> ItemData<'p> {
             Vec::new()
         },
         ready: plan.is_ready(it),
+        impact: it.impact,
         estimate: it.estimate.as_ref().map(|e| EstimateData {
             total: &e.raw_total,
             total_hours: e.total(&plan.week).0,

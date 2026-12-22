@@ -1,6 +1,7 @@
 //! An item's estimate, due date and labels.
 
 use super::*;
+use crate::format::item::Impact;
 
 /// A duration as typed, in the form hark writes: `1.5d` becomes `1d4h`. A bare 0 is allowed.
 fn canonical_duration(week: &WorkWeek, typed: &str) -> Result<(String, Duration)> {
@@ -97,6 +98,22 @@ pub(crate) fn estimate(plan: &Plan, item: &Item, new: &NewEstimate) -> Result<Ch
     );
     doc.set(Entry::Estimate(Some(Planned { total, remaining })));
     Ok(Change::from_docs([doc], summary))
+}
+
+/// An impact as typed; nothing, or `none`, is none.
+pub(super) fn impact_of(typed: &str) -> Result<Option<Impact>> {
+    match typed.trim() {
+        none if none.is_empty() || none.eq_ignore_ascii_case(NONE) => Ok(None),
+        word => Impact::typed(word).map(Some).map_err(EditError::Impact),
+    }
+}
+
+pub(crate) fn set_impact(plan: &Plan, item: &Item, typed: Option<&str>) -> Result<Change> {
+    let impact = typed.map(impact_of).transpose()?.flatten();
+    let mut doc = doc_to_change(plan, item)?;
+    doc.set(Entry::Impact(impact));
+    let now = impact.map_or_else(|| "no impact".to_owned(), |i| format!("impact {i}"));
+    Ok(Change::from_docs([doc], format!("{}: {now}", item.id)))
 }
 
 /// A due date as typed; nothing, or `none`, is no date.

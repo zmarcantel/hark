@@ -147,6 +147,7 @@ impl Reading {
                     two(Action::Edit(Edit::Require), Action::Edit(Edit::Unrequire)),
                     "add / remove a requirement",
                 ),
+                (key(Action::Edit(Edit::Impact)), "impact, from XS to XL"),
                 (key(Action::Edit(Edit::Estimate)), "estimate: 3d, 3d/1d, or /4h"),
                 (key(Action::Edit(Edit::Due)), "due date"),
                 (key(Action::Edit(Edit::Labels)), "labels"),

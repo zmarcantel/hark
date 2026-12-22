@@ -7,7 +7,7 @@ use strum::{EnumDiscriminants, EnumIter, EnumString, IntoStaticStr, VariantNames
 
 use crate::{
     change::edit::FieldValue,
-    format::item::{Kind, Status},
+    format::item::{Impact, Kind, Status},
 };
 
 /// A field of an item's front matter, with the value it's to have. None, or an empty list, takes the field
@@ -34,6 +34,7 @@ pub(crate) enum Entry {
     Requires(Vec<String>),
     /// The item that this one says again.
     Duplicate(Option<String>),
+    Impact(Option<Impact>),
     Estimate(Option<Planned>),
     Due(Option<Date>),
     Started(Option<Date>),
@@ -62,6 +63,7 @@ impl Entry {
             Entry::Status(status) => text(status.word().to_owned()),
             Entry::Parent(t) | Entry::Owner(t) | Entry::Duplicate(t) => t.and_then(text),
             Entry::Labels(l) | Entry::Assignees(l) | Entry::Watchers(l) | Entry::Requires(l) => list(l),
+            Entry::Impact(impact) => impact.and_then(|i| text(i.word().to_owned())),
             Entry::Estimate(planned) => {
                 planned.map(|Planned { total, remaining }| FieldValue::Estimate { total, remaining })
             }

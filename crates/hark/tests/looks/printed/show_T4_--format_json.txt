@@ -24,6 +24,7 @@ exit 0
     "T00005"
   ],
   "ready": false,
+  "impact": null,
   "estimate": {
     "total": "1d",
     "total_hours": 8.0,

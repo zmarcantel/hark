@@ -80,10 +80,11 @@ impl<'p> Standup<'p> {
         let decisions = plan
             .in_order()
             .filter(|i| i.is_decision() && i.status == Status::Todo && mine(i));
-        let ready: Vec<&Item> = plan
+        let mut ready: Vec<&Item> = plan
             .in_order()
             .filter(|i| wanted(i) && !i.is_decision() && plan.is_ready(i))
             .collect();
+        ready.sort_by_key(|i| plan.worth(i));
         let up_next: Vec<&Item> = match who {
             None => ready,
             Some(who) => {

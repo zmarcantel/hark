@@ -15,6 +15,7 @@ exit 0
       "duplicate": null,
       "blocked_by": [],
       "ready": false,
+      "impact": null,
       "estimate": null,
       "children_estimate": {
         "total_hours": 48.0,
@@ -52,6 +53,7 @@ exit 0
       "duplicate": null,
       "blocked_by": [],
       "ready": false,
+      "impact": null,
       "estimate": {
         "total": "2d",
         "total_hours": 16.0,
@@ -90,6 +92,7 @@ exit 0
       "duplicate": null,
       "blocked_by": [],
       "ready": false,
+      "impact": null,
       "estimate": {
         "total": "3d",
         "total_hours": 24.0,
@@ -121,6 +124,7 @@ exit 0
       "duplicate": null,
       "blocked_by": [],
       "ready": false,
+      "impact": null,
       "estimate": null,
       "children_estimate": null,
       "due": "2026-12-18",
@@ -158,6 +162,7 @@ exit 0
         "T00005"
       ],
       "ready": false,
+      "impact": null,
       "estimate": {
         "total": "1d",
         "total_hours": 8.0,
@@ -189,6 +194,7 @@ exit 0
       "duplicate": null,
       "blocked_by": [],
       "ready": false,
+      "impact": null,
       "estimate": null,
       "children_estimate": null,
       "due": "2026-12-18",
@@ -219,6 +225,7 @@ exit 0
         "T00001"
       ],
       "ready": false,
+      "impact": null,
       "estimate": null,
       "children_estimate": {
         "total_hours": 40.0,
@@ -253,6 +260,7 @@ exit 0
       "duplicate": null,
       "blocked_by": [],
       "ready": true,
+      "impact": null,
       "estimate": {
         "total": "1w",
         "total_hours": 40.0,
@@ -284,6 +292,7 @@ exit 0
       "duplicate": null,
       "blocked_by": [],
       "ready": false,
+      "impact": null,
       "estimate": null,
       "children_estimate": null,
       "due": null,
@@ -312,6 +321,7 @@ exit 0
       "duplicate": null,
       "blocked_by": [],
       "ready": true,
+      "impact": null,
       "estimate": null,
       "children_estimate": null,
       "due": null,

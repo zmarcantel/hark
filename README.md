@@ -122,9 +122,9 @@ hark                           # the terminal UI
 ```
 
 `hark --help` lists every command. Every command that changes the plan (`new`, `status`, `require`, `move`, `drop`,
-`estimate`, `due`, `label`, `owner`, `assign`, `watch`, `title`, `edit`, `archive`, and `renumber`) edits only the lines
-it must, checks the whole plan, and writes nothing if the change would break it. Each takes `--dry-run`. Most take
-several items, or `--where` and a query, such as `hark label add net --where 'in:T00028 is:open'`, as one change.
+`impact`, `estimate`, `due`, `label`, `owner`, `assign`, `watch`, `title`, `edit`, `archive`, and `renumber`) edits only
+the lines it must, checks the whole plan, and writes nothing if the change would break it. Each takes `--dry-run`. Most
+take several items, or `--where` and a query, such as `hark label add net --where 'in:T00028 is:open'`, as one change.
 You can also edit the files by hand, and `hark check` will tell you if something's off.
 
 `--format json` is there for scripts, and `--fields id,title,status` keeps the output to what you need.

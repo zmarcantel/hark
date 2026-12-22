@@ -5,13 +5,18 @@ use std::{
     collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet},
 };
 
-use super::{Item, Plan, Row, Seen};
+use super::{Item, Plan, Row, Seen, schedule::At};
 use crate::{
-    format::item::{Kind, Status},
+    format::item::{Impact, Kind, Status},
     format::units::{Hours, Rollup},
     plan::report::{Part, Report},
     text,
 };
+
+/// What decides between items when neither waits for the other: the greater impact, then, of two with the same, the
+/// less work left. One without an impact comes after all with one, and then the order of ids stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Worth(Reverse<Option<Impact>>, At);
 
 /// Each item's children in order, and the roots; and which siblings come before each item.
 #[derive(Debug)]
@@ -22,8 +27,21 @@ pub(crate) struct Siblings {
 }
 
 impl Plan {
+    pub(crate) fn worth(&self, item: &Item) -> Worth {
+        // How big it is matters only between two that say how much they do.
+        let left = item.impact.map_or(0.0, |_| {
+            let effort = self.effort(item);
+            if effort.estimated > 0 {
+                effort.left.0
+            } else {
+                f64::INFINITY
+            }
+        });
+        Worth(Reverse(item.impact), At(left))
+    }
+
     /// Every live item after all that it requires, and a parent after its children but for a decision, which only
-    /// groups them, with ties broken by id. There's one such order, whatever order the edits were made in.
+    /// groups them, with ties broken by worth, then by id. There's one such order, whatever order the edits were made in.
     /// Kahn's algorithm, over as many links as the files have.
     pub(super) fn sorted(&self, report: &mut Report) -> Vec<Row> {
         let count = self.items.len();
@@ -75,13 +93,13 @@ impl Plan {
             .map(|(node, _)| node)
             .collect();
         loop {
-            // Items are in the order of their ids already.
+            // Items' rows are in the order of their ids.
             for node in freed.drain(..) {
                 if let Some(item) = self.items.get(node).filter(|i| is_live(i.row)) {
-                    ready.push(Reverse(item.row));
+                    ready.push(Reverse((self.worth(item), item.row)));
                 }
             }
-            let Some(Reverse(row)) = ready.pop() else { break };
+            let Some(Reverse((_, row))) = ready.pop() else { break };
             order.push(row);
             let node = row.index();
             let own = starts
@@ -155,7 +173,7 @@ impl Plan {
     /// The plan's order can't be used for this. A parent sorts after its last child there, so one
     /// late-numbered child with no requirements would drag its parent to the end. Siblings whose
     /// subtrees require each other both ways form a cycle at this level, which is allowed; those keep
-    /// id order after the rest. Dropped siblings come last.
+    /// id order after the rest. Between two that don't, worth decides, then id. Dropped siblings come last.
     pub(super) fn siblings(&self) -> &Siblings {
         self.siblings.get_or_init(|| {
             let mut before: Vec<Vec<Row>> = vec![Vec::new(); self.items.len()];
@@ -208,16 +226,21 @@ impl Plan {
         for row in &live {
             needs(*row).for_each(|need| after.entry(need).or_default().push(*row));
         }
-        let mut ready: BTreeSet<Row> = waits.iter().filter(|(_, n)| **n == 0).map(|(r, _)| *r).collect();
+        let ranked = |row: Row| (self.at(row).map(|i| self.worth(i)), row);
+        let mut ready: BTreeSet<_> = waits
+            .iter()
+            .filter(|(_, n)| **n == 0)
+            .map(|(r, _)| ranked(*r))
+            .collect();
         let mut out = Vec::with_capacity(group.len());
-        while let Some(row) = ready.pop_first() {
+        while let Some((_, row)) = ready.pop_first() {
             out.push(row);
             waits.remove(&row);
             for next in after.remove(&row).unwrap_or_default() {
                 if let Some(n) = waits.get_mut(&next) {
                     *n -= 1;
                     if *n == 0 {
-                        ready.insert(next);
+                        ready.insert(ranked(next));
                     }
                 }
             }

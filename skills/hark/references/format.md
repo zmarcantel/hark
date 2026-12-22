@@ -144,6 +144,7 @@ What the task is, in a paragraph or two.
 | `watchers` | No       | Handles of who wants to hear about it.                                      |
 | `requires` | No       | Ids that must be finished (or dropped) before this one can be done.         |
 | `duplicate`| No       | The id of the item this one says again. See below.                          |
+| `impact`   | No       | How much it matters: `XS`, `S`, `M`, `L`, or `XL`. See [Blocked, ready, and order](#blocked-ready-and-order). |
 | `estimate` | No       | `{total: <duration>, remaining: <duration>}`. See [Estimates](#estimates).  |
 | `due`      | No       | A date, `YYYY-MM-DD`. See [Due dates](#due-dates).                          |
 | `started`  | No       | The date the item went `in-progress`. Written by `hark status`.           |
@@ -270,10 +271,14 @@ descendant, which says nothing more. A decision is the exception both ways, sinc
   itself; its children are. Milestones and decisions are never "ready". `next` lists open decisions in a section of
   their own, with how many items each one holds up.
 - **Order:** a topological sort of every item, following requirements. A parent comes after all of its descendants,
-  but for a decision. Ties are broken by id, so where nothing forces an order, the order the items were created in stands.
+  but for a decision. Where nothing forces an order, the greater `impact` comes first; then, of two with the same, the
+  one with less left of its estimate; then the order the items were created in stands. An item with no impact comes
+  after those with one. What requires what always decides first, so a plan with no impacts is in the order of its ids.
 - **Sibling order:** among the children of one parent, or among the items with no parent, A comes before B when
-  anything in B's subtree requires anything in A's. Ties are broken by id. Siblings whose subtrees require each other
+  anything in B's subtree requires anything in A's. Ties are broken likewise. Siblings whose subtrees require each other
   both ways are allowed, and keep id order. `list` shows the tree in this order.
+- **Impact is an item's own.** A milestone may have one, and it says nothing of what's under it: much of what makes up
+  a great thing is small.
 
 ## Estimates
 
