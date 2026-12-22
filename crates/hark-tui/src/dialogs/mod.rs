@@ -10,7 +10,7 @@ use super::{
     edit_text::Typed,
     item::ItemScreen,
     jobs::Found,
-    keys::{Code, Key, Modifiers},
+    keys::{Code, EVERY_KEY, Key, Modifiers},
     list::List,
     markdown::Page,
     state::{Layer, Message, MessageLevel, State, Step, Wheel},
@@ -18,7 +18,7 @@ use super::{
 use hark_core::{
     format::item::{Handle, ItemId},
     history::shown,
-    keys::{Action, Detail, Edit, Global, Look},
+    keys::{Action, Global},
     people::ME,
     plan::query::completions,
     plan::report::{self, Problem},

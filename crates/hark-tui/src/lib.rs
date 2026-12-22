@@ -66,7 +66,7 @@ use self::{
     watch::Watch,
 };
 pub use self::{
-    keys::{Code, Key, Modifiers},
+    keys::{Code, EVERY_KEY, Key, Modifiers, Pressed},
     state::MessageLevel,
     svg::picture,
     theme::{DARK, LIGHT, Theme},

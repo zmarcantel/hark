@@ -2,10 +2,12 @@
 id: T0002A
 title: Write a guide to using hark
 kind: task
-status: todo
+status: done
 parent: T0000A
 labels: [docs]
 requires: [T00025]
+started: 2026-12-22
+finished: 2026-12-22
 ---
 
 # T0002A: Write a guide to using hark

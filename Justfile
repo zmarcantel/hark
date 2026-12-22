@@ -27,6 +27,10 @@ vim:
 looks:
     LOOKS=new cargo test --package hark-tasks --test looks
 
+# Write the guide's tables of settings and keys again, from what the program says of them.
+guide:
+    GUIDE=new cargo test --package hark-tasks --test documents
+
 ##------------------------------------------------------------------------------
 ## linting
 ##------------------------------------------------------------------------------

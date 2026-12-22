@@ -1,0 +1,123 @@
+# Settings
+
+There are two files, and both are optional:
+
+- **The project's**, `.plan/config.yml`: what everyone who works on the plan shares. It's committed with it.
+- **Yours**, `~/.hark.yml`: what suits you, in every project. It can also be `~/.hark`, `~/.hark.yaml`,
+  `~/.config/hark.yml`, or `~/.config/hark.yaml`, and the first there is counts; or any file that `HARK_CONFIG` names.
+
+`hark config` shows every setting, its value now, and which file that came from. It also says when a setting is spelled
+wrong, has a value it can't have, or is in the wrong file. A setting that goes in either file is taken from yours if
+both have it.
+
+A name with a dot in it is one inside another: `tui.editor` is `editor` under `tui`, as in the examples below.
+
+## Every setting
+
+<!-- made by the program: `just guide` writes it again -->
+
+| Setting | What it does | Unless you set it | Whose |
+| --- | --- | --- | --- |
+| `id_prefix` | what every id starts with: 1-3 capital letters, and a hyphen if you like (ACE-); set when the plan starts, and never changed | `T` | the project's |
+| `random_length` | random letters and digits after the id in a new file's name, 0 to 8, so that two people's items never share a file; 0 for none | `2` | the project's |
+| `stale_days` | in-progress work untouched this many days is stale | `14` | the project's |
+| `releases` | which tags are releases, as a pattern like v*; unset, any tag | none | the project's |
+| `trailers` | commit trailers the hooks act on, and the status each sets (null: only mention) | `{"fixes": "done", "closes": "done", "verified": "done", "starts": "in-progress", "refs": null, "see": null}` | the project's |
+| `label_groups` | sets of labels an item has at most one of, each by its name: {type: [bug, feature]}, or {type: {labels: [bug, feature], required: true}} for one every open item needs | none | the project's |
+| `work.hours_per_day` | the hours in a working day: what 1d is in an estimate. Changing it changes what the estimates there are come to | `8` | the project's |
+| `work.days` | the days that are worked, from mon to sun: 1w in an estimate is this many, and nothing is scheduled on the others | `["mon", "tue", "wed", "thu", "fri"]` | the project's |
+| `branches.main` | the main branch, for which commits are a branch's own; unset, the remote's default branch, else main, master, or trunk | none | the project's |
+| `branches.window_days` | branches with no commit in this many days are taken as abandoned, and not read | `90` | either |
+| `branches.trailer` | offer trailers for the current branch's items in the commit message editor | `true` | either |
+| `branches.pattern` | the name `hark branch` gives a branch: {me} is your handle, {id} the item's id, {slug} its file's slug | `{me}/{id}-{slug}` | either |
+| `gantt.workers` | people working in parallel, for the Gantt chart: a number, or all | `1` | either |
+| `graph.direction` | TB, top to bottom, or LR, left to right | `TB` | either |
+| `graph.detail` | draw every arrow between items, not boxes | `false` | either |
+| `graph.theme` | light, or dark: which set of colours to draw with | `light` | either |
+| `graph.colors` | your colours, a set per theme (light, dark), each over that theme's own: a fill, border, and text per status; background, lines, boxes | none | either |
+| `graph.font` | the font to draw in; unset, the renderer's own | none | either |
+| `graph.renderer` | for images: mermaid, graphviz, or auto (graphviz for dense graphs); unset, whichever is installed | none | either |
+| `me` | your handle in people.yml, when git's user.email doesn't say | none | yours |
+| `tui.opening_tab` | the tab the TUI opens on: auto (For me when it has something, else Now), forme, now, outline, browse, stack, gantt, decisions, or coverage | `auto` | yours |
+| `tui.hide_done` | start with finished items hidden | `false` | yours |
+| `tui.fold_done` | start with finished branches folded in the outline | `true` | yours |
+| `tui.editor` | what edits an item's body: default, vim for the same with vim's keys, or external for \$VISUAL or \$EDITOR | `default` | yours |
+| `timezone` | the time zone to show dates and times in, like Europe/Berlin or UTC; unset, this computer's | none | yours |
+| `keys` | TUI key bindings, action: key; `hark config --keys` lists the actions | none | yours |
+
+<!-- end -->
+
+## A project's file
+
+Every setting that can be in one, each with a value it might have:
+
+```yaml
+# .plan/config.yml
+id_prefix: ACE-
+random_length: 3
+stale_days: 21
+releases: v*
+trailers: {fixes: done, starts: in-progress, refs: null}
+label_groups:
+  type: {labels: [bug, feature, chore], required: true}
+  area: [cli, tui, core]
+work:
+  hours_per_day: 7.5
+  days: [mon, tue, wed, thu]
+branches:
+  main: trunk
+  window_days: 60
+  trailer: false
+  pattern: "{id}-{slug}"
+gantt:
+  workers: 3
+graph:
+  direction: LR
+  detail: true
+  theme: dark
+  colors:
+    dark:
+      done: {fill: "#1f3d2b", border: "#4caf50", text: "#e8f5e9"}
+      background: "#101418"
+  font: Inter
+  renderer: graphviz
+```
+
+Times are kept in UTC. How many hours make a day, and which days make a week, is the project's to say, since an
+estimate of `1w` should mean the same to everyone.
+
+## Yours
+
+Every setting that can only be in yours, and one that can be in either:
+
+```yaml
+# ~/.hark.yml
+me: ana
+timezone: Europe/Berlin
+tui:
+  opening_tab: outline
+  hide_done: true
+  fold_done: false
+  editor: vim
+keys:
+  status: S
+  search: "/, ctrl+f"
+gantt:
+  workers: all
+```
+
+`tui.editor` has [a page of its own](editor.md), and so have [the keys](keys.md#changing-them).
+
+## Groups of labels
+
+A project can say that some labels go together, and that an item has at most one of each set:
+
+```yaml
+label_groups:
+  type: {labels: [bug, feature, chore], required: true}
+  area: [cli, tui, core]
+```
+
+Then `check` refuses an item with two from one group, and warns of an open one with none from a required group. The
+TUI's new-item form and its labels dialog (`l`) give a choice for each group, and `--where 'type:bug'` or `type:none`
+finds items by them. `hark label add feature T00012` on a `bug` is refused; `hark label swap feature T00012` puts it in `bug`'s place.

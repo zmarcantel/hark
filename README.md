@@ -57,7 +57,7 @@ files as you or an agent change them:
 
 `?` lists every key, and `ctrl+p` every command. A few to start with: `/` searches every view, `:` and an id goes to
 an item, `n` makes a new one, `s` sets its status, `u` undoes your last change (on an item's page, the last one to
-that item), `e` edits its body, with vim's keys [if you like](#settings), and `E` opens the file in your own editor.
+that item), `e` edits its body, with vim's keys [if you like](docs/guide/settings.md), and `E` opens the file in your own editor.
 
 Up close:
 
@@ -182,77 +182,18 @@ the front matter for you, so the file reads well on GitHub. The whole format is 
 
 ## Working with git
 
-Install the hooks once in each clone. Git never copies hooks, so each person, and each clone, needs their own; `init`
-offers them for the clone it's run in, and `hark hooks uninstall` takes them out again.
+Install the hooks once in each clone:
 
 ```sh
 hark hooks install
 ```
 
-What they do:
+They give one of two items a new id when two branches each made "the next one", keep every reference meaning what it
+meant, merge items field by field, mark an item done when a commit says `Fixes: T00012`, and refuse a commit or push
+that would break the plan. What they write is inside `.git/`, and `hark hooks uninstall` takes it out again.
 
-- **Keep ids right.** Two branches can each make "the next item", T0002A, and both be fine alone. After a merge, pull,
-  or rebase, the hooks give one of them a new id and fix every reference to it, inside the merge commit while it
-  isn't pushed yet, so the history stays right.
-- **Keep references right.** "Requires T0002A" means the item it meant on the branch that wrote it, even after that
-  item has a new id.
-- **Merge items field by field.** One person changes an item's status while another adds a label: no conflict. Where
-  both change the same thing, git shows only that. Two branches that each made an item with the same id and title still
-  have two, and one of them gets a new id. If they're the same work, `hark drop --duplicate-of T0002A T0002B` leaves it
-  to one of them.
-- **Act on commit messages.** `Fixes: T00012` in a commit marks the item done, in the same commit, and `Starts:`
-  marks it in progress. `Verified: T00009` marks an item done too, but says that earlier commits did the work, and it
-  has now been seen to hold: a CI run passed, say. `Verified: T00009 79c137a` names the commit that was checked, and
-  `hark show` lists both. When you write a message in your editor, the hooks offer the items
-  you're working on.
-- **Refuse what would break the plan**: a commit that adds errors, a trailer that names an item that can't be
-  finished, or a push of two items with one id.
-
-Everything install writes is inside `.git/`, never in the repository's files: the hooks themselves (yours are kept,
-with hark's part marked so it can be taken out; `core.hooksPath` is honoured, but never one the repository tracks),
-`merge.hark` in `.git/config`, and which files it merges in `.git/info/attributes`. Run `hark hooks install` again
-after upgrading hark, since new versions can add hooks.
-
-### Merging without the hooks
-
-A merge made where the hooks don't run, such as GitHub's merge button or a clone without them, can leave two items
-with one id on main, or a reference that now leads to another item than the one it meant. hark repairs what it's
-asked to: `hark check` finds both, `hark renumber` gives one of two items with one id a new one and updates every
-link to it, and `check` then says what's left that needs a person. Squash and rebase merges leave no merge commit to
-tell which side meant what, so for them the check before merging is all there is.
-
-### On CI
-
-Run `hark check` on the result of merging each pull request, and on main after each merge:
-
-- **The result of the merge, not the branch.** Two branches can each pass and not fit together. A `pull_request`
-  workflow on GitHub checks out that result by default.
-- **All of the history** (`fetch-depth: 0`): `check` looks at recent merges to see whether a reference now means another
-  item than its author meant, and that needs both sides.
-- **Up to date before merging.** Require branches to be up to date, or use a merge queue, so that what's checked is
-  what lands.
-
-```yaml
-# .github/workflows/plan.yml
-name: plan
-on:
-  pull_request:
-  merge_group:
-  push:
-    branches: [main]
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - run: pipx install hark-tasks
-      - run: hark check
-```
-
-`hark check --new` fails only for errors a branch adds, for a plan that has some already, and `--format json` gives
-them to a script.
+[Git](docs/guide/git.md), in the guide, has the rest: every trailer, merging where the hooks don't run, such as with
+GitHub's merge button, and a workflow that checks the plan on CI.
 
 ## With coding agents
 
@@ -282,44 +223,13 @@ It's safe to look at a plan you cloned: nothing in a repository gets hark to run
 (or through a symlink anywhere), or send your terminal anything but text. The tests in
 [safety.rs](crates/hark/tests/safety.rs) and [forged.rs](crates/hark/tests/forged.rs) hold it to that.
 
-## Settings
+## The guide
 
-`hark config` shows every setting, its value, and where it came from. The project's are in `.plan/config.yml`, and
-yours in `~/.hark.yml`: who you are when git's email doesn't say, your keys, the TUI's opening tab, and
-what `e` edits a body with. Times are kept in UTC and shown in your time zone; how many hours make a day and days a
-week is the project's.
-
-**Your editor.** `tui.editor` says what `e` opens: `default` is the editor built in, `vim` is the same one with vim's
-keys, and `external` goes straight to `$VISUAL` or `$EDITOR` with the whole file, as `E` always does.
-
-**Vim's keys.** With `tui.editor: vim`, the body editor opens in normal mode, and hark's own keys step aside but for
-two: ctrl+s saves, and tab completes a mention or an emoji.
-
-| | |
-| --- | --- |
-| Move | `h j k l`, `w b e ge`, `W B E`, `0 ^ $`, `gg G`, `{ }`, `f F t T ; ,`, `gj gk`, ctrl+d, ctrl+u, and counts |
-| Search | `/ ? n N * #`, for plain text and not a pattern |
-| Change | `d c y > <` with any motion or text object, `x X s S D C Y J p P r`, `.`, `u`, and ctrl+r |
-| Text objects | `i` or `a` with `w`, `W`, `p`, a bracket, or a quote |
-| Insert and choose | `i a I A o O`, `v`, and `V` |
-| Lines | `:12`, `:s/old/new/g`, `:%s`, and `:2,5s`: plain text too |
-| Save and leave | `:w`, `:q`, `:q!`, `:wq`, `:x`, `ZZ`, and `ZQ` |
-
-Escape never closes the editor, and `:q` refuses while there are changes that aren't saved. What you copy can be pasted
-in another item. A command that isn't here, such as ctrl+v, a macro, a mark, or a named register, says so at the bottom
-of the screen and does nothing: `E` opens the file in your own editor for those.
-
-**Groups of labels.** A project can say that some labels go together, and that an item has at most one of each set:
-
-```yaml
-label_groups:
-  type: {labels: [bug, feature, chore], required: true}
-  area: [cli, tui, core]
-```
-
-Then `check` refuses an item with two from one group, and warns of an open one with none from a required group. The
-TUI's new-item form and its labels dialog (`l`) give a choice for each group, and `--where 'type:bug'` or `type:none`
-finds items by them. `hark label add feature T00012` on a `bug` is refused; `hark label swap feature T00012` puts it in `bug`'s place.
+- **[Settings](docs/guide/settings.md)**: every one there is, with examples, such as the tab the terminal UI opens on,
+  the hours in a working day, and labels that an item has only one of. `hark config` shows what yours are now.
+- **[Keys](docs/guide/keys.md)**: every key in the terminal UI, and how to change them.
+- **[The body editor](docs/guide/editor.md)**: the one built in, which has a mode with vim's keys, or your own.
+- **[Git](docs/guide/git.md)**: the hooks, trailers in commit messages, merging, and CI.
 
 ## Developing
 

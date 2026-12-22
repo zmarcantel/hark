@@ -1,0 +1,93 @@
+# Git
+
+hark works with git in four places: hooks in your clone, trailers in commit messages, merges, and CI.
+
+## The hooks
+
+Install the hooks once in each clone. Git never copies hooks, so each person, and each clone, needs their own; `init`
+offers them for the clone it's run in, and `hark hooks uninstall` takes them out again.
+
+```sh
+hark hooks install
+```
+
+What they do:
+
+- **Keep ids right.** Two branches can each make "the next item", T0002A, and both be fine alone. After a merge, pull,
+  or rebase, the hooks give one of them a new id and fix every reference to it, inside the merge commit while it
+  isn't pushed yet, so the history stays right.
+- **Keep references right.** "Requires T0002A" means the item it meant on the branch that wrote it, even after that
+  item has a new id.
+- **Merge items field by field.** One person changes an item's status while another adds a label: no conflict. Where
+  both change the same thing, git shows only that. Two branches that each made an item with the same id and title still
+  have two, and one of them gets a new id. If they're the same work, `hark drop --duplicate-of T0002A T0002B` leaves it
+  to one of them.
+- **Act on commit messages.** `Fixes: T00012` marks the item done, in the same commit. See [Trailers](#trailers). When you
+  write a message in your editor, the hooks offer the items you're working on.
+- **Refuse what would break the plan**: a commit that adds errors, a trailer that names an item that can't be
+  finished, or a push of two items with one id.
+
+Everything install writes is inside `.git/`, never in the repository's files: the hooks themselves (yours are kept,
+with hark's part marked so it can be taken out; `core.hooksPath` is honoured, but never one the repository tracks),
+`merge.hark` in `.git/config`, and which files it merges in `.git/info/attributes`. Run `hark hooks install` again
+after upgrading hark, since new versions can add hooks.
+
+## Trailers
+
+A trailer is a line at the end of a commit's message that names items:
+
+```
+Retry downloads with a delay that grows
+
+Fixes: T00012
+```
+
+| Trailer | What it does |
+| --- | --- |
+| `Fixes:` or `Closes:` | Marks the item done, in the same commit |
+| `Starts:` | Marks it in progress |
+| `Verified:` | Marks it done too, but says that earlier commits did the work, and it has now been seen to hold: a CI run passed, say. `Verified: T00009 79c137a` names the commit that was checked, and `hark show` lists both |
+| `Refs:` or `See:` | Only mentions it, so that `hark show` lists the commit |
+
+`trailers` in the [settings](settings.md) says what each does, and can add your own.
+
+## Merging without the hooks
+
+A merge made where the hooks don't run, such as GitHub's merge button or a clone without them, can leave two items
+with one id on main, or a reference that now leads to another item than the one it meant. hark repairs what it's
+asked to: `hark check` finds both, `hark renumber` gives one of two items with one id a new one and updates every
+link to it, and `check` then says what's left that needs a person. Squash and rebase merges leave no merge commit to
+tell which side meant what, so for them the check before merging is all there is.
+
+## On CI
+
+Run `hark check` on the result of merging each pull request, and on main after each merge:
+
+- **The result of the merge, not the branch.** Two branches can each pass and not fit together. A `pull_request`
+  workflow on GitHub checks out that result by default.
+- **All of the history** (`fetch-depth: 0`): `check` looks at recent merges to see whether a reference now means another
+  item than its author meant, and that needs both sides.
+- **Up to date before merging.** Require branches to be up to date, or use a merge queue, so that what's checked is
+  what lands.
+
+```yaml
+# .github/workflows/plan.yml
+name: plan
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: pipx install hark-tasks
+      - run: hark check
+```
+
+`hark check --new` fails only for errors a branch adds, for a plan that has some already, and `--format json` gives
+them to a script.

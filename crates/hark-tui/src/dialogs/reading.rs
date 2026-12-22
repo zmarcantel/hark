@@ -56,140 +56,21 @@ impl Reading {
 
     /// Every key, with whatever it is now: your config's, or ours.
     pub fn keys(state: &State) -> Reading {
-        let key = |a: Action| state.key_for(a);
-        let two = |a: Action, b: Action| format!("{} / {}", key(a), key(b));
         let mut lines = Vec::new();
-        let mut group = |title: &str, keys: Vec<(String, &str)>| {
+        let accent = Style {
+            bold: true,
+            ..Style::color(Color::Yellow)
+        };
+        for (title, rows) in EVERY_KEY {
             if !lines.is_empty() {
                 lines.push((Line::default(), Line::default()));
             }
-            lines.push((Line::styled(Style::BOLD, title), Line::default()));
-            let accent = Style {
-                bold: true,
-                ..Style::color(Color::Yellow)
-            };
-            lines.extend(
-                keys.into_iter()
-                    .map(|(key, what)| (Line::styled(accent, key), Line::plain(what))),
-            );
-        };
-        group(
-            "Views",
-            vec![
-                (
-                    format!(
-                        "{} – {}",
-                        key(Action::Look(Look::ForMe)),
-                        key(Action::Look(Look::Coverage))
-                    ),
-                    "For me, Now, Outline, Browse, Stack, Gantt, Decisions, Coverage",
-                ),
-                ("enter".to_owned(), "open the selected item"),
-                (key(Action::Edit(Edit::Go)), "go to an item by its id, like :5A23"),
-                (
-                    key(Action::Look(Look::Search)),
-                    "search: every view shows only what matches",
-                ),
-                (
-                    "ctrl+p".to_owned(),
-                    "commands: people, git hooks, archive, renumber, stale work",
-                ),
-                (
-                    two(Action::Look(Look::RootHere), Action::Look(Look::WholePlan)),
-                    "show only what's under the selected item / the whole plan",
-                ),
-                (key(Action::Look(Look::HideDone)), "hide or show finished items"),
-                (
-                    key(Action::Look(Look::FoldDone)),
-                    "Outline: fold or open every finished branch",
-                ),
-                (
-                    "space ← →".to_owned(),
-                    "Outline: fold or open a branch; shift with space: all that's under it",
-                ),
-                (
-                    key(Action::Look(Look::Workers)),
-                    "Gantt: how many people work at once, or all the work allows",
-                ),
-                (
-                    two(Action::Look(Look::ZoomIn), Action::Look(Look::ZoomOut)),
-                    "Gantt: zoom in or out",
-                ),
-                ("tab".to_owned(), "the next list on the screen"),
-            ],
-        );
-        group(
-            "Changes",
-            vec![
-                (key(Action::Edit(Edit::Status)), "status"),
-                (key(Action::Edit(Edit::New)), "new item, under the selected one"),
-                (key(Action::Edit(Edit::NewTop)), "new item, at the top: under nothing"),
-                (
-                    two(Action::Edit(Edit::Undo), Action::Edit(Edit::Redo)),
-                    "undo / redo a change; on an item's page, only its own",
-                ),
-                (
-                    key(Action::Edit(Edit::Body)),
-                    "edit the body here, or as tui.editor says",
-                ),
-                (
-                    key(Action::Edit(Edit::InEditor)),
-                    "edit the whole file in your own editor: $VISUAL, or $EDITOR",
-                ),
-                (key(Action::Edit(Edit::Title)), "title"),
-                (key(Action::Edit(Edit::Drop)), "drop, saying why"),
-                (
-                    key(Action::Edit(Edit::Duplicate)),
-                    "drop, as a duplicate of another item",
-                ),
-                (key(Action::Edit(Edit::Move)), "move under another item"),
-                (
-                    two(Action::Edit(Edit::Require), Action::Edit(Edit::Unrequire)),
-                    "add / remove a requirement",
-                ),
-                (key(Action::Edit(Edit::Impact)), "impact, from XS to XL"),
-                (key(Action::Edit(Edit::Estimate)), "estimate: 3d, 3d/1d, or /4h"),
-                (key(Action::Edit(Edit::Due)), "due date"),
-                (key(Action::Edit(Edit::Labels)), "labels"),
-                (key(Action::Edit(Edit::Assign)), "assignees, with completion"),
-                (key(Action::Edit(Edit::People)), "people: owner, assignees, or watchers"),
-                (key(Action::Edit(Edit::Watch)), "watch or stop watching it yourself"),
-            ],
-        );
-        group(
-            "On an item",
-            vec![
-                (
-                    two(Action::Detail(Detail::Needs), Action::Detail(Detail::Unblocks)),
-                    "everything it needs / everything waiting on it",
-                ),
-                (
-                    "click a link".to_owned(),
-                    "open the item or the design doc it points to",
-                ),
-                (key(Action::Detail(Detail::Contents)), "in a design doc: its contents"),
-                ("escape".to_owned(), "back"),
-            ],
-        );
-        group(
-            "Anywhere",
-            vec![
-                (key(Action::Global(Global::Keys)), "this panel"),
-                (
-                    key(Action::Global(Global::Problems)),
-                    "problems check found: errors and warnings",
-                ),
-                (
-                    key(Action::Global(Global::Messages)),
-                    "every message so far, newest first",
-                ),
-                (
-                    key(Action::Global(Global::Dismiss)),
-                    "dismiss the message; errors stay until you do",
-                ),
-                (key(Action::Global(Global::Quit)), "quit"),
-            ],
-        );
+            lines.push((Line::styled(Style::BOLD, *title), Line::default()));
+            lines.extend(rows.iter().map(|(pressed, what)| {
+                let key = pressed.said(|action| state.key_for(action));
+                (Line::styled(accent, key), Line::plain(*what))
+            }));
+        }
         Reading::new(
             "Keys".to_owned(),
             lines,

@@ -150,7 +150,7 @@ settings! {
     GraphFont: "graph.font", Both, "the font to draw in; unset, the renderer's own";
     GraphRenderer: "graph.renderer", Both, "for images: mermaid, graphviz, or auto (graphviz for dense graphs); unset, whichever is installed";
     Me: "me", Personal, "your handle in people.yml, when git's user.email doesn't say";
-    TuiOpeningTab: "tui.opening_tab", Personal, "the tab the TUI opens on: auto (For me when it has something), or a tab";
+    TuiOpeningTab: "tui.opening_tab", Personal, "the tab the TUI opens on: auto (For me when it has something, else Now), forme, now, outline, browse, stack, gantt, decisions, or coverage";
     TuiHideDone: "tui.hide_done", Personal, "start with finished items hidden";
     TuiFoldDone: "tui.fold_done", Personal, "start with finished branches folded in the outline";
     TuiEditor: "tui.editor", Personal, "what edits an item's body: default, vim for the same with vim's keys, or external for $VISUAL or $EDITOR";
