@@ -15,6 +15,7 @@ use super::{
 };
 use hark_core::{
     change::ops::{NewItem, words},
+    config::LabelGroup,
     format::item::{ItemId, Kind},
     people::{self, ME, Person, Username},
     plan::search::{In, Words},
@@ -362,13 +363,168 @@ impl Field {
     fn row(self) -> usize {
         self as usize
     }
+}
 
-    /// The one so many after it, round from the last to the first.
-    fn after(self, by: isize) -> Field {
-        let many = Field::VARIANTS.len().cast_signed();
-        let at = (self.row().cast_signed() + by).rem_euclid(many).cast_unsigned();
-        Field::VARIANTS.get(at).copied().unwrap_or(self)
+/// What's shown in the labels in no group while there are none.
+const OTHERS: &str = "labels in no group, separated by spaces";
+
+// -- groups of labels -----------------------------------------------------------------------------
+
+/// One choice for each group of labels the config names: one of its labels, or none.
+struct Picks {
+    groups: Vec<LabelGroup>,
+    chosen: Vec<Option<usize>>,
+}
+
+impl Picks {
+    /// What these labels have chosen of each group.
+    fn new(plan: &Plan, labels: &[String]) -> Picks {
+        let groups = plan.config.label_groups();
+        let chosen = groups
+            .iter()
+            .map(|g| g.chosen(labels).and_then(|l| g.labels.iter().position(|o| o == l)))
+            .collect();
+        Picks { groups, chosen }
     }
+
+    fn len(&self) -> usize {
+        self.groups.len()
+    }
+
+    /// The choices a group's row shows: none first, unless one is required.
+    fn choices(&self, group: usize) -> Vec<Option<usize>> {
+        let Some(g) = self.groups.get(group) else {
+            return Vec::new();
+        };
+        let none = (!g.required).then_some(None);
+        none.into_iter().chain((0..g.labels.len()).map(Some)).collect()
+    }
+
+    /// The choice so many along, round from the last to the first.
+    fn step(&mut self, group: usize, by: isize) {
+        let choices = self.choices(group);
+        let Some(chosen) = self.chosen.get_mut(group) else {
+            return;
+        };
+        let many = choices.len().cast_signed();
+        let here = choices.iter().position(|c| c == chosen);
+        let next = match here {
+            Some(at) => (at.cast_signed() + by).rem_euclid(many),
+            // Nothing chosen of a required group yet: right takes the first, left the last.
+            None if by > 0 => 0,
+            None => many - 1,
+        };
+        *chosen = choices.get(next.cast_unsigned()).copied().flatten();
+    }
+
+    /// The next label, after the chosen one, that starts with this letter.
+    fn letter(&mut self, group: usize, first: char) {
+        let Some(g) = self.groups.get(group) else {
+            return;
+        };
+        let after = self.chosen.get(group).copied().flatten().map_or(0, |c| c + 1);
+        let many = g.labels.len();
+        let found = (0..many)
+            .map(|n| (after + n) % many)
+            .find(|n| g.labels.get(*n).is_some_and(|l| l.starts_with(first)));
+        if let (Some(found), Some(chosen)) = (found, self.chosen.get_mut(group)) {
+            *chosen = Some(found);
+        }
+    }
+
+    fn set(&mut self, group: usize, choice: Option<usize>) {
+        if let Some(chosen) = self.chosen.get_mut(group) {
+            *chosen = choice;
+        }
+    }
+
+    /// The labels chosen, in the groups' order.
+    fn labels(&self) -> Vec<String> {
+        self.groups
+            .iter()
+            .zip(&self.chosen)
+            .filter_map(|(g, c)| g.labels.get((*c)?).cloned())
+            .collect()
+    }
+
+    /// Whether a label is in any group: what's typed beside the groups is the rest.
+    fn grouped(&self, label: &str) -> bool {
+        self.groups.iter().any(|g| g.labels.iter().any(|l| l == label))
+    }
+
+    /// The first required group that nothing is chosen from.
+    fn missing(&self) -> Option<usize> {
+        self.groups
+            .iter()
+            .zip(&self.chosen)
+            .position(|(g, c)| g.required && c.is_none())
+    }
+
+    /// What a group's row is called: its name, with a capital.
+    fn name(&self, group: usize) -> String {
+        let name = self.groups.get(group).map_or("", |g| g.name.as_str());
+        let mut letters = name.chars();
+        letters
+            .next()
+            .map(|f| f.to_uppercase().chain(letters).collect())
+            .unwrap_or_default()
+    }
+
+    /// A group's choices, the chosen one marked, on one line.
+    fn draw(&self, canvas: &mut Canvas<'_>, place: Rect, group: usize, focused: bool) {
+        let theme = canvas.theme;
+        let Some(g) = self.groups.get(group) else {
+            return;
+        };
+        let chosen = self.chosen.get(group).copied().flatten();
+        let mut x = place.x + 1;
+        for choice in self.choices(group) {
+            let word = choice.and_then(|c| g.labels.get(c)).map_or("none", String::as_str);
+            let style = match (choice == chosen, focused) {
+                (true, true) => theme.strong(theme.raised).bg(theme.accent),
+                (true, false) => theme.strong(theme.text).bg(theme.lines),
+                _ => theme.faint(),
+            };
+            let used = canvas.text(x, place.y, place.right().saturating_sub(x), &format!(" {word} "), style);
+            let spot = Rect {
+                x,
+                y: place.y,
+                width: used,
+                height: 1,
+            };
+            canvas.hit(spot, Hit::Pick { group, choice });
+            x += used + 1;
+        }
+        if g.required && chosen.is_none() {
+            canvas.text(
+                x,
+                place.y,
+                place.right().saturating_sub(x),
+                "pick one",
+                Drawn::new().fg(theme.dim),
+            );
+        }
+    }
+
+    /// What a key does to a group's row, if anything.
+    fn key(&mut self, group: usize, key: Key) -> bool {
+        match key {
+            Key::LEFT => self.step(group, -1),
+            Key::RIGHT | Key::SPACE => self.step(group, 1),
+            Key(Modifiers::NONE, Code::Char(c)) if c.is_alphanumeric() => self.letter(group, c),
+            _ => return false,
+        }
+        true
+    }
+}
+
+// -- a new item ------------------------------------------------------------------------------------
+
+/// Where the new item form's cursor is: on a field, or on a group of labels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum At {
+    Field(Field),
+    Group(usize),
 }
 
 /// A new item: its title, kind and parent, and whatever else is known already.
@@ -376,19 +532,41 @@ pub struct NewForm {
     fields: Vec<Typed>,
     kind: Kind,
     under: ItemBox,
-    at: Field,
+    picks: Picks,
+    at: At,
     accept: Taken<NewItem>,
 }
 
 impl NewForm {
-    pub fn new(under: ItemBox, accept: impl FnMut(&mut State, NewItem) -> bool + 'static) -> NewForm {
+    pub fn new(plan: &Plan, under: ItemBox, accept: impl FnMut(&mut State, NewItem) -> bool + 'static) -> NewForm {
         NewForm {
             fields: vec![Typed::line(""); Field::VARIANTS.len()],
             kind: Kind::Task,
             under,
-            at: Field::Title,
+            picks: Picks::new(plan, &[]),
+            at: At::Field(Field::Title),
             accept: Box::new(accept),
         }
+    }
+
+    /// Its rows, in order: the groups come before the labels that are in none.
+    fn order(&self) -> Vec<At> {
+        let mut out = Vec::new();
+        for &field in Field::VARIANTS {
+            if field == Field::Labels {
+                out.extend((0..self.picks.len()).map(At::Group));
+            }
+            out.push(At::Field(field));
+        }
+        out
+    }
+
+    /// The row so many after the cursor's, round from the last to the first.
+    fn after(&self, by: isize) -> At {
+        let order = self.order();
+        let here = order.iter().position(|a| *a == self.at).unwrap_or(0).cast_signed();
+        let at = (here + by).rem_euclid(order.len().cast_signed()).cast_unsigned();
+        order.get(at).copied().unwrap_or(self.at)
     }
 
     fn given(&self, field: Field) -> String {
@@ -406,13 +584,23 @@ impl NewForm {
             state.warn("Give the item a title.");
             return Step::Stay;
         }
+        if let Some(group) = self.picks.missing() {
+            state.warn(format!(
+                "Pick its {}: every item has one.",
+                self.picks.name(group).to_lowercase()
+            ));
+            self.go(state, At::Group(group));
+            return Step::Stay;
+        }
         let one = |n| Some(self.given(n)).filter(|t| !t.is_empty());
+        let mut labels = self.picks.labels();
+        labels.extend(words(&self.given(Field::Labels)));
         let item = NewItem {
             kind: self.kind,
             parent: self.under.value(state.plan()),
             estimate: one(Field::Estimate),
             due: one(Field::Due),
-            labels: self.given(Field::Labels),
+            labels: labels.join(" "),
             requires: self.given(Field::Requires),
             assignees: self.given(Field::Assignees),
             owner: one(Field::Owner),
@@ -425,12 +613,13 @@ impl NewForm {
         }
     }
 
-    fn go(&mut self, state: &State, to: Field) {
-        if self.at == Field::Under && to != Field::Under {
+    fn go(&mut self, state: &State, to: At) {
+        let under = At::Field(Field::Under);
+        if self.at == under && to != under {
             self.under.settle(state.plan());
         }
         self.at = to;
-        if to == Field::Under {
+        if to == under {
             self.under.list(state.plan());
         }
     }
@@ -438,10 +627,10 @@ impl NewForm {
     /// Who's being typed, shown faintly after it: right takes it. How much of what's typed it replaces, the
     /// handle, and what's shown: the rest of the handle, or, found some other way, who and why.
     fn suggestion(&self, state: &State) -> Option<(usize, String, String)> {
-        if !matches!(self.at, Field::Assignees | Field::Owner) {
+        let At::Field(at @ (Field::Assignees | Field::Owner)) = self.at else {
             return None;
-        }
-        let text = self.fields.get(self.at.row())?.text();
+        };
+        let text = self.fields.get(at.row())?.text();
         let word = text
             .rsplit(|c: char| c.is_whitespace() || c == ',')
             .next()
@@ -469,20 +658,59 @@ impl Layer for NewForm {
     }
 
     fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>) {
-        let rows = cells(Field::VARIANTS.len()) + self.under.height() - 1;
+        // With groups, the labels are a section of their own, under a heading.
+        let grouped = self.picks.len() > 0;
+        let heading = usize::from(grouped);
+        let rows = cells(Field::VARIANTS.len() + self.picks.len() + heading) + self.under.height() - 1;
         let area = canvas.dialog(80, rows + 4, "New item");
         let theme = canvas.theme;
         let suggestion = self.suggestion(state);
+        let in_labels = |at: At| matches!(at, At::Group(_) | At::Field(Field::Labels));
         let mut y = area.y;
-        for &field in Field::VARIANTS {
+        for at in self.order() {
             if y >= area.bottom() {
                 break;
             }
-            let (focused, hint) = (field == self.at, field.hint());
-            let (label, x) = if field == Field::Title {
-                ("", area.x)
-            } else {
-                (field.label(), area.x + 11)
+            if grouped && at == self.order().into_iter().find(|a| in_labels(*a)).unwrap_or(at) {
+                let style = if in_labels(self.at) {
+                    theme.strong(theme.accent)
+                } else {
+                    theme.bold()
+                };
+                canvas.text(area.x, y, 11, "Labels", style);
+                y += 1;
+            }
+            let place = Rect {
+                x: area.x + 11,
+                y,
+                width: area.width.saturating_sub(11),
+                height: 1,
+            };
+            let field = match at {
+                At::Field(field) => field,
+                At::Group(group) => {
+                    let focused = self.at == at;
+                    let style = if focused {
+                        theme.strong(theme.accent)
+                    } else {
+                        theme.faint()
+                    };
+                    canvas.text(area.x + 2, y, 9, &self.picks.name(group), style);
+                    self.picks.draw(canvas, place, group, focused);
+                    y += 1;
+                    continue;
+                }
+            };
+            let (focused, mut hint) = (at == self.at, field.hint());
+            // Beside the groups, what's typed is the labels in none.
+            let others = field == Field::Labels && self.picks.len() > 0;
+            if others {
+                hint = OTHERS;
+            }
+            let (label, x) = match field {
+                Field::Title => ("", area.x),
+                Field::Labels if others => ("  Others", area.x + 11),
+                _ => (field.label(), area.x + 11),
             };
             canvas.text(
                 area.x,
@@ -563,32 +791,36 @@ impl Layer for NewForm {
 
     fn key(&mut self, state: &mut State, key: Key) -> Step {
         let plan = state.plan().clone();
+        let under = At::Field(Field::Under);
         match (key, self.at) {
             (Key::ESCAPE, _) => return Step::Close,
             (Key(Modifiers::CTRL, Code::Char('s')), _) => return self.make(state),
-            (Key::TAB, at) => self.go(state, at.after(1)),
-            (Key::BACK_TAB, at) => self.go(state, at.after(-1)),
+            (Key::TAB, _) => self.go(state, self.after(1)),
+            (Key::BACK_TAB, _) => self.go(state, self.after(-1)),
             // The first enter there picks from its list: creating at once would hide what it picked.
-            (Key::ENTER, Field::Under) if self.under.settle(&plan) => {}
+            (Key::ENTER, at) if at == under && self.under.settle(&plan) => {}
             (Key::ENTER, _) => return self.make(state),
-            (Key::LEFT | Key::RIGHT | Key::SPACE, Field::Kind) => {
+            (Key::DOWN, at) if at != under => self.go(state, self.after(1)),
+            (Key::UP, at) if at != under => self.go(state, self.after(-1)),
+            (key, At::Group(group)) => {
+                self.picks.key(group, key);
+            }
+            (_, At::Field(Field::Under)) => {
+                self.under.key(&plan, key);
+            }
+            (Key::LEFT | Key::RIGHT | Key::SPACE, At::Field(Field::Kind)) => {
                 let kinds = [Kind::Task, Kind::Milestone, Kind::Decision];
                 let here = kinds.iter().position(|k| *k == self.kind).unwrap_or(0);
                 let by = if key == Key::LEFT { 2 } else { 1 };
                 self.kind = kinds.get((here + by) % 3).copied().unwrap_or(Kind::Task);
             }
-            (Key(Modifiers::NONE, Code::Char(first @ ('t' | 'm' | 'd'))), Field::Kind) => {
+            (Key(Modifiers::NONE, Code::Char(first @ ('t' | 'm' | 'd'))), At::Field(Field::Kind)) => {
                 self.kind = [Kind::Task, Kind::Milestone, Kind::Decision]
                     .into_iter()
                     .find(|k| k.word().starts_with(first))
                     .unwrap_or(self.kind);
             }
-            (Key::DOWN, at) if at != Field::Under => self.go(state, at.after(1)),
-            (Key::UP, at) if at != Field::Under => self.go(state, at.after(-1)),
-            (_, Field::Under) => {
-                self.under.key(&plan, key);
-            }
-            (key, at) => {
+            (key, At::Field(at)) => {
                 let rest = if key == Key::RIGHT {
                     self.suggestion(state)
                 } else {
@@ -611,7 +843,7 @@ impl Layer for NewForm {
         match hit {
             Hit::Text { field, column, .. } => {
                 if let Some(&to) = Field::VARIANTS.get(*field) {
-                    self.go(state, to);
+                    self.go(state, At::Field(to));
                 }
                 self.fields
                     .get_mut(*field)
@@ -620,8 +852,12 @@ impl Layer for NewForm {
             }
             Hit::Row { row, .. } => self.under.clicked(state.plan(), *row),
             Hit::Kind(kind) => {
-                self.go(state, Field::Kind);
+                self.go(state, At::Field(Field::Kind));
                 self.kind = *kind;
+            }
+            Hit::Pick { group, choice } => {
+                self.go(state, At::Group(*group));
+                self.picks.set(*group, *choice);
             }
             _ => {}
         }
@@ -629,10 +865,141 @@ impl Layer for NewForm {
     }
 
     fn paste(&mut self, state: &mut State, text: &str) {
-        if self.at == Field::Under {
-            self.under.paste(state.plan(), text);
-        } else if let Some(field) = self.fields.get_mut(self.at.row()) {
-            field.insert(text);
+        match self.at {
+            At::Field(Field::Under) => self.under.paste(state.plan(), text),
+            At::Field(at) => {
+                if let Some(field) = self.fields.get_mut(at.row()) {
+                    field.insert(text);
+                }
+            }
+            At::Group(_) => {}
+        }
+    }
+}
+
+// -- an item's labels ------------------------------------------------------------------------------
+
+/// An item's labels, where the config groups some: a choice for each group, and the rest typed.
+pub struct LabelsForm {
+    id: ItemId,
+    picks: Picks,
+    other: Typed,
+    /// A group's row, or None for the rest.
+    at: Option<usize>,
+    accept: Taken<Vec<String>>,
+}
+
+impl LabelsForm {
+    pub fn new(plan: &Plan, item: &Item, accept: impl FnMut(&mut State, Vec<String>) -> bool + 'static) -> LabelsForm {
+        let picks = Picks::new(plan, &item.labels);
+        let rest: Vec<&str> = item
+            .labels
+            .iter()
+            .filter(|l| !picks.grouped(l))
+            .map(String::as_str)
+            .collect();
+        LabelsForm {
+            id: item.id.clone(),
+            at: (picks.len() > 0).then_some(0),
+            picks,
+            other: Typed::line(&rest.join(" ")),
+            accept: Box::new(accept),
+        }
+    }
+
+    fn go(&mut self, by: isize) {
+        let many = (self.picks.len() + 1).cast_signed();
+        let here = self.at.unwrap_or(self.picks.len()).cast_signed();
+        let next = (here + by).rem_euclid(many).cast_unsigned();
+        self.at = (next < self.picks.len()).then_some(next);
+    }
+
+    fn done(&mut self, state: &mut State) -> Step {
+        let mut labels = self.picks.labels();
+        labels.extend(words(&self.other.text()));
+        if (self.accept)(state, labels) {
+            Step::Close
+        } else {
+            Step::Stay
+        }
+    }
+}
+
+impl Layer for LabelsForm {
+    fn typing(&self) -> bool {
+        self.at.is_none()
+    }
+
+    fn draw(&mut self, _: &State, canvas: &mut Canvas<'_>) {
+        let rows = cells(self.picks.len()) + 1;
+        let area = canvas.dialog(80, rows + 3, &format!("Labels for {}", self.id));
+        let theme = canvas.theme;
+        let label = |focused: bool| {
+            if focused {
+                theme.strong(theme.accent)
+            } else {
+                theme.faint()
+            }
+        };
+        let mut y = area.y;
+        for group in 0..self.picks.len() {
+            let place = Rect {
+                x: area.x + 11,
+                y,
+                width: area.width.saturating_sub(11),
+                height: 1,
+            };
+            let focused = self.at == Some(group);
+            canvas.text(area.x, y, 11, &self.picks.name(group), label(focused));
+            self.picks.draw(canvas, place, group, focused);
+            y += 1;
+        }
+        let place = Rect {
+            x: area.x + 11,
+            y,
+            width: area.width.saturating_sub(11),
+            height: 1,
+        };
+        canvas.text(area.x, y, 11, "Others", label(self.at.is_none()));
+        self.other.draw_line(canvas, place, 0, self.at.is_none(), OTHERS);
+        let hint = "tab moves on · ←→ choose · enter saves · escape cancels";
+        canvas.text(area.x, area.bottom().saturating_sub(1), area.width, hint, theme.faint());
+    }
+
+    fn key(&mut self, state: &mut State, key: Key) -> Step {
+        match (key, self.at) {
+            (Key::ESCAPE, _) => return Step::Close,
+            (Key::ENTER | Key(Modifiers::CTRL, Code::Char('s')), _) => return self.done(state),
+            (Key::TAB | Key::DOWN, _) => self.go(1),
+            (Key::BACK_TAB | Key::UP, _) => self.go(-1),
+            (key, Some(group)) => {
+                self.picks.key(group, key);
+            }
+            (key, None) => {
+                self.other.key(key);
+            }
+        }
+        Step::Stay
+    }
+
+    fn click(&mut self, _: &mut State, hit: &Hit) -> Step {
+        match hit {
+            Hit::Pick { group, choice } => {
+                self.at = Some(*group);
+                self.picks.set(*group, *choice);
+            }
+            Hit::Text { column, .. } => {
+                self.at = None;
+                self.other.pointed_at(0, *column);
+            }
+            _ => {}
+        }
+        Step::Stay
+    }
+
+    fn paste(&mut self, _: &mut State, text: &str) {
+        if self.at.is_none() {
+            self.other.insert(text);
         }
     }
 }

@@ -83,10 +83,12 @@ pub enum ItemChange<'a> {
     Due {
         date: Option<Input<'a>>,
     },
-    /// Either may be empty, for none.
+    /// Either may be empty, for none. `swap`: a label added from a group takes the place of the one the
+    /// item has from it, which is refused otherwise.
     Labels {
         add: Input<'a>,
         remove: Input<'a>,
+        swap: bool,
     },
     /// None: nobody.
     Owner {
@@ -408,7 +410,7 @@ fn each(plan: &Plan, items: &[&Item], change: &ItemChange<'_>) -> Worked<Change>
             to_each(&|i| ops::estimate(plan, i, &new))
         }
         ItemChange::Due { date } => to_each(&|i| ops::set_due(plan, i, date.as_deref())),
-        ItemChange::Labels { add, remove } => {
+        ItemChange::Labels { add, remove, swap } => {
             if [add, remove].iter().any(|typed| typed.trim().contains(is_line_end)) {
                 return Err(EditError::Label(
                     "labels are typed on one line, with spaces or commas between them".to_owned(),
@@ -416,7 +418,7 @@ fn each(plan: &Plan, items: &[&Item], change: &ItemChange<'_>) -> Worked<Change>
                 .into());
             }
             let (add, remove) = (words(add), words(remove));
-            to_each(&|i| ops::labels(plan, i, &add, &remove))
+            to_each(&|i| ops::labels(plan, i, &add, &remove, *swap))
         }
         ItemChange::Owner { who } => to_each(&|i| ops::set_owner(plan, i, who.as_deref())),
         ItemChange::People { role, who } => {

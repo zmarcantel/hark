@@ -287,6 +287,18 @@ It's safe to look at a plan you cloned: nothing in a repository gets hark to run
 yours in `~/.hark.yml`: who you are when git's email doesn't say, your keys, and the TUI's opening tab. Times are
 kept in UTC and shown in your time zone; how many hours make a day and days a week is the project's.
 
+**Groups of labels.** A project can say that some labels go together, and that an item has at most one of each set:
+
+```yaml
+label_groups:
+  type: {labels: [bug, feature, chore], required: true}
+  area: [cli, tui, core]
+```
+
+Then `check` refuses an item with two from one group, and warns of an open one with none from a required group. The
+TUI's new-item form and its labels dialog (`l`) give a choice for each group, and `--where 'type:bug'` or `type:none`
+finds items by them. `hark label add feature T00012` on a `bug` is refused; `hark label swap feature T00012` puts it in `bug`'s place.
+
 ## Developing
 
 hark is a Cargo workspace: `crates/hark-core` is everything about plans, `hark-files` is all that writes to a disk,

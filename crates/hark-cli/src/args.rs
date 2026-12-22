@@ -126,7 +126,7 @@ pub enum EachCommand {
         #[arg(long)]
         clear: bool,
     },
-    /// Add or remove labels
+    /// Add or remove labels; swap adds them too, each in place of any an item has from its group
     #[command(after_help = format!("For example: {}", example::LABEL))]
     Label {
         #[command(flatten)]

@@ -135,6 +135,7 @@ settings! {
     StaleDays: "stale_days", Plan, "in-progress work untouched this many days is stale";
     Releases: "releases", Plan, "which tags are releases, as a pattern like v*; unset, any tag";
     Trailers: "trailers", Plan, "commit trailers the hooks act on, and the status each sets (null: only mention)";
+    LabelGroups: "label_groups", Plan, "sets of labels an item has at most one of, each by its name: {type: [bug, feature]}, or {type: {labels: [bug, feature], required: true}} for one every open item needs";
     WorkHoursPerDay: "work.hours_per_day", Plan, "the hours in a working day: what 1d is in an estimate. Changing it changes what the estimates there are come to";
     WorkDays: "work.days", Plan, "the days that are worked, from mon to sun: 1w in an estimate is this many, and nothing is scheduled on the others";
     BranchesMain: "branches.main", Plan, "the main branch, for which commits are a branch's own; unset, the remote's default branch, else main, master, or trunk";
@@ -202,7 +203,7 @@ impl Setting {
             Setting::GraphDetail | Setting::TuiHideDone => Value::Bool(false),
             Setting::TuiFoldDone => Value::Bool(true),
             Setting::GraphTheme => word("light"),
-            Setting::GraphColors | Setting::Keys => Value::Map(Map::default()),
+            Setting::GraphColors | Setting::Keys | Setting::LabelGroups => Value::Map(Map::default()),
             Setting::TuiOpeningTab => word(Tab::Auto.word()),
             Setting::Releases
             | Setting::BranchesMain
@@ -298,6 +299,7 @@ impl Setting {
                 "a font name, like Inter or IBM Plex Sans",
             ),
             Setting::Trailers => trailers_problem(value),
+            Setting::LabelGroups => groups_problem(value),
             Setting::BranchesPattern => pattern_problem(value),
             Setting::GraphColors => colors_problem(value),
             Setting::Keys => keys_problem(value),
@@ -359,6 +361,98 @@ fn pattern_problem(value: &Value) -> Option<String> {
     unknown
         .first()
         .map(|h| format!("{{{h}}} isn't something a branch name can hold: {{me}}, {{id}} or {{slug}}"))
+}
+
+/// A set of labels that an item has at most one of: `type: [bug, feature]`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LabelGroup {
+    /// What it's called, and asked for in a query: `type:bug`.
+    pub name: String,
+    pub labels: Vec<String>,
+    /// Whether every open item should have one: it's warned of if it hasn't.
+    pub required: bool,
+}
+
+impl LabelGroup {
+    /// The one of its labels that this list has first, if any.
+    pub fn chosen<'l>(&self, labels: &'l [String]) -> Option<&'l String> {
+        labels.iter().find(|l| self.labels.contains(l))
+    }
+}
+
+fn is_yes(value: &Value) -> Option<bool> {
+    match value {
+        Value::Bool(b) => Some(*b),
+        Value::Str(text) => match text.to_lowercase().as_str() {
+            "true" | "yes" | "on" => Some(true),
+            "false" | "no" | "off" => Some(false),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// A group as it's written, short or long: its labels, and whether it's required.
+fn group_of(value: &Value) -> std::result::Result<(Vec<&str>, bool), String> {
+    let shape = "a list of labels, or {labels: [...], required: true}";
+    if let Some(labels) = value.as_strings() {
+        return Ok((labels, false));
+    }
+    let Some(map) = value.as_map() else {
+        return Err(format!("must be {shape}"));
+    };
+    if let Some((key, _)) = map
+        .iter()
+        .find(|(k, _)| !matches!(k.as_str(), Some("labels" | "required")))
+    {
+        return Err(format!("'{key}' isn't part of a group: a group is {shape}"));
+    }
+    let labels = map
+        .get("labels")
+        .and_then(Value::as_strings)
+        .ok_or(format!("must be {shape}"))?;
+    let required = match map.get("required") {
+        None => false,
+        Some(said) => is_yes(said).ok_or("required: must be true or false")?,
+    };
+    Ok((labels, required))
+}
+
+fn groups_problem(value: &Value) -> Option<String> {
+    let Some(map) = value.as_map() else {
+        return Some("must map each group's name to its labels, like {type: [bug, feature, chore]}".to_owned());
+    };
+    let mut seen: BTreeMap<&str, String> = BTreeMap::new();
+    for (name, group) in map.iter() {
+        let name = name.to_string();
+        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_lowercase()) {
+            return Some(format!(
+                "'{name}': a group's name is lower-case letters, to be asked for as {name}:..."
+            ));
+        }
+        if crate::plan::query::Field::parse(&name).is_some() {
+            return Some(format!(
+                "'{name}' is a field of a query already, so it can't name a group"
+            ));
+        }
+        let (labels, _) = match group_of(group) {
+            Ok(found) => found,
+            Err(why) => return Some(format!("{name}: {why}")),
+        };
+        if labels.is_empty() {
+            return Some(format!("{name}: has no labels"));
+        }
+        for label in labels {
+            if let Some(why) = crate::format::parse::label_problem(label) {
+                return Some(format!("{name}: {why}"));
+            }
+            if let Some(other) = seen.insert(label, name.clone()) {
+                let why = if other == name { "twice" } else { "in two groups" };
+                return Some(format!("{label} is {why}: {other} and {name}"));
+            }
+        }
+    }
+    None
 }
 
 fn keys_problem(value: &Value) -> Option<String> {
@@ -634,6 +728,22 @@ impl Config {
             Value::Int(n) => Workers::Limit(usize::try_from(*n).unwrap_or(usize::MAX)),
             _ => Workers::All,
         }
+    }
+
+    /// The groups of labels, in the order they're written.
+    pub fn label_groups(&self) -> Vec<LabelGroup> {
+        let map = self.value(Setting::LabelGroups).as_map();
+        map.into_iter()
+            .flat_map(Map::iter)
+            .filter_map(|(name, group)| {
+                let (labels, required) = group_of(group).ok()?;
+                Some(LabelGroup {
+                    name: name.to_string(),
+                    labels: labels.into_iter().map(str::to_owned).collect(),
+                    required,
+                })
+            })
+            .collect()
     }
 
     /// Commit trailers, in lower case, and the status each gives an item; None only mentions it.

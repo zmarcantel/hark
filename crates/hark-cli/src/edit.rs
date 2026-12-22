@@ -242,12 +242,22 @@ impl Given<'_> {
 
     /// Whether to add or remove, for a command that starts with one of them.
     fn adds(&mut self) -> Result<bool> {
-        match self.words.pop_front() {
-            Some("add") => Ok(true),
-            Some("remove") => Ok(false),
-            other => {
-                self.misplaced(other.unwrap_or_default())?;
-                refuse(format!("say add or remove first: {}", self.example))
+        self.verb(&["add", "remove"]).map(|v| v == "add")
+    }
+
+    /// The first word, which must be one of these.
+    fn verb(&mut self, verbs: &[&'static str]) -> Result<&'static str> {
+        let first = self.words.pop_front().unwrap_or_default();
+        match verbs.iter().find(|v| **v == first) {
+            Some(verb) => Ok(verb),
+            None => {
+                self.misplaced(first)?;
+                let said = match verbs {
+                    [one, two] => format!("{one} or {two}"),
+                    [rest @ .., last] => format!("{}, or {last}", rest.join(", ")),
+                    [] => String::new(),
+                };
+                refuse(format!("say {said} first: {}", self.example))
             }
         }
     }
@@ -420,11 +430,14 @@ fn change<'c>(command: &'c EachCommand, given: &mut Given<'_>) -> Result<ItemCha
             },
         },
         EachCommand::Label { .. } => {
-            let adds = given.adds()?;
+            // A label from a group put in place of another from it: added, where there's none.
+            let verb = given.verb(&["add", "remove", "swap"])?;
+            let (adds, swap) = (verb != "remove", verb == "swap");
             let (add, remove) = added(adds, given.value("a label")?);
             ItemChange::Labels {
                 add: add.into(),
                 remove: remove.into(),
+                swap,
             }
         }
         EachCommand::Owner { clear, .. } => {

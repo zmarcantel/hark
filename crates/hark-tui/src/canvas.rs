@@ -25,6 +25,11 @@ pub enum Hit {
     Link(String),
     /// One of an item's kinds, chosen.
     Kind(Kind),
+    /// A label from a group, or none from it, chosen.
+    Pick {
+        group: usize,
+        choice: Option<usize>,
+    },
     /// A place in text being edited.
     Text {
         field: usize,

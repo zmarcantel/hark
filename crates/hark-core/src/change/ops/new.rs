@@ -336,7 +336,9 @@ pub(crate) fn new_items(plan: &'_ Plan, all: &[NewItem]) -> Result<Change> {
         doc.set(Entry::Kind(new.kind));
         doc.set(Entry::Status(Status::Todo));
         doc.set(Entry::Parent(parent.map(|p| making.id(p).to_string())));
-        doc.set(Entry::Labels(checked_labels(&words(&new.labels))?));
+        let labels = checked_labels(&words(&new.labels))?;
+        one_from_each(plan, &labels)?;
+        doc.set(Entry::Labels(labels));
         doc.set(Entry::Owner(owner.map(|o| o.to_string())));
         doc.set(Entry::Assignees(assignees));
         doc.set(Entry::Requires(

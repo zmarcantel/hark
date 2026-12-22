@@ -2,10 +2,11 @@
 id: T00026
 title: Let the config group labels, one label from each group
 kind: task
-status: todo
+status: done
 parent: T0000A
 labels: [feature]
 assignees: [zach]
+finished: 2026-12-21
 ---
 
 # T00026: Let the config group labels, one label from each group

@@ -6,7 +6,7 @@ use std::{cell::RefCell, rc::Rc};
 use super::{
     body::BodyEditor,
     dialogs::{Ask, Choose, Confirm, Pick},
-    forms::{ItemBox, NewForm, PickItem},
+    forms::{ItemBox, LabelsForm, NewForm, PickItem},
     item::ItemScreen,
     state::{Outside, State, Want},
 };
@@ -101,6 +101,21 @@ fn on_item(state: &mut State, edit: Edit, plan: &Plan, item: &Item) {
                 },
             );
         }
+        Edit::Labels if !plan.config.label_groups().is_empty() => {
+            let (items, had) = (Items::from(item), item.labels.clone());
+            state.open(LabelsForm::new(plan, item, move |state, wanted| {
+                let (add, remove) = difference(&had, &wanted);
+                if add.is_empty() && remove.is_empty() {
+                    return true;
+                }
+                let change = ItemChange::Labels {
+                    add: add.into(),
+                    remove: remove.into(),
+                    swap: false,
+                };
+                state.apply(&change.to(items.clone())).is_some()
+            }));
+        }
         Edit::Labels => {
             let (items, had) = (Items::from(item), item.labels.clone());
             ask(
@@ -115,6 +130,7 @@ fn on_item(state: &mut State, edit: Edit, plan: &Plan, item: &Item) {
                         ItemChange::Labels {
                             add: add.into(),
                             remove: remove.into(),
+                            swap: false,
                         }
                         .to(items.clone())
                     })
@@ -354,6 +370,7 @@ fn new(state: &mut State, current: Option<ItemId>, top: bool) {
         [current.clone(), here.and_then(|i| i.parent.clone()), state.root.clone()],
     );
     state.open(NewForm::new(
+        &plan,
         ItemBox::new(&plan, suggested, parent.as_ref()),
         |state, item| {
             let Some(reply) = state.apply(&Request::New((vec![item]).into())) else {

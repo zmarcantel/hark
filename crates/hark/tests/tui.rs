@@ -734,6 +734,67 @@ fn a_new_item_goes_at_the_top() {
     assert!(!made.contains("parent:"), "{made}");
 }
 
+/// The plan, with labels in groups: a type that every item has, and an area that some do.
+fn grouped() -> Repo {
+    let repo = plan();
+    repo.write(
+        ".plan/config.yml",
+        "random_length: 0\nlabel_groups:\n  type: {labels: [bug, feature, chore], required: true}\n  area: [cli, tui]\n",
+    );
+    repo.item(
+        "T00006",
+        "title: Grouped\nkind: task\nstatus: todo\nlabels: [bug, io]",
+        "",
+    );
+    repo
+}
+
+#[test]
+fn a_new_item_takes_a_label_from_each_group() {
+    let repo = grouped();
+    let mut s = open(&repo, "T00001");
+    s.press("n").say("Typed").sees("Type").sees("pick one").sees("Area");
+    // A required group has no none, and the item isn't made without it.
+    s.press("tab tab tab tab tab")
+        .press("enter")
+        .sees("Pick its type")
+        .sees("New item");
+    s.press("right").press("f").press("tab right").press("tab").say("extra");
+    s.press("ctrl+s").sees("T00007 — task");
+    let made = fs::read_to_string(repo.plan().join("tasks/000/T00007-typed.md")).unwrap();
+    assert!(made.contains("labels: [feature, cli, extra]"), "{made}");
+
+    // Two from one group, one picked and one typed, is refused, and the form stays.
+    let mut s = open(&repo, "T00001");
+    s.press("n")
+        .say("Twice")
+        .press("tab tab tab tab tab right tab tab")
+        .say("chore");
+    s.press("ctrl+s")
+        .sees("bug and chore are both from type")
+        .sees("New item");
+}
+
+#[test]
+fn an_items_labels_are_chosen_by_group() {
+    let repo = grouped();
+    let mut s = open(&repo, "T00006");
+    s.press("l").sees("Labels for T00006").sees("Others").sees("io");
+    s.press("right tab right enter").misses("Labels for T00006");
+    let text = fs::read_to_string(repo.plan().join("tasks/000/T00006-x.md")).unwrap();
+    assert!(text.contains("labels: [io, feature, cli]"), "{text}");
+
+    // None takes a label out of a group that isn't required; what's typed is the rest.
+    s.press("l").press("tab left tab ctrl+u").say("net").press("enter");
+    let text = fs::read_to_string(repo.plan().join("tasks/000/T00006-x.md")).unwrap();
+    assert!(text.contains("labels: [feature, net]"), "{text}");
+
+    // Without groups, labels are typed, as they always were.
+    repo.write(".plan/config.yml", "random_length: 0\n");
+    let mut s = open(&repo, "T00006");
+    s.press("l").sees("Separated by spaces.").misses("Others");
+}
+
 #[test]
 fn a_new_item_with_everything_known() {
     let repo = plan();

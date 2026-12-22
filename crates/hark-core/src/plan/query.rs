@@ -9,6 +9,7 @@
 //! is:ready  is:blocked  is:open  is:overdue  is:at-risk  is:over  is:stale
 //! title:foo  text:foo   "foo" in the title, or in the body
 //! owner:ana  assignee:ana  watcher:ana  mentions:ana  who:ana (any of those); me for yourself
+//! type:bug  type:none   a label from a group the config names, or none from it, or any
 //! a b, a and b          both          a or b      either
 //! not a, -a             not           ( ... )     grouping
 //! ```
@@ -28,6 +29,7 @@ use strum::{EnumString, IntoStaticStr, VariantArray, VariantNames};
 use thiserror::Error;
 
 use crate::{
+    config::LabelGroup,
     format::characters::folded,
     format::item::{ItemId, Kind, Role, Status},
     format::units::{Duration, parse_date},
@@ -113,7 +115,7 @@ pub struct QueryError {
 pub enum Problem {
     #[error("unexpected '{0}'; is a quote missing?")]
     Stray(char),
-    #[error("no field '{0}'; fields are {known}", known = text::join(Field::ALL.iter().map(|f| f.word()), ", "))]
+    #[error("no field or group of labels '{0}'; fields are {known}", known = text::join(Field::ALL.iter().map(|f| f.word()), ", "))]
     NoField(String),
     #[error("unexpected '{0}'")]
     Unexpected(&'static str),
@@ -165,6 +167,8 @@ enum Token {
     Or,
     Not,
     Term(Option<Field>, String),
+    /// A group of labels, by its name: what's asked of it.
+    Group(String, String),
 }
 
 impl Token {
@@ -175,7 +179,7 @@ impl Token {
             Token::And => "and",
             Token::Or => "or",
             Token::Not => "not",
-            Token::Term(..) => "term",
+            Token::Term(..) | Token::Group(..) => "term",
         }
     }
 }
@@ -214,12 +218,15 @@ fn tokenize(query: &str) -> Result<Vec<(usize, Token)>> {
                     .filter(|(f, _)| !f.is_empty() && f.bytes().all(|b| b.is_ascii_alphabetic()))
                 {
                     Some((name, value)) => {
-                        let Some(field) = Field::parse(&name.to_ascii_lowercase()) else {
-                            return at(Problem::NoField(name.to_owned()), start);
+                        let (value, after) = match quoted(after).filter(|_| value.is_empty()) {
+                            Some((text, after)) => (text, after),
+                            None => (value, after),
                         };
-                        match quoted(after).filter(|_| value.is_empty()) {
-                            Some((text, after)) => (Token::Term(Some(field), text.to_owned()), after),
-                            None => (Token::Term(Some(field), value.to_owned()), after),
+                        let name = name.to_ascii_lowercase();
+                        // Any other name may be a group's, which only the plan knows.
+                        match Field::parse(&name) {
+                            Some(field) => (Token::Term(Some(field), value.to_owned()), after),
+                            None => (Token::Group(name, value.to_owned()), after),
                         }
                     }
                     None => match found.to_lowercase().as_str() {
@@ -331,6 +338,8 @@ enum Condition {
     Estimate(Wanted<Duration>),
     /// In this role, or any.
     Person(Option<Role>, String),
+    /// A label from the group of this name, none from it, or any.
+    Group(String, Wanted<String>),
 }
 
 /// One condition, where it's written, and what was written.
@@ -455,6 +464,19 @@ impl Parser<'_> {
                 return at(Problem::Brackets(field.word()), position + field.word().len() + 1);
             }
             Token::Term(field, value) => Node::Term(read_term(position, field, value)?),
+            Token::Group(name, written) => {
+                let wanted = match folded(&written).as_str() {
+                    "" => return at(Problem::NoValue("a group"), position),
+                    "none" => Wanted::Nothing,
+                    "any" => Wanted::Anything,
+                    label => Wanted::Compared(Sign::Equal, label.to_owned()),
+                };
+                Node::Term(Term {
+                    position,
+                    written,
+                    condition: Condition::Group(name, wanted),
+                })
+            }
             other => return at(Problem::NotATerm(other.word()), position),
         };
         self.depth -= 1;
@@ -560,6 +582,19 @@ impl Query {
             let position = Some(term.position);
             match &term.condition {
                 Condition::Label(_) => check_label(plan, &term.written, position)?,
+                Condition::Group(name, wanted) => {
+                    let groups = plan.config.label_groups();
+                    let Some(group) = groups.iter().find(|g| g.name == *name) else {
+                        return Err(QueryError {
+                            problem: Problem::NoField(name.clone()),
+                            position,
+                        });
+                    };
+                    if let Wanted::Compared(_, label) = wanted {
+                        let what = format!("{name} has no label");
+                        check_known(what, label, group.labels.iter().map(String::as_str), position)?;
+                    }
+                }
                 Condition::Id(id) | Condition::In(id) if plan.get(&meant(plan, id)).is_none() => {
                     let what = "no item has the id".to_owned();
                     return Err(QueryError {
@@ -668,6 +703,7 @@ impl Query {
         Matcher {
             query: self,
             plan,
+            groups: plan.config.label_groups(),
             bodies,
             at_risk: OnceCell::new(),
             stale: OnceCell::new(),
@@ -694,6 +730,7 @@ fn meant(plan: &Plan, typed: &str) -> ItemId {
 pub struct Matcher<'q> {
     query: &'q Query,
     plan: &'q Plan,
+    groups: Vec<LabelGroup>,
     /// The items whose bodies hold each text that's asked for, with the title that heads them or without.
     bodies: HashMap<(&'q str, bool), HashSet<Row>>,
     at_risk: OnceCell<HashSet<Row>>,
@@ -729,6 +766,13 @@ impl Matcher<'_> {
                 said.contains(w) || self.in_body(item, w, true)
             }
             Condition::Label(label) => item.labels.iter().any(|l| folded(l) == *label),
+            Condition::Group(name, wanted) => self.groups.iter().find(|g| g.name == *name).is_some_and(|group| {
+                let had = group.chosen(&item.labels).map(|l| folded(l));
+                match wanted {
+                    Wanted::Compared(_, label) => had.as_deref() == Some(label.as_str()),
+                    other => other.accepts(had.as_ref()),
+                }
+            }),
             Condition::Open => item.is_open(),
             Condition::Status(status) => item.status == *status,
             Condition::Kind(kind) => item.kind == *kind,
@@ -865,7 +909,8 @@ mod tests {
         assert_eq!(problem("a )"), ("unexpected ')'".into(), Some(2)));
         assert_eq!(problem("a or"), ("the query ends too soon".into(), Some(4)));
         assert_eq!(problem("\"a"), ("unexpected '\"'; is a quote missing?".into(), Some(0)));
-        assert_eq!(problem("x lable:a").1, Some(2));
+        // Any other name may be a group's: only the plan can say it isn't.
+        assert!("x lable:a".parse::<Query>().is_ok());
         assert_eq!(problem("label:").0, "label: needs a value");
         assert_eq!(problem("a title:(eu)").1, Some(8));
         assert!(problem("is:redy").0.starts_with("is: must be one of ready,"));

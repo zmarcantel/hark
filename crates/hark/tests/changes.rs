@@ -458,7 +458,7 @@ fn people_are_put_on_items_and_taken_off() {
     );
     refused(&repo, &["assign", "add", "ana,dan", "T3"], "no one called dan");
     refused(&repo, &["label", "T00003"], "items go last");
-    refused(&repo, &["label", "more", "x", "T3"], "say add or remove first");
+    refused(&repo, &["label", "more", "x", "T3"], "say add, remove, or swap first");
     refused(&repo, &["label", "add", "Two Words", "T3"], "Two");
     refused(&repo, &["due", "2027-02-30", "T3"], "February 2027 has 28 days");
 }

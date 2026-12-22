@@ -81,6 +81,7 @@ on `list`, `search`, `next`, or `show` keeps only those fields, and implies `--f
 | `due:<2027-02-01` `due:none` | By its own due date or one it inherits: `<`, `<=`, `>`, `>=`, or the date alone; `none` or `any` |
 | `estimate:>3d` `estimate:none` | Likewise; `none` is work nobody has sized |
 | `owner:ana` `assignee:ana` `watcher:ana` `mentions:ana` `who:ana` | Involving someone; `who` is any of these. `me` is you, `none` nobody (`assignee:none`: work nobody has taken), `any` somebody |
+| `type:bug` `type:none` `type:any` | By a group of labels the config names (see Settings): one of its labels, none of them, or any |
 | `a b` or `a and b`, `a or b`, `not a` or `-a`, `( … )` | Combined; `and` binds tighter than `or` |
 
 So `hark next --where 'label:wal -is:blocked'` or `hark list --where 'in:T00028 (kind:decision or is:over)'`.
@@ -111,7 +112,7 @@ matched and asks first unless given `--yes`; anywhere else it doesn't ask, so lo
 | `hark drop --duplicate-of T00036 T00037 …` | Drops items that say again what T00036 does. Whatever required them requires T00036 instead. |
 | `hark estimate 3d [--remaining 1d] T00004 …`, `hark estimate --remaining 4h T00004` (only once it has a total), `hark estimate none T00004` | Sets an estimate, what remains of it, or neither. Hours, days, weeks: `6h`, `1d4h`, `2w`. |
 | `hark due 2027-02-26 T00004 …`, `hark due none T00004` | Sets or removes a due date, for the item and all under it. |
-| `hark label add\|remove net[,offline] T00004 …` | Labels are lowercase, with hyphens for spaces. |
+| `hark label add\|remove\|swap net[,offline] T00004 …` | Labels are lowercase, with hyphens for spaces. Adding a label from a group (see Settings) to an item with another from it is refused; `swap` adds it in that one's place, or just adds it where there's none. Two from one group at once are always refused. |
 | `hark owner ana T00004 …`, `hark owner none T00004` | Who answers for it. |
 | `hark assign ana[,me] T00004 …`, `hark assign add\|remove ana T00004`, `hark assign none T00004` | Who is doing it. For this, `owner`, `due`, and `estimate`, `--clear` is the same as `none`. |
 | `hark watch add\|remove [ana[,ben]] T00004 …` | Watchers; with no handles, you. |
@@ -245,7 +246,13 @@ work: {hours_per_day: 8, days: [mon, tue, wed, thu, fri]}   # what 1d and 1w are
 gantt: {workers: 1}
 graph: {direction: TB, detail: false, theme: light}
 branches: {main: main, window_days: 90, pattern: "{me}/{id}-{slug}", trailer: true}
+label_groups:                  # an item has at most one label from each group
+  type: {labels: [bug, feature, chore], required: true}   # and every open item one from this
+  area: [cli, tui, core]
 ```
+
+With `label_groups`, give each new item a label from every required group (`check` warns of one without); when you
+don't know which, ask. Two from one group is an error. A group's name isn't a query field, so `type:bug` finds them.
 
 The user's own file (`hark config` names it: `~/.hark.yml`, `~/.config/hark.yml`, or the like, or
 `$HARK_CONFIG`) holds `me:`, their keys, and TUI preferences. It's

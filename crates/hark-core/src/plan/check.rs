@@ -7,6 +7,7 @@ use rayon::prelude::*;
 use super::{Item, Plan};
 use crate::{
     NAME,
+    config::LabelGroup,
     format::docs::{self, DocIndex},
     format::item::{Handle, ItemId, Status},
     format::place::{ARCHIVE, TASKS},
@@ -45,7 +46,9 @@ pub fn relative(to: &str, from: &str) -> String {
 impl Plan {
     /// Everything that depends on more than one file, besides links and order.
     pub(super) fn check_relations(&self, report: &mut Report) {
+        let groups = self.config.label_groups();
         report.extend(self.each(|item, report| {
+            check_groups(&groups, item, report);
             self.check_parent(item, report);
             self.check_requires(item, report);
             self.check_duplicate(item, report);
@@ -369,6 +372,30 @@ impl Plan {
                     format!("links to {location}, {why}"),
                 );
             }
+        }
+    }
+}
+
+/// At most one label from each group, and one from each that's required, if the item is open: what's finished
+/// was finished before the group was, perhaps.
+fn check_groups(groups: &[LabelGroup], item: &Item, report: &mut Report) {
+    let part = || Part::Item(item.id.clone());
+    for group in groups {
+        let had: Vec<&String> = item.labels.iter().filter(|l| group.labels.contains(l)).collect();
+        if had.len() > 1 {
+            let had = text::join(had.iter(), ", ");
+            report.error(
+                part(),
+                item.name(),
+                format!("has {had}, and at most one of {} is meant", group.name),
+            );
+        } else if had.is_empty() && group.required && item.is_open() {
+            let some = text::join(group.labels.iter(), ", ");
+            report.warn(
+                part(),
+                item.name(),
+                format!("has no label from {}: one of {some}", group.name),
+            );
         }
     }
 }

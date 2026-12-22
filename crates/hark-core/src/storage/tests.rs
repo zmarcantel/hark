@@ -141,6 +141,7 @@ fn every_change_is_the_same_in_each() {
         ItemChange::Labels {
             add: "café".into(),
             remove: "".into(),
+            swap: false,
         }
         .to(item("T00003")),
         ItemChange::Owner {
@@ -308,6 +309,7 @@ fn nothing_is_lost_between_many() {
                     let label = ItemChange::Labels {
                         add: format!("l{n}").into(),
                         remove: "".into(),
+                        swap: false,
                     }
                     .to(item("T00002"));
                     space.apply(&label).unwrap();

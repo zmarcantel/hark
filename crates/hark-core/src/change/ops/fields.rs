@@ -122,17 +122,59 @@ pub(super) fn checked_labels(names: &[String]) -> Result<Vec<String>> {
     }
 }
 
-pub(crate) fn labels(plan: &Plan, item: &Item, add: &[String], remove: &[String]) -> Result<Change> {
+/// Refuse two labels from one group: an item has one.
+pub(super) fn one_from_each(plan: &Plan, labels: &[String]) -> Result<()> {
+    for group in plan.config.label_groups() {
+        let from: Vec<&String> = labels.iter().filter(|l| group.labels.contains(l)).collect();
+        if from.len() > 1 {
+            let both = text::join(from.iter(), " and ");
+            return Err(EditError::Label(format!(
+                "{both} are both from {}: an item has one",
+                group.name
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn labels(plan: &Plan, item: &Item, add: &[String], remove: &[String], swap: bool) -> Result<Change> {
     let add = checked_labels(add)?;
+    one_from_each(plan, &add)?;
     let removed = |label: &String| remove.iter().any(|r| composed(r) == composed(label));
     let mut doc = doc_to_change(plan, item)?;
     let all = unique(doc.list(Field::Labels).into_iter().chain(add.iter().cloned()));
-    let now: Vec<String> = all.into_iter().filter(|l| !removed(l) || add.contains(l)).collect();
-    let said = if now.is_empty() {
+    let mut now: Vec<String> = all.into_iter().filter(|l| !removed(l) || add.contains(l)).collect();
+    let mut swapped = Vec::new();
+    for group in plan.config.label_groups() {
+        let Some(new) = group.chosen(&add) else {
+            continue;
+        };
+        let others: Vec<String> = now
+            .iter()
+            .filter(|l| group.labels.contains(l) && *l != new)
+            .cloned()
+            .collect();
+        if others.is_empty() {
+            continue;
+        }
+        if !swap {
+            let had = text::join(others.iter(), " and ");
+            return Err(EditError::Label(format!(
+                "{} has {had}, from {}: label swap puts {new} in its place",
+                item.id, group.name
+            )));
+        }
+        now.retain(|l| !others.contains(l));
+        swapped.push(format!("{} → {new}", text::join(others.iter(), " and ")));
+    }
+    let mut said = if now.is_empty() {
         "no labels".to_owned()
     } else {
         format!("labels {}", now.join(" "))
     };
+    if !swapped.is_empty() {
+        said += &format!(" ({})", swapped.join(", "));
+    }
     doc.set(Entry::Labels(now));
     Ok(Change::from_docs([doc], format!("{}: {said}", item.id)))
 }
