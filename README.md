@@ -291,6 +291,7 @@ hark is a Cargo workspace: `crates/hark-core` is everything about plans, `hark-f
 `hark-cli` and `hark-tui` are two ways to ask it, `crates/hark` is the program and its tests, and `crates/xtask` draws
 the pictures above.
 What comes next is in [.plan](.plan/README.md), which is hark's own plan: `cargo run -- next` lists it.
+How to contribute, and how commit messages are written, is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 The tasks are in the [Justfile](Justfile), and the tests run with [cargo-nextest](https://nexte.st):
 
