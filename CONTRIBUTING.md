@@ -120,6 +120,23 @@ Fixes: T00042
 A pull request with one commit is rebased onto `main`; one with several is squashed into one, whose message follows
 the form above. Nothing is merged with a merge commit.
 
+## Releases
+
+A release's notes are the message of its tag, and in no file here. `git show v0.2.0` prints them, and they're what its
+page on GitHub says.
+
+1. `just version 0.2.0` sets the version. Commit that as `release: 0.2.0`, with `Fixes:` and the milestone's id.
+2. Write the notes in a file outside the repository, starting from `hark since last-release`. They're for people who
+   use hark: what they can do now, what's fixed, and what to do when upgrading, under `##` headings. Leave out what
+   changes nothing for them, such as tests and tidying. The title is put in for you.
+3. Once CI passes on that commit, `just tag notes.md` makes the tag. A tag made by hand loses its headings, since git
+   takes a line that starts with `#` for a comment.
+4. `git push origin v0.2.0` publishes it: to PyPI, to crates.io, and as a release on GitHub, with a link to everything
+   that changed under the notes. It stops before any of that if the tag isn't the version, or has no notes.
+5. Merge the pull request that it opens, which has the skill use the new version.
+
+What's published can't be taken back, but the notes on GitHub can be edited there. The tag keeps what it was made with.
+
 ## License
 
 hark is under the [Functional Source License, Version 1.1, MIT Future License](LICENSE.md). What you contribute is

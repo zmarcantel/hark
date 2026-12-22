@@ -1,0 +1,19 @@
+#!/bin/sh
+# Tag this commit as the release of the version that Cargo.toml says, with its notes as the tag's message.
+#
+#     scripts/tag-release NOTES.md
+#
+# It pushes nothing. Pushing the tag is what publishes: see .github/workflows/release.yml.
+set -eu
+
+[ $# -eq 1 ] && [ -s "$1" ] || { echo "usage: scripts/tag-release NOTES.md, a file with something in it" >&2; exit 2; }
+root=$(cd "$(dirname "$0")/.." && pwd)
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/Cargo.toml" | head -1)
+if [ -n "$(git -C "$root" status --porcelain --untracked-files=no)" ]; then
+  echo "there are changes that aren't committed: the tag would be of what's committed without them" >&2
+  exit 1
+fi
+# Git takes a line that starts with # for a comment, and headings do, unless it's told to clean up only spaces.
+{ printf 'hark %s\n\n' "$version"; cat "$1"; } | git -C "$root" tag -a "v$version" --cleanup=whitespace -F -
+"$root/scripts/release-notes" "v$version" > /dev/null
+echo "v$version is tagged here. To publish it: git push origin v$version"

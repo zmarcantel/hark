@@ -1,6 +1,7 @@
 # On a tag such as v0.2.0: build a wheel for every platform, check each one runs, publish them to PyPI and
 # the crates to crates.io, make a GitHub release with the wheels and their checksums, then open a pull request
-# that pins the skill to them. Both are published to by trusted publishing, so there's no token to keep: each
+# that pins the skill to them. The release's notes are the tag's message, as `just tag` makes it, and without
+# them nothing is published. Both are published to by trusted publishing, so there's no token to keep: each
 # is told, once, to trust this repository, this workflow (release.yml), and the environment `release`.
 name: release
 
@@ -17,7 +18,7 @@ env:
 
 jobs:
   version:
-    name: The tag is the version
+    name: The tag is the version, and has notes
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.read.outputs.version }}
@@ -31,6 +32,10 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      # What's checked out has the tag's commit under its name, and not the tag itself, which has the message.
+      - run: |
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          scripts/release-notes "$GITHUB_REF_NAME"
 
   wheels:
     name: Wheel, ${{ matrix.target }}
@@ -171,14 +176,21 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           merge-multiple: true
           path: dist
       - run: cd dist && sha256sum * > SHA256SUMS
+      - run: |
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          scripts/release-notes "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
       - uses: softprops/action-gh-release@v3
         with:
+          name: hark ${{ needs.version.outputs.version }}
           files: dist/*
+          body_path: ${{ runner.temp }}/notes.md
+          # Under those, a link to all that changed.
           generate_release_notes: true
 
   pin:

@@ -1,0 +1,17 @@
+#!/bin/sh
+# Print the notes of a release: its tag's message, but for the first line, which is its title.
+#
+#     scripts/release-notes v0.2.0
+#
+# It fails if the tag has none, so that nothing is published without them. `just tag` makes one that has.
+set -eu
+
+[ $# -eq 1 ] || { echo "usage: scripts/release-notes TAG" >&2; exit 2; }
+said() { git for-each-ref "refs/tags/$1" --format="%($2)"; }
+fail() { echo "$1; make the tag with: just tag NOTES.md" >&2; exit 1; }
+
+[ "$(said "$1" objecttype)" = tag ] || fail "$1 isn't a tag with a message"
+[ "$(said "$1" contents:subject)" = "hark ${1#v}" ] || fail "$1's message doesn't start with the line: hark ${1#v}"
+notes=$(said "$1" contents:body)
+[ -n "$notes" ] || fail "$1 has no notes"
+printf '%s\n' "$notes"

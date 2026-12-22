@@ -55,6 +55,10 @@ version new:
     scripts/set-version {{ new }}
     cargo check --workspace
 
+# Tag the release that's committed, with its notes from a file, as in `just tag notes.md`. It pushes nothing.
+tag notes:
+    scripts/tag-release {{ notes }}
+
 ##------------------------------------------------------------------------------
 ## the README's pictures
 ##------------------------------------------------------------------------------
