@@ -303,7 +303,7 @@ pub fn dates(week: &WorkWeek, item: &Item) -> String {
 }
 
 /// A commit that mentions an item, as plain text.
-pub fn mention_line(m: &Mention) -> String {
+pub fn mention_line(m: &Mention, dated: bool) -> String {
     let gone: Vec<&str> = m
         .as_of
         .iter()
@@ -320,7 +320,8 @@ pub fn mention_line(m: &Mention) -> String {
         (Some(said), false) => format!("{said}: "),
         (None, false) => String::new(),
     };
-    format!("{}  {}  {how}{}", m.short, m.date, m.subject)
+    let date = if dated { format!("{}  ", m.date) } else { String::new() };
+    format!("{}  {date}{how}{}", m.short, m.subject)
 }
 
 /// T00001, T00003–T00007: runs of consecutive ids collapsed, and only the first few runs, so a big

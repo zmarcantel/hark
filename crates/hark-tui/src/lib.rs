@@ -7,6 +7,7 @@
 mod acts;
 mod body;
 mod canvas;
+mod commit;
 mod dialogs;
 mod doc;
 mod edit_text;
@@ -55,6 +56,7 @@ use ratatui::{
 
 use self::{
     canvas::{Canvas, Hit, cells},
+    commit::CommitScreen,
     dialogs::{Confirm, Palette, Problems, Reading},
     item::ItemScreen,
     jobs::{Found, Work},
@@ -329,6 +331,14 @@ impl App {
             Hit::Key(key) => return self.key(key),
             Hit::Do(action) => {
                 self.act(action);
+                return self.follow();
+            }
+            Hit::Commit(sha) => {
+                // From a dialog too, which is done with then.
+                if self.over.last().is_some_and(|o| !o.layer.fills()) {
+                    self.close();
+                }
+                self.state.open(CommitScreen::new(&sha));
                 return self.follow();
             }
             Hit::Row { list, row, column } => Hit::Row {

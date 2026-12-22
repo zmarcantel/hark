@@ -19,6 +19,8 @@ pub struct Style {
     pub bold: bool,
     pub dim: bool,
     pub strike: bool,
+    /// It leads somewhere, if it's in the terminal UI.
+    pub link: bool,
 }
 
 impl Style {
@@ -27,6 +29,7 @@ impl Style {
         bold: false,
         dim: false,
         strike: false,
+        link: false,
     };
     pub const BOLD: Style = Style {
         bold: true,
@@ -88,6 +91,24 @@ impl Line {
     #[must_use]
     pub fn and(self, text: impl AsRef<str>) -> Line {
         self.with(Style::PLAIN, text)
+    }
+
+    /// The same, with where it first says this shown to lead somewhere.
+    #[must_use]
+    pub fn linked(self, said: impl AsRef<str>) -> Line {
+        let (mut out, mut done) = (Line::default(), false);
+        for (style, text) in self.0 {
+            match text.split_once(said.as_ref()).filter(|_| !done) {
+                Some((before, after)) => {
+                    done = true;
+                    out.push(style, before);
+                    out.push(Style { link: true, ..style }, said.as_ref());
+                    out.push(style, after);
+                }
+                None => out.push(style, text),
+            }
+        }
+        out
     }
 
     pub fn extend(&mut self, more: Line) {

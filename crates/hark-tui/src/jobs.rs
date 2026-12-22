@@ -17,7 +17,7 @@ use hark_core::{
     change::archive::ArchiveError,
     change::workspace::Loaded,
     format::item::ItemId,
-    history::{Branch, Mention},
+    history::{Branch, Mention, shown::Shown},
     plan::report::Report,
     plan::schedule::Schedule,
     plan::{Plan, Row},
@@ -32,6 +32,8 @@ pub enum Work {
     ArchivedLinks,
     Questions,
     Git,
+    Commit,
+    Hashes,
     Reading,
     Archivable,
     Count,
@@ -47,6 +49,8 @@ impl Work {
             Work::ArchivedLinks => "the archive's links",
             Work::Questions => "what git says of the plan",
             Work::Git => "the item's branches and commits",
+            Work::Commit => "what the commit says",
+            Work::Hashes => "which hashes are commits",
             Work::Reading => "what changed",
             Work::Archivable => "what can be archived",
             Work::Count => "how many items match",
@@ -75,6 +79,13 @@ pub enum Found {
         branches: Vec<Branch>,
         commits: Vec<Mention>,
     },
+    /// None if there's no such commit.
+    Commit {
+        sha: String,
+        shown: Option<Box<Shown>>,
+    },
+    /// Words that could be commits' hashes, each with the commit that it's one for.
+    Hashes(Vec<(String, Option<String>)>),
     /// Nothing moved in git since it was last asked.
     Same,
     Plan(Box<Loaded>),

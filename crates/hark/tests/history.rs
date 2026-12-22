@@ -4,7 +4,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::indexing_slicing
+    clippy::indexing_slicing,
+    clippy::string_slice
 )]
 
 mod common;
@@ -684,4 +685,118 @@ fn mine_is_what_involves_you_once_each() {
     assert!(repo.run(&["mine", "cat"]).refused().err.contains("no one called cat"));
     let me: Did = repo.hark(&["mine"]).env("HARK_ME", "ben").output().unwrap().into();
     assert!(me.fine().out.contains("Fix a typo"));
+}
+
+// -- one commit -------------------------------------------------------------------------------------------
+
+mod one {
+    use std::sync::Arc;
+
+    use hark_core::{
+        config::Env,
+        history::shown::{self, Shown},
+        plan::Plan,
+    };
+
+    use super::common::Repo;
+
+    fn load(repo: &Repo) -> Plan {
+        Plan::load(&repo.plan(), &Arc::new(Env::default()))
+    }
+
+    fn sha(repo: &Repo, of: &str) -> String {
+        repo.git(&["rev-parse", of]).out.trim().to_owned()
+    }
+
+    fn shown(plan: &Plan, hash: &str) -> Shown {
+        shown::commit(plan, hash).unwrap().unwrap()
+    }
+
+    type Lines = Option<(u64, u64)>;
+
+    fn files(shown: &Shown) -> Vec<(char, &str, Lines)> {
+        shown.files.iter().map(|f| (f.how, f.path.as_str(), f.lines)).collect()
+    }
+
+    #[test]
+    fn a_first_commit_a_merge_and_a_move() {
+        let repo = Repo::with_git();
+        repo.task("T00001");
+        repo.write("a.txt", "1\n2\n3\n4\n");
+        repo.commit("First");
+        let plan = load(&repo);
+        let first = shown(&plan, &sha(&repo, "HEAD"));
+        assert!(files(&first).contains(&('A', "a.txt", Some((4, 0)))), "{first:?}");
+        assert_eq!(first.changed.len(), 1);
+
+        repo.git(&["checkout", "-q", "-b", "side"]);
+        repo.write("side.txt", "s\n");
+        repo.git(&["mv", "a.txt", "b.txt"]);
+        repo.commit("Side");
+        let side = shown(&plan, &sha(&repo, "HEAD"));
+        assert_eq!(
+            files(&side),
+            [('R', "b.txt", Some((0, 0))), ('A', "side.txt", Some((1, 0)))]
+        );
+        assert_eq!(side.files[0].was.as_deref(), Some("a.txt"));
+
+        repo.git(&["checkout", "-q", "main"]);
+        repo.commit("Meanwhile");
+        repo.git(&["merge", "-q", "--no-ff", "-m", "Merge side\n\nRefs: T00001", "side"]);
+        // What it brought in, and once.
+        let merge = shown(&plan, &sha(&repo, "HEAD"));
+        assert_eq!(merge.commit.subject, "Merge side");
+        assert_eq!(files(&merge), files(&side));
+        assert_eq!(merge.named.len(), 1);
+        assert_eq!(merge.rest(), "Refs: T00001");
+    }
+
+    #[test]
+    fn only_commits_are_found_by_their_hashes() {
+        let repo = Repo::with_git();
+        repo.task("T00001");
+        repo.commit("First");
+        let head = sha(&repo, "HEAD");
+        let file = sha(&repo, "HEAD:.gitignore");
+        // A branch, and a file, that are called what could be a hash.
+        repo.git(&["branch", "abcdef0"]);
+        repo.write(&head, "x\n");
+        let history = load(&repo).history;
+        let upper = head[..9].to_uppercase();
+        let asked = [&head[..7], "abcdef0", &file, "HEAD", "--all", &upper, "a\nb", &head];
+        let found = history.commits_called(&asked);
+        let it = Some(head.clone());
+        assert_eq!(found, [it.clone(), None, None, None, None, it.clone(), None, it]);
+        assert_eq!(shown(&load(&repo), &head).commit.subject, "First");
+        assert!(shown::commit(&load(&repo), "abcdef0").unwrap().is_none());
+        // Nor is there anything to find outside a repository.
+        let bare = Repo::new();
+        assert!(shown::commit(&load(&bare), &head).unwrap().is_none());
+    }
+
+    #[test]
+    fn who_made_it_and_the_trailers_that_name_items() {
+        let repo = Repo::with_git();
+        repo.write(".plan/people.yml", super::PEOPLE);
+        for id in ["T00001", "T00002", "T00003"] {
+            repo.task(id);
+        }
+        repo.commit("Do it for T00003\n\nFixes: T00002, T00001\nRefs: T00002\nReviewed-by: T00003");
+        let shown = shown(&load(&repo), &sha(&repo, "HEAD"));
+        assert_eq!(shown.author(), "Ana (@ana)");
+        let named: Vec<(String, Option<&str>)> = shown
+            .named
+            .iter()
+            .map(|(id, trailer)| (id.to_string(), trailer.as_deref()))
+            .collect();
+        let is = |id: &str, trailer| (id.to_owned(), trailer);
+        assert_eq!(
+            named,
+            [
+                is("T00002", Some("Fixes")),
+                is("T00001", Some("Fixes")),
+                is("T00003", None)
+            ]
+        );
+    }
 }

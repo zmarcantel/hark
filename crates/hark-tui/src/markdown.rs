@@ -12,9 +12,15 @@ use unicode_segmentation::UnicodeSegmentation;
 use super::{
     canvas::{Canvas, Hit},
     keys::Key,
+    state::Commits,
     theme::Theme,
 };
-use hark_core::{format::characters::harmless, format::docs, text::width};
+use hark_core::{
+    format::characters::harmless,
+    format::docs,
+    history::shown,
+    text::{slice, width},
+};
 
 /// Text drawn one way, and where it leads if it's a link.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,10 +49,12 @@ pub struct Heading {
 #[derive(Debug, Clone, Default)]
 pub struct Page {
     source: String,
-    /// The width and theme it's laid out for.
-    made_for: Option<(u16, &'static str)>,
+    /// The width, the theme, and how many commits were known when it was laid out.
+    made_for: Option<(u16, &'static str, usize)>,
     lines: Vec<Shown>,
-    links: Vec<String>,
+    links: Vec<Hit>,
+    /// As it's written, and not Markdown.
+    plain: bool,
     pub headings: Vec<Heading>,
     offset: usize,
     height: usize,
@@ -81,6 +89,26 @@ impl Page {
                 ..Page::of(markdown)
             };
         }
+    }
+
+    /// The same for text that isn't Markdown, such as a commit's message.
+    pub fn set_plain(&mut self, text: &str) {
+        if text != self.source || !self.plain {
+            *self = Page {
+                source: text.to_owned(),
+                plain: true,
+                offset: self.offset,
+                height: self.height,
+                ..Page::default()
+            };
+        }
+    }
+
+    /// What it says that could be the hash of a commit.
+    pub fn hashes(&self) -> impl Iterator<Item = &str> {
+        shown::hashes(&self.source)
+            .into_iter()
+            .map(|r| hark_core::text::slice(&self.source, r.start, r.end))
     }
 
     /// To a heading, by its anchor. False if there's none.
@@ -120,12 +148,14 @@ impl Page {
         self.offset = self.offset.min(self.lines.len().saturating_sub(self.height));
     }
 
-    pub fn draw(&mut self, canvas: &mut Canvas<'_>, area: Rect) {
+    /// `commits`: those known, which it links to where it says their hash.
+    pub fn draw(&mut self, canvas: &mut Canvas<'_>, area: Rect, commits: &Commits) {
         let theme = canvas.theme;
         let wide = area.width.saturating_sub(2);
-        if self.made_for != Some((wide, theme.name)) {
-            self.lay_out(usize::from(wide), &theme);
-            self.made_for = Some((wide, theme.name));
+        let made_for = Some((wide, theme.name, commits.many()));
+        if self.made_for != made_for {
+            self.lay_out(usize::from(wide), &theme, commits);
+            self.made_for = made_for;
         }
         self.height = usize::from(area.height);
         if let Some(anchor) = self.wanted.take()
@@ -149,7 +179,7 @@ impl Page {
             let mut x = area.x;
             for piece in &line.pieces {
                 let used = canvas.text(x, y, (area.x + wide).saturating_sub(x), &piece.text, piece.style);
-                if let Some(href) = piece.link.and_then(|n| self.links.get(n)) {
+                if let Some(hit) = piece.link.and_then(|n| self.links.get(n)) {
                     canvas.hit(
                         Rect {
                             x,
@@ -157,7 +187,7 @@ impl Page {
                             width: used,
                             height: 1,
                         },
-                        Hit::Link(href.clone()),
+                        hit.clone(),
                     );
                 }
                 x += used;
@@ -166,8 +196,9 @@ impl Page {
         canvas.scroll_bar(area, self.offset, self.lines.len());
     }
 
-    fn lay_out(&mut self, wide: usize, theme: &Theme) {
+    fn lay_out(&mut self, wide: usize, theme: &Theme, commits: &Commits) {
         let mut layout = Layout {
+            commits,
             wide,
             theme: *theme,
             lines: Vec::new(),
@@ -182,6 +213,34 @@ impl Page {
             tight: false,
         };
         let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+        if self.plain {
+            for line in self.source.lines() {
+                if line.trim().is_empty() {
+                    layout.lines.push(Shown::default());
+                } else {
+                    // What it wraps to is as far in as it is.
+                    let line = line.replace('\t', "    ");
+                    let said = line.trim_start_matches(' ');
+                    let rest = Piece {
+                        text: " ".repeat((line.len() - said.len()).min(wide / 2)),
+                        style: Drawn::new(),
+                        link: None,
+                    };
+                    layout.hangs.push(Hang {
+                        first: None,
+                        rest,
+                        number: None,
+                        is_list: false,
+                    });
+                    layout.say(said, layout.style());
+                    layout.flush();
+                    layout.hangs.pop();
+                }
+            }
+            self.lines = layout.lines;
+            self.links = layout.links;
+            return;
+        }
         let mut depth = 0_usize;
         for event in Parser::new_ext(&self.source, options) {
             // What's nested deeper than anyone could read is shown at the last level that counts.
@@ -253,11 +312,12 @@ struct Hang {
 /// How many quotes and lists are shown one inside another.
 const DEEPEST: usize = 40;
 
-struct Layout {
+struct Layout<'c> {
+    commits: &'c Commits,
     wide: usize,
     theme: Theme,
     lines: Vec<Shown>,
-    links: Vec<String>,
+    links: Vec<Hit>,
     styles: Vec<Drawn>,
     run: Vec<Piece>,
     link: Option<usize>,
@@ -269,7 +329,7 @@ struct Layout {
     tight: bool,
 }
 
-impl Layout {
+impl Layout<'_> {
     fn style(&self) -> Drawn {
         self.styles.last().copied().unwrap_or_default()
     }
@@ -279,11 +339,29 @@ impl Layout {
     }
 
     fn say(&mut self, text: &str, style: Drawn) {
-        self.run.push(Piece {
-            text: harmless(text).into_owned(),
-            style,
-            link: self.link,
-        });
+        let text = harmless(text);
+        let mut from = 0;
+        let mut add = |text: &str, style: Drawn, link: Option<usize>| {
+            if !text.is_empty() {
+                self.run.push(Piece {
+                    text: text.to_owned(),
+                    style,
+                    link,
+                });
+            }
+        };
+        if self.link.is_none() {
+            for at in shown::hashes(&text) {
+                let hash = slice(&text, at.start, at.end);
+                if let Some(sha) = self.commits.called(hash) {
+                    add(slice(&text, from, at.start), style, None);
+                    add(hash, style.patch(self.theme.link()), Some(self.links.len()));
+                    self.links.push(Hit::Commit(sha.to_owned()));
+                    from = at.end;
+                }
+            }
+        }
+        add(slice(&text, from, text.len()), style, self.link);
     }
 
     fn blank(&mut self) {
@@ -459,8 +537,8 @@ impl Layout {
             Tag::Strikethrough => self.push(Drawn::new().add_modifier(Modifier::CROSSED_OUT)),
             Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. } => {
                 self.link = Some(self.links.len());
-                self.links.push(dest_url.into_string());
-                self.push(Drawn::new().fg(theme.title).add_modifier(Modifier::UNDERLINED));
+                self.links.push(Hit::Link(dest_url.into_string()));
+                self.push(theme.link());
             }
             Tag::HtmlBlock => self.blank_unless_led(),
             _ => {}
@@ -733,8 +811,42 @@ mod tests {
 
     fn laid(markdown: &str, wide: usize) -> Page {
         let mut page = Page::of(markdown);
-        page.lay_out(wide, &super::super::theme::DARK);
+        page.lay_out(wide, &super::super::theme::DARK, &Commits::default());
         page
+    }
+
+    /// Only the hashes that are commits' lead to them, but for in a link, which leads elsewhere, and in a block of
+    /// code, which is shown as it is.
+    #[test]
+    fn hashes_of_commits_are_linked() {
+        let said = "Broke in abc1234, not def5678; `abc1234` too.\n\n[since abc1234](x.md)\n\n```\nabc1234\n```\n";
+        let commits = Commits::of(&[("abc1234", Some("abc1234000")), ("def5678", None)]);
+        let mut page = Page::of(said);
+        page.lay_out(80, &super::super::theme::DARK, &commits);
+        let to = Hit::Commit("abc1234000".to_owned());
+        assert_eq!(page.links, [to.clone(), to.clone(), Hit::Link("x.md".to_owned())]);
+        let linked: Vec<&str> = page
+            .lines
+            .iter()
+            .flat_map(|l| &l.pieces)
+            .filter(|p| p.link.is_some())
+            .map(|p| p.text.as_str())
+            .collect();
+        assert_eq!(linked.concat(), "abc1234abc1234since abc1234");
+        assert!(
+            page.text().starts_with("Broke in abc1234, not def5678; abc1234 too."),
+            "{}",
+            page.text()
+        );
+
+        // A commit's message isn't Markdown: its lines are kept, and nothing in it is marked up.
+        page.set_plain("# One\n  * two abc1234\n\nthree");
+        page.lay_out(80, &super::super::theme::DARK, &commits);
+        assert_eq!(page.text(), "# One\n  * two abc1234\n\nthree");
+        assert_eq!(page.links, [to]);
+        page.set_plain("  one two three");
+        page.lay_out(10, &super::super::theme::DARK, &commits);
+        assert_eq!(page.text(), "  one two\n  three");
     }
 
     /// Counted in the processor's time, which other work on the machine doesn't change.
@@ -799,7 +911,7 @@ mod tests {
             page.text(),
             "One\n\nSome bold words, code\nand a link.\n\n• a\n• b\n  1. deep\n  2. er\n  more\n• ☑ done\n\n▎ said so\n\n ls  -l\n\na │ bb\n──┼───\n1 │  2\n\n────────────────────────\n\nTwo\n\nend"
         );
-        assert_eq!(page.links, ["x.md#two"]);
+        assert_eq!(page.links, [Hit::Link("x.md#two".to_owned())]);
         assert_eq!(
             page.headings
                 .iter()

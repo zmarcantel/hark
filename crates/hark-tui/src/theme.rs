@@ -118,6 +118,11 @@ impl Theme {
         Drawn::new().fg(color).add_modifier(Modifier::BOLD)
     }
 
+    /// What leads somewhere: nothing else is underlined.
+    pub fn link(&self) -> Drawn {
+        Drawn::new().fg(self.title).add_modifier(Modifier::UNDERLINED)
+    }
+
     /// How text that the command line shows too is drawn here.
     pub fn drawn(&self, style: style::Style) -> Drawn {
         let mut out = Drawn::new();
@@ -138,6 +143,9 @@ impl Theme {
         }
         if style.strike {
             out = out.add_modifier(Modifier::CROSSED_OUT);
+        }
+        if style.link {
+            out = out.patch(self.link());
         }
         out
     }

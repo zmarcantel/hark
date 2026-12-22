@@ -5,6 +5,8 @@ use super::*;
 /// What `check` reports, errors first. Enter opens the item that one is in.
 pub struct Problems {
     list: List<Problem>,
+    /// All of the one the cursor is on: a row has room for only the start of most.
+    whole: Page,
 }
 
 impl Problems {
@@ -13,7 +15,16 @@ impl Problems {
         report.extend(state.questions.clone());
         Problems {
             list: List::of([report.errors(), report.warnings()].concat()),
+            whole: Page::default(),
         }
+    }
+
+    fn look_up(&self, state: &mut State) {
+        let said: Vec<String> = self.list.keys().iter().map(ToString::to_string).collect();
+        let hashes = said
+            .iter()
+            .flat_map(|s| shown::hashes(s).into_iter().map(|r| text::slice(s, r.start, r.end)));
+        state.look_up(hashes);
     }
 
     fn item(&self, state: &State) -> Option<ItemId> {
@@ -22,6 +33,15 @@ impl Problems {
 }
 
 impl Layer for Problems {
+    fn refresh(&mut self, state: &mut State, _: bool) -> Step {
+        self.look_up(state);
+        Step::Stay
+    }
+
+    fn tick(&mut self, state: &mut State) {
+        self.look_up(state);
+    }
+
     fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>) {
         let close = format!("{} or escape to close", state.key_for(Global::Problems));
         if self.list.is_empty() {
@@ -34,13 +54,10 @@ impl Layer for Problems {
             return;
         }
         let wide = 120.min(canvas.area().width.saturating_sub(2)).saturating_sub(6);
-        // All of the one the cursor is on: a row has room for only the start of most.
-        let whole = self
-            .list
-            .chosen()
-            .map(|p| Line::plain(p.to_string()).wrapped(wide.into()))
-            .unwrap_or_default();
-        let below = cells(whole.len()).min(8) + 3;
+        let whole = self.list.chosen().map(ToString::to_string).unwrap_or_default();
+        self.whole.set_plain(&whole);
+        let lines = Line::plain(&whole).wrapped(usize::from(wide).saturating_sub(2)).len();
+        let below = cells(lines).min(8) + 3;
         let many = cells(self.list.len())
             .min(canvas.area().height.saturating_sub(below + 6))
             .max(1);
@@ -63,12 +80,10 @@ impl Layer for Problems {
         });
         let rest = Rect {
             y: rows.bottom() + 1,
-            height: area.bottom().saturating_sub(rows.bottom() + 1),
+            height: area.bottom().saturating_sub(rows.bottom() + 3),
             ..area
         };
-        for (line, y) in whole.into_iter().zip(rest.y..rest.bottom().saturating_sub(2)) {
-            canvas.line(rest.x, y, rest.width, line);
-        }
+        self.whole.draw(canvas, rest, &state.commits);
         let faint = canvas.theme.faint();
         canvas.text(
             area.x,

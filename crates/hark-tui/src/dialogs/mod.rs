@@ -12,10 +12,12 @@ use super::{
     jobs::Found,
     keys::{Code, Key, Modifiers},
     list::List,
+    markdown::Page,
     state::{Layer, Message, MessageLevel, State, Step, Wheel},
 };
 use hark_core::{
     format::item::{Handle, ItemId},
+    history::shown,
     keys::{Action, Detail, Edit, Global, Look},
     people::ME,
     plan::query::completions,

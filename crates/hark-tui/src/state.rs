@@ -1,6 +1,7 @@
 //! What every screen shares: the plan, what's shown of it, messages, changes and what's being worked out.
 
 use std::{
+    collections::{BTreeSet, HashMap},
     io,
     sync::Arc,
     time::{Duration, Instant},
@@ -266,6 +267,7 @@ pub struct State {
     /// Warnings from git's history, once they're worked out.
     pub questions: Report,
     pub jobs: Jobs,
+    pub commits: Commits,
     pub wants: Vec<Want>,
     pub quit: bool,
     /// Changes whenever what's shown may have.
@@ -286,6 +288,38 @@ pub struct State {
     space: Workspace,
     /// Which of its plans is shown.
     shown: u64,
+}
+
+/// What git said of words that could be the hashes of commits.
+#[derive(Debug, Default)]
+pub struct Commits(HashMap<String, Option<String>>);
+
+impl Commits {
+    #[cfg(test)]
+    pub fn of(known: &[(&str, Option<&str>)]) -> Commits {
+        let known = known
+            .iter()
+            .map(|(word, sha)| ((*word).to_owned(), sha.map(str::to_owned)));
+        Commits(known.collect())
+    }
+
+    fn learn(&mut self, found: Vec<(String, Option<String>)>) {
+        self.0.extend(found);
+    }
+
+    /// Something was added to history: what wasn't a commit may be one now.
+    pub fn ask_again(&mut self) {
+        self.0.retain(|_, sha| sha.is_some());
+    }
+
+    pub fn called(&self, word: &str) -> Option<&str> {
+        self.0.get(word)?.as_deref()
+    }
+
+    /// How many there are: no more, and nothing links to one that it didn't.
+    pub fn many(&self) -> usize {
+        self.0.values().flatten().count()
+    }
 }
 
 /// A change made here, and the items whose pages can take it back: those it was asked of, what it made, and the
@@ -320,6 +354,7 @@ impl State {
             messages: Messages::default(),
             questions: Report::default(),
             jobs: Jobs::default(),
+            commits: Commits::default(),
             wants: Vec::new(),
             quit: false,
             version: 1,
@@ -495,6 +530,20 @@ impl State {
         });
     }
 
+    /// Ask git which of these words, that could be the hashes of commits, are.
+    pub fn look_up<'w>(&mut self, words: impl IntoIterator<Item = &'w str>) {
+        let new = words.into_iter().filter(|w| !self.commits.0.contains_key(*w));
+        let words: BTreeSet<String> = new.map(str::to_owned).collect();
+        if words.is_empty() {
+            return;
+        }
+        self.spawn(Work::Hashes, move |plan| {
+            let asked: Vec<&str> = words.iter().map(String::as_str).collect();
+            let found = plan.history.commits_called(&asked);
+            Found::Hashes(words.into_iter().zip(found).collect())
+        });
+    }
+
     /// The warnings `check` takes from git. Until they arrive the last ones stand, so that the count
     /// doesn't flicker at every edit.
     fn look_back(&mut self) {
@@ -540,6 +589,7 @@ impl State {
             }
             // An edit here has put a newer one up meanwhile: that one, with everything read again.
             Found::Plan(_) => self.space.note_changed([String::new()]),
+            Found::Hashes(found) => self.commits.learn(found),
             Found::Questions(found) if current => {
                 self.questions = found;
             }

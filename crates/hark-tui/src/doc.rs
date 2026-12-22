@@ -95,7 +95,12 @@ impl Layer for DocScreen {
             self.contents
                 .set(self.page.headings.iter().map(|h| h.anchor.clone()).collect());
         }
+        state.look_up(self.page.hashes());
         Step::Stay
+    }
+
+    fn tick(&mut self, state: &mut State) {
+        state.look_up(self.page.hashes());
     }
 
     fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>) {
@@ -135,7 +140,7 @@ impl Layer for DocScreen {
             width: left.width.saturating_sub(1),
             height: left.height.saturating_sub(1),
         };
-        self.page.draw(canvas, words);
+        self.page.draw(canvas, words, &state.commits);
         canvas.text(
             right.x + 1,
             right.y,

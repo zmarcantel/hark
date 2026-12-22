@@ -744,7 +744,7 @@ fn show_item(c: &mut Context, plan: &Plan, item: &Item) -> Result<()> {
         c.out.heading("Commits", "")?;
         commits
             .iter()
-            .try_for_each(|m| c.out.text(format!("    {}", mention_line(m))))?;
+            .try_for_each(|m| c.out.text(format!("    {}", mention_line(m, true))))?;
     }
     Ok(())
 }

@@ -23,6 +23,8 @@ pub enum Hit {
         column: usize,
     },
     Link(String),
+    /// A commit, by its hash.
+    Commit(String),
     /// One of an item's kinds, chosen.
     Kind(Kind),
     /// A label from a group, or none from it, chosen.

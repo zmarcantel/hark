@@ -2,6 +2,7 @@
 
 use std::{
     collections::{BTreeMap, HashSet},
+    ffi::OsStr,
     fs,
     path::{Path, PathBuf},
     sync::OnceLock,
@@ -24,6 +25,7 @@ use crate::{
     history::followed::Names,
     history::gitlog::{self, RECORD, TRAILERS_FORMAT, field, trailer_lines},
     history::merged,
+    history::shown::{self, Touched},
     plan::Overlay,
     storage::Mark,
 };
@@ -86,6 +88,64 @@ impl Git {
 
 fn ask(top: &Path, args: &[&str]) -> Result<String> {
     Ok(git::output(Some(top), args)?.trim().to_owned())
+}
+
+impl Git {
+    /// The commits that `git log` gives for these arguments. A file that only moves, into or out of the archive or to
+    /// a new id, isn't a change to it.
+    fn log(&self, which: &[&str], names: &Names, known: Known<'_>) -> Result<Vec<Commit>> {
+        let Within { top, plan: inside } = self.within()?;
+        let field = field();
+        let format = format!("--format=%x00%H{field}%h{field}%at{field}%an{field}%ae{field}%s{field}%B{field}");
+        let mut args = vec!["-c", "log.showRoot=true", "log", "--name-status", "-M", &format];
+        args.extend(which);
+        let out = ask(top, &args)?;
+        let inside = format!("{inside}/");
+        let one = |record: &str| {
+            let mut parts = record.splitn(7, field);
+            let mut next = || parts.next().map(str::to_owned);
+            let (sha, short, date, author, email, subject) = (next()?, next()?, next()?, next()?, next()?, next()?);
+            let (body, files) = parts.next()?.rsplit_once(field)?;
+            let file = |line: &str| {
+                let (status, path) = line.trim().split_once('\t').filter(|(s, _)| !s.starts_with('R'))?;
+                let path = if status.starts_with('C') {
+                    path.rsplit('\t').next()?
+                } else {
+                    path
+                };
+                let id = known.ids.parse(id_in_path(path.strip_prefix(&inside)?)?)?;
+                names.meant(&id, &[path.rsplit('/').next()?.to_owned()])
+            };
+            Some(Commit {
+                sha,
+                short,
+                date: gitlog::day_of(&date, known.zone),
+                author,
+                who: None,
+                email,
+                subject,
+                ids: gitlog::ids_in(known.ids, body),
+                body: body.trim().to_owned(),
+                files: files.lines().filter_map(file).collect(),
+            })
+        };
+        let mut found: Vec<Commit> = out.split(RECORD).filter_map(one).collect();
+        let asked: Vec<(&str, ItemId)> = found
+            .iter()
+            .flat_map(|c| c.ids.iter().map(|id| (c.sha.as_str(), id.clone())))
+            .collect();
+        let files = self.files_with(known.ids, &asked);
+        let mut meant = asked
+            .iter()
+            .zip(files)
+            .map(|((_, id), files)| names.meant(id, &files))
+            .collect::<Vec<_>>()
+            .into_iter();
+        found
+            .iter_mut()
+            .for_each(|c| c.ids = meant.by_ref().take(c.ids.len()).flatten().collect());
+        Ok(found)
+    }
 }
 
 impl History for Git {
@@ -162,6 +222,68 @@ impl History for Git {
                 value: value.to_owned(),
             })
             .collect()
+    }
+
+    fn commits_called(&self, words: &[&str]) -> Vec<Option<String>> {
+        // Only what could be one is asked about, each on a line: a branch may be called the same, so what comes back has
+        // to begin with it.
+        let asked: Vec<&str> = words.iter().copied().filter(|w| gitlog::is_hash(w)).collect();
+        let nothing = || vec![None; words.len()];
+        if asked.is_empty() {
+            return nothing();
+        }
+        let input: String = asked.iter().map(|w| format!("{w}^{{commit}}\n")).collect();
+        let args = ["cat-file", "--batch-check=%(objectname)"];
+        // In a partial clone git would ask the remote for what isn't here, and most of these are only words.
+        let here_only = [("GIT_NO_LAZY_FETCH", OsStr::new("1"))];
+        let Ok(said) = git::output_with_env(Some(&self.root), &args, Some(input.as_bytes()), &here_only) else {
+            return nothing();
+        };
+        let mut said = said.lines();
+        let mut one = |word: &str| {
+            let sha = said.next()?;
+            let is_it = sha.bytes().all(|b| b.is_ascii_hexdigit()) && sha.starts_with(&word.to_lowercase());
+            is_it.then(|| sha.to_owned())
+        };
+        words
+            .iter()
+            .map(|w| gitlog::is_hash(w).then(|| one(w)).flatten())
+            .collect()
+    }
+
+    fn commit(&self, sha: &str, known: Known<'_>) -> Result<Option<Commit>> {
+        if !gitlog::is_hash(sha) {
+            return Ok(None);
+        }
+        let found = self.log(&["-1", "-m", "--first-parent", sha, "--"], known.names, known)?;
+        Ok(found.into_iter().next())
+    }
+
+    fn touched(&self, sha: &str) -> Result<Vec<Touched>> {
+        if !gitlog::is_hash(sha) {
+            return Ok(Vec::new());
+        }
+        let Within { top, .. } = self.within()?;
+        let of = |what| {
+            let args = [
+                "-c",
+                "log.showRoot=true",
+                "log",
+                "-1",
+                "-m",
+                "--first-parent",
+                "--format=",
+                "-M",
+                "-z",
+                "--no-ext-diff",
+                "--no-textconv",
+                what,
+                sha,
+                "--",
+            ];
+            git::output(Some(top), &args)
+        };
+        Ok(shown::touched(&of("--name-status")?, &of("--numstat")?))
     }
 
     fn verifying(&self, ids: &Ids, commits: &[&str]) -> Vec<(String, ItemId)> {
@@ -270,57 +392,8 @@ impl History for Git {
         Ok(gitlog::read_objects(names, &self.root)?)
     }
 
-    /// A file that only moves, into or out of the archive or to a new id, isn't a change to it.
     fn between(&self, start: Option<&str>, end: &str, names: &Names, known: Known<'_>) -> Result<Vec<Commit>> {
-        let Within { top, plan: inside } = self.within()?;
         let range = start.map_or_else(|| end.to_owned(), |start| format!("{start}..{end}"));
-        let field = field();
-        let format = format!("--format=%x00%H{field}%h{field}%at{field}%an{field}%ae{field}%s{field}%B{field}");
-        let out = ask(top, &["log", "--no-merges", "--name-status", "-M", &format, &range])?;
-        let inside = format!("{inside}/");
-        let one = |record: &str| {
-            let mut parts = record.splitn(7, field);
-            let mut next = || parts.next().map(str::to_owned);
-            let (sha, short, date, author, email, subject) = (next()?, next()?, next()?, next()?, next()?, next()?);
-            let (body, files) = parts.next()?.rsplit_once(field)?;
-            let file = |line: &str| {
-                let (status, path) = line.trim().split_once('\t').filter(|(s, _)| !s.starts_with('R'))?;
-                let path = if status.starts_with('C') {
-                    path.rsplit('\t').next()?
-                } else {
-                    path
-                };
-                let id = known.ids.parse(id_in_path(path.strip_prefix(&inside)?)?)?;
-                names.meant(&id, &[path.rsplit('/').next()?.to_owned()])
-            };
-            Some(Commit {
-                sha,
-                short,
-                date: gitlog::day_of(&date, known.zone),
-                author,
-                who: None,
-                email,
-                subject,
-                ids: gitlog::ids_in(known.ids, body),
-                body: body.trim().to_owned(),
-                files: files.lines().filter_map(file).collect(),
-            })
-        };
-        let mut found: Vec<Commit> = out.split(RECORD).filter_map(one).collect();
-        let asked: Vec<(&str, ItemId)> = found
-            .iter()
-            .flat_map(|c| c.ids.iter().map(|id| (c.sha.as_str(), id.clone())))
-            .collect();
-        let files = self.files_with(known.ids, &asked);
-        let mut meant = asked
-            .iter()
-            .zip(files)
-            .map(|((_, id), files)| names.meant(id, &files))
-            .collect::<Vec<_>>()
-            .into_iter();
-        found
-            .iter_mut()
-            .for_each(|c| c.ids = meant.by_ref().take(c.ids.len()).flatten().collect());
-        Ok(found)
+        self.log(&["--no-merges", &range], names, known)
     }
 }

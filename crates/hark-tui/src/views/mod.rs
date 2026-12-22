@@ -65,3 +65,42 @@ pub fn split(area: Rect, left: u16) -> (Rect, u16, Rect) {
     };
     (Rect { width: left, ..area }, at, right)
 }
+
+/// Room for a text with lists beside it where there's enough, else below it.
+pub fn text_and_side(canvas: &mut Canvas<'_>, body: Rect) -> (Rect, Rect) {
+    let (words, side) = if body.width >= 90 {
+        let side = (body.width / 3).max(40);
+        let (left, at, right) = split(body, body.width - side - 1);
+        canvas.divider(at, body);
+        (left, right)
+    } else {
+        let high = body.height * 3 / 5;
+        let line = Rect {
+            y: body.y + high,
+            height: 1,
+            ..body
+        };
+        canvas.text(
+            line.x,
+            line.y,
+            line.width,
+            &"─".repeat(line.width.into()),
+            canvas.theme.lined(),
+        );
+        (
+            Rect { height: high, ..body },
+            Rect {
+                y: line.y + 1,
+                height: body.height.saturating_sub(high + 1),
+                ..body
+            },
+        )
+    };
+    let words = Rect {
+        x: words.x + 1,
+        y: words.y + 1,
+        width: words.width.saturating_sub(1),
+        height: words.height.saturating_sub(1),
+    };
+    (words, side)
+}

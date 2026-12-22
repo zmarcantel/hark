@@ -7,6 +7,7 @@ use ratatui::layout::Rect;
 
 use super::{
     canvas::{Canvas, Hit, cells},
+    commit::{CommitScreen, Row},
     frame::{EDITS, Tell, frame},
     jobs::{Found, Work},
     keys::Key,
@@ -14,6 +15,7 @@ use super::{
     list::{List, Section, Sections},
     markdown::Page,
     state::{Layer, Opened, State, Step, Wheel},
+    views::text_and_side,
 };
 use hark_core::{
     format::item::ItemId,
@@ -33,13 +35,17 @@ const COMMITS: usize = 4;
 const MOST: usize = 14;
 /// Commits listed.
 const COMMITS_SHOWN: usize = 20;
+/// Columns from which a commit's date leaves room for what it says.
+const DATED_FROM: usize = 60;
 
 pub struct ItemScreen {
     id: ItemId,
     /// None until it's first shown.
     opened: Option<Opened>,
     page: Page,
-    side: Sections<ItemId>,
+    side: Sections<Row>,
+    /// Its commits, as they're listed.
+    commits: Vec<Mention>,
     /// Whether the keyboard is in the lists at the side, and not the text.
     on_side: bool,
     /// For a requirement of something it's under, what that is.
@@ -50,12 +56,17 @@ pub struct ItemScreen {
 impl ItemScreen {
     pub fn new(id: &ItemId) -> ItemScreen {
         let lists = ["Requires", "Unblocks", "Children"].map(|t| Section::new(t, false, MOST));
-        let texts = ["Branches", "Commits"].map(Section::text);
+        let branches = Section::text("Branches");
+        let commits = Section {
+            text: branches.text.clone(),
+            ..Section::new("Commits", false, COMMITS_SHOWN)
+        };
         ItemScreen {
             id: id.clone(),
             opened: None,
             page: Page::default(),
-            side: Sections::of(lists.into_iter().chain(texts).collect()),
+            side: Sections::of(lists.into_iter().chain([branches, commits]).collect()),
+            commits: Vec::new(),
             on_side: false,
             refs: None,
         }
@@ -105,18 +116,16 @@ impl ItemScreen {
                 line
             }
         };
-        let said = [
-            (BRANCHES, branches.iter().map(branch).collect::<Vec<_>>()),
-            (
-                COMMITS,
-                commits.iter().map(|c| Line::plain(render::mention_line(c))).collect(),
-            ),
-        ];
-        for (n, lines) in said {
-            if let Some(part) = self.side.parts.get_mut(n) {
-                part.text = Some(if lines.is_empty() { none() } else { lines });
-            }
+        let lines: Vec<Line> = branches.iter().map(branch).collect();
+        if let Some(part) = self.side.parts.get_mut(BRANCHES) {
+            part.text = Some(if lines.is_empty() { none() } else { lines });
         }
+        if let Some(part) = self.side.parts.get_mut(COMMITS) {
+            part.text = None;
+            part.list
+                .set(commits.iter().map(|c| Row::Commit(c.sha.clone())).collect());
+        }
+        self.commits = commits.to_vec();
     }
 }
 
@@ -200,19 +209,27 @@ impl Layer for ItemScreen {
         let heading = format!("# {}: {}\n", item.id, item.title);
         let body = body.trim_start_matches('\n');
         self.page.set(body.strip_prefix(&heading).unwrap_or(body));
-        self.side
-            .set(REQUIRES, plan.requires(item).iter().map(|r| r.id.clone()).collect());
-        self.side
-            .set(UNBLOCKS, plan.blocks(item).iter().map(|i| i.id.clone()).collect());
-        self.side
-            .set(CHILDREN, plan.children_in_order(item).map(|i| i.id.clone()).collect());
+        self.side.set(
+            REQUIRES,
+            plan.requires(item).iter().map(|r| Row::Item(r.id.clone())).collect(),
+        );
+        self.side.set(
+            UNBLOCKS,
+            plan.blocks(item).iter().map(|i| Row::Item(i.id.clone())).collect(),
+        );
+        self.side.set(
+            CHILDREN,
+            plan.children_in_order(item).map(|i| Row::Item(i.id.clone())).collect(),
+        );
         self.refs = None; // asked again, in case the settings that say what counts have changed
         self.look_at_git(state);
+        state.look_up(self.page.hashes());
         Step::Stay
     }
 
     fn tick(&mut self, state: &mut State) {
         self.look_at_git(state);
+        state.look_up(self.page.hashes());
     }
 
     fn arrived(&mut self, state: &mut State, found: &Found) {
@@ -229,6 +246,8 @@ impl Layer for ItemScreen {
         {
             self.refs = Some(refs.clone());
             self.show_git(&state.plan().zone, shown, branches, commits);
+            state.commits.ask_again();
+            state.look_up(self.page.hashes());
         }
     }
 
@@ -261,48 +280,22 @@ impl Layer for ItemScreen {
             height: area.height.saturating_sub(high),
             ..area
         };
-        // Beside the text where there's room, else below it.
-        let (words, side) = if area.width >= 90 {
-            let side = (area.width / 3).max(40);
-            let (left, at, right) = super::views::split(body, area.width - side - 1);
-            canvas.divider(at, body);
-            (left, right)
-        } else {
-            let high = body.height * 3 / 5;
-            let line = Rect {
-                y: body.y + high,
-                height: 1,
-                ..body
-            };
-            canvas.text(
-                line.x,
-                line.y,
-                line.width,
-                &"─".repeat(line.width.into()),
-                canvas.theme.lined(),
-            );
-            (
-                Rect { height: high, ..body },
-                Rect {
-                    y: line.y + 1,
-                    height: body.height.saturating_sub(high + 1),
-                    ..body
-                },
-            )
-        };
-        let words = Rect {
-            x: words.x + 1,
-            y: words.y + 1,
-            width: words.width.saturating_sub(1),
-            height: words.height.saturating_sub(1),
-        };
-        self.page.draw(canvas, words);
-        self.side.draw(canvas, side, 0, self.on_side, |_, id, width| {
-            let Some(item) = plan.get(id) else {
-                return Line::default();
-            };
-            render::fitted(plan, item, width, Beside::default())
-        });
+        let (words, side) = text_and_side(canvas, body);
+        self.page.draw(canvas, words, &state.commits);
+        let commits = &self.commits;
+        self.side
+            .draw(canvas, side, 0, self.on_side, |_, row, width| match row {
+                Row::Item(id) => plan
+                    .get(id)
+                    .map(|item| render::fitted(plan, item, width, Beside::default()))
+                    .unwrap_or_default(),
+                Row::Commit(sha) => commits
+                    .iter()
+                    .find(|c| c.sha == *sha)
+                    .map(|c| Line::plain(render::mention_line(c, width >= DATED_FROM)).linked(&c.short))
+                    .unwrap_or_default(),
+                Row::File(_) => Line::default(),
+            });
     }
 
     fn key(&mut self, state: &mut State, key: Key) -> Step {
@@ -325,11 +318,11 @@ impl Layer for ItemScreen {
                         self.side.first(forward)
                     };
                 }
-                Key::ENTER if self.on_side => {
-                    if let Some(id) = self.side.chosen() {
-                        state.open(ItemScreen::new(id));
-                    }
-                }
+                Key::ENTER if self.on_side => match self.side.chosen() {
+                    Some(Row::Item(id)) => state.open(ItemScreen::new(id)),
+                    Some(Row::Commit(sha)) => state.open(CommitScreen::new(sha)),
+                    _ => {}
+                },
                 _ if self.on_side && self.side.list().is_some_and(|l| l.moved(key)) => {}
                 _ if !self.on_side && self.page.moved(key) => {}
                 _ => return Step::Pass,

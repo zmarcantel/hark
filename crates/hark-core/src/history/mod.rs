@@ -11,6 +11,7 @@ pub(crate) mod gitlog;
 pub mod merged;
 pub mod questions;
 pub mod review;
+pub mod shown;
 pub mod since;
 pub mod standup;
 
@@ -30,6 +31,7 @@ use crate::{
     format::ids::Ids,
     format::item::{Handle, ItemId},
     history::followed::Names,
+    history::shown::Touched,
     plan::Overlay,
     storage::Mark,
 };
@@ -83,6 +85,16 @@ pub trait History: fmt::Debug + Send + Sync {
 
     /// What a commit says of itself in lines like `Fixes: T00012`, names as written.
     fn trailers(&self, commit: &str) -> Vec<Trailer>;
+
+    /// The commit that each of these is the hash of, or the start of its hash. None for one that isn't, or that
+    /// could be several.
+    fn commits_called(&self, words: &[&str]) -> Vec<Option<String>>;
+
+    /// A commit, by its hash.
+    fn commit(&self, sha: &str, known: Known<'_>) -> Result<Option<Commit>>;
+
+    /// The files that a commit changed; for a merge, from what it was merged into.
+    fn touched(&self, sha: &str) -> Result<Vec<Touched>>;
 
     /// What says that an item was verified as of any of these commits: each by its name, with the item's id then.
     fn verifying(&self, ids: &Ids, commits: &[&str]) -> Vec<(String, ItemId)>;
@@ -347,6 +359,18 @@ impl History for Nothing {
 
     fn trailers(&self, _commit: &str) -> Vec<Trailer> {
         Vec::new()
+    }
+
+    fn commits_called(&self, words: &[&str]) -> Vec<Option<String>> {
+        vec![None; words.len()]
+    }
+
+    fn commit(&self, _sha: &str, _known: Known<'_>) -> Result<Option<Commit>> {
+        none()
+    }
+
+    fn touched(&self, _sha: &str) -> Result<Vec<Touched>> {
+        none()
     }
 
     fn verifying(&self, _ids: &Ids, _commits: &[&str]) -> Vec<(String, ItemId)> {

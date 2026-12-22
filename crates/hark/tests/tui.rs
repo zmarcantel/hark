@@ -2193,6 +2193,135 @@ fn commits_show_up_while_an_item_is_open() {
     until(&mut s, "the commit", |s| s.shows("Worked on it"));
 }
 
+// -- commits ----------------------------------------------------------------------------------------------
+
+fn head(repo: &Repo) -> String {
+    repo.git(&["rev-parse", "HEAD"]).out.trim().to_owned()
+}
+
+/// The plan in git, with a commit that starts one item, names another, and changes a third's file and one more.
+fn committed() -> (Repo, String) {
+    let repo = plan();
+    repo.git(&["init", "-q"]);
+    repo.write(".gitignore", "gitconfig\n");
+    repo.commit("Start");
+    swap(&repo, "T00004", "title: Sub", "title: Sub, but longer");
+    repo.write("src/queue.rs", "one\ntwo\n");
+    repo.commit("Keep a queue\n\nWhy it does, *plainly*.\nSee also T00005.\n\nStarts: T00002");
+    let sha = head(&repo);
+    (repo, sha)
+}
+
+fn underlined(s: &Screen, text: &str) -> bool {
+    let (x, y) = s.find(text).unwrap();
+    s.buffer[(x, y)].modifier.contains(Modifier::UNDERLINED)
+}
+
+#[test]
+fn a_commit_opens_from_an_item_and_leads_to_others() {
+    let (repo, sha) = committed();
+    let mut s = open(&repo, "T00002");
+    until(&mut s, "the commit", |s| s.shows("Keep a queue"));
+    assert!(underlined(&s, &sha[..7]));
+    assert!(!underlined(&s, "Keep a queue"));
+    // Backwards, the last list comes first: its commits.
+    s.press("shift+tab enter").sees("— commit").sees(&sha).sees("Ana");
+    s.sees("Why it does, *plainly*.")
+        .sees("Starts: T00002")
+        .sees("Files (2)");
+    s.sees("src/queue.rs").sees("+2 −0");
+    let row = |s: &Screen, text: &str| s.lines().into_iter().find(|l| l.contains(text)).unwrap();
+    assert!(row(&s, "T00002  First").ends_with("Starts"), "{}", s.text());
+    let y = |s: &Screen, text: &str| s.find(text).unwrap().1;
+    assert!(y(&s, "Names") < y(&s, "T00002  First"));
+    assert!(y(&s, "T00002  First") < y(&s, "T00005  Which way?"));
+    assert!(y(&s, "T00005  Which way?") < y(&s, "Changes"));
+    assert!(y(&s, "Changes") < y(&s, "T00004  Sub, but longer"));
+
+    // To an item, to its commit, and back a step at a time.
+    s.press("tab enter").sees("T00004 — task");
+    s.press("escape").sees("— commit");
+    s.press("shift+tab enter").sees("T00002 — task");
+    until(&mut s, "the commit", |s| s.shows("Keep a queue"));
+    s.click(&sha[..7]).click(&sha[..7]).sees("— commit");
+    s.press("escape").sees("T00002 — task");
+    s.press("escape").sees("— commit");
+    s.press("escape").sees("T00002 — task");
+    s.press("escape").sees("1 For me");
+}
+
+#[test]
+fn a_hash_in_text_opens_its_commit() {
+    let (repo, sha) = committed();
+    let short = &sha[..7];
+    repo.item(
+        "T00006",
+        "title: Broke\nkind: task\nstatus: todo",
+        &format!("\nIt broke in {short}, not in fffffff or defaced.\n"),
+    );
+    repo.write("docs/design.md", &format!("# Design\n\nSince {short}.\n"));
+    let mut s = open(&repo, "T00006");
+    until(&mut s, "the link", |s| underlined(s, short));
+    assert!(!underlined(&s, "fffffff") && !underlined(&s, "defaced"));
+    s.click("fffffff").sees("T00006 — task");
+    s.click(short).sees("— commit").sees("Keep a queue");
+    s.press("escape").sees("T00006 — task").press("escape");
+
+    let mut s = open(&repo, "T00002");
+    s.click("the design").sees("docs/design.md");
+    until(&mut s, "the link", |s| underlined(s, short));
+    s.click(short)
+        .sees("Keep a queue")
+        .press("escape")
+        .sees("docs/design.md");
+}
+
+#[test]
+fn a_problem_leads_to_the_commits_it_names() {
+    let repo = plan();
+    repo.git(&["init", "-q"]);
+    repo.write(".gitignore", "gitconfig\n");
+    repo.commit("Start");
+    swap(&repo, "T00002", "status: todo", "status: done\nfinished: 2026-01-01");
+    repo.commit("Finish it\n\nFixes: T00002");
+    repo.git(&["revert", "--no-edit", "HEAD"]);
+    let by = head(&repo);
+    swap(&repo, "T00002", "status: todo", "status: done\nfinished: 2026-01-01");
+    let mut s = main(&repo);
+    s.press("!").sees("reverted");
+    until(&mut s, "the link", |s| {
+        let below = s.lines().iter().rposition(|l| l.contains(&by[..7])).unwrap();
+        let x = s.lines()[below].split_once(&by[..7]).unwrap().0.chars().count();
+        s.buffer[(u16::try_from(x).unwrap(), u16::try_from(below).unwrap())]
+            .modifier
+            .contains(Modifier::UNDERLINED)
+    });
+    let below = s.lines().iter().rposition(|l| l.contains(&by[..7])).unwrap();
+    let x = s.lines()[below].split_once(&by[..7]).unwrap().0.chars().count();
+    let at = (u16::try_from(x).unwrap(), u16::try_from(below).unwrap());
+    s.mouse(MouseEventKind::Down(ratatui::crossterm::event::MouseButton::Left), at);
+    s.sees("— commit").sees("Revert \"Finish it\"");
+    s.press("escape").sees("1 For me");
+}
+
+#[test]
+fn a_commit_can_never_send_the_terminal_anything_but_text() {
+    let repo = plan();
+    repo.git(&["init", "-q"]);
+    repo.write(".gitignore", "gitconfig\n");
+    let bad = "\u{1b}]0;gone\u{7}\u{1b}[31m\u{9b}31m\u{202e}";
+    repo.write("a\u{1b}[31m\tb", "x\n");
+    repo.git(&["config", "user.name", &format!("Eve {bad}")]);
+    repo.commit(&format!("Bad {bad}\n\n{bad} words\n\nRefs: T00002"));
+    let mut s = open(&repo, "T00002");
+    until(&mut s, "the commit", |s| s.shows("Bad"));
+    s.press("shift+tab enter").sees("— commit").sees("words").sees("Eve");
+    for cell in &s.buffer.content {
+        assert!(!cell.symbol().chars().any(char::is_control), "{:?}", cell.symbol());
+        assert!(!cell.symbol().contains('\u{202e}'));
+    }
+}
+
 // -- malformed plans, and text that isn't what it seems --------------------------------------------------
 
 #[test]
