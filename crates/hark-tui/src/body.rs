@@ -6,14 +6,15 @@ use ratatui::layout::Rect;
 use super::{
     canvas::{Canvas, Hit},
     dialogs::{Choices, Confirm, Pick, people_like},
-    edit_text::{Typed, markdown},
-    frame::{Tell, frame},
+    edit_text::{Ask, Mode, Typed, markdown},
+    frame::{Modes, Tell, frame_in, prompt},
     keys::{Code, Key, Modifiers},
     state::{Layer, Opened, State, Step, Wheel},
 };
 use hark_core::{
     change::ops::{self, Part},
     change::request::{Question, Reply, Request},
+    config::Editor,
     format::item::ItemId,
     keys::Edit,
     plan::Item,
@@ -23,6 +24,9 @@ use hark_core::{
 
 const HINT: &str = "The body only. The '# id: title' heading and the '- Requires:' line are rewritten from the frontmatter when \
                     you save. Type @ to mention someone, or : for an emoji; tab completes. Ctrl+S saves, Escape closes.";
+const VIM_HINT: &str = "The body only. The '# id: title' heading and the '- Requires:' line are rewritten from the frontmatter \
+                        when you save. In insert mode, type @ to mention someone, or : for an emoji; tab completes. :w saves, :q \
+                        closes, :wq does both, and :q! drops your changes. / and :s look for plain text, not a pattern.";
 
 pub struct BodyEditor {
     id: ItemId,
@@ -106,12 +110,20 @@ impl BodyEditor {
             Ok(was) => was,
             Err(why) => return state.error(format!("Can't edit {id}: {why}")),
         };
+        let vim = state.plan().config.editor() == Editor::Vim;
+        // As in vim, what ends the last line isn't another line.
+        let text = Typed::lines(if vim {
+            was.strip_suffix('\n').unwrap_or(&was)
+        } else {
+            &was
+        });
+        let text = text.with_copied(state.copied.clone());
         let editor = BodyEditor {
             id: id.clone(),
             opened: Opened::new(item),
             heading: None,
             title: editing(item),
-            area: Typed::lines(&was),
+            area: if vim { text.with_vim() } else { text },
             was,
             choices: Choices::default(),
             answer: std::rc::Rc::default(),
@@ -171,6 +183,10 @@ impl BodyEditor {
     }
 
     fn look(&mut self, state: &State) {
+        // Names are only chosen from while they're being typed.
+        if self.area.mode().is_some_and(|m| m != Mode::Insert) {
+            return self.choices.set(Vec::new());
+        }
         let people = || self.mention().map(|m| people_like(state, &m));
         let found = self
             .emoji()
@@ -224,6 +240,40 @@ impl BodyEditor {
         ));
     }
 
+    fn show(&mut self, text: &str) {
+        let shown = if self.area.mode().is_some() {
+            text.strip_suffix('\n').unwrap_or(text)
+        } else {
+            text
+        };
+        self.area.replace_all(shown);
+    }
+
+    /// Close, and keep what was copied for the next one.
+    fn close(&self, state: &mut State) -> Step {
+        state.copied = self.area.copied().clone();
+        Step::Close
+    }
+
+    /// Do what `:w`, `:q`, and the like ask.
+    fn answer_vim(&mut self, state: &mut State, ask: Ask) -> Step {
+        match ask {
+            Ask::Save => self.save(state),
+            Ask::Discard => return self.close(state),
+            Ask::Close if self.changed() => self.area.say("Not saved: :w saves, and :q! drops your changes"),
+            Ask::Close => return self.close(state),
+            Ask::SaveAndClose => {
+                if self.changed() {
+                    self.save(state);
+                }
+                if !self.changed() {
+                    return self.close(state);
+                }
+            }
+        }
+        Step::Stay
+    }
+
     /// Show what was saved: with someone else's change, and with what follows from the frontmatter, such as
     /// the heading, put back.
     fn saved(&mut self, state: &mut State, typed: &str) {
@@ -235,7 +285,7 @@ impl BodyEditor {
             return;
         };
         if typed != now {
-            self.area.replace_all(&now);
+            self.show(&now);
             let heading = format!("# {}: {}", item.id, item.title);
             if !typed.lines().any(|l| l.trim_end() == heading) {
                 state.warn(format!(
@@ -255,6 +305,10 @@ impl Layer for BodyEditor {
 
     fn typing(&self) -> bool {
         true
+    }
+
+    fn masks(&self) -> bool {
+        self.area.mode().is_some()
     }
 
     fn unsaved(&self) -> bool {
@@ -281,7 +335,7 @@ impl Layer for BodyEditor {
         }
         let answer = if top { self.answer.borrow_mut().take() } else { None };
         match answer {
-            Some(Answer::Leave) => return Step::Close,
+            Some(Answer::Leave) => return self.close(state),
             Some(Answer::Merge {
                 keep: Keep::Mine,
                 theirs,
@@ -291,7 +345,7 @@ impl Layer for BodyEditor {
                 self.save(state);
             }
             Some(Answer::Merge { keep, both, theirs }) => {
-                self.area.replace_all(if keep == Keep::Both { &both } else { &theirs });
+                self.show(if keep == Keep::Both { &both } else { &theirs });
                 self.was = theirs;
             }
             None => {}
@@ -300,16 +354,23 @@ impl Layer for BodyEditor {
     }
 
     fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>) {
-        let area = frame(
-            state,
-            canvas,
-            &self.title,
-            "",
-            &[
-                Tell::Key(Key(Modifiers::CTRL, Code::Char('s')), "Save"),
-                Tell::Key(Key::ESCAPE, "Close"),
+        let mode = self.area.mode();
+        let save = Tell::Key(Key(Modifiers::CTRL, Code::Char('s')), "Save");
+        let tell: &[Tell] = match mode {
+            None => &[save, Tell::Key(Key::ESCAPE, "Close")],
+            Some(Mode::Normal) => &[
+                Tell::Typed(":w", "Save"),
+                Tell::Typed(":q", "Close"),
+                Tell::Typed(":wq", "Save and close"),
             ],
-        );
+            Some(_) => &[save, Tell::Key(Key::ESCAPE, "Normal mode")],
+        };
+        let modes = mode.map(|mode| Modes {
+            mode,
+            half: self.area.half(),
+            said: self.area.said(),
+        });
+        let area = frame_in(state, canvas, &self.title, "", tell, modes.as_ref());
         let theme = canvas.theme;
         let hint = Rect {
             x: area.x + 1,
@@ -317,7 +378,8 @@ impl Layer for BodyEditor {
             ..area
         };
         let used = if area.height > 12 {
-            canvas.paragraph(hint, Line::plain(HINT), theme.faint())
+            let said = if mode.is_some() { VIM_HINT } else { HINT };
+            canvas.paragraph(hint, Line::plain(said), theme.faint())
         } else {
             0
         };
@@ -340,13 +402,16 @@ impl Layer for BodyEditor {
             canvas.blank(list, theme.raised);
             self.choices.draw(canvas, list, 1);
         }
+        if let Some((kind, line)) = self.area.prompt() {
+            prompt(canvas, kind, line);
+        }
     }
 
     fn key(&mut self, state: &mut State, key: Key) -> Step {
         match key {
             Key(Modifiers::CTRL, Code::Char('s')) => self.save(state),
-            Key::ESCAPE if !self.changed() => return Step::Close,
-            Key::ESCAPE => {
+            Key::ESCAPE if self.area.mode().is_none() && !self.changed() => return self.close(state),
+            Key::ESCAPE if self.area.mode().is_none() => {
                 let answer = self.answer.clone();
                 state.open(Confirm::new(
                     "Close without saving?",
@@ -371,6 +436,9 @@ impl Layer for BodyEditor {
             _ => {
                 self.area.key(key);
                 self.look(state);
+                if let Some(ask) = self.area.asked() {
+                    return self.answer_vim(state, ask);
+                }
             }
         }
         Step::Stay

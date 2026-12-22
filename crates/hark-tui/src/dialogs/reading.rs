@@ -128,7 +128,10 @@ impl Reading {
                     two(Action::Edit(Edit::Undo), Action::Edit(Edit::Redo)),
                     "undo / redo a change made here since you opened it",
                 ),
-                (key(Action::Edit(Edit::Body)), "edit the body here"),
+                (
+                    key(Action::Edit(Edit::Body)),
+                    "edit the body here, or as tui.editor says",
+                ),
                 (
                     key(Action::Edit(Edit::InEditor)),
                     "edit the whole file in your own editor: $VISUAL, or $EDITOR",

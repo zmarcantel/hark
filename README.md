@@ -53,10 +53,11 @@ same commands and the rules that keep a plan trustworthy. There's no server, no 
 `hark` on its own opens the terminal UI. Its views share one search, edits happen in place, and it follows the
 files as you or an agent change them:
 
-<p align="center"><img src="https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tour.gif" alt="A tour of hark's terminal UI: For me, Now, Outline, search, Browse, Gantt, an item, and a status change"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tour.gif" alt="A tour of hark's terminal UI: For me, Now, Outline, search, Browse, Gantt, an item, vim's keys in the body editor, and a status change"></p>
 
 `?` lists every key, and `ctrl+p` every command. A few to start with: `/` searches every view, `:` and an id goes to an
-item, `n` makes a new one, `s` sets its status, `u` undoes your last change, and `E` opens the file in your own editor.
+item, `n` makes a new one, `s` sets its status, `u` undoes your last change, `e` edits its body, with vim's keys
+[if you like](#settings), and `E` opens the file in your own editor.
 
 Up close:
 
@@ -284,8 +285,29 @@ It's safe to look at a plan you cloned: nothing in a repository gets hark to run
 ## Settings
 
 `hark config` shows every setting, its value, and where it came from. The project's are in `.plan/config.yml`, and
-yours in `~/.hark.yml`: who you are when git's email doesn't say, your keys, and the TUI's opening tab. Times are
-kept in UTC and shown in your time zone; how many hours make a day and days a week is the project's.
+yours in `~/.hark.yml`: who you are when git's email doesn't say, your keys, the TUI's opening tab, and
+what `e` edits a body with. Times are kept in UTC and shown in your time zone; how many hours make a day and days a
+week is the project's.
+
+**Your editor.** `tui.editor` says what `e` opens: `default` is the editor built in, `vim` is the same one with vim's
+keys, and `external` goes straight to `$VISUAL` or `$EDITOR` with the whole file, as `E` always does.
+
+**Vim's keys.** With `tui.editor: vim`, the body editor opens in normal mode, and hark's own keys step aside but for
+two: ctrl+s saves, and tab completes a mention or an emoji.
+
+| | |
+| --- | --- |
+| Move | `h j k l`, `w b e ge`, `W B E`, `0 ^ $`, `gg G`, `{ }`, `f F t T ; ,`, `gj gk`, ctrl+d, ctrl+u, and counts |
+| Search | `/ ? n N * #`, for plain text and not a pattern |
+| Change | `d c y > <` with any motion or text object, `x X s S D C Y J p P r`, `.`, `u`, and ctrl+r |
+| Text objects | `i` or `a` with `w`, `W`, `p`, a bracket, or a quote |
+| Insert and choose | `i a I A o O`, `v`, and `V` |
+| Lines | `:12`, `:s/old/new/g`, `:%s`, and `:2,5s`: plain text too |
+| Save and leave | `:w`, `:q`, `:q!`, `:wq`, `:x`, `ZZ`, and `ZQ` |
+
+Escape never closes the editor, and `:q` refuses while there are changes that aren't saved. What you copy can be pasted
+in another item. A command that isn't here, such as ctrl+v, a macro, a mark, or a named register, says so at the bottom
+of the screen and does nothing: `E` opens the file in your own editor for those.
 
 **Groups of labels.** A project can say that some labels go together, and that an item has at most one of each set:
 

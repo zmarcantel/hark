@@ -61,6 +61,10 @@ jobs:
           git config --global user.name "hark tests"
           git config --global user.email "tests@hark.invalid"
           git config --global init.defaultBranch main
+      # What the editor's vim keys are compared with. The seed is new each time: a failure says how to run it again.
+      - name: Install vim
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --yes vim
       - run: cargo nextest run --workspace --locked --no-fail-fast
       - run: cargo test --workspace --doc --locked
 

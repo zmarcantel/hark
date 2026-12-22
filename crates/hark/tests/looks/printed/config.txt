@@ -51,6 +51,8 @@ exit 0
                    ‹2›start with finished items hidden‹0›
   tui.fold_done    true  ‹2›(default; personal)‹0›
                    ‹2›start with finished branches folded in the outline‹0›
+  tui.editor       default  ‹2›(default; personal)‹0›
+                   ‹2›what edits an item's body: default, vim for the same with vim's keys, or external for $VISUAL or $EDITOR‹0›
   timezone         unset  ‹2›(default; personal)‹0›
                    ‹2›the time zone to show dates and times in, like Europe/Berlin or UTC; unset, this computer's‹0›
   keys             {}  ‹2›(default; personal)‹0›

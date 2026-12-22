@@ -23,7 +23,7 @@ use hark_core::{
 };
 use hark_files::files::{Scratch, create_dir_all, write_own};
 use hark_tui::{App, DARK, Key, LIGHT, Theme, picture};
-use ratatui::{buffer::Buffer, layout::Rect};
+use ratatui::{buffer::Buffer, layout::Rect, style::Style as Drawn};
 use xtask::screen::{Screen, env};
 
 type Done<T = ()> = Result<T, Box<dyn Error>>;
@@ -135,7 +135,7 @@ fn media() -> Done {
 /// A walk through the TUI as a GIF: a few seconds on each screen.
 fn tour(project: &Path, who: &std::sync::Arc<hark_core::config::Env>, images: &Path, scratch: &Path) -> Done {
     // What's pressed, and how long what it shows stays, in tenths of a second.
-    let steps: [(&str, u32); 12] = [
+    let steps: [(&str, u32); 9] = [
         ("1", 25),
         ("2", 25),
         ("3", 25),
@@ -145,18 +145,54 @@ fn tour(project: &Path, who: &std::sync::Arc<hark_core::config::Env>, images: &P
         ("6", 30),
         ("3", 10),
         (": 6 enter", 30),
-        ("escape 2", 15),
-        (": e enter", 20),
-        ("s", 30),
     ];
+    // A flurry of vim's keys in an item's body: five seconds of it at most.
+    let vim: [(&str, u32); 14] = [
+        ("e", 8),
+        ("j j", 3),
+        ("w w", 3),
+        ("d w", 4),
+        ("c w", 3),
+        ("r a n g e s", 4),
+        ("escape", 2),
+        ("V j", 5),
+        ("y", 2),
+        ("p", 4),
+        ("u", 3),
+        ("d d", 3),
+        (".", 2),
+        (": w q", 4),
+    ];
+    let last: [(&str, u32); 3] = [("escape 2", 15), (": e enter", 20), ("s", 30)];
     let frames = scratch.join("frames");
-    let mut s = Screen::started(
-        App::new(Loaded::load(&project.join(".plan"), who), DARK, None, None),
-        (120, 32),
-    );
+    let start = |who| {
+        Screen::started(
+            App::new(Loaded::load(&project.join(".plan"), who), DARK, None, None),
+            (120, 32),
+        )
+    };
+    let settings = scratch.join("hark.yml");
+    write_own(&settings, b"tui: {editor: vim}\n")?;
+    let vims = std::sync::Arc::new(hark_core::config::Env {
+        config: Some(settings),
+        ..(**who).clone()
+    });
+    let (mut plain, mut edited) = (start(who), start(&vims));
+    edited.press(": 7 enter");
+    let all = steps
+        .iter()
+        .map(|step| (step, false))
+        .chain(vim.iter().map(|step| (step, true)))
+        .chain(last.iter().map(|step| (step, false)));
     let mut list = String::new();
-    for (n, (keys, tenths)) in steps.iter().enumerate() {
+    let mut many = 0;
+    for (n, ((keys, tenths), in_vim)) in all.enumerate() {
+        many = n + 1;
+        let s = if in_vim { &mut edited } else { &mut plain };
         s.press(keys);
+        if in_vim {
+            call_out(s, keys);
+        }
         let svg = frames.join(format!("{n:02}.svg"));
         let png = frames.join(format!("{n:02}.png"));
         write_own(&svg, s.picture(&DARK).as_bytes())?;
@@ -169,7 +205,7 @@ fn tour(project: &Path, who: &std::sync::Arc<hark_core::config::Env>, images: &P
     // The last frame again, as ffmpeg's concat wants, so that its duration counts.
     list += &format!(
         "file '{}'\n",
-        frames.join(format!("{:02}.png", steps.len() - 1)).display()
+        frames.join(format!("{:02}.png", many.max(1) - 1)).display()
     );
     let listed = frames.join("list.txt");
     write_own(&listed, list.as_bytes())?;
@@ -191,6 +227,34 @@ fn tour(project: &Path, who: &std::sync::Arc<hark_core::config::Env>, images: &P
             &gif.to_string_lossy(),
         ],
     )
+}
+
+/// Say over the body editor that it takes vim's keys, and which were just pressed; and show the cursor, which
+/// is the terminal's own while typing.
+fn call_out(s: &mut Screen, keys: &str) {
+    if let Some(cursor) = s.typing {
+        s.buffer
+            .set_style(Rect::new(cursor.x, cursor.y, 1, 1), Drawn::new().bg(DARK.cursor));
+    }
+    let pressed: String = keys.split(' ').map(|k| if k == "escape" { "esc" } else { k }).collect();
+    let lines = [
+        String::new(),
+        "  Prefer vim's keys?".to_owned(),
+        "  Set tui.editor: vim".to_owned(),
+        String::new(),
+        format!("  {pressed}"),
+        String::new(),
+    ];
+    let wide: u16 = 34;
+    let x = s.buffer.area.width.saturating_sub(wide + 4);
+    for (y, line) in (18..).zip(&lines) {
+        let style = Drawn::new()
+            .bg(DARK.lines)
+            .fg(if y == 22 { DARK.accent } else { DARK.text })
+            .bold();
+        s.buffer
+            .set_string(x, y, format!("{line:<0$}", usize::from(wide)), style);
+    }
 }
 
 // -- pictures of what commands print --------------------------------------------------------------

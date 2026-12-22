@@ -153,6 +153,7 @@ settings! {
     TuiOpeningTab: "tui.opening_tab", Personal, "the tab the TUI opens on: auto (For me when it has something), or a tab";
     TuiHideDone: "tui.hide_done", Personal, "start with finished items hidden";
     TuiFoldDone: "tui.fold_done", Personal, "start with finished branches folded in the outline";
+    TuiEditor: "tui.editor", Personal, "what edits an item's body: default, vim for the same with vim's keys, or external for $VISUAL or $EDITOR";
     Timezone: "timezone", Personal, "the time zone to show dates and times in, like Europe/Berlin or UTC; unset, this computer's";
     Keys: "keys", Personal, concat!("TUI key bindings, action: key; `", crate::name!(), " config --keys` lists the actions");
 }
@@ -178,6 +179,19 @@ pub enum Tab {
 }
 words!(Tab);
 
+/// What edits an item's body in the terminal UI, as `tui.editor` names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, IntoStaticStr, EnumString, VariantArray, VariantNames)]
+#[strum(serialize_all = "lowercase")]
+pub enum Editor {
+    /// The one here.
+    Default,
+    /// The one here, with vim's keys.
+    Vim,
+    /// `$VISUAL`, or `$EDITOR`, on the whole file.
+    External,
+}
+words!(Editor);
+
 impl Setting {
     pub fn named(name: &str) -> Option<Setting> {
         Self::ALL.iter().copied().find(|s| s.name() == name)
@@ -202,6 +216,7 @@ impl Setting {
             Setting::GraphDirection => word("TB"),
             Setting::GraphDetail | Setting::TuiHideDone => Value::Bool(false),
             Setting::TuiFoldDone => Value::Bool(true),
+            Setting::TuiEditor => word(Editor::Default.word()),
             Setting::GraphTheme => word("light"),
             Setting::GraphColors | Setting::Keys | Setting::LabelGroups => Value::Map(Map::default()),
             Setting::TuiOpeningTab => word(Tab::Auto.word()),
@@ -291,6 +306,7 @@ impl Setting {
             Setting::GraphTheme => one_of(GRAPH_THEMES),
             Setting::GraphRenderer => one_of(&["mermaid", "graphviz", "auto"]),
             Setting::TuiOpeningTab => one_of(Tab::WORDS),
+            Setting::TuiEditor => one_of(Editor::WORDS),
             Setting::GraphFont => said(
                 value.as_str().is_some_and(|t| {
                     t.starts_with(|c: char| c.is_ascii_alphanumeric())
@@ -706,6 +722,12 @@ impl Config {
             .zip(days_of(self.value(Setting::WorkDays)))
             .and_then(|(h, days)| WorkWeek::new(h, days))
             .unwrap_or_default()
+    }
+
+    pub fn editor(&self) -> Editor {
+        self.text(Setting::TuiEditor)
+            .and_then(Editor::parse)
+            .unwrap_or(Editor::Default)
     }
 
     pub fn random_length(&self) -> usize {

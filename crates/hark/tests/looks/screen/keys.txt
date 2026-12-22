@@ -20,7 +20,7 @@
        │  n               new item, under the selected one                               ▐  │
        │  N               new item, at the top: under nothing                            ▐  │
        │  u / ^r          undo / redo a change made here since you opened it             ▐  │
-       │  e               edit the body here                                             ▐  │
+       │  e               edit the body here, or as tui.editor says                      ▐  │
        │  E               edit the whole file in your own editor: $VISUAL, or $EDITOR    ▐  │
        │  t               title                                                          ▐  │
        │  x               drop, saying why                                               ▐  │

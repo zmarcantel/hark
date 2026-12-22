@@ -18,6 +18,11 @@ test release="" with-long="default" no-capture="--failure-output=final":
 doctest:
     cargo test --workspace --doc
 
+# Vim's keys in the editor against vim itself. PROPTEST_RNG_SEED=n runs one lot again, and PROPTEST_CASES=n sets
+# how many there are.
+vim:
+    cargo test --package hark-tasks-tui --lib it_does_what_vim_does
+
 # Redraw the TUI's snapshots after a change to how it looks, then read the diff.
 looks:
     LOOKS=new cargo test --package hark-tasks --test looks

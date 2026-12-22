@@ -203,7 +203,8 @@ impl App {
 
     fn deal_with(&mut self, key: Key) {
         let state = &mut self.state;
-        if key == Key(Modifiers::CTRL, Code::Char('q')) {
+        let masked = self.over.last().is_some_and(|o| o.layer.masks());
+        if key == Key(Modifiers::CTRL, Code::Char('q')) && !masked {
             return self.quit();
         }
         // An error stays until it's dismissed, so that has to work from anywhere.
@@ -217,7 +218,10 @@ impl App {
                 .action(key, |a| a == Action::Global(Global::Dismiss))
                 .is_some()
         {
-            return state.messages.dismiss();
+            state.messages.dismiss();
+            if !masked {
+                return;
+            }
         }
         match self.over.last_mut() {
             Some(over) => {

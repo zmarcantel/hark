@@ -45,6 +45,12 @@ impl Screen {
         Screen::started(app, (160, 50))
     }
 
+    /// Open at an item, with these settings.
+    pub fn at_with(root: &Path, env: &Arc<Env>, item: &str) -> Screen {
+        let app = App::new(Loaded::load(root, env), DARK, None, Some(ItemId::from(item)));
+        Screen::started(app, (160, 50))
+    }
+
     pub fn started(app: App, (width, height): (u16, u16)) -> Screen {
         let mut screen = Screen {
             app,

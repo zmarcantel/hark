@@ -24,6 +24,9 @@ work.
 - A fix comes with a test that fails without it.
 - No lint is allowed outside tests. A `#[allow(...)]` in the program's own code needs a reason that's been agreed.
 - No `unsafe`.
+- `cargo test` compares the editor's vim keys with vim itself, on commands put together by chance, if vim is
+  installed: `just vim` runs only that. A failure gives the shortest commands that show it, and the seed to run it
+  again. Put those commands in the tables in `crates/hark-tui/src/edit_text/vim/tests.rs` with the fix.
 - A test doesn't wait on the clock if it can wait on what it's waiting for. If it has to, give it a long limit: CI
   machines are slower and busier than yours.
 - Windows builds, and isn't tested. Keep what's only for Unix behind `#[cfg(unix)]`.

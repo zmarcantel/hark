@@ -1044,6 +1044,172 @@ fn the_editor_saves_the_body_and_keeps_what_is_written_from_fields() {
     }
 }
 
+/// An item open with vim's keys in its editor.
+fn open_with_vim(repo: &Repo, id: &str) -> Screen {
+    let mine = repo.path("mine.yml");
+    fs::write(&mine, "tui: {editor: vim}\n").unwrap();
+    let env = Arc::new(Env {
+        config: Some(mine),
+        ..Env::default()
+    });
+    Screen::at_with(&repo.plan(), &env, id)
+}
+
+fn bottom(s: &Screen) -> String {
+    s.lines().last().map(|l| l.trim_end().to_owned()).unwrap_or_default()
+}
+
+#[test]
+fn the_editor_has_vims_keys_when_asked() {
+    let repo = plan();
+    let mut s = open_with_vim(&repo, "T00002");
+    s.press("e")
+        .sees("Editing T00002")
+        .sees("look for plain text, not a pattern");
+    // In the corner at the bottom right, where vim's own users look for it.
+    assert!(bottom(&s).ends_with("NORMAL"), "{}", bottom(&s));
+    // With what's half typed beside it.
+    s.press("2 d");
+    assert!(bottom(&s).ends_with("2d       NORMAL"), "{}", bottom(&s));
+    // A letter in normal mode is a command, never typed in.
+    s.press("escape G o")
+        .sees("INSERT")
+        .sees("Normal mode")
+        .say("Added by vim.")
+        .press("escape")
+        .sees("NORMAL")
+        .press("ctrl+s");
+    assert!(repo.read(&place("T00002")).contains("Added by vim."));
+    s.press("g g j j d d").misses("See [the design]").press(": w enter");
+    let text = repo.read(&place("T00002"));
+    assert!(
+        !text.contains("See [the design]") && text.contains("Added by vim."),
+        "{text}"
+    );
+    s.press("V").sees("VISUAL LINE").press("j y").sees("NORMAL");
+}
+
+#[test]
+fn vims_keys_leave_the_editor_as_vim_does() {
+    let repo = plan();
+    let mut s = open_with_vim(&repo, "T00002");
+    let before = repo.files();
+    // Escape never does.
+    s.press("e escape escape").sees("Editing T00002");
+    s.press(": q enter").sees("T00002 — task");
+    // With changes, `:q` says so and stays.
+    s.press("e x : q enter")
+        .sees("Not saved: :w saves, and :q! drops your changes")
+        .sees("Editing T00002");
+    s.press("l").misses("Not saved:");
+    s.press(": q ! enter").sees("T00002 — task");
+    assert_eq!(repo.files(), before);
+    s.press("e x Z Q").sees("T00002 — task");
+    assert_eq!(repo.files(), before);
+
+    for (n, keys) in [": w q enter", ": x enter", "Z Z"].iter().enumerate() {
+        s.press("e G o").say(&format!("Line {n}.")).press("escape").press(keys);
+        s.sees("T00002 — task");
+        assert!(repo.read(&place("T00002")).contains(&format!("Line {n}.")), "{keys}");
+    }
+}
+
+#[test]
+fn vims_keys_say_whats_unsupported_and_mask_harks_own() {
+    let repo = plan();
+    let mut s = open_with_vim(&repo, "T00002");
+    let before = repo.files();
+    s.press("e");
+    let text = s.text();
+    s.press("ctrl+v");
+    let line = bottom(&s);
+    let said = "!! UNSUPPORTED: ctrl+v !!";
+    let at = line.find(said).map(|b| line[..b].chars().count());
+    let middle = (160 - said.len()) / 2;
+    assert!(at.is_some_and(|at| at.abs_diff(middle) < 2), "{at:?} in {line:?}");
+    // All of it is dropped, and what's said goes with the next key.
+    s.press("\" a y y")
+        .sees("!! UNSUPPORTED: \"ayy !!")
+        .press("escape")
+        .misses("UNSUPPORTED");
+    assert_eq!(s.text(), text);
+    // Keys that leave hark or open its lists do nothing of the kind here.
+    for key in ["ctrl+q", "ctrl+p"] {
+        s.press(key).press("escape").sees("Editing T00002");
+        assert!(!s.app.is_over());
+        assert_eq!(s.text(), text, "after {key}");
+    }
+    assert_eq!(repo.files(), before);
+}
+
+#[test]
+fn vims_keys_search_and_replace_on_the_bottom_line() {
+    let repo = plan();
+    let mut s = open_with_vim(&repo, "T00004");
+    s.press("e G o").say("one a.b axb").press("escape 0 / a . b");
+    assert!(bottom(&s).starts_with("/a.b"), "{}", bottom(&s));
+    s.press("enter x").sees("one .b axb").press("u");
+    s.press(": s / a . b / c / g enter")
+        .sees("one c axb")
+        .sees("1 replaced");
+    s.press("/ n o p e enter").sees("Not found: nope");
+    s.press(": w");
+    assert_eq!(bottom(&s), ":w");
+    s.press("escape").sees("Editing T00004");
+    assert!(bottom(&s).ends_with("NORMAL"), "{}", bottom(&s));
+}
+
+#[test]
+fn whats_copied_with_vims_keys_outlives_the_editor() {
+    let repo = plan();
+    let mut s = open_with_vim(&repo, "T00002");
+    s.press("e G o").say("Carried over.").press("escape y y : w q enter");
+    s.press(":").say("4").press("enter").sees("T00004 — ");
+    s.press("e G p : w q enter");
+    assert!(repo.read(&place("T00004")).contains("Carried over."), "{}", s.text());
+}
+
+/// `u` there is for that body alone: not for what was done elsewhere, or in another item's.
+#[test]
+fn vims_undo_keeps_to_the_body_thats_open() {
+    let repo = plan();
+    let mut s = open_with_vim(&repo, "T00002");
+    s.press("e G o").say("Kept.").press("escape : w q enter");
+    s.press(":").say("4").press("enter").sees("T00004 — ");
+    let before = repo.files();
+    s.press("e x u u u ctrl+r u u : q enter").sees("T00004 — ");
+    assert_eq!(repo.files(), before);
+    assert!(repo.read(&place("T00002")).contains("Kept."));
+}
+
+#[test]
+fn vims_keys_complete_mentions_and_emoji() {
+    let repo = people();
+    let mut s = open_with_vim(&repo, "T00003");
+    s.press("e G o")
+        .say("Over to @a")
+        .sees("Ana Silva")
+        .press("tab")
+        .sees("Over to @ana")
+        .say(":tad")
+        .sees("🎉")
+        .press("tab escape : w q enter");
+    let text = repo.read(&place("T00003"));
+    assert!(text.contains("Over to @ana 🎉"), "{text}");
+}
+
+#[test]
+fn a_tenth_line_moves_nothing_in_the_editor() {
+    let repo = plan();
+    let mut s = open(&repo, "T00004");
+    let column = |s: &Screen| s.lines().iter().find_map(|l| l.find("# T00004"));
+    s.press("e").press(ALL).say("# T00004: Sub").misses("10");
+    let before = column(&s);
+    assert!(before.is_some(), "{}", s.text());
+    s.press(["enter"; 9].join(" ").as_str()).sees("10");
+    assert_eq!(column(&s), before);
+}
+
 #[test]
 fn a_heading_changed_in_the_editor_is_put_back() {
     let repo = plan();
@@ -1221,6 +1387,37 @@ fn the_whole_file_can_be_edited_outside() {
     let mut s = start(|text, _, _| given(text.replace("status: todo", "status: nonsense")));
     s.press("E").sees("nonsense");
     assert_eq!(repo.files(), before);
+}
+
+#[test]
+fn e_opens_the_editor_that_the_settings_say() {
+    use hark_core::editor::{EditorError, Written};
+    fn edit(text: &str, _: &str, _: &str) -> Result<Written, EditorError> {
+        Ok(Written {
+            text: text.replace("title: Sub", "title: Under").replace(": Sub", ": Under"),
+            path: std::env::temp_dir().join("no such file"),
+        })
+    }
+    let repo = plan();
+    let mine = repo.path("mine.yml");
+    let start = |editor: &str| {
+        fs::write(&mine, format!("tui: {{editor: {editor}}}\n")).unwrap();
+        let env = Arc::new(Env {
+            config: Some(mine.clone()),
+            ..Env::default()
+        });
+        let app = App::new(Loaded::load(&repo.plan(), &env), DARK, None, Some("T00004".into()));
+        Screen::started(app.with(no_browser, edit), (160, 50))
+    };
+    start("default").press("e").sees("Editing T00004").misses("NORMAL");
+    start("vim").press("e").sees("Editing T00004").sees("NORMAL");
+    // One that isn't an editor is said to be wrong, and the usual one opens.
+    let mut s = start("emacs");
+    s.press("!")
+        .sees("tui.editor: must be one of default, vim, external")
+        .press("escape");
+    s.press("e").sees("Editing T00004").misses("NORMAL");
+    start("external").press("e").sees("Under").misses("Editing T00004");
 }
 
 /// A file whose lines end as Windows ends them is edited like any other, and keeps them.

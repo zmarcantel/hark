@@ -32,8 +32,8 @@ cdddddddddddddddddddddcccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 dddceeeeeeeeeeeeeeeeeeeeeeeccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 dddccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 dddccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
-dddccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
-ffffgfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+dddcfccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+ggggfggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
 dddccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 dddccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 dddceeeeeeeecccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
@@ -57,6 +57,6 @@ b Rgb(224, 224, 224) on Rgb(36, 47, 56) BOLD
 c Rgb(224, 224, 224) on Rgb(18, 20, 22) NONE
 d Rgb(142, 149, 156) on Rgb(18, 20, 22) NONE
 e Rgb(74, 168, 240) on Rgb(18, 20, 22) BOLD
-f Rgb(224, 224, 224) on Rgb(28, 31, 35) NONE
-g Rgb(224, 224, 224) on Rgb(107, 74, 26) NONE
+f Rgb(224, 224, 224) on Rgb(107, 74, 26) NONE
+g Rgb(224, 224, 224) on Rgb(28, 31, 35) NONE
 typing at 5, 8

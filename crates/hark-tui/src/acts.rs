@@ -14,6 +14,7 @@ use hark_core::{
     change::Change,
     change::ops::{self, Part, words},
     change::request::{Done, ItemChange, Items, Question, Reply, Request, Who},
+    config::Editor,
     format::item::{ItemId, Role, Status},
     keys::{Edit, Global},
     people::PEOPLE_FILE,
@@ -42,6 +43,10 @@ pub fn act(state: &mut State, edit: Edit, current: Option<ItemId>) {
 
 /// What changes the item the cursor is on.
 fn on_item(state: &mut State, edit: Edit, plan: &Plan, item: &Item) {
+    let edit = match edit {
+        Edit::Body if plan.config.editor() == Editor::External => Edit::InEditor,
+        other => other,
+    };
     match edit {
         Edit::Status => status(state, plan, item),
         Edit::Body => BodyEditor::open(state, &item.id),

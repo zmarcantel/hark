@@ -54,8 +54,13 @@ fn only_tests_allow_what_the_lints_deny() {
         }
     }
     assert!(files.len() > 50, "{files:?}");
-    // The one file that's a test module of its own, as the `mod` that names it says.
-    files.retain(|f| !f.ends_with("hark-core/src/storage/tests.rs"));
+    // The files that are test modules of their own, as the `mod` that names each says.
+    let tests = [
+        "hark-core/src/storage/tests.rs",
+        "hark-tui/src/edit_text/vim/against_vim.rs",
+        "hark-tui/src/edit_text/vim/tests.rs",
+    ];
+    files.retain(|f| !tests.iter().any(|t| f.ends_with(t)));
     // The tests' screen, which xtask draws with too.
     files.push(crates.join("hark/tests/common/screen.rs"));
     let mut found = Vec::new();

@@ -10,6 +10,7 @@ use jiff::Timestamp;
 
 use super::{
     canvas::{Canvas, Hit},
+    edit_text::Copied,
     jobs::{Done, Found, Jobs, Work},
     keys::Key,
     theme::Theme,
@@ -80,6 +81,11 @@ pub trait Layer {
 
     /// Whether what's typed is text, so that no key means anything else.
     fn typing(&self) -> bool {
+        false
+    }
+
+    /// Whether every key is its own, even the one that quits.
+    fn masks(&self) -> bool {
         false
     }
 
@@ -243,6 +249,8 @@ pub struct State {
     pub root: Option<ItemId>,
     /// The search that every view filters by.
     pub query: String,
+    /// What was last cut or copied in an editor, for the next one.
+    pub copied: Copied,
     pub hide_done: bool,
     /// Whether a finished branch in the outline starts folded.
     pub fold_done: bool,
@@ -293,6 +301,7 @@ impl State {
             theme,
             root: None,
             query: String::new(),
+            copied: Copied::default(),
             zoom: 2,
             messages: Messages::default(),
             questions: Report::default(),

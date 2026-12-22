@@ -24,6 +24,7 @@ unicode-segmentation.workspace = true
 unicode-width.workspace = true
 
 [dev-dependencies]
+proptest.workspace = true
 rustix = { workspace = true, features = ["time"] }
 tempfile.workspace = true
 

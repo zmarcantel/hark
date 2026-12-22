@@ -13,6 +13,11 @@ use super::{
 };
 use hark_core::text::{slice, slice_from, slice_to, width};
 
+mod vim;
+
+use vim::Vim;
+pub use vim::{Ask, Mode, Said};
+
 /// A line, and a byte in it where a character begins.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct At {
@@ -24,6 +29,13 @@ pub struct At {
 struct State {
     lines: Vec<String>,
     at: At,
+}
+
+/// What was cut or copied. Whole lines are pasted as lines, by vim's keys.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Copied {
+    text: String,
+    lines: bool,
 }
 
 /// Text with a cursor. A selection goes from `mark` to it.
@@ -38,11 +50,15 @@ pub struct Typed {
     before: Vec<State>,
     /// What's typed letter by letter is taken back as one.
     typing: bool,
-    clipboard: String,
+    /// So is all that vim's insert mode does, once there's something: whether there has been yet.
+    grouped: Option<bool>,
+    copied: Copied,
     offset: usize,
     /// How wide it was last drawn, for up and down in a line that's broken.
     columns: usize,
     page: usize,
+    /// Vim's keys, for those who ask for them.
+    vim: Option<Vim>,
 }
 
 const TAB: &str = "    ";
@@ -64,10 +80,71 @@ impl Typed {
             undone: Vec::new(),
             before: Vec::new(),
             typing: false,
-            clipboard: String::new(),
+            grouped: None,
+            copied: Copied::default(),
             offset: 0,
             columns: usize::MAX,
             page: 10,
+            vim: None,
+        }
+    }
+
+    /// With vim's keys, in normal mode.
+    pub fn with_vim(mut self) -> Typed {
+        self.vim = Some(Vim::default());
+        self
+    }
+
+    /// Vim's mode, if it has vim's keys.
+    pub fn mode(&self) -> Option<Mode> {
+        self.vim.as_ref().map(|v| v.mode)
+    }
+
+    /// What's typed so far of a command of vim's.
+    pub fn half(&self) -> String {
+        self.vim.as_ref().map(Vim::half).unwrap_or_default()
+    }
+
+    /// The line being typed for a command of vim's, and what it began with: `:`, `/`, or `?`.
+    pub fn prompt(&self) -> Option<(char, &Typed)> {
+        self.vim.as_ref().and_then(Vim::prompt)
+    }
+
+    /// What a command of vim's asked for, once.
+    pub fn asked(&mut self) -> Option<Ask> {
+        self.vim.as_mut().and_then(|v| v.ask.take())
+    }
+
+    /// What there is to say of the last command.
+    pub fn said(&self) -> Option<&Said> {
+        self.vim.as_ref().and_then(|v| v.said.as_ref())
+    }
+
+    pub fn say(&mut self, text: &str) {
+        if let Some(vim) = &mut self.vim {
+            vim.said = Some(Said::Told(text.to_owned()));
+        }
+    }
+
+    /// With what was copied elsewhere.
+    pub fn with_copied(mut self, copied: Copied) -> Typed {
+        self.copied = copied;
+        self
+    }
+
+    pub fn copied(&self) -> &Copied {
+        &self.copied
+    }
+
+    /// The same text and cursor, without what can be taken back.
+    fn bare(&self) -> Typed {
+        Typed {
+            lines: self.lines.clone(),
+            at: self.at,
+            mark: self.mark,
+            columns: self.columns,
+            page: self.page,
+            ..Typed::lines("")
         }
     }
 
@@ -81,6 +158,10 @@ impl Typed {
         self.lines = text.split('\n').map(str::to_owned).collect();
         self.mark = None;
         self.at = if self.single { self.end() } else { self.near(self.at) };
+        if let Some(mut vim) = self.vim.take() {
+            vim.replaced(self);
+            self.vim = Some(vim);
+        }
     }
 
     #[cfg(test)]
@@ -117,7 +198,13 @@ impl Typed {
     // -- changing ------------------------------------------------------------------------------
 
     fn remember(&mut self, letter: bool) {
-        if !(letter && self.typing) {
+        if self.grouped == Some(true) {
+            self.undone.clear();
+            return;
+        }
+        let begins = self.grouped.is_some();
+        self.grouped = self.grouped.map(|_| true);
+        if begins || !(letter && self.typing) {
             self.before.push(State {
                 lines: self.lines.clone(),
                 at: self.at,
@@ -147,23 +234,32 @@ impl Typed {
         self.typing = false;
     }
 
+    /// What's between two places, the first of them first.
+    fn between(&self, start: At, end: At) -> String {
+        let line = |n: usize| self.lines.get(n).map(String::as_str).unwrap_or_default();
+        if start.line == end.line {
+            return slice(line(start.line), start.byte, end.byte).to_owned();
+        }
+        let between = self.lines.get(start.line + 1..end.line).unwrap_or_default();
+        let whole = [slice_from(line(start.line), start.byte)]
+            .into_iter()
+            .chain(between.iter().map(String::as_str))
+            .chain([slice_to(line(end.line), end.byte)]);
+        whole.collect::<Vec<_>>().join("\n")
+    }
+
     /// Take out what's between two places, and leave the cursor there.
     fn cut(&mut self, one: At, other: At) -> String {
         let (start, end) = (one.min(other), one.max(other));
-        let last = self.lines.get(end.line).cloned().unwrap_or_default();
-        let first = self.lines.get(start.line).cloned().unwrap_or_default();
-        let gone = if start.line == end.line {
-            slice(&first, start.byte, end.byte).to_owned()
-        } else {
-            let between = self.lines.get(start.line + 1..end.line).unwrap_or_default();
-            let whole = [slice_from(&first, start.byte)]
-                .into_iter()
-                .chain(between.iter().map(String::as_str))
-                .chain([slice_to(&last, end.byte)]);
-            whole.collect::<Vec<_>>().join("\n")
-        };
+        let gone = self.between(start, end);
+        let rest = slice_from(
+            self.lines.get(end.line).map(String::as_str).unwrap_or_default(),
+            end.byte,
+        )
+        .to_owned();
         if let Some(line) = self.lines.get_mut(start.line) {
-            *line = format!("{}{}", slice_to(&first, start.byte), slice_from(&last, end.byte));
+            line.truncate(start.byte);
+            line.push_str(&rest);
         }
         if end.line > start.line {
             self.lines
@@ -179,7 +275,17 @@ impl Typed {
     }
 
     pub fn insert(&mut self, text: &str) {
+        if let Some(mut vim) = self.vim.take() {
+            vim.pasted(self, text);
+            self.vim = Some(vim);
+            return;
+        }
         self.remember(text.chars().count() == 1 && text != "\n" && self.mark.is_none());
+        self.insert_plain(text);
+    }
+
+    /// Insert, as part of a change that's remembered already.
+    fn insert_plain(&mut self, text: &str) {
         self.cut_selection();
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
         let text = if self.single {
@@ -212,6 +318,11 @@ impl Typed {
 
     /// Put `text` in place of the last `bytes` before the cursor.
     pub fn complete(&mut self, bytes: usize, text: &str) {
+        if let Some(mut vim) = self.vim.take() {
+            vim.completed(self, bytes, text);
+            self.vim = Some(vim);
+            return;
+        }
         self.remember(false);
         let start = At {
             byte: self.at.byte.saturating_sub(bytes),
@@ -325,25 +436,51 @@ impl Typed {
         out
     }
 
+    fn pieces_of(&self, line: usize) -> Vec<(usize, usize)> {
+        Self::pieces(
+            self.lines.get(line).map(String::as_str).unwrap_or_default(),
+            self.columns,
+        )
+    }
+
+    /// Whether a line is shown as one, not broken.
+    fn is_whole(&self, line: usize) -> bool {
+        self.pieces_of(line).len() < 2
+    }
+
+    /// Which piece of its line a place is in, and its column there.
+    fn shown_at(&self, at: At) -> (usize, usize) {
+        let line = self.lines.get(at.line).map(String::as_str).unwrap_or_default();
+        let pieces = self.pieces_of(at.line);
+        let here = pieces.iter().rposition(|(start, _)| *start <= at.byte).unwrap_or(0);
+        (here, width(slice(line, pieces.get(here).map_or(0, |p| p.0), at.byte)))
+    }
+
+    /// The piece of a line shown under one, or over it, if there is one.
+    fn shown_beside(&self, line: usize, piece: usize, down: bool) -> Option<(usize, usize)> {
+        if down {
+            if piece + 1 < self.pieces_of(line).len() {
+                Some((line, piece + 1))
+            } else {
+                (line + 1 < self.lines.len()).then_some((line + 1, 0))
+            }
+        } else if piece > 0 {
+            Some((line, piece - 1))
+        } else {
+            Some((line.checked_sub(1)?, usize::MAX))
+        }
+    }
+
     /// Up or down by so many lines as they're shown.
     fn vertical(&self, down: bool, by: usize) -> At {
         let mut at = self.at;
         for _ in 0..by {
-            let line = self.lines.get(at.line).map(String::as_str).unwrap_or_default();
-            let pieces = Self::pieces(line, self.columns);
-            let here = pieces.iter().rposition(|(start, _)| *start <= at.byte).unwrap_or(0);
-            let column = width(slice(line, pieces.get(here).map_or(0, |p| p.0), at.byte));
-            let (to_line, to_piece) = match (down, here) {
-                (true, n) if n + 1 < pieces.len() => (at.line, n + 1),
-                (true, _) if at.line + 1 < self.lines.len() => (at.line + 1, 0),
-                (true, _) => {
-                    return At { byte: line.len(), ..at };
-                }
-                (false, n) if n > 0 => (at.line, n - 1),
-                (false, _) if at.line > 0 => (at.line - 1, usize::MAX),
-                (false, _) => return At { byte: 0, ..at },
+            let (piece, column) = self.shown_at(at);
+            at = match self.shown_beside(at.line, piece, down) {
+                Some((line, piece)) => self.in_piece(line, piece, column),
+                None if down => return self.end(),
+                None => return At::default(),
             };
-            at = self.in_piece(to_line, to_piece, column);
         }
         at
     }
@@ -380,6 +517,30 @@ impl Typed {
     }
 
     pub fn pointed_at(&mut self, line: usize, column: usize) {
+        self.moved(|t| t.point(line, column));
+    }
+
+    /// Move the cursor by something other than a key: in vim's visual mode, what's chosen goes on to it.
+    fn moved(&mut self, by: impl FnOnce(&mut Typed)) {
+        let mark = self.mark;
+        if let Some(vim) = &mut self.vim {
+            vim.forget();
+        }
+        by(self);
+        if matches!(self.mode(), Some(Mode::Visual | Mode::VisualLine)) {
+            self.mark = mark;
+        }
+        self.settle();
+    }
+
+    /// Out of vim's insert mode, the cursor is on a character.
+    fn settle(&mut self) {
+        if self.mode().is_some_and(|m| m != Mode::Insert) {
+            self.at = vim::rest(self, self.at);
+        }
+    }
+
+    fn point(&mut self, line: usize, column: usize) {
         if self.single {
             let to = self.in_piece(0, 0, column);
             return self.go(to, false);
@@ -398,14 +559,25 @@ impl Typed {
     }
 
     pub fn wheel(&mut self, down: bool) {
-        let to = self.vertical(down, 3);
-        self.go(to, false);
+        self.moved(|t| t.go(t.vertical(down, 3), false));
     }
 
     // -- keys ----------------------------------------------------------------------------------
 
     /// Do what a key does to text. False if it does nothing to it.
     pub fn key(&mut self, key: Key) -> bool {
+        match self.vim.take() {
+            Some(mut vim) => {
+                vim.key(self, key);
+                self.vim = Some(vim);
+                true
+            }
+            None => self.edit(key),
+        }
+    }
+
+    /// What a key does without vim's keys.
+    fn edit(&mut self, key: Key) -> bool {
         let (line, here) = (self.at.line, self.at);
         let start = At { line, byte: 0 };
         let end = At {
@@ -450,17 +622,20 @@ impl Typed {
             }
             Key(Modifiers::CTRL, Code::Char('c')) => {
                 if let Some(mark) = self.mark {
-                    self.clipboard = self.clone().cut(mark, here);
+                    self.copied = Copied {
+                        text: self.clone().cut(mark, here),
+                        lines: false,
+                    };
                 }
             }
             Key(Modifiers::CTRL, Code::Char('x')) => {
                 self.remember(false);
-                if let Some(gone) = self.cut_selection() {
-                    self.clipboard = gone;
+                if let Some(text) = self.cut_selection() {
+                    self.copied = Copied { text, lines: false };
                 }
             }
             Key(Modifiers::CTRL, Code::Char('v')) => {
-                let text = self.clipboard.clone();
+                let text = self.copied.text.clone();
                 self.insert(&text);
                 self.typing = false;
             }
@@ -478,12 +653,39 @@ impl Typed {
 
     /// Where a line's columns `from..to` are chosen, if any are.
     fn chosen(&self, line: usize, start: usize, end: usize) -> Option<(usize, usize)> {
-        let mark = self.mark?;
-        let (first, last) = (mark.min(self.at), mark.max(self.at));
+        let (first, last) = self.span()?;
         let from = if first.line < line { 0 } else { first.byte };
         let to = if last.line > line { usize::MAX } else { last.byte };
         ((first.line..=last.line).contains(&line) && from < end.max(start + 1) && to > start)
             .then_some((from.max(start), to.min(end)))
+    }
+
+    /// What's shown as chosen: the selection, or in vim's other modes than insert, the character the cursor's
+    /// on, and what visual mode takes in.
+    fn span(&self) -> Option<(At, At)> {
+        let ends = |mark: At| (mark.min(self.at), mark.max(self.at));
+        match self.mode() {
+            Some(Mode::Normal) => Some((self.at, vim::after(self, self.at))),
+            Some(Mode::Visual) => {
+                let (first, last) = ends(self.mark?);
+                Some((first, vim::after(self, last)))
+            }
+            Some(Mode::VisualLine) => {
+                let (first, last) = ends(self.mark?);
+                let end = self.lines.get(last.line).map_or(0, String::len);
+                Some((
+                    At {
+                        line: first.line,
+                        byte: 0,
+                    },
+                    At {
+                        line: last.line,
+                        byte: end.max(1),
+                    },
+                ))
+            }
+            Some(Mode::Insert) | None => self.mark.map(ends),
+        }
     }
 
     fn draw_piece(
@@ -497,6 +699,10 @@ impl Typed {
     ) {
         let text = self.lines.get(line).map(String::as_str).unwrap_or_default();
         let chosen = self.chosen(line, start, end).filter(|_| focused);
+        // An empty line that's chosen shows it with one cell, as the end of a line does.
+        if text.is_empty() && chosen.is_some() && place.width > 0 {
+            canvas.text(place.x, place.y, 1, " ", style.bg(canvas.theme.cursor));
+        }
         let mut byte = start;
         for (column, g) in columns_of(slice(text, start, end)) {
             let is_chosen = chosen.is_some_and(|(from, to)| (from..to).contains(&byte));
@@ -560,7 +766,8 @@ impl Typed {
     /// Many lines, broken to fit, with their numbers.
     pub fn draw(&mut self, canvas: &mut Canvas<'_>, area: Rect, id: usize, style: impl Fn(&str, bool) -> Drawn) {
         let theme = canvas.theme;
-        let margin = cells(self.lines.len().max(1).ilog10() as usize + 3);
+        // Two digits at least, so that nothing moves as a tenth line comes and goes.
+        let margin = cells(self.lines.len().max(10).ilog10() as usize + 3);
         let inside = Rect {
             x: area.x + margin,
             width: area.width.saturating_sub(margin + 1),
