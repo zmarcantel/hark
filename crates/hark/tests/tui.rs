@@ -378,6 +378,68 @@ fn finished_items_can_be_hidden() {
         .sees("Finished");
 }
 
+/// A finished branch starts folded, wherever it is in the tree; `,` opens them all, and then folds them all again,
+/// forgetting which you'd opened. The cursor, folded away, goes to the nearest row above it that's left.
+#[test]
+fn finished_branches_fold() {
+    let repo = plan();
+    swap(&repo, "T00002", "status: todo", "status: done");
+    repo.item("T00006", "title: Piece\nkind: task\nstatus: done\nparent: T00002", "");
+    repo.item("T00007", "title: Done goal\nkind: milestone\nstatus: done", "");
+    repo.item(
+        "T00008",
+        "title: Done part\nkind: task\nstatus: done\nparent: T00007",
+        "",
+    );
+    // What was dropped can have open work under it, which is never folded away.
+    repo.item("T00009", "title: Given up\nkind: task\nstatus: dropped", "");
+    repo.item(
+        "T0000A",
+        "title: Still to do\nkind: task\nstatus: todo\nparent: T00009",
+        "",
+    );
+    sound(&repo);
+    let mut s = main(&repo);
+    s.press("3")
+        .sees("T00002  First")
+        .sees("T00007  Done goal")
+        .sees("T00004  Sub")
+        .sees("T0000A  Still to do")
+        .misses("Piece")
+        .misses("Done part");
+    s.press("end up up space")
+        .sees("Done part")
+        .press(",")
+        .sees("Piece")
+        .sees("Done part");
+    s.press(",").misses("Piece").misses("Done part");
+
+    s.press(", home down down");
+    assert_eq!(s.current(), "T00006");
+    s.press(",").misses("Piece");
+    assert_eq!(s.current(), "T00002");
+}
+
+/// Folding them is a setting, and on unless it says otherwise.
+#[test]
+fn finished_branches_fold_as_the_settings_say() {
+    let repo = plan();
+    repo.item("T00007", "title: Done goal\nkind: milestone\nstatus: done", "");
+    repo.item(
+        "T00008",
+        "title: Done part\nkind: task\nstatus: done\nparent: T00007",
+        "",
+    );
+    let mine = repo.path("mine.yml");
+    fs::write(&mine, "tui: {opening_tab: outline, fold_done: false}\n").unwrap();
+    let env = Arc::new(Env {
+        config: Some(mine),
+        ..Env::default()
+    });
+    let mut s = Screen::with(&repo.plan(), &env, (160, 50));
+    s.sees("T00008  Done part").press(",").misses("Done part");
+}
+
 // -- search and browse ------------------------------------------------------------------------------
 
 #[test]

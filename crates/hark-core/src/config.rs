@@ -151,6 +151,7 @@ settings! {
     Me: "me", Personal, "your handle in people.yml, when git's user.email doesn't say";
     TuiOpeningTab: "tui.opening_tab", Personal, "the tab the TUI opens on: auto (For me when it has something), or a tab";
     TuiHideDone: "tui.hide_done", Personal, "start with finished items hidden";
+    TuiFoldDone: "tui.fold_done", Personal, "start with finished branches folded in the outline";
     Timezone: "timezone", Personal, "the time zone to show dates and times in, like Europe/Berlin or UTC; unset, this computer's";
     Keys: "keys", Personal, concat!("TUI key bindings, action: key; `", crate::name!(), " config --keys` lists the actions");
 }
@@ -199,6 +200,7 @@ impl Setting {
             Setting::GanttWorkers => Value::Int(1),
             Setting::GraphDirection => word("TB"),
             Setting::GraphDetail | Setting::TuiHideDone => Value::Bool(false),
+            Setting::TuiFoldDone => Value::Bool(true),
             Setting::GraphTheme => word("light"),
             Setting::GraphColors | Setting::Keys => Value::Map(Map::default()),
             Setting::TuiOpeningTab => word(Tab::Auto.word()),
@@ -231,7 +233,7 @@ impl Setting {
                     .and_then(|_| text.parse().ok())
                     .map(Value::Float)
             }),
-            Setting::BranchesTrailer | Setting::GraphDetail | Setting::TuiHideDone => {
+            Setting::BranchesTrailer | Setting::GraphDetail | Setting::TuiHideDone | Setting::TuiFoldDone => {
                 match text.to_lowercase().as_str() {
                     "true" | "yes" | "on" => Some(Value::Bool(true)),
                     "false" | "no" | "off" => Some(Value::Bool(false)),
@@ -281,7 +283,7 @@ impl Setting {
                 value.as_str().is_some_and(|name| TimeZone::get(name).is_ok()),
                 "must be a time zone's name, like Europe/Berlin, America/Chicago, or UTC",
             ),
-            Setting::BranchesTrailer | Setting::GraphDetail | Setting::TuiHideDone => {
+            Setting::BranchesTrailer | Setting::GraphDetail | Setting::TuiHideDone | Setting::TuiFoldDone => {
                 said(matches!(value, Value::Bool(_)), "must be true or false")
             }
             Setting::GraphDirection => one_of(&["TB", "LR"]),

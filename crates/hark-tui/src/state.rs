@@ -239,6 +239,8 @@ pub struct State {
     /// The search that every view filters by.
     pub query: String,
     pub hide_done: bool,
+    /// Whether a finished branch in the outline starts folded.
+    pub fold_done: bool,
     /// How many people the Gantt chart was last told to use, if it was: else it's as the config says.
     pub told_workers: Option<Workers>,
     pub zoom: usize,
@@ -279,6 +281,7 @@ impl State {
         let mut state = State {
             keymap: Keymap::configured(&plan.config),
             hide_done: plan.config.flag(Setting::TuiHideDone),
+            fold_done: plan.config.flag(Setting::TuiFoldDone),
             told_workers: None,
             space,
             shown,

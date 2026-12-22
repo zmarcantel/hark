@@ -100,6 +100,10 @@ impl Reading {
                 ),
                 (key(Action::Look(Look::HideDone)), "hide or show finished items"),
                 (
+                    key(Action::Look(Look::FoldDone)),
+                    "Outline: fold or open every finished branch",
+                ),
+                (
                     "space ← →".to_owned(),
                     "Outline: fold or open a branch; shift with space: all that's under it",
                 ),

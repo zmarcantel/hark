@@ -75,6 +75,7 @@ actions! {
         RootHere: "root-here", "z", "Root here";
         WholePlan: "whole-plan", "Z", "Whole plan";
         HideDone: "hide-done", ".", "Hide done";
+        FoldDone: "fold-done", ",", "Fold done";
         Search: "search", "/", "Search";
         Workers: "workers", "W", "Workers";
         ZoomIn: "zoom-in", "+ =", "Zoom in";

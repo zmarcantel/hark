@@ -8,14 +8,15 @@
  ◐ T000│  ctrl+p          commands: people, git hooks, archive, renumber, stale work     ▐  │
  ○ T000│  z / Z           show only what's under the selected item / the whole plan      ▐  │
        │  .               hide or show finished items                                    ▐  │
- You ow│  space ← →       Outline: fold or open a branch; shift with space: all that's   ▐  │
- ◐ T000│                  under it                                                       ▐  │
-       │  W               Gantt: how many people work at once, or all the work allows    ▐  │
- Mentio│  + / -           Gantt: zoom in or out                                          ▐  │
- none  │  tab             the next list on the screen                                    ▐  │
-       │                                                                                 ▐  │
- You wa│  Changes                                                                        ▐  │
- none  │  s               status                                                         ▐  │
+ You ow│  ,               Outline: fold or open every finished branch                    ▐  │
+ ◐ T000│  space ← →       Outline: fold or open a branch; shift with space: all that's   ▐  │
+       │                  under it                                                       ▐  │
+ Mentio│  W               Gantt: how many people work at once, or all the work allows    ▐  │
+ none  │  + / -           Gantt: zoom in or out                                          ▐  │
+       │  tab             the next list on the screen                                    ▐  │
+ You wa│                                                                                 ▐  │
+ none  │  Changes                                                                        ▐  │
+       │  s               status                                                         ▐  │
        │  n               new item, under the selected one                               ▐  │
        │  u / ^r          undo / redo a change made here since you opened it             ▐  │
        │  e               edit the body here                                             ▐  │
@@ -28,7 +29,6 @@
        │  p               estimate: 3d, 3d/1d, or /4h                                    ▐  │
        │  d               due date                                                       ▐  │
        │  l               labels                                                         ▐  │
-       │  a               assignees, with completion                                     ▐  │
        │                                                                                    │
        │  ? or escape to close                                                              │
  ? Keys╰────────────────────────────────────────────────────────────────────────────────────╯mmands
@@ -43,24 +43,24 @@ immmmmmbffcfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 noooooobffccccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbnnnnnnn
 iiiiiiibffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-ippppppbffcccccccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-iqqqqqqbfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-ippppppbffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-ijjjjiibffcccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+ippppppbffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iqqqqqqbffcccccccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
 iiiiiiibfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-ippppppbffgggggggffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-ijjjjiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+ippppppbffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+ijjjjiibffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iiiiiiibffcccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+ippppppbfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+ijjjjiibffgggggggffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-iiiiiiibffccccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iiiiiiibffccccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
+iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
-iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii

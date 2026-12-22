@@ -2,11 +2,12 @@
 id: T00024
 title: Minimize/filter fully-complete milestones in the outline
 kind: task
-status: todo
+status: done
 parent: T0000A
 labels: [tui, feature]
 owner: zach
 assignees: [zach]
+finished: 2026-12-21
 ---
 
 # T00024: Minimize/filter fully-complete milestones in the outline

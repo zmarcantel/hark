@@ -296,6 +296,10 @@ impl MainScreen {
                 state.hide_done = !state.hide_done;
                 state.reshow();
             }
+            Look::FoldDone => {
+                state.fold_done = !state.fold_done;
+                state.reshow();
+            }
             Look::Search => {
                 let search = Search::new(state);
                 state.open(search);

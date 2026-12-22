@@ -54,16 +54,23 @@ pub struct Outline {
     /// Opened by you, in one that starts folded.
     opened: HashSet<ItemId>,
     starts_folded: bool,
+    /// Whether a finished branch starts folded, as it was at the last refresh: None before the first.
+    fold_done: Option<bool>,
+    /// What's open, or has open work under it: a dropped item can, and that's never folded away.
+    unfinished: HashSet<Row>,
     /// What's shown: None for everything.
     shown: Option<HashSet<Row>>,
 }
 
 impl Outline {
-    fn is_open(&self, id: &ItemId) -> bool {
-        if self.starts_folded {
-            self.opened.contains(id)
+    /// What you've said of it, else how it starts: folded in a big plan, or if it's finished and those fold.
+    fn is_open(&self, item: &Item) -> bool {
+        if self.opened.contains(&item.id) {
+            true
+        } else if self.folded.contains(&item.id) {
+            false
         } else {
-            !self.folded.contains(id)
+            !self.starts_folded && !(self.fold_done == Some(true) && !self.unfinished.contains(&item.row))
         }
     }
 
@@ -73,13 +80,14 @@ impl Outline {
         let mut hanging = Vec::new();
         let mut seen = HashSet::new();
         let top: Vec<&Item> = root.map_or_else(|| plan.roots_in_order().collect(), |r| vec![r]);
+        let was = self.list.chosen().and_then(|id| plan.get(id));
         let mut stack: Vec<(&Item, Vec<bool>)> = Vec::new();
         add(&mut stack, top.into_iter().filter(|i| shows(i)).collect(), &[]);
         while let Some((item, more)) = stack.pop() {
             if !seen.insert(item.row) {
                 continue;
             }
-            let open = plan.children(item).any(shows).then(|| self.is_open(&item.id));
+            let open = plan.children(item).any(shows).then(|| self.is_open(item));
             if open == Some(true) {
                 add(
                     &mut stack,
@@ -90,7 +98,16 @@ impl Outline {
             keys.push(item.id.clone());
             hanging.push(Hanging { more, open });
         }
+        // Folded away, the cursor goes to the nearest above it that's still there.
+        let above = was.filter(|w| !keys.contains(&w.id)).and_then(|w| {
+            plan.ancestors(w)
+                .into_iter()
+                .find_map(|a| keys.iter().position(|k| *k == a.id))
+        });
         self.list.set(keys);
+        if let Some(row) = above {
+            self.list.go_to(row);
+        }
         self.hanging = hanging;
     }
 
@@ -125,7 +142,7 @@ impl Outline {
         let Some(item) = self.list.chosen().and_then(|i| state.plan().get(i)) else {
             return;
         };
-        let open = !self.is_open(&item.id);
+        let open = !self.is_open(item);
         let under = state
             .plan()
             .descendants(item)
@@ -172,7 +189,23 @@ impl View for Outline {
         self.shown = (!state.shows_everything())
             .then(|| plan.with_ancestors(plan.items().filter(|i| state.is_shown(i)).map(|i| i.row), |_| true));
         self.starts_folded = self.shown.as_ref().map_or(plan.len(), HashSet::len) > OPEN_LIMIT;
-        if self.starts_folded
+        // Turned, it's as it says for every finished branch again: what you'd opened or folded of those is
+        // forgotten, and the cursor's way isn't kept open.
+        let turned = self.fold_done.is_some_and(|was| was != state.fold_done);
+        if turned {
+            for item in plan.items().filter(|i| !i.is_open()) {
+                self.opened.remove(&item.id);
+                self.folded.remove(&item.id);
+            }
+        }
+        self.fold_done = Some(state.fold_done);
+        self.unfinished = if state.fold_done {
+            plan.with_ancestors(plan.items().filter(|i| i.is_open()).map(|i| i.row), |_| true)
+        } else {
+            HashSet::new()
+        };
+        if (self.starts_folded || state.fold_done)
+            && !turned
             && let Some(here) = self.list.chosen().and_then(|i| plan.get(i))
         {
             self.opened

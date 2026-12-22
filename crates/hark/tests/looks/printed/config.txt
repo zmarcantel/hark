@@ -47,6 +47,8 @@ exit 0
                    ‹2›the tab the TUI opens on: auto (For me when it has something), or a tab‹0›
   tui.hide_done    false  ‹2›(default; personal)‹0›
                    ‹2›start with finished items hidden‹0›
+  tui.fold_done    true  ‹2›(default; personal)‹0›
+                   ‹2›start with finished branches folded in the outline‹0›
   timezone         unset  ‹2›(default; personal)‹0›
                    ‹2›the time zone to show dates and times in, like Europe/Berlin or UTC; unset, this computer's‹0›
   keys             {}  ‹2›(default; personal)‹0›
