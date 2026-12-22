@@ -1243,6 +1243,51 @@ fn leaving_the_editor_with_changes_asks() {
     assert_eq!(repo.files(), before);
 }
 
+/// The colors of a button in the dialog in front: its letters', and what's behind them.
+fn button(s: &Screen, word: &str) -> (ratatui::style::Color, ratatui::style::Color) {
+    let y = s.find("y or n").map(|at| at.1).unwrap();
+    let x = s.lines()[usize::from(y)].split(word).next().unwrap().chars().count();
+    let cell = &s.buffer[(u16::try_from(x).unwrap(), y)];
+    (cell.fg, cell.bg)
+}
+
+/// What loses work, or can't be undone, isn't done by a stray enter, and its yes is red.
+#[test]
+fn a_dangerous_yes_is_red_and_has_to_be_chosen() {
+    let repo = people();
+    let mut s = open(&repo, "T00002");
+    let before = repo.files();
+    let asks = |s: &mut Screen, question: &str| {
+        s.sees(question);
+        assert_eq!(button(s, "Yes").0, DARK.red, "{question}");
+        assert_eq!(button(s, "No").1, DARK.accent, "{question}");
+        s.press("left");
+        assert_eq!(button(s, "Yes").1, DARK.red, "{question}");
+        assert_eq!(button(s, "No").1, DARK.lines, "{question}");
+        s.press("right enter").misses(question);
+    };
+    s.press("e").say("x").press("escape");
+    asks(&mut s, "Close without saving?");
+    s.sees("Editing T00002").press("ctrl+q");
+    asks(&mut s, "Quit without saving?");
+    assert!(!s.app.is_over());
+    s.press("escape y").sees("T00002 — ");
+
+    s.press("ctrl+p")
+        .say("renumber")
+        .press("enter")
+        .say("T00003 to T00020")
+        .press("enter");
+    asks(&mut s, "Renumber 1 item?");
+    s.press("ctrl+p")
+        .say("remove a person")
+        .press("enter")
+        .say("ana")
+        .press("enter");
+    asks(&mut s, "from people.yml?");
+    assert_eq!(repo.files(), before);
+}
+
 #[test]
 fn quitting_with_changes_in_the_editor_asks() {
     let repo = plan();

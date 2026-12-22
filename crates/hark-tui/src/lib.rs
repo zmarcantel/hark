@@ -245,11 +245,14 @@ impl App {
     fn quit(&mut self) {
         match self.over.iter().rposition(|o| o.layer.unsaved()) {
             None => self.state.quit = true,
-            Some(n) if n + 1 == self.over.len() => self.state.open(Confirm::new(
-                "Quit without saving?",
-                "Your changes to the body will be lost.",
-                |state, yes| state.quit = yes,
-            )),
+            Some(n) if n + 1 == self.over.len() => self.state.open(
+                Confirm::new(
+                    "Quit without saving?",
+                    "Your changes to the body will be lost.",
+                    |state, yes| state.quit = yes,
+                )
+                .danger(),
+            ),
             // What's in front asks about that text already.
             Some(_) => {}
         }

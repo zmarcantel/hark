@@ -6,6 +6,8 @@ pub struct Confirm {
     question: String,
     detail: String,
     yes: bool,
+    /// A yes loses something: it's red, and has to be chosen.
+    danger: bool,
     answer: Accept<bool>,
 }
 
@@ -25,7 +27,17 @@ impl Confirm {
             question: question.into(),
             detail: detail.into(),
             yes: true,
+            danger: false,
             answer: Box::new(answer),
+        }
+    }
+
+    /// For what loses work, or what undo doesn't take back: enter alone is a no.
+    pub fn danger(self) -> Confirm {
+        Confirm {
+            yes: false,
+            danger: true,
+            ..self
         }
     }
 }
@@ -49,8 +61,13 @@ impl Layer for Confirm {
             (" Yes ", Key(Modifiers::NONE, Code::Char('y')), true),
             (" No ", Key(Modifiers::NONE, Code::Char('n')), false),
         ] {
+            let red = yes && self.danger;
             let style = if yes == self.yes {
-                theme.strong(theme.raised).bg(theme.accent)
+                theme
+                    .strong(theme.raised)
+                    .bg(if red { theme.red } else { theme.accent })
+            } else if red {
+                theme.strong(theme.red).bg(theme.lines)
             } else {
                 Drawn::new().fg(theme.text).bg(theme.lines)
             };

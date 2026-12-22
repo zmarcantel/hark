@@ -413,15 +413,18 @@ impl Layer for BodyEditor {
             Key::ESCAPE if self.area.mode().is_none() && !self.changed() => return self.close(state),
             Key::ESCAPE if self.area.mode().is_none() => {
                 let answer = self.answer.clone();
-                state.open(Confirm::new(
-                    "Close without saving?",
-                    "Your changes to the body will be lost.",
-                    move |_, yes| {
-                        if yes {
-                            *answer.borrow_mut() = Some(Answer::Leave);
-                        }
-                    },
-                ));
+                state.open(
+                    Confirm::new(
+                        "Close without saving?",
+                        "Your changes to the body will be lost.",
+                        move |_, yes| {
+                            if yes {
+                                *answer.borrow_mut() = Some(Answer::Leave);
+                            }
+                        },
+                    )
+                    .danger(),
+                );
             }
             Key::TAB if !self.choices.is_empty() => {
                 let chosen = self.choices.chosen().unwrap_or_default().to_owned();

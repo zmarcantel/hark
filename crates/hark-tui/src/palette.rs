@@ -267,12 +267,15 @@ fn renumber_items(state: &mut State) {
             shown.push(format!("and {} more", many - shown.len()));
         }
         let question = format!("Renumber {}?", text::count(many, "item"));
-        state.open(Confirm::new(question, shown.join("\n"), move |state, yes| {
-            if let Some(done) = yes.then(|| for_good(state, &request)).flatten() {
-                let said = moves(&done).chain(done.notes.iter().map(|n| format!("check: {n}")));
-                state.tell(text::join(said, "\n"));
-            }
-        }));
+        state.open(
+            Confirm::new(question, shown.join("\n"), move |state, yes| {
+                if let Some(done) = yes.then(|| for_good(state, &request)).flatten() {
+                    let said = moves(&done).chain(done.notes.iter().map(|n| format!("check: {n}")));
+                    state.tell(text::join(said, "\n"));
+                }
+            })
+            .danger(),
+        );
         true
     }));
 }
@@ -345,15 +348,14 @@ fn edit_person(state: &mut State) {
 fn remove_person(state: &mut State) {
     pick(state, "Remove whom?", |state, handle| {
         let question = format!("Remove {handle} from people.yml?");
-        state.open(Confirm::new(
-            question,
-            "Refused while any item names them.",
-            move |state, yes| {
+        state.open(
+            Confirm::new(question, "Refused while any item names them.", move |state, yes| {
                 if yes && for_good(state, &Request::RemovePerson(handle.as_str().into())).is_some() {
                     state.tell(format!("Removed {handle}."));
                 }
-            },
-        ));
+            })
+            .danger(),
+        );
     });
 }
 
