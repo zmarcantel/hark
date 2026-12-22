@@ -150,17 +150,19 @@ impl Repo {
         command
     }
 
-    /// The same in a terminal of its own.
+    /// The same in a terminal of its own, of 200 columns and 50 rows: one that `script` makes has no size, and a
+    /// screen drawn on it is nothing.
     pub fn in_terminal(&self, args: &[&str]) -> Command {
         let mut command = self.command("script");
         let hark = env!("CARGO_BIN_EXE_hark");
+        let quoted = |word: &&str| format!("'{}'", word.replace('\'', r"'\''"));
+        let words: Vec<String> = [&[hark], args].concat().iter().map(quoted).collect();
+        // exec, so that what runs under `script` is hark itself.
+        let line = format!("stty rows 50 cols 200 && exec {}", words.join(" "));
         if cfg!(target_os = "linux") {
-            // It takes one line, for a shell to read.
-            let quoted = |word: &&str| format!("'{}'", word.replace('\'', r"'\''"));
-            let line: Vec<String> = [&[hark], args].concat().iter().map(quoted).collect();
-            command.args(["-q", "-e", "-c", &line.join(" "), "/dev/null"]);
+            command.args(["-q", "-e", "-c", &line, "/dev/null"]);
         } else {
-            command.args(["-q", "/dev/null", hark]).args(args);
+            command.args(["-q", "/dev/null", "sh", "-c", &line]);
         }
         command
     }

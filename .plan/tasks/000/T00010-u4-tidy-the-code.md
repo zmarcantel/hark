@@ -2,21 +2,16 @@
 id: T00010
 title: Tidy the code
 kind: task
-status: todo
+status: done
 parent: T0000A
 assignees: [zach]
+finished: 2026-12-21
 ---
 
 # T00010: Tidy the code
 
-TODO: what this is and why.
-
-## Scope
-
-## Out of scope
+Small changes that make the code and its tests easier to trust, with nothing a user would see.
 
 ## Done when
 
-## Notes
-
-## Links
+Every task under this one is done or dropped.

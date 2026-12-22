@@ -108,30 +108,86 @@ fn hark_under(script: &std::process::Child) -> String {
     }
 }
 
+/// The terminal a TUI under `script` draws on: it answers each time the program asks where the cursor is, as a
+/// terminal would and `script` doesn't, and says when something is on the screen.
+#[cfg(unix)]
+struct Screen {
+    seen: std::path::PathBuf,
+    keys: std::process::ChildStdin,
+    answered: usize,
+}
+
+#[cfg(unix)]
+impl Screen {
+    fn shown(&self) -> String {
+        String::from_utf8_lossy(&std::fs::read(&self.seen).unwrap()).into_owned()
+    }
+
+    fn answer(&mut self) {
+        use std::io::Write;
+        let asked = self.shown().matches("\x1b[6n").count();
+        while self.answered < asked {
+            // Once it has ended, nothing reads this: then what's said of that is for the caller.
+            let _ = self.keys.write_all(b"\x1b[1;1R");
+            self.answered += 1;
+        }
+    }
+
+    /// Until it has taken the screen and drawn this on it. Not by the clock: a slow machine only takes longer.
+    fn wait_for(&mut self, text: &str) {
+        let start = Instant::now();
+        loop {
+            self.answer();
+            let shown = self.shown();
+            if shown
+                .split_once("\x1b[?1049h")
+                .is_some_and(|(_, after)| after.contains(text))
+            {
+                return;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(60),
+                "{text} never shown: {}",
+                shown.replace('\x1b', "^[")
+            );
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
 /// Closed while it waits for a key, which used to leave it running on a whole core, deaf to all but `kill -9`.
 #[cfg(unix)]
 #[test]
 fn the_screen_ends_with_its_terminal() {
     let repo = Repo::new();
     repo.task("T00001");
+    let outside = tempfile::tempdir().unwrap();
+    let seen = outside.path().join("seen");
     let mut command = repo.in_terminal(&["tui"]);
     let mut script = command
         .env("TERM", "xterm-256color")
         .stdin(Stdio::piped())
-        .stdout(Stdio::null())
+        .stdout(std::fs::File::create(&seen).unwrap())
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
     let pid = hark_under(&script);
-    thread::sleep(Duration::from_millis(1500)); // until it's drawn, and waits
+    let keys = script.stdin.take().unwrap();
+    let mut screen = Screen {
+        seen,
+        keys,
+        answered: 0,
+    };
+    screen.wait_for("T00001"); // drawn, and so waiting for a key
     assert!(!ps(&["-o", "pid=", "-p", &pid]).trim().is_empty(), "it ended by itself");
     script.kill().unwrap();
     script.wait().unwrap();
+    drop(screen);
     let start = Instant::now();
     while !ps(&["-o", "pid=", "-p", &pid]).trim().is_empty() {
-        if start.elapsed() > Duration::from_secs(8) {
+        if start.elapsed() > Duration::from_secs(30) {
             Command::new("kill").args(["-9", &pid]).status().unwrap();
-            panic!("still running 8 seconds after its terminal closed");
+            panic!("still running 30 seconds after its terminal closed");
         }
         thread::sleep(Duration::from_millis(100));
     }
@@ -157,25 +213,13 @@ fn stopped_after_a_save_it_puts_the_terminal_back() {
         .spawn()
         .unwrap();
     let pid = hark_under(&script);
-    let mut keys = script.stdin.take().unwrap();
-    // Answer each time it asks where the cursor is, as a terminal would and `script` doesn't.
-    let asked = || {
-        String::from_utf8_lossy(&std::fs::read(&seen).unwrap())
-            .matches("\x1b[6n")
-            .count()
+    let keys = script.stdin.take().unwrap();
+    let mut screen = Screen {
+        seen,
+        keys,
+        answered: 0,
     };
-    let mut answered = 0;
-    let mut answer = |keys: &mut std::process::ChildStdin| {
-        while answered < asked() {
-            keys.write_all(b"\x1b[1;1R").unwrap();
-            answered += 1;
-        }
-    };
-    let start = Instant::now();
-    while start.elapsed() < Duration::from_millis(1500) {
-        answer(&mut keys);
-        thread::sleep(Duration::from_millis(50));
-    }
+    screen.wait_for("T00001");
     let start = Instant::now();
     for key in ["3", ":", "1", "\r", "s", "\x1b[B", "\r"].iter().cycle() {
         if repo.read(&item) != before {
@@ -183,12 +227,9 @@ fn stopped_after_a_save_it_puts_the_terminal_back() {
         }
         assert!(start.elapsed() < Duration::from_secs(30), "it never saved");
         thread::sleep(Duration::from_millis(300));
-        answer(&mut keys);
-        if keys.write_all(key.as_bytes()).is_err() {
-            panic!(
-                "it ended: {}",
-                String::from_utf8_lossy(&std::fs::read(&seen).unwrap()).replace("\x1b", "^[")
-            );
+        screen.answer();
+        if screen.keys.write_all(key.as_bytes()).is_err() {
+            panic!("it ended: {}", screen.shown().replace('\x1b', "^["));
         }
     }
     thread::sleep(Duration::from_millis(500));
@@ -201,9 +242,9 @@ fn stopped_after_a_save_it_puts_the_terminal_back() {
         );
         thread::sleep(Duration::from_millis(100));
     }
-    drop(keys);
+    let seen = screen.shown();
+    drop(screen);
     let _ = script.wait();
-    let seen = String::from_utf8_lossy(&std::fs::read(&seen).unwrap()).into_owned();
     let entered = seen.rfind("\x1b[?1049h").expect("it never took the screen");
     assert!(
         seen.get(entered..).unwrap_or_default().contains("\x1b[?1049l"),

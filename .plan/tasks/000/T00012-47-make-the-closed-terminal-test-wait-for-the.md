@@ -2,10 +2,11 @@
 id: T00012
 title: Make the closed-terminal test wait for the screen, not the clock
 kind: task
-status: todo
+status: done
 parent: T00010
 labels: [tests]
 assignees: [zach]
+finished: 2026-12-21
 ---
 
 # T00012: Make the closed-terminal test wait for the screen, not the clock
