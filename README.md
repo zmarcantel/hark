@@ -62,7 +62,7 @@ Up close:
 
 | | |
 |---|---|
-| ![Outline](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tui-outline.svg) **Outline**: the whole tree, with roll-ups | ![Gantt](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tui-gantt.svg) **Gantt**: a schedule from estimates and requirements |
+| ![Outline](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tui-outline.svg) **Outline**: the whole tree, with roll-ups, and finished branches folded (`,` opens them) | ![Gantt](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tui-gantt.svg) **Gantt**: a schedule from estimates and requirements |
 | ![Browse](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tui-browse.svg) **Browse**: search with facets | ![An item](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tui-item.svg) **An item**: its body, what it unblocks, and its commits |
 
 ## Install
