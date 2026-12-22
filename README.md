@@ -88,9 +88,11 @@ untested: hark compiles for Windows, but nobody has run it there yet, so please 
 /plugin install hark@hark
 ```
 
-The skill fetches its own copy of hark from PyPI the first time it's used: the version the skill names, checked against
-the sha256 the skill was released with before it runs. It keeps that copy in `~/.cache/hark`. It works without the step
-above; install both if you also want `hark` in your shell.
+The skill runs the `hark` you've installed, if it's at least the version the skill was released with and compatible
+with it: the same major version, or the same minor before 1.0. It never runs one from inside the repository, where a
+clone could have put its own. Otherwise it fetches its own copy from PyPI the first time it's used: the version the
+skill names, checked against the sha256 the skill was released with before it runs, and kept in `~/.cache/hark`. So it
+works without the step above, and with it, there's one hark.
 
 As a session starts in a repository with a `.plan/`, the plugin runs `hark index` in the background, so a
 [big plan](#big-plans) is ready when it's needed; the first time, that's when it fetches hark, from

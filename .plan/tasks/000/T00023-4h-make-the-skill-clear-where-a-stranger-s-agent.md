@@ -2,10 +2,11 @@
 id: T00023
 title: Make the skill clear where a stranger's agent had to guess
 kind: task
-status: todo
+status: done
 parent: T0000A
 labels: [skill]
 assignees: [zach]
+finished: 2026-12-21
 ---
 
 # T00023: Make the skill clear where a stranger's agent had to guess
