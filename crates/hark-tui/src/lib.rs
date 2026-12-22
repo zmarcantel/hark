@@ -55,7 +55,7 @@ use ratatui::{
 
 use self::{
     canvas::{Canvas, Hit, cells},
-    dialogs::{Palette, Problems, Reading},
+    dialogs::{Confirm, Palette, Problems, Reading},
     item::ItemScreen,
     jobs::{Found, Work},
     main_screen::{MainScreen, leads_here},
@@ -204,8 +204,7 @@ impl App {
     fn deal_with(&mut self, key: Key) {
         let state = &mut self.state;
         if key == Key(Modifiers::CTRL, Code::Char('q')) {
-            state.quit = true;
-            return;
+            return self.quit();
         }
         // An error stays until it's dismissed, so that has to work from anywhere.
         let failed = state
@@ -235,6 +234,20 @@ impl App {
                     self.anywhere(key, true);
                 }
             }
+        }
+    }
+
+    /// Quit, once whoever has text that isn't saved says to.
+    fn quit(&mut self) {
+        match self.over.iter().rposition(|o| o.layer.unsaved()) {
+            None => self.state.quit = true,
+            Some(n) if n + 1 == self.over.len() => self.state.open(Confirm::new(
+                "Quit without saving?",
+                "Your changes to the body will be lost.",
+                |state, yes| state.quit = yes,
+            )),
+            // What's in front asks about that text already.
+            Some(_) => {}
         }
     }
 

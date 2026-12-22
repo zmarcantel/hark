@@ -257,6 +257,10 @@ impl Layer for BodyEditor {
         true
     }
 
+    fn unsaved(&self) -> bool {
+        self.changed()
+    }
+
     /// Back in front, perhaps with an answer.
     fn refresh(&mut self, state: &mut State, top: bool) -> Step {
         let plan = state.plan().clone();

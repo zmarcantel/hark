@@ -1078,6 +1078,24 @@ fn leaving_the_editor_with_changes_asks() {
 }
 
 #[test]
+fn quitting_with_changes_in_the_editor_asks() {
+    let repo = plan();
+    let mut s = open(&repo, "T00002");
+    let before = repo.files();
+    s.press("e").say("x").press("ctrl+q").sees("Quit without saving?");
+    // Asked once is enough.
+    s.press("ctrl+q n").sees("Editing T00002");
+    assert!(!s.app.is_over());
+    s.press("ctrl+q y");
+    assert!(s.app.is_over());
+    assert_eq!(repo.files(), before);
+
+    let mut s = open(&repo, "T00002");
+    s.press("e ctrl+q");
+    assert!(s.app.is_over(), "there was nothing to lose");
+}
+
+#[test]
 fn text_pasted_goes_in_whole() {
     let repo = plan();
     let mut s = open(&repo, "T00004");

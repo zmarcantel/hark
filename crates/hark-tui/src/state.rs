@@ -82,6 +82,11 @@ pub trait Layer {
     fn typing(&self) -> bool {
         false
     }
+
+    /// Whether it has text that isn't saved, which quitting would lose.
+    fn unsaved(&self) -> bool {
+        false
+    }
 }
 
 /// Where the mouse was when its wheel turned.
