@@ -96,6 +96,8 @@ fn hooks_find_no_program_of_the_repositorys() {
     );
     repo.write("hook", &hook);
     program("hark", "touch ran");
+    // Written once: the hook starts it in the background too, and Linux won't write a program that's running.
+    program("my tools/hark", "touch found");
     let tools = repo.path("my tools");
     for shell in ["sh", "bash", "dash", "zsh", "ksh"] {
         let Some(shell) = ["/bin", "/usr/bin"]
@@ -119,7 +121,6 @@ fn hooks_find_no_program_of_the_repositorys() {
                 did.out.contains("found true") && did.err.contains("do nothing"),
                 "{shell:?} {path}: {did:?}"
             );
-            program("my tools/hark", "touch found");
             let did = start(&format!("{path}:{}", tools.display())).fine();
             assert!(
                 did.out.contains(&format!("found {}/hark", tools.display())),

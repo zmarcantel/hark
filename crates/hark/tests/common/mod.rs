@@ -150,15 +150,19 @@ impl Repo {
         command
     }
 
-    /// The same in a terminal of its own, of 200 columns and 50 rows: one that `script` makes has no size, and a
-    /// screen drawn on it is nothing.
+    /// The same in a terminal of its own, of the size that COLUMNS and LINES say, else 200 columns and 50 rows: one
+    /// that `script` makes has no size, and a screen drawn on it is nothing. Bash, which `script` runs it with on
+    /// Linux, sets COLUMNS to the terminal's width after `stty`, so the two have to agree.
     pub fn in_terminal(&self, args: &[&str]) -> Command {
         let mut command = self.command("script");
         let hark = env!("CARGO_BIN_EXE_hark");
         let quoted = |word: &&str| format!("'{}'", word.replace('\'', r"'\''"));
         let words: Vec<String> = [&[hark], args].concat().iter().map(quoted).collect();
         // exec, so that what runs under `script` is hark itself.
-        let line = format!("stty rows 50 cols 200 && exec {}", words.join(" "));
+        let line = format!(
+            "stty rows \"${{LINES:-50}}\" cols \"${{COLUMNS:-200}}\" && exec {}",
+            words.join(" ")
+        );
         if cfg!(target_os = "linux") {
             command.args(["-q", "-e", "-c", &line, "/dev/null"]);
         } else {
