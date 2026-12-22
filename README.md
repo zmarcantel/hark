@@ -108,6 +108,23 @@ cargo install --locked hark-tasks
 Optional: with [Graphviz](https://graphviz.org) or [mermaid-cli](https://github.com/mermaid-js/mermaid-cli),
 `hark graph` draws SVG, PNG, and PDF; without them it writes Mermaid and DOT text.
 
+### Upgrading
+
+hark never looks for a new version by itself. The [releases](https://github.com/zmarcantel/hark/releases) say what's new
+in each, and what to do when moving to it.
+
+```sh
+uv tool upgrade hark-tasks             # or: pipx upgrade hark-tasks, or: cargo install --locked hark-tasks
+hark hooks install                     # in each clone with the hooks: a new version can add some
+claude plugin marketplace update hark  # the skill, if you have it: what there is,
+claude plugin update hark@hark         # and then the skill itself; restart Claude Code after
+```
+
+Claude Code can keep the skill up to date for you, but doesn't unless it's told to: in `/plugin`, under **Marketplaces**,
+choose `hark` and turn on auto-update. The skill and the command needn't be the same version, since the skill fetches its
+own copy when yours is too old for it. People who share a plan should be on versions that know the same fields: an older
+hark takes a new field for an error.
+
 ## Quick start
 
 ```sh
