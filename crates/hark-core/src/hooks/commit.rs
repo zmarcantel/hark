@@ -2,6 +2,7 @@
 
 use std::{
     collections::{BTreeSet, HashSet},
+    fs,
     path::Path,
 };
 
@@ -11,6 +12,7 @@ use super::{
 };
 use crate::{
     NAME,
+    change::edit::Doc,
     change::renumber::Filed,
     config::{self, Config},
     format::front::Field,
@@ -151,11 +153,33 @@ impl Hook<'_> {
         let paths = self.files_of(&wanted);
         if !paths.is_empty() {
             let unstaged = ask(&[&["diff", "--name-only", "--"], strs(&paths).as_slice()].concat())?;
+            let unstaged = self.not_just_status(&unstaged, "");
             if !unstaged.is_empty() {
                 return Err(HookError::Unstaged(names(&unstaged)));
             }
         }
         work_out(plan, &wanted).map(drop)
+    }
+
+    /// Of these files, a line each, those with more changed since `rev`, or since they were staged if it's
+    /// empty, than where the item stands. `hark status` leaves that much unstaged, and a commit that finishes
+    /// the item says it too, so it goes along. Anything else is someone's edit, to be left out.
+    fn not_just_status(&self, listed: &str, rev: &str) -> String {
+        let is_status = |path: &&str| {
+            let was = gitlog::read_objects(&[&format!("{rev}:{path}")], &self.top)
+                .ok()?
+                .pop()??;
+            let (mut was, now) = (
+                Doc::of_bytes(&was)?,
+                Doc::of_bytes(&fs::read(self.top.join(path)).ok()?)?,
+            );
+            for field in [Field::Status, Field::Started, Field::Finished].map(Field::name) {
+                was.put_lines(field, now.lines_of(field));
+            }
+            Some(was.front() == now.front() && was.body == now.body)
+        };
+        let others = listed.lines().filter(|path| !is_status(path).unwrap_or(false));
+        text::join(others, "\n")
     }
 
     fn files_of(&self, wanted: &[(&Item, Status)]) -> Vec<String> {
@@ -240,6 +264,7 @@ impl Hook<'_> {
         // along. commit-msg checks this too, but `--no-verify` skips that.
         let paths = self.files_of(wanted);
         let changed = ask(&[&["diff", "--name-only", "HEAD", "--"], strs(&paths).as_slice()].concat())?;
+        let changed = self.not_just_status(&changed, "HEAD");
         if !changed.is_empty() {
             return Err(HookError::Uncommitted(names(&changed)));
         }

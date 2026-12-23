@@ -2,9 +2,11 @@
 id: T0002F
 title: Let `Fixes:` finish an item that hark itself started
 kind: task
-status: todo
+status: done
 parent: T00028
 labels: [git, bug]
+started: 2026-12-22
+finished: 2026-12-22
 ---
 
 # T0002F: Let `Fixes:` finish an item that hark itself started

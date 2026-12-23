@@ -912,6 +912,29 @@ fn a_commit_is_checked_by_whats_staged() {
     assert_eq!(status(&repo, 1), "todo");
 }
 
+/// Starting an item changes its file, and that needn't be staged for the commit that finishes it.
+#[test]
+fn a_commit_finishes_what_hark_started() {
+    let repo = more();
+    let place = ".plan/tasks/000/T00001-x.md";
+    repo.run(&["status", "in-progress", "T00001"]).fine();
+    repo.write("code.txt", "one\n");
+    repo.git(&["add", "code.txt"]);
+    assert_eq!(tries(&repo, &["-m", "x\n\nFixes: T00001"]).code, 0);
+    let made = repo.git(&["show", &format!("HEAD:{place}")]).out;
+    assert!(made.contains("status: done") && made.contains("started: "), "{made}");
+    assert_eq!(repo.git(&["status", "--porcelain"]).out, "");
+
+    // With words of someone's own in it, it's still theirs to stage.
+    let place = ".plan/tasks/000/T00002-x.md";
+    repo.run(&["status", "in-progress", "T00002"]).fine();
+    repo.write(place, &(repo.read(place) + "\nA note.\n"));
+    repo.write("code.txt", "two\n");
+    repo.git(&["add", "code.txt"]);
+    let did = tries(&repo, &["-m", "x\n\nFixes: T00002"]);
+    assert!(did.code == 1 && did.err.contains("has unstaged changes"), "{did:?}");
+}
+
 #[test]
 fn trailers_are_the_plans_to_name() {
     let repo = more();
