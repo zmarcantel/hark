@@ -42,7 +42,7 @@ use crate::{
     format::place::{TASKS, TASKS_IN},
     format::units::{Rollup, WorkWeek},
     history::followed::Names,
-    history::{Branches, Git, History, Known},
+    history::{Branch, Branches, Git, History, Known},
     people::{self, PEOPLE_FILE, People, Unknown},
     plan::report::{Part, Problem, Report, Severity},
     storage::files::{self, FileError},
@@ -1001,23 +1001,36 @@ impl Plan {
     }
 
     /// Open items with a branch that has merged: (item, branch), other than those it only mentions, and those
-    /// with work left under them. Likely done, but only the people doing it can say, so this is a question to
-    /// ask, never a change to make.
+    /// with work left under them, or that work has gone on with since. Likely done, but only the people doing it
+    /// can say, so this is a question to ask, never a change to make.
     pub(crate) fn merged_unfinished(&self) -> Vec<(&Item, &str)> {
-        let merged = self
-            .branches()
-            .into_iter()
-            .flat_map(|b| b.all.iter())
-            .filter(|b| b.merged);
-        merged
-            .flat_map(|b| {
-                b.items
-                    .keys()
-                    .filter(|i| !b.mentioned.contains(*i))
-                    .map(move |i| (i, b.name.as_str()))
-            })
-            .filter_map(|(id, branch)| Some((self.get(id)?, branch)))
-            .filter(|(i, _)| i.is_open() && !i.is_milestone() && self.open_children(i).is_empty())
+        let all = || self.branches().into_iter().flat_map(|b| b.all.iter());
+        // By its last branch, where several have merged.
+        let mut last: BTreeMap<&ItemId, &Branch> = BTreeMap::new();
+        for branch in all().filter(|b| b.merged) {
+            for id in branch.items.keys().filter(|i| !branch.mentioned.contains(*i)) {
+                let one = last.entry(id).or_insert(branch);
+                if branch.when > one.when {
+                    *one = branch;
+                }
+            }
+        }
+        last.retain(|id, merged| {
+            let asks = |i: &Item| i.is_open() && !i.is_milestone() && self.open_children(i).is_empty();
+            let goes_on = |b: &Branch| !b.merged && b.when >= merged.when && b.items.contains_key(*id);
+            self.get(id).is_some_and(asks) && !all().any(goes_on)
+        });
+        let Some(since) = last.values().map(|b| b.when).min() else {
+            return Vec::new();
+        };
+        let named = self.history.named_since(since, self.known());
+        last.retain(|id, merged| {
+            let later = named.get(*id).into_iter().flatten().filter(|at| **at > merged.when);
+            // Where main has none of its commits, one that names it is what they were squashed to.
+            later.count() <= usize::from(merged.ahead > 0)
+        });
+        last.into_iter()
+            .filter_map(|(id, branch)| Some((self.get(id)?, branch.name.as_str())))
             .collect()
     }
 }

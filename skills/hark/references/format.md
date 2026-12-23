@@ -374,7 +374,7 @@ A date may be quoted or not, and has to be in that form.
 It reports these as warnings.
 
 - An item in progress that nothing has touched for `stale_days`: no commit mentions it or changes its file.
-- An open item whose branch has merged: is it done?
+- An open item whose branch has merged: is it done? Not once a newer branch is for it, or a later commit names it.
 - A `done` item whose finishing commits were all reverted.
 - A label that isn't lowercase, or has spaces in it.
 - An `@handle` mention of someone who isn't in `people.yml`. Without a `people.yml`, mentions aren't checked.

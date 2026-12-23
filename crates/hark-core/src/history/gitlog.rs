@@ -475,6 +475,44 @@ pub(crate) fn active_since(
     Some(out)
 }
 
+/// When each commit since a time that names an item was written, other than merges, oldest first. That stays as it
+/// was when a commit is rebased, so work isn't taken for later than it is.
+pub(crate) fn named_since(
+    root: &Path,
+    since: Timestamp,
+    history: &dyn History,
+    plan: Known<'_>,
+) -> HashMap<ItemId, Vec<Timestamp>> {
+    let field = field();
+    let (since, format) = (from(&for_git(since)), format!("--format=%H{field}%at{field}%B%x00"));
+    let Ok(log) = git::output(Some(root), &["log", "--no-merges", &since, &format]) else {
+        return HashMap::new();
+    };
+    let (mut asked, mut times) = (Vec::new(), Vec::new());
+    for record in log.split(RECORD) {
+        let mut parts = record.trim_start_matches('\n').splitn(3, field);
+        let (Some(sha), Some(at), Some(body)) = (parts.next(), parts.next(), parts.next()) else {
+            continue;
+        };
+        let Some(at) = at.parse().ok().and_then(|s| Timestamp::from_second(s).ok()) else {
+            continue;
+        };
+        let ids: BTreeSet<ItemId> = ids_in(plan.ids, body).into_iter().collect();
+        for id in ids {
+            asked.push((sha, id));
+            times.push(at);
+        }
+    }
+    let mut out: HashMap<ItemId, Vec<Timestamp>> = HashMap::new();
+    for (id, at) in history.meant(plan, &asked).into_iter().zip(times) {
+        if let Some(id) = id {
+            out.entry(id).or_default().push(at);
+        }
+    }
+    out.values_mut().for_each(|all| all.sort_unstable());
+    out
+}
+
 /// When a day starts in a zone.
 pub(crate) fn start_of(date: Date, zone: &TimeZone) -> Timestamp {
     date.to_zoned_datetime(zone.clone())

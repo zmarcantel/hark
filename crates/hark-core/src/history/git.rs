@@ -1,7 +1,7 @@
 //! A plan's history, as the repository that it's in has it.
 
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     ffi::OsStr,
     fs,
     path::{Path, PathBuf},
@@ -196,6 +196,10 @@ impl History for Git {
 
     fn active_since(&self, time: Timestamp, known: Known<'_>) -> Option<HashSet<ItemId>> {
         gitlog::active_since(&self.root, time, self, known)
+    }
+
+    fn named_since(&self, time: Timestamp, known: Known<'_>) -> HashMap<ItemId, Vec<Timestamp>> {
+        gitlog::named_since(&self.root, time, self, known)
     }
 
     fn files_with(&self, ids: &Ids, asked: &[(&str, ItemId)]) -> Vec<Vec<String>> {

@@ -405,6 +405,64 @@ fn a_branch_deleted_where_it_was_pushed_is_merged() {
     );
 }
 
+/// Part of it was merged, and work went on: it isn't done, and nobody's to be asked for ever.
+#[test]
+fn merged_work_that_goes_on_isnt_asked_about() {
+    let repo = repo();
+    let asked = |item: &str| {
+        repo.run(&["check"])
+            .fine()
+            .out
+            .contains(&format!("{item}-x.md: todo, but its branch"))
+    };
+    let merge = |branch: &str| repo.git(&["merge", "-q", "--no-ff", "--no-edit", branch]);
+    // An older branch that was left isn't work going on.
+    on(&repo, "T00001-left", 9, "Work");
+    for n in 1..=3 {
+        on(&repo, &format!("T0000{n}-x"), 6, &format!("Work\n\nStarts: T0000{n}"));
+        merge(&format!("T0000{n}-x"));
+        assert!(asked(&format!("T0000{n}")), "the merge names it, and isn't work on it");
+    }
+    on(&repo, "T00001-more", 3, "More");
+    assert!(!asked("T00001") && asked("T00002"));
+    commit(&repo, 2, "Something else\n\nRefs: T00003");
+    assert!(!asked("T00003") && asked("T00002"));
+    // The rest is merged too, so it may well be done; and it's asked once.
+    merge("T00001-more");
+    let said = repo.run(&["check"]).fine().out;
+    assert!(
+        said.contains("T00001-x.md: todo, but its branch T00001-more has merged"),
+        "{said}"
+    );
+    assert_eq!(said.matches("T00001-x.md: todo").count(), 1, "{said}");
+    // A new branch with nothing in it yet is more to come.
+    commit(&repo, 1, "Unrelated");
+    repo.git(&["branch", "T00002-more"]);
+    assert!(!asked("T00002"));
+}
+
+/// A squash is a commit of its own on main, later than the branch, that may name the item: it's the merge.
+#[test]
+fn a_squash_isnt_work_going_on() {
+    let repo = repo();
+    let origin = repo.path("origin.git").to_str().unwrap().to_owned();
+    repo.git(&["init", "-q", "--bare", "-b", "main", &origin]);
+    repo.git(&["remote", "add", "origin", &origin]);
+    on(&repo, "T00001-x", 5, "Work");
+    repo.git(&["push", "-q", "-u", "origin", "main", "T00001-x"]);
+    repo.git(&["push", "-q", "origin", "--delete", "T00001-x"]);
+    let asked = || {
+        repo.run(&["check"])
+            .fine()
+            .out
+            .contains("T00001-x.md: todo, but its branch")
+    };
+    commit(&repo, 4, "Work\n\nRefs: T00001");
+    assert!(asked());
+    commit(&repo, 3, "More\n\nRefs: T00001");
+    assert!(!asked());
+}
+
 #[test]
 fn a_mention_isnt_work_on_it() {
     let repo = repo();

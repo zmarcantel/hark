@@ -2,9 +2,12 @@
 id: T00039
 title: Stop asking whether merged work is done once it goes on
 kind: task
-status: todo
+status: done
 parent: T00028
 labels: [cli, feature]
+assignees: [zach]
+started: 2026-12-22
+finished: 2026-12-22
 ---
 
 # T00039: Stop asking whether merged work is done once it goes on

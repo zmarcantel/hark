@@ -16,7 +16,7 @@ pub mod since;
 pub mod standup;
 
 use std::{
-    collections::{BTreeMap, BTreeSet, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fmt,
 };
 
@@ -66,6 +66,10 @@ pub trait History: fmt::Debug + Send + Sync {
     /// Items that anything was done to since a time, or whose files hold what isn't in history yet. None if
     /// that can't be told.
     fn active_since(&self, time: Timestamp, known: Known<'_>) -> Option<HashSet<ItemId>>;
+
+    /// When each commit since a time that names an item was written, by item, oldest first. Merges aren't among
+    /// them: they name the branch that they merge.
+    fn named_since(&self, time: Timestamp, known: Known<'_>) -> HashMap<ItemId, Vec<Timestamp>>;
 
     /// The names of the files that had an id at a point, for each that's asked about.
     fn files_with(&self, ids: &Ids, asked: &[(&str, ItemId)]) -> Vec<Vec<String>>;
@@ -347,6 +351,10 @@ impl History for Nothing {
 
     fn active_since(&self, _time: Timestamp, _known: Known<'_>) -> Option<HashSet<ItemId>> {
         None
+    }
+
+    fn named_since(&self, _time: Timestamp, _known: Known<'_>) -> HashMap<ItemId, Vec<Timestamp>> {
+        HashMap::new()
     }
 
     fn files_with(&self, _ids: &Ids, asked: &[(&str, ItemId)]) -> Vec<Vec<String>> {
