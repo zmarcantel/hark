@@ -30,7 +30,7 @@ exit 0
   branches.pattern {me}/{id}-{slug}  ‹2›(default; either)‹0›
                    ‹2›the name `hark branch` gives a branch: {me} is your handle, {id} the item's id, {slug} its file's slug‹0›
   gantt.workers    1  ‹2›(default; either)‹0›
-                   ‹2›people working in parallel, for the Gantt chart: a number, or all‹0›
+                   ‹2›people working in parallel, for the Gantt chart and what's at risk: a number, or all‹0›
   graph.direction  TB  ‹2›(default; either)‹0›
                    ‹2›TB, top to bottom, or LR, left to right‹0›
   graph.detail     false  ‹2›(default; either)‹0›

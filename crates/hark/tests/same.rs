@@ -298,6 +298,30 @@ fn at_risk_is_the_same_under_a_root() {
     s.press("6").sees("among the rest of the plan");
 }
 
+/// By as many people as the config says, in the list as in the chart.
+#[test]
+fn at_risk_is_for_as_many_as_there_are() {
+    let repo = plan();
+    let due = jiff::ZonedDateTime::now()
+        .date()
+        .checked_add(jiff::Span::new().days(16))
+        .unwrap();
+    for n in 2..=4 {
+        repo.item(
+            &format!("T{n:05X}"),
+            &format!("title: Long\nkind: task\nstatus: todo\nestimate: {{total: 1w}}\ndue: {due}"),
+            "",
+        );
+    }
+    for (workers, some) in [("1", true), ("3", false), ("all", false)] {
+        repo.write(".plan/config.yml", &format!("gantt: {{workers: {workers}}}\n"));
+        let listed = repo.run(&["list", "--where", "is:at-risk"]).out;
+        assert_eq!(listed.contains("Long"), some, "{workers}: {listed}");
+        let mut s = Screen::at(&repo.plan(), None, None);
+        s.press("2").sees(&format!("Overdue or at risk ({})", u8::from(some)));
+    }
+}
+
 #[test]
 fn decisions_owed_are_in_one_order() {
     let repo = plan();

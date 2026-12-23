@@ -364,10 +364,10 @@ pub fn build(plan: &Plan, workers: Workers) -> Schedule {
     out
 }
 
-/// What can't be done by its due date if one person does the whole plan in order: what "at risk" means
-/// wherever it's said.
+/// What can't be done by its due date by as many people as the config says work at once, taking the plan in
+/// order: what "at risk" means wherever it's said.
 pub fn at_risk(plan: &Plan) -> HashSet<Row> {
-    build(plan, Workers::Limit(1)).at_risk
+    build(plan, plan.config.workers()).at_risk
 }
 
 /// The tree under `root` in sibling order: the order the outline shows, top to bottom. A dropped item is

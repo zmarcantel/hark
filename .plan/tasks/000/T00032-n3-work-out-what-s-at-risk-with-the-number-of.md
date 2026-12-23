@@ -2,9 +2,11 @@
 id: T00032
 title: Work out what's at risk with the number of workers that's set
 kind: task
-status: todo
+status: done
 parent: T00028
 labels: [core, bug]
+started: 2026-12-22
+finished: 2026-12-22
 ---
 
 # T00032: Work out what's at risk with the number of workers that's set

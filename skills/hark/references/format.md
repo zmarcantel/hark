@@ -331,7 +331,7 @@ due: 2027-02-26
 - **A due date is inherited downward.** An item's effective due date is the earliest of its own and every ancestor's.
 - **Scheduling counts working days only,** Monday to Friday. A due date on a weekend counts as the Friday before it.
   Holidays are not modelled.
-- **An item is at risk** when a schedule puts its finish after its effective due date, and **overdue** when it is open
+- **An item is at risk** when a schedule for as many people as `gantt.workers` says (one, unless it's set) puts its finish after its effective due date, and **overdue** when it is open
   and its effective due date has passed. Views show both in a warning style.
 
 A date may be quoted or not, and has to be in that form.
