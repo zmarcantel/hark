@@ -2,7 +2,7 @@
  Whole plan   1-8 views, / search, ctrl+p commands, ? keys
  1 For me   2 Now   3 Outline   4 Browse   5 Stack   6 Gantt   7 Decisions   8 Coverage
 ───────────────────────────────────────────────────────────────━━━━━━━━━━━──────────────────────────
- ○ T00005  Which ink?  holds up 1  @ben
+ ○ T00005  Which ink?  holds up 2  @ben
  ● T0000A  How loud?
 
 

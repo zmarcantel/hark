@@ -11,9 +11,9 @@
  ○ T00007  Read it…  early: T00001 is first  …
 
  Waiting on a decision (1)
- ○ T00005  Which ink?  holds up 1  decision
+ ○ T00005  Which ink?  holds up 2  decision
 
- Overdue or at risk (3)
+ Overdue or at risk (3)  for 1 worker
  ◐ T00003  Write it down  overdue 2026-12-15
  ○ T00004  Check what was written  blocked
  ◐ T00001  Record  due 2026-12-18
@@ -34,7 +34,7 @@ ffffffffffffffffffffffffffffffffffffffffffffff
 fmmmmmmmmmmmmmmmmmmmmmmmmmffffffffffffffffffff
 fffffffffffffffffffffffppppppppppffqqqqqqqqfff
 ffffffffffffffffffffffffffffffffffffffffffffff
-fmmmmmmmmmmmmmmmmmmmmmmfffffffffffffffffffffff
+fmmmmmmmmmmmmmmmmmmmmmmffoooooooooooofffffffff
 frrrrrrrrrrrrrrrrrrrrrrrffssssssssssssssssssff
 ffffffffffffffffffffffffffffffffffftttttttffff
 frrrrrrrrrrrrrrrrffoooooooooooooofffffffffffff

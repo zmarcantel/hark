@@ -20,7 +20,7 @@ use hark_core::{
     history::{Branch, Mention, shown::Shown},
     plan::report::Report,
     plan::schedule::Schedule,
-    plan::{Plan, Row},
+    plan::{Begun, Plan, Row},
 };
 
 /// What's on its way. One of each is worked on at a time.
@@ -64,6 +64,7 @@ pub enum Found {
     Risk {
         at_risk: HashSet<Row>,
         stale: BTreeSet<ItemId>,
+        begun: Begun,
     },
     Steps(Vec<Vec<Row>>),
     Schedule {

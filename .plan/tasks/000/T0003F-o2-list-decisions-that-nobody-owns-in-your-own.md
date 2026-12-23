@@ -2,10 +2,11 @@
 id: T0003F
 title: List decisions that nobody owns in your own standup
 kind: task
-status: todo
+status: done
 parent: T00028
 labels: [bug, core]
 impact: M
+finished: 2026-12-23
 ---
 
 # T0003F: List decisions that nobody owns in your own standup

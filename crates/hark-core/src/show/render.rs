@@ -193,6 +193,11 @@ pub fn turn(ready: &Ready<'_>) -> Vec<Line> {
     early.into_iter().chain(unlocks).collect()
 }
 
+/// That work on an item is on branches, and the plan here doesn't have it yet.
+pub fn started_on(branches: &[String]) -> Line {
+    Line::dim(format!("started on {}", text::join(branches, ", ")))
+}
+
 /// `line`, but for some badges.
 pub fn line_without(plan: &Plan, item: &Item, indent: &str, skip: &[Badge]) -> Line {
     let mut out = Line::plain(indent).join(head(item));

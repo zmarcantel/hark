@@ -7,4 +7,4 @@ exit 0
     ○ T00007  Read it aloud  ‹36›ready‹0›  ‹2›1w/1w‹0›  ‹2›early: T00001 is first‹0›  ‹2›in T00006 Play‹0›
 
 ‹1›Waiting on a decision‹0› (1)
-    ○ T00005  Which ink?  ‹35›decision‹0›  ‹1;31›overdue 2026-12-18 from T00001‹0›  ‹34›@ben‹0›  ‹33›holds up 1 item‹0›  ‹2›in T00001 Record‹0›
+    ○ T00005  Which ink?  ‹35›decision‹0›  ‹1;31›overdue 2026-12-18 from T00001‹0›  ‹34›@ben‹0›  ‹33›holds up 2 items‹0›  ‹2›in T00001 Record‹0›

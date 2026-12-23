@@ -2,10 +2,11 @@
 id: T00040
 title: Show work begun on a teammate's branch as under way
 kind: task
-status: todo
+status: done
 parent: T00028
 labels: [bug, core, tui]
 impact: M
+finished: 2026-12-23
 ---
 
 # T00040: Show work begun on a teammate's branch as under way

@@ -277,7 +277,7 @@ impl Hook<'_> {
     /// Make the changes in the plan's files, all or none, and amend the commit with them: whether that
     /// worked, or None if there was nothing to change.
     fn put_in_commit(
-        &self,
+        &mut self,
         plan: &Plan,
         wanted: &[(&Item, Status)],
         by: Option<Handle>,
@@ -299,6 +299,9 @@ impl Hook<'_> {
             return Ok(None);
         }
         change.apply(plan, held)?;
+        if let Some(hint) = &change.hint {
+            self.say(Tone::Note, hint);
+        }
         // `--only`: anything else staged, as `git commit FILE` leaves it, stays staged. A signed commit
         // is signed again.
         let signed = ask(&["cat-file", "commit", "HEAD"])?

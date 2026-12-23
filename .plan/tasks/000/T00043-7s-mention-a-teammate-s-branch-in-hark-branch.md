@@ -2,10 +2,11 @@
 id: T00043
 title: Mention a teammate's branch in `hark branch`
 kind: task
-status: todo
+status: done
 parent: T00028
 labels: [feature, cli]
 impact: S
+finished: 2026-12-23
 ---
 
 # T00043: Mention a teammate's branch in `hark branch`

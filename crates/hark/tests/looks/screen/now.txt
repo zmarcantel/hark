@@ -10,9 +10,9 @@
  ○ T00007  Read it aloud  early: T00001 is first  ready  1w/1w
 
  Waiting on a decision (1)
- ○ T00005  Which ink?  holds up 1  decision  @ben
+ ○ T00005  Which ink?  holds up 2  decision  @ben
 
- Overdue or at risk (3)
+ Overdue or at risk (3)  for 1 worker
  ◐ T00003  Write it down  1d4h/3d  overdue 2026-12-15  @ana  ink paper
  ○ T00004  Check what was written  blocked by T00003, T00005  1d/1d  @ana @ben  ink
  ◐ T00001  Record  2d4h/1w1d · 1 decision  due 2026-12-18  @ana
@@ -39,7 +39,7 @@ ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 fpppppppppppppppppppppppppffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 fffffffffffffffffffffffrrrrrrrrrrffssssssssffttttfffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-fppppppppppppppppppppppfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+fppppppppppppppppppppppffggggggggggggfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 fuuuuuuuuuuuuuuuuuuuuuuuffgggggggffvvvvvvvvvvvvvvvvvvffttttffgggggggggffffffffffffffffffffffffffffff
 fffffffffffffffffffffffffffffffffffwwwwwwwwwwwwwwwwwwwwwwwwwffgggggfftttttttttffgggfffffffffffffffff
 fuuuuuuuuuuuuuuuuffggggggggggggggggggggggffggggggggggggggffttttfffffffffffffffffffffffffffffffffffff

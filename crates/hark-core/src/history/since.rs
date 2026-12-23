@@ -461,7 +461,7 @@ fn summary(body: &str) -> String {
 // -- the report -----------------------------------------------------------------------------------
 
 /// What changed from `start` to `end`. With `who`, only the items that involve that person (owner,
-/// assignee, watcher or mentioned, as of `end`), and of the commits that touch no item, only theirs.
+/// assignee, watcher or mentioned, as of `end`) and the decisions that nobody had and they settled, and of the commits that touch no item, only theirs.
 pub fn since(plan: &Plan, start: &str, end: &str, tags: Option<&str>, who: Option<&str>) -> Result<ChangesSince> {
     report(plan, start, end, tags, who, false)
 }
@@ -569,10 +569,18 @@ fn report(
         let Some((item, there)) = new.map(|i| (i, &after)).or(old.map(|i| (i, &before))) else {
             continue;
         };
-        if who.is_some_and(|who| !item.involves(who)) {
+        let by = touched.get(&id).map(Vec::as_slice).unwrap_or_default();
+        // A decision needn't be anyone's to be settled, and then it's told of by who did.
+        let settled = |who: &str| {
+            change == Happened::Finished
+                && item.name("kind") == Some("decision")
+                && item.name("owner").is_none()
+                && item.list("assignees").is_empty()
+                && by.iter().any(|c| c.who.as_deref() == Some(who))
+        };
+        if who.is_some_and(|who| !item.involves(who) && !settled(who)) {
             continue;
         }
-        let by = touched.get(&id).map(Vec::as_slice).unwrap_or_default();
         let assignees = item.list("assignees");
         let mut credits: Vec<String> = Vec::new();
         for handle in by

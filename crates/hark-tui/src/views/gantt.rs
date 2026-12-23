@@ -22,7 +22,6 @@ use hark_core::{
     plan::{Item, Plan, Row},
     show::render,
     show::style::{Line, Style},
-    text,
 };
 
 const LABEL: usize = 48;
@@ -196,10 +195,7 @@ impl View for Gantt {
         let Some(schedule) = &self.schedule else {
             return;
         };
-        let workers = match state.workers() {
-            Workers::All => "as many workers as the work allows".to_owned(),
-            Workers::Limit(n) => text::count(n, "worker"),
-        };
+        let workers = state.workers();
         let finish = if schedule.bars.is_empty() {
             schedule.today
         } else {

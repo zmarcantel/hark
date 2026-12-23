@@ -16,9 +16,9 @@ use crate::{
 use hark_core::{
     format::item::{Handle, ItemId, Role},
     history::questions,
-    plan::Item,
     plan::schedule,
-    show::render::{self, Beside},
+    plan::{Begun, Item},
+    show::render::{self, Badge, Beside},
     show::style::{Line, Style},
     text,
 };
@@ -69,6 +69,8 @@ pub struct Now {
     turns: HashMap<ItemId, Vec<Line>>,
     overdue: Vec<ItemId>,
     stale: BTreeSet<ItemId>,
+    /// As of the last look at git.
+    begun: Begun,
 }
 
 impl Default for Now {
@@ -85,16 +87,17 @@ impl Default for Now {
             turns: HashMap::new(),
             overdue: Vec::new(),
             stale: BTreeSet::new(),
+            begun: Begun::new(),
         }
     }
 }
 
-impl View for Now {
-    fn refresh(&mut self, state: &mut State) {
+impl Now {
+    fn fill(&mut self, state: &State) {
         let plan = state.plan().clone();
         let had = self.sections.chosen().cloned();
         let me = state.me().ok();
-        let lists = plan.work_lists(me.as_deref());
+        let lists = plan.work_lists(me.as_deref(), &self.begun);
         let shown = |items: Vec<&Item>| ids(items.into_iter().filter(|i| state.is_shown(i)));
         self.holds = lists.decisions.iter().map(|(i, n)| (i.id.clone(), *n)).collect();
         self.turns = lists
@@ -118,27 +121,39 @@ impl View for Now {
         }
         had.iter().for_each(|had| self.sections.follow(had));
         self.sections.settle();
+    }
+}
+
+impl View for Now {
+    fn refresh(&mut self, state: &mut State) {
+        self.fill(state);
         // What needs the schedule and git arrives later, and is added to what's on screen.
         let started = !self.sections.keys_of(STARTED).is_empty();
         state.spawn(Work::Risk, move |plan| {
-            let (at_risk, stale) = rayon::join(
+            let (at_risk, (begun, stale)) = rayon::join(
                 || schedule::at_risk(plan),
                 || {
-                    if started {
+                    let begun = plan.begun_on_branches();
+                    let stale = if started || !begun.is_empty() {
                         questions::stale(plan)
                     } else {
                         BTreeSet::new()
-                    }
+                    };
+                    (begun, stale)
                 },
             );
-            Found::Risk { at_risk, stale }
+            Found::Risk { at_risk, stale, begun }
         });
     }
 
     fn arrived(&mut self, state: &mut State, found: &Found) {
-        let Found::Risk { at_risk, stale } = found else {
+        let Found::Risk { at_risk, stale, begun } = found else {
             return;
         };
+        if self.begun != *begun {
+            self.begun.clone_from(begun);
+            self.fill(state);
+        }
         let overdue: HashSet<&ItemId> = self.overdue.iter().collect();
         let risky = state
             .plan()
@@ -154,9 +169,12 @@ impl View for Now {
         let plan = &state.plan();
         let turning = state.spinner(Work::Risk);
         if let Some(dates) = self.sections.parts.get_mut(DATES) {
-            dates.note = turning.map_or_else(Line::default, |s| Line::busy(s, "working out what's at risk"));
+            dates.note = turning.map_or_else(
+                || Line::dim(format!("for {}", plan.config.workers())),
+                |s| Line::busy(s, "working out what's at risk"),
+            );
         }
-        let (stale, holds) = (&self.stale, &self.holds);
+        let (stale, holds, begun) = (&self.stale, &self.holds, &self.begun);
         self.sections.draw(canvas, area, 0, true, |section, id, width| {
             let Some(item) = plan.get(id) else {
                 return Line::default();
@@ -165,6 +183,9 @@ impl View for Now {
             if section == STARTED && stale.contains(id) {
                 marks.push(Line::styled(Style::WRONG, "stale"));
             }
+            let on = begun.get(id).filter(|_| section == STARTED);
+            // Its name is on the item's page: there's no room here for that and for who has it.
+            marks.extend(on.map(|_| Line::dim("branch")));
             if section == READY {
                 marks.extend(self.turns.get(id).into_iter().flatten().cloned());
             }
@@ -183,7 +204,8 @@ impl View for Now {
                     marks,
                     side: Some(side.join(inside(plan, item))),
                     plain: true,
-                    ..Beside::default()
+                    // The plan here has it as ready.
+                    skip: if on.is_some() { &[Badge::State] } else { &[] },
                 },
             )
         });

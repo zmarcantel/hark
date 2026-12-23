@@ -9,7 +9,7 @@ use hark_core::{
     config::Env,
     format::parse,
     plan::{
-        Plan,
+        Begun, Plan,
         query::Query,
         search::{In, Words},
     },
@@ -99,7 +99,7 @@ fn plans(c: &mut Criterion) -> Result<(), Box<dyn Error>> {
             b.iter(|| black_box(load(dir.path(), &env).full_report()))
         });
         group.bench_function("next", |b| {
-            b.iter(|| black_box(plan.work_lists(Some("ana")).ready.len()))
+            b.iter(|| black_box(plan.work_lists(Some("ana"), &Begun::new()).ready.len()))
         });
         let query: Query = "label:net is:open -is:blocked".parse()?;
         group.bench_function("query", |b| {

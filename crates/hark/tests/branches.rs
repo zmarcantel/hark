@@ -40,6 +40,39 @@ fn a_branch_starts_from_an_id_however_its_typed() {
     );
 }
 
+/// Two people would otherwise have a branch each for one item, and not know.
+#[test]
+fn a_branch_someone_has_for_the_item_is_mentioned() {
+    let repo = repo();
+    let hub = tempfile::tempdir().unwrap();
+    repo.git(&["init", "-q", "--bare", hub.path().to_str().unwrap()]);
+    repo.git(&["remote", "add", "origin", hub.path().to_str().unwrap()]);
+    repo.git(&["switch", "-q", "-c", "ben/T00001-editor"]);
+    repo.commit("Half of it");
+    repo.git(&["push", "-q", "origin", "HEAD"]);
+    repo.git(&["switch", "-q", "main"]);
+    repo.git(&["branch", "-q", "-D", "ben/T00001-editor"]);
+    let did = repo.run(&["branch", "T1"]).fine();
+    let said = format!("{}{}", did.out, did.err);
+    assert!(
+        said.contains("origin/ben/T00001-editor is for T00001 too (1 ahead")
+            && said.contains("git switch ben/T00001-editor"),
+        "{said}"
+    );
+    let did = repo.run(&["branch", "T2"]).fine();
+    assert!(!format!("{}{}", did.out, did.err).contains("too ("), "{did:?}");
+
+    // Your own, pushed from another clone, is gone on with, not begun again.
+    let name = repo.git(&["branch", "--show-current"]).out.trim().to_owned();
+    repo.commit("Begin");
+    let begun = repo.git(&["rev-parse", "HEAD"]).out;
+    repo.git(&["push", "-q", "origin", "HEAD"]);
+    repo.git(&["switch", "-q", "main"]);
+    repo.git(&["branch", "-q", "-D", &name]);
+    repo.run(&["branch", "T2"]).fine();
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]).out, begun);
+}
+
 #[test]
 fn three_ways_a_branch_is_for_an_item() {
     let repo = repo();

@@ -431,3 +431,19 @@ fn a_decision_holds_up_as_many_everywhere() {
     s.press("2").sees("holds up 3");
     s.press("7").sees("holds up 3");
 }
+
+/// A milestone can't be done while a decision under it is open, whether or not anything requires that.
+#[test]
+fn a_decision_holds_up_the_milestone_its_under() {
+    let repo = Repo::new();
+    repo.item("T00001", "title: M\nkind: milestone\nstatus: todo", "");
+    repo.item(
+        "T00002",
+        "title: Which?\nkind: decision\nstatus: todo\nparent: T00001",
+        "",
+    );
+    let said = repo.run(&["next"]).fine().out;
+    assert!(said.contains("Which?  decision  holds up 1 item"), "{said}");
+    repo.item("T00002", "title: Which?\nkind: decision\nstatus: todo", "");
+    assert!(!repo.run(&["next"]).fine().out.contains("holds up"));
+}

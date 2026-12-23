@@ -568,6 +568,15 @@ pub enum Workers {
     All,
 }
 
+impl fmt::Display for Workers {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Workers::Limit(n) => f.write_str(&text::count(*n, "worker")),
+            Workers::All => f.write_str("as many workers as the work allows"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
     values: BTreeMap<Setting, (Value, Source)>,

@@ -95,6 +95,13 @@ pub(crate) fn set_statuses(
         }
         given.insert(item.id.clone(), answer.trim());
     }
+    let state = |r: &Item| {
+        if r.is_decision() && r.is_open() {
+            "undecided".to_owned()
+        } else {
+            r.status.to_string()
+        }
+    };
     for (item, _) in going.iter().filter(|(_, s)| *s == Status::Done) {
         let id = || item.id.clone();
         // A decision is made before the work under it.
@@ -108,13 +115,6 @@ pub(crate) fn set_statuses(
             return Err(EditError::OpenBelow { id: id(), under });
         }
         let waiting = plan.blockers(item).into_iter().filter(|r| !finishing(r));
-        let state = |r: &Item| {
-            if r.is_decision() && r.is_open() {
-                "undecided".to_owned()
-            } else {
-                r.status.to_string()
-            }
-        };
         let waiting: Vec<String> = waiting.map(|r| format!("{} ({})", r.id, state(r))).collect();
         if !waiting.is_empty() {
             return Err(EditError::Waiting { id: id(), waiting });
@@ -128,12 +128,24 @@ pub(crate) fn set_statuses(
     if !unanswered.is_empty() {
         return Err(EditError::Unanswered(unanswered));
     }
-    together(
+    let mut change = together(
         going
             .iter()
             .map(|(i, s)| status_change(plan, i, *s, given.get(&i.id).copied(), on, taken))
             .collect::<Result<_>>()?,
-    )
+    )?;
+    // It may well be begun early, but by someone who knows.
+    let early = going
+        .iter()
+        .filter(|(i, s)| *s == Status::InProgress && i.status == Status::Todo)
+        .filter_map(|(item, _)| {
+            let waiting = plan.blockers(item).into_iter().filter(|r| !finishing(r));
+            let waiting: Vec<String> = waiting.map(|r| format!("{} ({})", r.id, state(r))).collect();
+            (!waiting.is_empty()).then(|| format!("{} still waits for {}", item.id, text::join(&waiting, ", ")))
+        });
+    let hints: Vec<String> = change.hint.take().into_iter().chain(early).collect();
+    change.hint = (!hints.is_empty()).then(|| text::join(&hints, "\n"));
+    Ok(change)
 }
 
 pub(crate) fn has_outcome(plan: &Plan, decision: &Item) -> bool {

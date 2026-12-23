@@ -127,3 +127,23 @@ fn a_commit_that_starts_an_item_gives_it_to_its_author() {
     assert_eq!(has(&repo, 3), "[ana]");
     assert_eq!(repo.git(&["status", "--porcelain"]).out, "");
 }
+
+/// It can be begun early, but whoever does should know.
+#[test]
+fn starting_what_waits_says_for_what() {
+    let repo = plan();
+    repo.run(&["require", "T1", "--on", "T2,T4"]).fine();
+    repo.run(&["status", "done", "T4"]).fine();
+    repo.commit("Wait");
+    let waits = "T00001 still waits for T00002 (todo)";
+    let did = repo.run(&["status", "in-progress", "T1"]).fine();
+    assert!(did.out.contains(waits) && !did.out.contains("T00004"), "{did:?}");
+    // It's no news once it's begun, or of one that waits for nothing.
+    for id in ["T1", "T3"] {
+        let did = repo.run(&["status", "in-progress", id]).fine();
+        assert!(!did.out.contains("still waits"), "{did:?}");
+    }
+    repo.git(&["checkout", "-q", "."]);
+    let did = repo.run(&["branch", "T1"]).fine();
+    assert!(did.out.contains(waits), "{did:?}");
+}

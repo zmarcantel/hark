@@ -899,7 +899,7 @@ fn a_decision_groups_what_is_under_it() {
     repo.run(&["check"]).fine();
     // Work that requires the decision waits for it, and it holds that up.
     refused(&repo, &["status", "done", "T4"], "T00003");
-    assert!(repo.run(&["next"]).fine().out.contains("holds up 1 item"));
+    assert!(repo.run(&["next"]).fine().out.contains("holds up 2 items"));
     // Neither what its milestone requires nor what's under it keeps it from being settled.
     repo.run(&["status", "done", "T3", "--answer", "T3=Yes"]).fine();
     let told = repo.run(&["check"]).fine();

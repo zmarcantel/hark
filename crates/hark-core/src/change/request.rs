@@ -372,7 +372,8 @@ fn status(
             _ => ops::Taken::AsItIs,
         };
         let mut change = ops::set_statuses(plan, &wanted, &[], on, &taken)?;
-        change.hint = change.hint.or(hint);
+        let hints: Vec<String> = hint.into_iter().chain(change.hint).collect();
+        change.hint = (!hints.is_empty()).then(|| text::join(&hints, "\n"));
         return Ok(change);
     }
     let said = answers

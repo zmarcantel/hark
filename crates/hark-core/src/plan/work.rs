@@ -8,7 +8,10 @@ use std::{
 use jiff::civil::Date;
 
 use super::{Item, Plan, Row, schedule::At};
-use crate::format::item::{Impact, Role, Status};
+use crate::format::item::{Impact, ItemId, Role, Status};
+
+/// Items that are todo in the plan here, and have been begun on branches that aren't merged, with those branches.
+pub type Begun = BTreeMap<ItemId, Vec<String>>;
 
 /// What to look at now, each in order of urgency: yours first, then the soonest due, an item's own
 /// date or an ancestor's, then plan order. What's ready is by `Turn`. Decisions are by how much each holds up
@@ -73,7 +76,30 @@ fn rank(item: &Item, me: Option<&str>) -> u8 {
 }
 
 impl Plan {
-    pub fn work_lists(&self, me: Option<&str>) -> WorkLists<'_> {
+    /// The plan here hears of work on a branch only once that's merged, and until then would have it begun again.
+    /// Reads git.
+    pub fn begun_on_branches(&self) -> Begun {
+        let mut out = Begun::new();
+        let working = self
+            .branches()
+            .into_iter()
+            .flat_map(|b| &b.all)
+            .filter(|b| b.is_under_way());
+        for branch in working {
+            for id in branch.items.keys().filter(|i| !branch.mentioned.contains(*i)) {
+                if self
+                    .get(id)
+                    .is_some_and(|i| i.status == Status::Todo && !i.is_milestone())
+                {
+                    out.entry(id.clone()).or_default().push(branch.name.clone());
+                }
+            }
+        }
+        out
+    }
+
+    /// `begun`: what branches have begun, which is in progress and not ready. A decision is still owed.
+    pub fn work_lists(&self, me: Option<&str>, begun: &Begun) -> WorkLists<'_> {
         let above = self.dues();
         let due = |i: &Item| above.get(&i.row).copied().flatten();
         let ranks = self.ranks();
@@ -89,8 +115,14 @@ impl Plan {
             .collect();
         decisions.sort_by_key(|(d, holds)| (rank(d, me), Reverse(*holds)));
         WorkLists {
-            started: chosen(&|i| i.status == Status::InProgress && !i.is_milestone()),
-            ready: self.ready(me),
+            started: chosen(&|i| {
+                i.status == Status::InProgress && !i.is_milestone() || begun.contains_key(&i.id) && !i.is_decision()
+            }),
+            ready: {
+                let mut ready = self.ready(me);
+                ready.retain(|r| !begun.contains_key(&r.item.id));
+                ready
+            },
             decisions,
             overdue: chosen(&|i| i.is_open() && due(i).is_some_and(|d| d < self.today)),
         }
@@ -174,7 +206,14 @@ impl Plan {
 
     /// How many items wait for this one, directly or further along.
     pub fn held_up_by(&self, item: &Item) -> usize {
-        self.waiting_for(item).len()
+        let waiting = self.waiting_for(item);
+        // A milestone can't be done with a decision open under it, though it doesn't require it.
+        let above = self
+            .ancestors(item)
+            .into_iter()
+            .find(|a| a.is_milestone())
+            .filter(|m| item.is_decision() && m.is_open() && !waiting.iter().any(|w| w.row == m.row));
+        waiting.len() + usize::from(above.is_some())
     }
 
     /// The items that involve someone, each under the first role that applies, in plan order. Open items

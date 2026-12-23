@@ -29,7 +29,7 @@ pub use bodies::Bodies;
 pub use check::{normal, relative};
 pub use listing::Overlay;
 pub(crate) use listing::{Files, TaskFile};
-pub use work::{Involving, WorkLists};
+pub use work::{Begun, Involving, WorkLists};
 
 use crate::{
     NAME,

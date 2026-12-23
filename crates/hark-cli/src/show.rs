@@ -24,7 +24,9 @@ use hark_core::{
     plan::search::{In, Words},
     plan::{Item, Plan, Row},
     show::export,
-    show::render::{self, dates, id_ranges, line, mention_line, named, people_line, turn},
+    show::render::{
+        self, Badge, dates, id_ranges, line, line_without, mention_line, named, people_line, started_on, turn,
+    },
     show::style::{Line, Style},
     text,
 };
@@ -446,7 +448,8 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
     let who = args.who.as_deref().map(|w| ops::person(&plan, w)).transpose()?;
     // Your work first, when hark knows who you are: what's assigned to you, then what you own.
     let me = plan.people.as_ref().and_then(|_| plan.me().ok());
-    let mut lists = plan.work_lists(who.as_ref().or(me.as_ref()).map(Handle::as_str));
+    let begun = plan.begun_on_branches();
+    let mut lists = plan.work_lists(who.as_ref().or(me.as_ref()).map(Handle::as_str), &begun);
     if who.is_some() || args.query.is_some() || args.label.is_some() {
         let query = read_query(&plan, args.query.as_deref())?;
         let wanted = matching(&plan, &query, args.label.as_deref(), |i| {
@@ -477,6 +480,13 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
             holds_up: usize,
         }
         #[derive(Serialize)]
+        struct Started<'p> {
+            #[serde(flatten)]
+            item: export::ItemData<'p>,
+            /// The branches it was begun on, if it's still todo here.
+            started_on: &'p [String],
+        }
+        #[derive(Serialize)]
         struct Startable<'p> {
             #[serde(flatten)]
             item: export::ItemData<'p>,
@@ -493,7 +503,7 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
         struct Next<'p> {
             #[serde(rename = "for")]
             who: Option<&'p Handle>,
-            in_progress: Vec<export::ItemData<'p>>,
+            in_progress: Vec<Started<'p>>,
             ready: Vec<Startable<'p>>,
             decisions: Vec<Owed<'p>>,
             counts: Counts,
@@ -503,7 +513,15 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
             &args.fields,
             &Next {
                 who: who.as_ref(),
-                in_progress: lists.started.iter().take(cap).map(|i| export::item(&plan, i)).collect(),
+                in_progress: lists
+                    .started
+                    .iter()
+                    .take(cap)
+                    .map(|i| Started {
+                        item: export::item(&plan, i),
+                        started_on: begun.get(&i.id).map(Vec::as_slice).unwrap_or_default(),
+                    })
+                    .collect(),
                 ready: lists
                     .ready
                     .iter()
@@ -548,8 +566,14 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
         c.out
             .line(Line::styled(Style::BOLD, "In progress").and(format!(" ({})", lists.started.len())))?;
         for item in lists.started.iter().take(cap) {
-            c.out
-                .line(line(&plan, item, "    ").join(yours(item)).join(inside(&plan, item)))?;
+            let row = match begun.get(&item.id) {
+                // The plan here has it as ready, which isn't to be said of it.
+                Some(on) => line_without(&plan, item, "    ", &[Badge::State])
+                    .and("  ")
+                    .join(started_on(on)),
+                None => line(&plan, item, "    "),
+            };
+            c.out.line(row.join(yours(item)).join(inside(&plan, item)))?;
         }
         more(c, lists.started.len())?;
         c.out.blank()?;

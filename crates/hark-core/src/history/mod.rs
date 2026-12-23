@@ -246,6 +246,11 @@ impl Branch {
         self.when.to_zoned_datetime(zone.clone()).date().to_string()
     }
 
+    /// Whether it has work that main doesn't.
+    pub fn is_under_way(&self) -> bool {
+        !self.merged && self.ahead > 0
+    }
+
     /// How it stands, in a few words: `3 ahead, 2026-12-17`, or `merged, ...`.
     pub fn state(&self, zone: &TimeZone) -> String {
         let state = match (self.merged, self.ahead) {

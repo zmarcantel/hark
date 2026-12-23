@@ -9,6 +9,9 @@
 )]
 
 mod common;
+#[path = "common/screen.rs"]
+#[allow(dead_code)] // each test needs some of it
+mod screen;
 
 use std::process::Command;
 
@@ -531,6 +534,55 @@ fn a_standup_tells_of_work_on_branches() {
     assert_eq!(ids(&anas["in_progress"]), ["T00002", "T00006"]);
     let text = repo.run(&["standup", "--for", "ana"]).fine().out;
     assert!(text.contains("Anyones  started on T00006-anyones"), "{text}");
+    // What's next says the same of it.
+    let next = json(&repo, &["next"]);
+    assert_eq!(ids(&next["ready"]), ["T00004", "T00005"]);
+    assert_eq!(ids(&next["in_progress"]), ["T00002", "T00003", "T00006"]);
+    assert_eq!(next["in_progress"][2]["started_on"], json!(["T00006-anyones"]));
+    let text = repo.run(&["next"]).fine().out;
+    assert!(
+        text.contains("Anyones  started on T00006-anyones") && !text.contains("Anyones  ready"),
+        "{text}"
+    );
+    let mut s = screen::Screen::of(&repo.path(".plan"));
+    s.press("2").sees("Anyones  branch").misses("Anyones  ready");
+    // Which one is on its own page.
+    s.press(":").say("T6").press("enter").sees("T00006-anyones");
+}
+
+/// A decision that nobody has is owed by whoever could settle it, and told of by who did.
+#[test]
+fn a_standup_has_the_decisions_that_nobody_owns() {
+    let repo = Repo::with_git();
+    repo.write(".plan/people.yml", PEOPLE);
+    item(&repo, 1, "title: Bens\nkind: decision\nstatus: todo\nowner: ben");
+    item(&repo, 2, "title: Anas\nkind: decision\nstatus: todo\nowner: ana");
+    for n in 3..=9 {
+        item(&repo, n, "title: Free\nkind: decision\nstatus: todo");
+    }
+    repo.item(
+        "T00010",
+        "title: Waits\nkind: task\nstatus: todo\nrequires: [T00009]",
+        "\n## Links\n\n- Requires: [T00009](T00009-x.md)\n",
+    );
+    commit(&repo, "ana", 9, "Plan");
+    let anas = json(&repo, &["standup", "--for", "ana"]);
+    let owed = "T00002 T00009 T00003 T00004 T00005 T00006 T00007 T00008";
+    assert_eq!(ids(&anas["decisions"]).join(" "), owed, "hers, then what holds up most");
+    let text = repo.run(&["standup", "--for", "ana"]).fine().out;
+    assert!(
+        text.contains("T00009  Free  decision  no owner  holds up 1 item") && text.contains("and 2 more"),
+        "{text}"
+    );
+    assert_eq!(text.matches("no owner").count(), 5, "{text}");
+    let text = repo.run(&["standup", "--for", "ana", "--all"]).fine().out;
+    assert_eq!(text.matches("no owner").count(), 7, "{text}");
+
+    repo.run(&["status", "done", "T3", "--answer", "T3=Yes"]).fine();
+    commit(&repo, "ana", 1, "Settle it");
+    let settled =
+        |who: &str| ids(&json(&repo, &["standup", "--for", who, "--since", "5d"])["changed"]["changes"]).join(" ");
+    assert_eq!((settled("ana").as_str(), settled("ben").as_str()), ("T00003", ""));
 }
 
 #[test]
@@ -566,6 +618,7 @@ fn a_standup_says_whether_dates_will_be_met() {
         "overdue 2020-01-08  likely done",
         "at risk: likely done",
         "on track: likely done",
+        "Due (likely dates are for 1 worker)",
     ] {
         assert!(text.contains(said), "{said}: {text}");
     }

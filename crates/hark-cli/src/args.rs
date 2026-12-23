@@ -583,6 +583,8 @@ pub struct StandupArgs {
 
 /// How many of each in a standup: a person reads it aloud.
 pub const STANDUP_SHOWN: usize = 10;
+/// Of decisions that nobody has, in one person's standup.
+pub const UNOWNED_SHOWN: usize = 5;
 
 #[derive(Debug, Args)]
 pub struct MineArgs {

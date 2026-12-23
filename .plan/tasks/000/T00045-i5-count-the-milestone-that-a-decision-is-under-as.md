@@ -2,10 +2,11 @@
 id: T00045
 title: Count the milestone that a decision is under as held up by it
 kind: task
-status: todo
+status: done
 parent: T00028
 labels: [bug, core]
 impact: S
+finished: 2026-12-23
 ---
 
 # T00045: Count the milestone that a decision is under as held up by it

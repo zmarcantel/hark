@@ -2,10 +2,11 @@
 id: T00044
 title: Say what a started item is still waiting for
 kind: task
-status: todo
+status: done
 parent: T00028
 labels: [feature, cli, tui]
 impact: S
+finished: 2026-12-23
 ---
 
 # T00044: Say what a started item is still waiting for

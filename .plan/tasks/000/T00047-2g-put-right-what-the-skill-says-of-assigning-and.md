@@ -2,10 +2,11 @@
 id: T00047
 title: Put right what the skill says of assigning and settling
 kind: task
-status: todo
+status: done
 parent: T00028
 labels: [docs, skill]
 impact: S
+finished: 2026-12-23
 ---
 
 # T00047: Put right what the skill says of assigning and settling

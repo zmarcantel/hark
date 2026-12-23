@@ -7,7 +7,10 @@ use std::{
 
 use super::{
     CliError, Context, Outcome, Result,
-    args::{Format, GraphArgs, GraphFormat, HookAction, LIST_SHOWN, ReviewArgs, STANDUP_SHOWN, SinceArgs, StandupArgs},
+    args::{
+        Format, GraphArgs, GraphFormat, HookAction, LIST_SHOWN, ReviewArgs, STANDUP_SHOWN, SinceArgs, StandupArgs,
+        UNOWNED_SHOWN,
+    },
     item_named,
     show::{after, holds_up, matching, read_query},
 };
@@ -23,7 +26,7 @@ use hark_core::{
     hooks::{self, Event, Marks, Tone, Verdict},
     plan::Item,
     show::graph::{CROWDED, Choice, Direction, Graph, Options, Shade, Theme},
-    show::render::{Badge, line, line_without, turn},
+    show::render::{Badge, line, line_without, started_on, turn},
     show::style::{Line, Style},
     storage::files,
     text,
@@ -80,7 +83,7 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
         c.out
             .dim(format!("The team's, because {why}. --for HANDLE gives one person's."))?;
     }
-    let more = |c: &mut Context, all: usize| -> Result<()> {
+    let more = |c: &mut Context, all: usize, cap: usize| -> Result<()> {
         if all > cap {
             c.out.dim(format!(
                 "    and {} more: {NAME} standup --all, -n N for more, or narrow it with --where",
@@ -111,7 +114,7 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
                     .join(by),
                 )?;
             }
-            more(c, report.changes.len())?;
+            more(c, report.changes.len(), cap)?;
             if !report.other.is_empty() {
                 c.out
                     .dim(format!("    and {}", text::count(report.other.len(), "other commit")))?;
@@ -125,9 +128,7 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
             Line::default()
         };
         match s.branches.get(&item.id) {
-            Some(on) if item.status == Status::Todo => stale
-                .and("  ")
-                .with(Style::DIM, format!("started on {}", on.join(", "))),
+            Some(on) if item.status == Status::Todo => stale.and("  ").join(started_on(on)),
             Some(on) => stale.and("  ").with(Style::DIM, format!("on {}", on.join(", "))),
             None => stale,
         }
@@ -157,9 +158,19 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
         "Decisions owed",
         s.decisions
             .iter()
-            .map(|(i, n)| line(&plan, i, "    ").join(holds_up(*n)))
+            .map(|(i, n)| {
+                let free = i.owner.is_none() && i.assignees.is_empty();
+                let free = if free { Line::dim("  no owner") } else { Line::default() };
+                line(&plan, i, "    ").join(free).join(holds_up(*n))
+            })
             .collect(),
     ));
+    // A large team has many that nobody has: those that hold up most, unless more are asked for.
+    let decisions_cap = if who.is_some() && args.cap.count.is_none() && !args.cap.all {
+        cap.min(s.decisions.len() - s.nobodys + UNOWNED_SHOWN)
+    } else {
+        cap
+    };
     let met = |p: &Promise<'_>| match p.done_by {
         // The line itself says so.
         Some(day) if plan.is_overdue(p.item) => Line::plain("  ").with(Style::DIM, format!("likely done {day}")),
@@ -182,13 +193,23 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
         .map(|r| line(&plan, r.item, "    ").join(after(turn(r))));
     sections.push(("Up next", up_next.collect()));
     for (heading, rows) in sections {
-        c.out.heading(heading, "")?;
+        let rest = if heading == "Due" {
+            format!(" (likely dates are for {})", plan.config.workers())
+        } else {
+            String::new()
+        };
+        c.out.heading(heading, rest)?;
         if rows.is_empty() {
             c.out.dim("    nothing")?;
         }
         let all = rows.len();
+        let cap = if heading == "Decisions owed" {
+            decisions_cap
+        } else {
+            cap
+        };
         rows.into_iter().take(cap).try_for_each(|r| c.out.line(r))?;
-        more(c, all)?;
+        more(c, all, cap)?;
     }
     Ok(Outcome::Fine)
 }

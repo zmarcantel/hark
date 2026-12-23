@@ -15,12 +15,16 @@
 //! since someone started it, maybe them, and Up next work nobody is assigned to, since that is what anyone
 //! might pick up. Due is what holds work of theirs.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    cmp::Reverse,
+    collections::{BTreeMap, BTreeSet},
+};
 
 use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::{
+    config::Workers,
     format::item::{Handle, ItemId, Kind, Status},
     format::units::{WorkWeek, days_after, days_between},
     history::questions,
@@ -51,7 +55,10 @@ pub struct Standup<'p> {
     /// Open, but its branch has merged.
     pub merged: Vec<(&'p Item, &'p str)>,
     pub blocked: Vec<(&'p Item, Vec<&'p Item>)>,
+    /// Yours in plan order, then those that nobody has, by how much each holds up.
     pub decisions: Vec<(&'p Item, usize)>,
+    /// How many of them, at the end, are there only because nobody has them.
+    pub nobodys: usize,
     /// The soonest first.
     pub due: Vec<Promise<'p>>,
     pub up_next: Vec<Ready<'p>>,
@@ -104,17 +111,9 @@ impl<'p> Standup<'p> {
         let start = start.map_or_else(|| default_start(&plan.week, plan.today), str::to_owned);
         let mine = |it: &Item| wanted(it) && who.is_none_or(|who| !it.involves(who).is_empty());
         // Work on a branch is under way, though the plan here hears of it only once that's merged.
-        let on_branches: BTreeSet<&ItemId> = plan
-            .branches()
-            .into_iter()
-            .flat_map(|b| &b.all)
-            .filter(|b| !b.merged && b.ahead > 0)
-            .flat_map(|b| b.items.keys().filter(|i| !b.mentioned.contains(*i)))
-            .collect();
-        let under_way = |i: &Item| {
-            !i.is_milestone()
-                && (i.status == Status::InProgress || i.status == Status::Todo && on_branches.contains(&i.id))
-        };
+        let on_branches = plan.begun_on_branches();
+        let under_way =
+            |i: &Item| !i.is_milestone() && (i.status == Status::InProgress || on_branches.contains_key(&i.id));
         let nobodys = |i: &Item| i.assignees.is_empty() && i.owner.is_none();
         let (mut in_progress, others): (Vec<&Item>, Vec<&Item>) = plan
             .in_order()
@@ -141,9 +140,16 @@ impl<'p> Standup<'p> {
             .filter(|(_, b)| !b.is_empty())
             .collect();
         blocked.sort_by_key(|(i, _)| i.assignees.is_empty());
-        let decisions = plan
+        // One that nobody has is owed by whoever could settle it.
+        let owed = plan
             .in_order()
-            .filter(|i| i.is_decision() && i.status == Status::Todo && mine(i));
+            .filter(|i| i.is_decision() && i.status == Status::Todo && wanted(i));
+        let (mut decisions, others): (Vec<_>, Vec<_>) =
+            owed.map(|i| (i, plan.held_up_by(i))).partition(|(i, _)| mine(i));
+        let mut others: Vec<_> = others.into_iter().filter(|(i, _)| nobodys(i)).collect();
+        others.sort_by_key(|(_, holds)| Reverse(*holds));
+        let unowned = others.len();
+        decisions.extend(others);
         let mut ready = plan.ready(who);
         ready.retain(|r| wanted(r.item) && !under_way(r.item));
         let up_next: Vec<Ready<'_>> = match who {
@@ -178,7 +184,8 @@ impl<'p> Standup<'p> {
                 .filter(|(i, _)| mine(i))
                 .collect(),
             blocked,
-            decisions: decisions.map(|i| (i, plan.held_up_by(i))).collect(),
+            decisions,
+            nobodys: unowned,
             due: promises(plan, &mine),
             up_next: up_next.into_iter().take(UP_NEXT).collect(),
         }
@@ -219,6 +226,10 @@ impl<'p> Standup<'p> {
             who: self.who.as_deref(),
             changed: self.changed.as_ref().ok(),
             changed_error: self.changed.as_ref().err().map(ToString::to_string),
+            workers: match self.plan.config.workers() {
+                Workers::Limit(n) => Some(n),
+                Workers::All => None,
+            },
             in_progress: self
                 .in_progress
                 .iter()
@@ -273,6 +284,8 @@ pub struct StandupData<'s> {
     who: Option<&'s str>,
     changed: Option<&'s ChangesSince>,
     changed_error: Option<String>,
+    /// How many people `done_by` counts on; null for as many as the work allows.
+    workers: Option<usize>,
     in_progress: Vec<Started<'s>>,
     merged_not_done: Vec<Merged<'s>>,
     blocked: Vec<Blocked<'s>>,

@@ -15,7 +15,7 @@ use crate::{
 use hark_core::{
     format::item::ItemId,
     format::parse::section_of,
-    plan::{Item, Row},
+    plan::{Begun, Item, Row},
     show::render::{self, Badge, Beside},
     show::style::Line,
 };
@@ -31,7 +31,7 @@ impl View for Decisions {
         let me = state.me().ok();
         let owed: HashMap<Row, usize> = state
             .plan()
-            .work_lists(me.as_deref())
+            .work_lists(me.as_deref(), &Begun::new())
             .decisions
             .iter()
             .enumerate()

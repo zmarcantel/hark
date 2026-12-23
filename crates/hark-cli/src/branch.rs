@@ -6,7 +6,7 @@ use super::{CliError, Context, Outcome, Result, args::BranchArgs};
 use hark_core::{
     NAME,
     change::ops,
-    change::request::{Assign, ItemChange, Items, Who},
+    change::request::{Assign, ItemChange, Items, Reply, Who},
     change::workspace::Workspace,
     config::Setting,
     format::item::{Role, Status},
@@ -54,6 +54,12 @@ fn succeeds(root: &Path, args: &[&str]) -> bool {
     git::succeeds(Some(root), args)
 }
 
+/// Whether just one remote has a branch of this name, as of the last fetch: of several, git can't tell which is meant.
+fn remote_has(plan: &Plan, name: &str) -> bool {
+    let pattern = format!("refs/remotes/*/{name}");
+    git::output(Some(&plan.root), &["for-each-ref", "--format=x", &pattern]).is_ok_and(|s| s.lines().count() == 1)
+}
+
 fn start(c: &mut Context, plan: &Plan, item: &Item, from: Option<&str>, claims: bool) -> Result<Outcome> {
     if !item.is_open() {
         return said(format!(
@@ -66,6 +72,29 @@ fn start(c: &mut Context, plan: &Plan, item: &Item, from: Option<&str>, claims: 
         &plan.root,
         &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{name}")],
     );
+    // Pushed from another clone: git makes one that follows it.
+    let is_pushed = !exists && from.is_none() && remote_has(plan, &name);
+    let others: Vec<String> = plan
+        .branches()
+        .into_iter()
+        .flat_map(|b| b.for_item(&item.id))
+        .filter(|b| b.is_under_way() && !b.mentioned.contains(&item.id))
+        .filter(|b| b.name != name && !(is_pushed && b.name.ends_with(&format!("/{name}"))))
+        .map(|b| {
+            let local = if b.remote {
+                b.name.split_once('/').map_or(b.name.as_str(), |(_, rest)| rest)
+            } else {
+                &b.name
+            };
+            let state = b.state(&plan.zone);
+            format!(
+                "{} is for {} too ({state}); to go on with it: git switch {}",
+                b.name,
+                item.id,
+                text::quoted(local)
+            )
+        })
+        .collect();
     let mut args = vec!["switch"];
     match (exists, from) {
         (true, Some(_)) => {
@@ -75,6 +104,7 @@ fn start(c: &mut Context, plan: &Plan, item: &Item, from: Option<&str>, claims: 
             ));
         }
         (true, None) => args.push(&name),
+        (false, None) if is_pushed => args.extend(["--guess", &name]),
         (false, from) => {
             args.extend(["--create", &name]);
             args.extend(from);
@@ -93,8 +123,9 @@ fn start(c: &mut Context, plan: &Plan, item: &Item, from: Option<&str>, claims: 
         "created and switched to "
     };
     c.out.line(Line::plain(how).with(Style::BOLD, &name))?;
+    others.iter().try_for_each(|o| c.out.note(o))?;
     // An existing branch was claimed when it was made.
-    if exists || !claims {
+    if exists || is_pushed || !claims {
         Ok(Outcome::Fine)
     } else {
         claim(c, plan, item)
@@ -117,6 +148,7 @@ fn claim(c: &mut Context, started_from: &Plan, item: &Item) -> Result<Outcome> {
     let (assignees, status) = (item.assignees.clone(), item.status);
     let me = plan.me();
     let mut done = Vec::new();
+    let mut waits = None;
     let clean = git::output(Some(&plan.root), &["status", "--porcelain", "--", &path]).is_ok_and(|s| s.is_empty());
     let failed = |why: String| CliError::Said(format!("the branch is ready, but {id} couldn't be claimed: {why}"));
     if let Some(me) = me.as_ref().ok().filter(|me| !assignees.contains(me)) {
@@ -143,7 +175,10 @@ fn claim(c: &mut Context, started_from: &Plan, item: &Item) -> Result<Outcome> {
             assign: Assign::AsItIs,
         }
         .to(Items::from(item));
-        space.apply(&request).map_err(|e| failed(e.to_string()))?;
+        let reply = space.apply(&request).map_err(|e| failed(e.to_string()))?;
+        if let Reply::Done(did) = reply {
+            waits = did.change.hint;
+        }
         done.push("in progress".to_owned());
     }
     if !done.is_empty() {
@@ -156,6 +191,9 @@ fn claim(c: &mut Context, started_from: &Plan, item: &Item) -> Result<Outcome> {
             "commit it with your first change"
         };
         c.out.text(format!("{id} is {}; {then}", done.join(" and ")))?;
+    }
+    if let Some(waits) = waits {
+        c.out.dim(waits)?;
     }
     if let Err(why) = me {
         c.out.dim(format!("not assigned to anyone: {why}"))?;
