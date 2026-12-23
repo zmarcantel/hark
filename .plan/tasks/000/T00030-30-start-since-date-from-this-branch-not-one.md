@@ -2,9 +2,11 @@
 id: T00030
 title: Start `--since DATE` from this branch, not one merged into it
 kind: task
-status: todo
+status: done
 parent: T00028
 labels: [cli, bug]
+started: 2026-12-22
+finished: 2026-12-22
 ---
 
 # T00030: Start `--since DATE` from this branch, not one merged into it

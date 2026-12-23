@@ -316,7 +316,14 @@ impl History for Git {
     fn last_before(&self, time: Timestamp) -> Result<Option<String>> {
         let found = ask(
             &self.root,
-            &["rev-list", "-1", &format!("--before={}", gitlog::for_git(time)), "HEAD"],
+            // Not one from a branch that was merged since: this one didn't have it yet.
+            &[
+                "rev-list",
+                "-1",
+                "--first-parent",
+                &format!("--before={}", gitlog::for_git(time)),
+                "HEAD",
+            ],
         )?;
         Ok(Some(found).filter(|f| !f.is_empty()))
     }

@@ -299,6 +299,19 @@ fn since_starts_from_a_tag_a_date_a_time_or_a_release() {
     }
 }
 
+/// The newest commit before a date may be on a branch that was only merged later.
+#[test]
+fn since_a_date_starts_on_this_branch() {
+    let repo = changed();
+    repo.git(&["switch", "-q", "-c", "side", "v1"]);
+    commit(&repo, "ben", 8, "Elsewhere");
+    repo.git(&["switch", "-q", "-"]);
+    repo.git(&["merge", "-q", "--no-edit", "side"]);
+    let start = json(&repo, &["since", &ago(7)])["start_rev"].clone();
+    let told = repo.git(&["log", "-1", "--format=%s", start.as_str().unwrap()]).out;
+    assert_eq!(told.trim(), "Do it");
+}
+
 /// Only archiving an item, or changing a link in it, isn't work on it.
 #[test]
 fn archiving_isnt_a_change() {
