@@ -135,15 +135,7 @@ impl Hook<'_> {
                 .collect();
             let new: Vec<Problem> = errors.into_iter().filter(|e| !before.contains(e)).collect();
             if !new.is_empty() {
-                const SHOWN: usize = 10;
-                let more = if new.len() > SHOWN {
-                    format!("\n  and {} more", new.len() - SHOWN)
-                } else {
-                    String::new()
-                };
-                return Err(HookError::Breaks(
-                    text::join(new.iter().take(SHOWN).map(|e| format!("  {e}")), "\n") + &more,
-                ));
+                return Err(HookError::Breaks(listed(&new)));
             }
         }
         let wanted = changes(plan, &wants)?;
@@ -404,9 +396,29 @@ impl Hook<'_> {
         Ok(())
     }
 
-    /// Before a push: whether what would go out has two items of one id that aren't there already.
+    /// The plan's errors in a commit that are in none of these.
+    pub(super) fn errors_added(&self, rev: &str, before: &[String]) -> Result<Vec<Problem>> {
+        let now = self.plan();
+        let errors = |rev: &str| -> Result<Vec<Problem>> {
+            let plan = self.plan_at(&now, rev)?;
+            Ok(plan.as_ref().unwrap_or(&now).full_report().errors())
+        };
+        let mut new = errors(rev)?;
+        for rev in before {
+            if new.is_empty() {
+                break;
+            }
+            let there: HashSet<Problem> = errors(rev)?.into_iter().collect();
+            new.retain(|e| !there.contains(e));
+        }
+        Ok(new)
+    }
+
+    /// Before a push: whether what would go out has two items of one id, or a plan that can't be read, that
+    /// isn't there already.
     pub(super) fn pre_push(&mut self, pushing: &str) -> Result<Verdict> {
         let mut doubled: BTreeSet<String> = BTreeSet::new();
+        let mut broken: Vec<Problem> = Vec::new();
         for line in pushing.lines() {
             let mut words = line.split(' ');
             let (_, Some(local), _, remote) = (
@@ -431,22 +443,35 @@ impl Hook<'_> {
             let found = pairs(local)?;
             // What the remote has already: the branch as it is there, or for a new branch, the commits it starts
             // from that are on a remote.
-            let there = if found.is_empty() {
-                BTreeSet::new()
-            } else if is_none(remote) {
+            let there: Vec<String> = if is_none(remote) {
                 let boundary = ask(&["rev-list", "--boundary", local, "--not", "--remotes"])?;
-                let mut there = BTreeSet::new();
-                for base in boundary.lines().filter_map(|l| l.strip_prefix('-')) {
-                    there.extend(pairs(base).unwrap_or_default());
-                }
-                there
+                boundary
+                    .lines()
+                    .filter_map(|l| l.strip_prefix('-'))
+                    .map(str::to_owned)
+                    .collect()
             } else {
-                pairs(remote).unwrap_or_default()
+                vec![remote.to_owned()]
             };
-            doubled.extend(found.difference(&there).cloned());
+            let had: BTreeSet<String> = there.iter().flat_map(|rev| pairs(rev).unwrap_or_default()).collect();
+            let new: BTreeSet<String> = found.difference(&had).cloned().collect();
+            if new.is_empty() {
+                let more = self.errors_added(local, &there)?;
+                broken.extend(more.into_iter().filter(|e| !broken.contains(e)).collect::<Vec<_>>());
+            }
+            doubled.extend(new);
         }
         if doubled.is_empty() {
-            return Ok(Verdict::Proceed);
+            if broken.is_empty() {
+                return Ok(Verdict::Proceed);
+            }
+            let what = "the plan can't be read in what you're pushing, and nothing was pushed";
+            self.say(Tone::Refused, format!("{what}:\n{}", listed(&broken)));
+            self.say(
+                Tone::Note,
+                format!("put it right and commit it, then push again; `{NAME} check` says when it is"),
+            );
+            return Ok(Verdict::Stop);
         }
         let all = text::join(doubled.iter().take(10).map(|d| format!("  {d}")), "\n");
         let what = "two items have one id in what you're pushing, and nothing was pushed";
@@ -622,4 +647,14 @@ fn template(plan: &Plan, char: &str) -> Vec<String> {
         }
     }
     lines
+}
+
+/// Problems for a message, a line each, and how many more there are.
+pub(super) fn listed(problems: &[Problem]) -> String {
+    const SHOWN: usize = 10;
+    let mut lines: Vec<String> = problems.iter().take(SHOWN).map(|e| format!("  {e}")).collect();
+    if problems.len() > SHOWN {
+        lines.push(format!("  and {} more", problems.len() - SHOWN));
+    }
+    lines.join("\n")
 }

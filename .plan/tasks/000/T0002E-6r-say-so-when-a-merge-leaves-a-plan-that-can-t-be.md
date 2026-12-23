@@ -2,9 +2,11 @@
 id: T0002E
 title: Say so when a merge leaves a plan that can't be read
 kind: task
-status: todo
+status: done
 parent: T00028
 labels: [git, bug]
+started: 2026-12-22
+finished: 2026-12-22
 ---
 
 # T0002E: Say so when a merge leaves a plan that can't be read

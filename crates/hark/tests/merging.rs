@@ -663,6 +663,46 @@ fn git_is_told_when_something_is_left_to_settle() {
     repo.run(&["list"]);
 }
 
+/// One finishes an item, and the other has it wait for one that's open: each is fine alone.
+#[test]
+fn a_merge_that_breaks_the_plan_says_so_and_isnt_pushed() {
+    let repo = Repo::with_git();
+    repo.task("T00001");
+    repo.task("T00002");
+    repo.commit("Plan");
+    repo.run(&["hooks", "install"]).fine();
+    let hub = tempfile::tempdir().unwrap();
+    repo.git(&["init", "-q", "--bare", hub.path().to_str().unwrap()]);
+    repo.git(&["remote", "add", "origin", hub.path().to_str().unwrap()]);
+    repo.git(&["push", "-q", "-u", "origin", "main"]);
+    repo.git(&["switch", "-q", "-c", "other"]);
+    repo.run(&["require", "T00001", "--on", "T00002"]).fine();
+    repo.commit("Wait");
+    repo.git(&["switch", "-q", "main"]);
+    repo.run(&["status", "done", "T00001"]).fine();
+    repo.commit("Finish");
+
+    let merged = tried(&repo, &["merge", "--no-edit", "other"]);
+    let said = format!("{}{}", merged.out, merged.err);
+    assert!(
+        said.contains("this merge breaks the plan") && said.contains("requires T00002"),
+        "{said}"
+    );
+    for to in ["main", "main:elsewhere"] {
+        let pushed = tried(&repo, &["push", "origin", to]);
+        assert_ne!(pushed.code, 0, "{to}");
+        assert!(
+            pushed.err.contains("nothing was pushed") && pushed.err.contains("requires T00002"),
+            "{}",
+            pushed.err
+        );
+    }
+
+    repo.run(&["unrequire", "T00001", "--on", "T00002"]).fine();
+    repo.commit("Put it right");
+    tried(&repo, &["push", "origin", "main"]).fine();
+}
+
 /// Never ours alone, said to be merged.
 #[test]
 fn without_the_program_git_merges_the_file_itself() {

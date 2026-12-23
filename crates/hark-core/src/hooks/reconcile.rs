@@ -16,7 +16,7 @@ use std::{
     path::Path,
 };
 
-use super::{Hook, HookError, Result, Tone, ask, ask_if, git_path, paths, read_text};
+use super::{Hook, HookError, Result, Tone, ask, ask_if, commit::listed, git_path, paths, read_text};
 use crate::{
     NAME,
     change::Change,
@@ -310,9 +310,35 @@ impl Hook<'_> {
         Ok(())
     }
 
-    /// After a merge or pull: make the merge commit again with any renumbering in it. After a squash, which
-    /// makes none, it's staged with the rest.
+    /// After a merge or pull: settle its ids, then tell of what it broke. Two changes that are each fine can be
+    /// wrong together, and git asks nobody before it makes the commit.
     pub(super) fn post_merge(&mut self, squash: bool) -> Result<()> {
+        self.settle_merge(squash)?;
+        // A squash is staged, and looked at when it's committed.
+        let is_merge = !squash && git::succeeds(None, &["rev-parse", "--verify", "--quiet", "HEAD^2"]);
+        if !is_merge || git_path("rebase-merge")?.is_dir() {
+            return Ok(());
+        }
+        let broken = self.errors_added("HEAD", &["HEAD^1".to_owned()])?;
+        if !broken.is_empty() {
+            self.say(
+                Tone::Warn,
+                format!(
+                    "this merge breaks the plan, though each side was fine:\n{}",
+                    listed(&broken)
+                ),
+            );
+            self.say(
+                Tone::Note,
+                format!("put it right and commit it before you push; `{NAME} check` says when it is"),
+            );
+        }
+        Ok(())
+    }
+
+    /// Make the merge commit again with any renumbering in it. After a squash, which
+    /// makes none, it's staged with the rest.
+    fn settle_merge(&mut self, squash: bool) -> Result<()> {
         if git_path("rebase-merge")?.is_dir() {
             return Ok(()); // a merge that a rebase makes again: it's looked at when that's done
         }

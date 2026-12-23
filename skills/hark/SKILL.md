@@ -209,6 +209,8 @@ They keep ids right when two branches each made the next one: after a merge, pul
 (main's, then one on a remote), the other gets the next, and every reference follows, inside the merge commit while it
 isn't pushed. If you see a renumbering left staged after a pull, tell the user; don't commit it yourself.
 
+If they say that a merge breaks the plan, put it right in a commit of its own: a push is refused until then.
+
 They have git merge items field by field, so two branches that change different things in one item don't conflict.
 Where git still marks a conflict in an item, settle only what's between the markers, then run `hark check`.
 
