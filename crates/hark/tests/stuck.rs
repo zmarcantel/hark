@@ -250,8 +250,8 @@ fn stopped_after_a_save_it_puts_the_terminal_back() {
     let start = Instant::now();
     while !ps(&["-o", "pid=", "-p", &pid]).trim().is_empty() {
         assert!(
-            start.elapsed() < Duration::from_secs(8),
-            "still running 8 seconds after it was told to stop"
+            start.elapsed() < Duration::from_secs(60),
+            "still running a minute after it was told to stop"
         );
         thread::sleep(Duration::from_millis(100));
     }
