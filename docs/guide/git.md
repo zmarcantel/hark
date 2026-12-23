@@ -47,7 +47,7 @@ Fixes: T00012
 | Trailer | What it does |
 | --- | --- |
 | `Fixes:` or `Closes:` | Marks the item done, in the same commit |
-| `Starts:` | Marks it in progress |
+| `Starts:` | Marks it in progress, and assigns it to the commit's author if nobody has it |
 | `Verified:` | Marks it done too, but says that earlier commits did the work, and it has now been seen to hold: a CI run passed, say. `Verified: T00009 79c137a` names the commit that was checked, and `hark show` lists both |
 | `Refs:` or `See:` | Only mentions it, so that `hark show` lists the commit |
 

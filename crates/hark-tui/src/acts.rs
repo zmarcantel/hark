@@ -6,7 +6,7 @@ use std::{cell::RefCell, rc::Rc};
 use super::{
     body::BodyEditor,
     dialogs::{Ask, Choose, Confirm, Pick},
-    forms::{ItemBox, LabelsForm, NewForm, PickItem},
+    forms::{ItemBox, LabelsForm, NewForm, PickItem, StatusForm, To},
     item::ItemScreen,
     state::{Outside, State, Want},
 };
@@ -48,7 +48,7 @@ fn on_item(state: &mut State, edit: Edit, plan: &Plan, item: &Item) {
         other => other,
     };
     match edit {
-        Edit::Status => status(state, plan, item),
+        Edit::Status => status(state, item),
         Edit::Body => BodyEditor::open(state, &item.id),
         Edit::InEditor => match ops::text_of(plan, item, &Part::File) {
             Ok(text) => state.wants.push(Want::Edit(Outside {
@@ -210,41 +210,26 @@ fn ask_to(
 
 // -- status ----------------------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum To {
-    Status(Status),
-    /// Done, with everything under it.
-    All,
-}
-
-fn status(state: &mut State, plan: &Plan, item: &Item) {
-    let settable = [Status::Todo, Status::InProgress, Status::Done];
-    let mut options: Vec<(To, String)> = settable.map(|s| (To::Status(s), s.word().to_owned())).into();
-    if !plan.open_children(item).is_empty() {
-        options.push((To::All, "done, with everything under it".to_owned()));
-    }
+fn status(state: &mut State, item: &Item) {
     let items = Items::from(item);
-    state.open(Pick::new(
-        format!("Status of {}", item.id),
-        options,
-        Some(&To::Status(item.status)),
-        move |state, to| {
-            let (status, cascade) = match to {
-                To::Status(status) => (status, false),
-                To::All => (Status::Done, true),
-            };
-            set_status(
-                state,
-                ItemChange::Status {
-                    status: (status.word().to_owned()).into(),
-                    cascade,
-                    answers: Vec::new(),
-                    on: None,
-                }
-                .to(items.clone()),
-            );
-        },
-    ));
+    let form = StatusForm::new(state, item, move |state, (to, assign)| {
+        let (status, cascade) = match to {
+            To::Status(status) => (status, false),
+            To::All => (Status::Done, true),
+        };
+        set_status(
+            state,
+            ItemChange::Status {
+                status: (status.word().to_owned()).into(),
+                cascade,
+                answers: Vec::new(),
+                on: None,
+                assign,
+            }
+            .to(items.clone()),
+        )
+    });
+    state.open(form);
 }
 
 /// Set a status, asking first for the answer to each decision that needs one. Nothing is written until

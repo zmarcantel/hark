@@ -16,8 +16,9 @@ use super::{
 };
 use hark_core::{
     change::ops::{NewItem, words},
+    change::request::Assign,
     config::LabelGroup,
-    format::item::{ItemId, Kind},
+    format::item::{ItemId, Kind, Status},
     people::{self, ME, Person, Username},
     plan::search::{In, Words},
     plan::{Item, Plan},
@@ -663,32 +664,35 @@ impl NewForm {
         }
     }
 
-    /// Who's being typed, shown faintly after it: right takes it. How much of what's typed it replaces, the
-    /// handle, and what's shown: the rest of the handle, or, found some other way, who and why.
     fn suggestion(&self, state: &State) -> Option<(usize, String, String)> {
         let At::Field(at @ (Field::Assignees | Field::Owner)) = self.at else {
             return None;
         };
-        let text = self.fields.get(at.row())?.text();
-        let word = text
-            .rsplit(|c: char| c.is_whitespace() || c == ',')
-            .next()
-            .filter(|w| !w.is_empty())?;
-        let start = word.to_lowercase();
-        let whole = |h: &str| h == start;
-        let people = people_like(state, &start);
-        let is_someone = whole(ME) || people.iter().any(|(h, _)| whole(h));
-        let mut found = std::iter::once((ME.to_owned(), String::new())).chain(people);
-        found.find_map(|(handle, hint)| {
-            let shown = match handle.strip_prefix(&start) {
-                Some("") => return None,
-                Some(rest) => rest.to_owned(),
-                None if is_someone || handle == ME => return None,
-                None => format!(" → {handle} ({hint})"),
-            };
-            Some((word.len(), handle, shown))
-        })
+        suggested(state, &self.fields.get(at.row())?.text())
     }
+}
+
+/// Who's being typed, shown faintly after it: right takes it. How much of what's typed it replaces, the
+/// handle, and what's shown: the rest of the handle, or, found some other way, who and why.
+fn suggested(state: &State, text: &str) -> Option<(usize, String, String)> {
+    let word = text
+        .rsplit(|c: char| c.is_whitespace() || c == ',')
+        .next()
+        .filter(|w| !w.is_empty())?;
+    let start = word.to_lowercase();
+    let whole = |h: &str| h == start;
+    let people = people_like(state, &start);
+    let is_someone = whole(ME) || people.iter().any(|(h, _)| whole(h));
+    let mut found = std::iter::once((ME.to_owned(), String::new())).chain(people);
+    found.find_map(|(handle, hint)| {
+        let shown = match handle.strip_prefix(&start) {
+            Some("") => return None,
+            Some(rest) => rest.to_owned(),
+            None if is_someone || handle == ME => return None,
+            None => format!(" → {handle} ({hint})"),
+        };
+        Some((word.len(), handle, shown))
+    })
 }
 
 impl Layer for NewForm {
@@ -1025,6 +1029,204 @@ impl Layer for LabelsForm {
     fn paste(&mut self, _: &mut State, text: &str) {
         if self.at.is_none() {
             self.other.insert(text);
+        }
+    }
+}
+
+// -- where an item stands --------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum To {
+    Status(Status),
+    /// Done, with everything under it.
+    All,
+}
+
+/// An item's status and, for one that's put in progress, who has it. Left alone, that's you, or whoever has it
+/// already, so enter is all it takes.
+pub struct StatusForm {
+    id: ItemId,
+    list: List<To>,
+    words: Vec<&'static str>,
+    /// Who has it; None where that's not to be asked.
+    who: Option<Typed>,
+    /// Who had it when it opened.
+    had: String,
+    /// Said where nobody is typed: who it goes to.
+    otherwise: &'static str,
+    in_who: bool,
+    leaving: Leaving,
+    accept: Taken<(To, Assign<'static>)>,
+}
+
+impl StatusForm {
+    pub fn new(
+        state: &State,
+        item: &Item,
+        accept: impl FnMut(&mut State, (To, Assign<'static>)) -> bool + 'static,
+    ) -> StatusForm {
+        let plan = state.plan();
+        let mut options = vec![
+            (To::Status(Status::Todo), "todo"),
+            (To::Status(Status::InProgress), "in-progress"),
+            (To::Status(Status::Done), "done"),
+        ];
+        if !plan.open_children(item).is_empty() {
+            options.push((To::All, "done, with everything under it"));
+        }
+        let (keys, words) = options.into_iter().unzip();
+        let mut list = List::of(keys);
+        list.choose(&To::Status(item.status));
+        let had = text::join(&item.assignees, " ");
+        // Nobody can have it where nobody is known of, and a milestone isn't worked on itself.
+        let asks = !item.is_milestone() && plan.people.as_ref().is_some_and(|p| !p.is_empty());
+        StatusForm {
+            id: item.id.clone(),
+            list,
+            words,
+            who: asks.then(|| Typed::line(&had)),
+            otherwise: match state.me() {
+                _ if !had.is_empty() || item.status == Status::InProgress => "nobody",
+                Ok(_) => "you",
+                Err(_) => "nobody: hark can't tell who you are",
+            },
+            had,
+            in_who: false,
+            leaving: Leaving::default(),
+            accept: Box::new(accept),
+        }
+    }
+
+    fn done(&mut self, state: &mut State) -> Step {
+        let Some(to) = self.list.chosen().copied() else {
+            return Step::Stay;
+        };
+        let assign = match self.who.as_ref().map(Typed::text) {
+            Some(typed) if typed.trim() != self.had => Assign::Only(typed.into()),
+            _ => Assign::Starter,
+        };
+        closes((self.accept)(state, (to, assign)))
+    }
+
+    /// Who has it is asked only of what's put in progress, so giving it to someone chooses that.
+    fn typed(&mut self) {
+        if self.unsaved() {
+            self.list.choose(&To::Status(Status::InProgress));
+        }
+    }
+}
+
+impl Layer for StatusForm {
+    fn typing(&self) -> bool {
+        self.in_who
+    }
+
+    fn unsaved(&self) -> bool {
+        self.who.as_ref().is_some_and(|w| w.text().trim() != self.had)
+    }
+
+    fn refresh(&mut self, _: &mut State, top: bool) -> Step {
+        closes(top && self.leaving.agreed())
+    }
+
+    fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>) {
+        let many = cells(self.words.len());
+        let below = if self.who.is_some() { 2 } else { 0 };
+        let area = canvas.dialog(64, many + below + 3, &format!("Status of {}", self.id));
+        let rows = Rect {
+            height: many.min(area.height),
+            ..area
+        };
+        let words = &self.words;
+        self.list.draw(canvas, rows, 0, !self.in_who, |n, _, _| {
+            Line::plain(format!(" {}", words.get(n).copied().unwrap_or_default()))
+        });
+        // While who has it is typed, the list has no cursor, and what's chosen is still to be seen.
+        let n = self.list.cursor();
+        if let Some(word) = words.get(n).filter(|_| self.in_who) {
+            let style = canvas.theme.chosen();
+            canvas.text(area.x + 1, area.y + cells(n), area.width, word, style);
+        }
+        let y = area.y + many + 1;
+        if let Some(who) = self.who.as_mut().filter(|_| y + 1 < area.bottom()) {
+            canvas.label(area.x, y, 13, "Assigned to", self.in_who);
+            let place = Rect {
+                x: area.x + 13,
+                y,
+                width: area.width.saturating_sub(13),
+                height: 1,
+            };
+            who.draw_line(canvas, place, 0, self.in_who, self.otherwise);
+            if let Some((_, _, rest)) = suggested(state, &who.text()).filter(|_| self.in_who) {
+                let at = place.x + 1 + cells(text::width(&who.text()));
+                let style = canvas.theme.faint();
+                canvas.text(at, y, place.right().saturating_sub(at), &rest, style);
+            }
+        }
+        canvas.keys(
+            area,
+            match (self.who.is_some(), self.in_who) {
+                (false, _) => "↑↓ choose · enter saves · escape cancels",
+                (_, false) => "↑↓ choose · tab who has it · enter saves · escape cancels",
+                (_, true) => "→ completes · tab goes back · enter saves · escape cancels",
+            },
+        );
+    }
+
+    fn key(&mut self, state: &mut State, key: Key) -> Step {
+        match key {
+            Key::ESCAPE if self.unsaved() => {
+                self.leaving
+                    .ask(state, "Close without saving?", "What you've typed will be lost.");
+            }
+            Key::ESCAPE => return Step::Close,
+            Key::ENTER | Key(Modifiers::CTRL, Code::Char('s')) => return self.done(state),
+            Key::TAB | Key::BACK_TAB => self.in_who = !self.in_who && self.who.is_some(),
+            Key::UP | Key::DOWN => {
+                self.in_who = false;
+                self.list.round(key == Key::DOWN);
+            }
+            Key::SPACE if !self.in_who => return self.done(state),
+            _ if !self.in_who => {
+                self.list.moved(key);
+            }
+            _ => {
+                if let Some(who) = &mut self.who {
+                    let all = who.text();
+                    let rest =
+                        suggested(state, &all).filter(|_| key == Key::RIGHT && who.before_cursor().len() == all.len());
+                    match rest {
+                        Some((typed, handle, _)) => who.complete(typed, &handle),
+                        None => {
+                            who.key(key);
+                        }
+                    }
+                }
+                self.typed();
+            }
+        }
+        Step::Stay
+    }
+
+    fn click(&mut self, state: &mut State, hit: &Hit) -> Step {
+        match hit {
+            Hit::Row { row, .. } => {
+                self.list.clicked(*row);
+                return self.done(state);
+            }
+            Hit::Text { column, .. } => {
+                self.in_who = true;
+                self.who.iter_mut().for_each(|w| w.pointed_at(0, *column));
+            }
+            _ => {}
+        }
+        Step::Stay
+    }
+
+    fn paste(&mut self, _: &mut State, text: &str) {
+        if self.in_who {
+            self.who.iter_mut().for_each(|w| w.insert(text));
+            self.typed();
         }
     }
 }

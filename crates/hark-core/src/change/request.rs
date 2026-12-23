@@ -47,16 +47,30 @@ impl From<&Item> for Items<'static> {
     }
 }
 
+/// Who has an item once it's in progress.
+#[derive(Debug, Clone, Default)]
+pub enum Assign<'a> {
+    /// Whoever is starting it, if nobody has it.
+    #[default]
+    Starter,
+    /// These, whoever had it.
+    Only(Input<'a>),
+    /// Whoever has it now, or nobody.
+    AsItIs,
+}
+
 /// What can be done to any number of items at once.
 #[derive(Debug, Clone)]
 pub enum ItemChange<'a> {
     /// `answers`: what was decided, for each decision being finished that needs it.
     /// `on`: the day it happened, if not today.
+    /// `assign`: who has what's put in progress.
     Status {
         status: Input<'a>,
         cascade: bool,
         answers: Vec<(String, String)>,
         on: Option<Input<'a>>,
+        assign: Assign<'a>,
     },
     Drop {
         reason: Input<'a>,
@@ -323,6 +337,7 @@ fn status(
     cascade: bool,
     answers: &[(String, String)],
     on: Option<&str>,
+    assign: &Assign<'_>,
 ) -> Worked<Change> {
     let status = Status::parse(typed.trim())
         .filter(|s| *s != Status::Dropped)
@@ -341,7 +356,24 @@ fn status(
             .into());
         }
         let wanted: Vec<(&Item, Status)> = items.iter().map(|i| (*i, status)).collect();
-        return Ok(ops::set_statuses(plan, &wanted, &[], on)?);
+        let starting = status == Status::InProgress && items.iter().any(|i| ops::is_free(i));
+        // Where nobody is in people.yml, nobody can have it, and that's no news.
+        let has_people = plan.people.as_ref().is_some_and(|p| !p.is_empty());
+        let mut hint = None;
+        let taken = match assign {
+            Assign::Only(who) => ops::Taken::Only(ops::people_named(plan, &words(who))?),
+            Assign::Starter if starting && has_people => match plan.me() {
+                Ok(me) => ops::Taken::IfFree(me),
+                Err(why) => {
+                    hint = Some(format!("assigned to nobody: {why}"));
+                    ops::Taken::AsItIs
+                }
+            },
+            _ => ops::Taken::AsItIs,
+        };
+        let mut change = ops::set_statuses(plan, &wanted, &[], on, &taken)?;
+        change.hint = change.hint.or(hint);
+        return Ok(change);
     }
     let said = answers
         .iter()
@@ -391,7 +423,8 @@ fn each(plan: &Plan, items: &[&Item], change: &ItemChange<'_>) -> Worked<Change>
             cascade,
             answers,
             on,
-        } => status(plan, items, word, *cascade, answers, on.as_deref()),
+            assign,
+        } => status(plan, items, word, *cascade, answers, on.as_deref(), assign),
         ItemChange::Drop { reason } => to_each(&|i| ops::drop_item(plan, i, reason, items)),
         ItemChange::Duplicate { of } => Ok(ops::drop_duplicates(plan, items, ops::item(plan, of)?)?),
         ItemChange::Require { on } => {

@@ -19,7 +19,7 @@ use tempfile::TempDir;
 
 use crate::{
     change::ops::{NewItem, Part},
-    change::request::{ItemChange, Items, Reply, Request, Who},
+    change::request::{Assign, ItemChange, Items, Reply, Request, Who},
     change::workspace::{Loaded, Workspace},
     change::{ChangeError, FileChange},
     config::Env,
@@ -112,6 +112,7 @@ fn every_change_is_the_same_in_each() {
             cascade: false,
             answers: Vec::new(),
             on: None,
+            assign: Assign::Starter,
         }
         .to(item(id))
     };
@@ -337,6 +338,7 @@ fn changes_are_told() {
             cascade: false,
             answers: Vec::new(),
             on: None,
+            assign: Assign::Starter,
         }
         .to(item("T00003"));
         workspace(&storage).apply(&start).unwrap();

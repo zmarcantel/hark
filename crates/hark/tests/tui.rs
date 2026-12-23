@@ -1892,6 +1892,50 @@ fn assignees_are_chosen_with_completion() {
     assert_eq!(assignees(&s, "T00003"), ["meg"]);
 }
 
+/// Choosing a status and who has it is one form, in which enter is still all it takes.
+#[test]
+fn starting_an_item_says_who_has_it() {
+    let repo = people();
+    let mut s = open(&repo, "T00003");
+    s.press("s").sees("Assigned to").sees("you").press("down enter");
+    assert_eq!(assignees(&s, "T00003"), ["zach"]);
+    // It was one change, so one undo takes back both.
+    s.press("u");
+    assert!(assignees(&s, "T00003").is_empty(), "{}", s.text());
+    assert_eq!(s.app.plan().get("T00003").unwrap().status, Status::Todo);
+
+    // Giving it to someone is starting it, whichever status was chosen. One who's not known keeps it open.
+    s.press("s tab").say("nobody-here").press("enter").sees("Assigned to");
+    // And it's still to be seen which is chosen, now that the cursor is elsewhere.
+    assert_ne!(
+        style_of(&s, "in-progress ").fg,
+        style_of(&s, "done ").fg,
+        "{}",
+        s.text()
+    );
+    s.press("ctrl+u").say("an").press("right enter").misses("Assigned to");
+    assert_eq!(assignees(&s, "T00003"), ["ana"]);
+    assert_eq!(s.app.plan().get("T00003").unwrap().status, Status::InProgress);
+
+    // Whoever has it keeps it, and it can be handed on, or taken away.
+    s.press("s").sees("ana").press("up enter");
+    assert_eq!(assignees(&s, "T00003"), ["ana"]);
+    s.press("s tab ctrl+u").press("enter");
+    assert!(assignees(&s, "T00003").is_empty(), "{}", s.text());
+
+    // What's typed isn't lost to one escape.
+    s.press("s tab")
+        .say("meg")
+        .press("escape")
+        .sees("Close without saving?");
+    s.press("n").sees("Assigned to").press("escape y").misses("Assigned to");
+    assert!(assignees(&s, "T00003").is_empty());
+
+    // A milestone isn't worked on itself.
+    let mut s = open(&repo, "T00001");
+    s.press("s").sees("Status of T00001").misses("Assigned to");
+}
+
 /// Someone is found by any of their names elsewhere, which is said, wherever people are suggested. What's put in is
 /// their handle.
 #[test]

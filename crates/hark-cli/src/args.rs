@@ -66,6 +66,12 @@ pub enum EachCommand {
         /// The day it happened, if not today, as YYYY-MM-DD: when work started or finished
         #[arg(long, value_name = "DATE")]
         on: Option<String>,
+        /// in-progress: who is doing it, instead of you if nobody is yet; repeat or separate with commas
+        #[arg(long, value_name = "HANDLE", conflicts_with = "no_claim")]
+        assign: Vec<String>,
+        /// in-progress: don't assign it to you
+        #[arg(long)]
+        no_claim: bool,
     },
     /// Make items require others
     #[command(after_help = format!("For example: {}", example::REQUIRE))]

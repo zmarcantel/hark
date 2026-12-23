@@ -35,6 +35,21 @@ pub fn person(plan: &Plan, typed: &str) -> Result<Handle> {
     })
 }
 
+/// Those named, each once; or nobody.
+pub(crate) fn people_named(plan: &Plan, typed: &[String]) -> Result<Vec<Handle>> {
+    if typed.iter().all(|h| is_nobody(plan, h)) {
+        return Ok(Vec::new());
+    }
+    let mut out: Vec<Handle> = Vec::new();
+    for one in typed {
+        let who = person(plan, one)?;
+        if !out.contains(&who) {
+            out.push(who);
+        }
+    }
+    Ok(out)
+}
+
 /// `none`, as in a search: nobody, unless someone is called that.
 fn is_nobody(plan: &Plan, typed: &str) -> bool {
     let typed = typed.trim();

@@ -38,7 +38,7 @@ use crate::{
     change::{Change, ChangeError},
     config::{Config, Env},
     format::ids::Ids,
-    format::item::{ItemId, Status},
+    format::item::{Handle, ItemId, Status},
     format::place::Place,
     format::place::TASKS,
     git::{self, GitError},
@@ -395,11 +395,18 @@ fn changes<'p>(plan: &'p Plan, wants: &[Want]) -> Result<Vec<(&'p Item, Status)>
 
 /// The change that makes these, checked together, as the commit makes them: one may finish both an
 /// item and what it was waiting for. Writes nothing.
-fn work_out(plan: &Plan, wanted: &[(&Item, Status)]) -> Result<Change> {
+/// `by`: who made the commit, and so has what it starts, if nobody has.
+fn work_out(plan: &Plan, wanted: &[(&Item, Status)], by: Option<Handle>) -> Result<Change> {
     if wanted.is_empty() {
         return Ok(Change::default());
     }
-    let change = ops::set_statuses(plan, wanted, &[], None)?;
+    let change = ops::set_statuses(
+        plan,
+        wanted,
+        &[],
+        None,
+        &by.map_or(ops::Taken::AsItIs, ops::Taken::IfFree),
+    )?;
     change.check(plan)?;
     Ok(change)
 }

@@ -9,7 +9,7 @@ use std::{fs, sync::Arc, time::Duration};
 use common::Repo;
 use hark_core::{
     change::ops::NewItem,
-    change::request::{ItemChange, Items, Question, Reply, Request},
+    change::request::{Assign, ItemChange, Items, Question, Reply, Request},
     change::workspace::{Loaded, Workspace},
     config::Env,
     format::item::Status,
@@ -30,6 +30,7 @@ fn status(id: &str, status: Status) -> Request<'static> {
         cascade: false,
         answers: Vec::new(),
         on: None,
+        assign: Assign::Starter,
     }
     .to(named(id))
 }

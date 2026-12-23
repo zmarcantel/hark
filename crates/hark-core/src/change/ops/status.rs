@@ -5,6 +5,33 @@ use super::*;
 /// The outcomes of decisions.
 pub(crate) type Answers<'a> = [(&'a Item, &'a str)];
 
+/// Who has an item once it's started. A milestone isn't worked on itself, so nobody is given one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Taken {
+    /// Whoever has it now.
+    AsItIs,
+    /// This one, if nobody has it: who started it.
+    IfFree(Handle),
+    Only(Vec<Handle>),
+}
+
+impl Taken {
+    /// Who is to have it, if that's to change.
+    fn of(&self, item: &Item) -> Option<Vec<String>> {
+        let now: Vec<String> = match self {
+            Taken::IfFree(who) if is_free(item) => vec![who.to_string()],
+            Taken::Only(all) if !item.is_milestone() => all.iter().map(ToString::to_string).collect(),
+            _ => return None,
+        };
+        (!now.iter().eq(item.assignees.iter().map(|h| h.as_str()))).then_some(now)
+    }
+}
+
+/// Whether starting an item would give it to whoever does.
+pub(crate) fn is_free(item: &Item) -> bool {
+    item.status != Status::InProgress && item.assignees.is_empty() && !item.is_milestone()
+}
+
 /// Mark items done; with `cascade`, everything unfinished under them too. Refused as `Unanswered` for
 /// any decision among them that still needs an outcome and has none in `answers`.
 /// `on`: when it happened.
@@ -27,17 +54,19 @@ pub(crate) fn finish(
         }
         going.push((item, Status::Done));
     }
-    set_statuses(plan, &going, answers, on)
+    set_statuses(plan, &going, answers, on, &Taken::AsItIs)
 }
 
 /// Give items these statuses, together: what matters is how the plan stands afterwards, so one may be
 /// finished along with what it was waiting for. `on`: when it happened, if someone says; otherwise it's
-/// today. What starts or finishes is recorded as of then, and what already had is put right.
+/// today. What starts or finishes is recorded as of then, and what already had is put right. `taken`: who has
+/// what's put in progress.
 pub(crate) fn set_statuses(
     plan: &Plan,
     wanted: &[(&Item, Status)],
     answers: &Answers<'_>,
     on: Option<Date>,
+    taken: &Taken,
 ) -> Result<Change> {
     if let Some(day) = on.filter(|day| *day > plan.today) {
         return Err(EditError::Later(day));
@@ -102,7 +131,7 @@ pub(crate) fn set_statuses(
     together(
         going
             .iter()
-            .map(|(i, s)| status_change(plan, i, *s, given.get(&i.id).copied(), on))
+            .map(|(i, s)| status_change(plan, i, *s, given.get(&i.id).copied(), on, taken))
             .collect::<Result<_>>()?,
     )
 }
@@ -121,7 +150,14 @@ pub fn question(plan: &Plan, decision: &Item) -> String {
     if text.starts_with("TODO:") { String::new() } else { text }
 }
 
-fn status_change(plan: &Plan, item: &Item, status: Status, answer: Option<&str>, on: Option<Date>) -> Result<Change> {
+fn status_change(
+    plan: &Plan,
+    item: &Item,
+    status: Status,
+    answer: Option<&str>,
+    on: Option<Date>,
+    taken: &Taken,
+) -> Result<Change> {
     let day = on.unwrap_or(plan.today);
     // Said again, with a day: it's the day that was wrong.
     let redated = item.status == status && on.is_some();
@@ -149,11 +185,25 @@ fn status_change(plan: &Plan, item: &Item, status: Status, answer: Option<&str>,
     if let Some(answer) = answer {
         doc.set_section("Outcome", answer, true)?;
     }
-    let did = match status {
+    let mut did = match status {
         Status::InProgress if redated => format!("started {day}"),
         Status::Done if redated => format!("finished {day}"),
         _ => format!("status {} → {status}", item.status),
     };
+    if let Some(who) = taken.of(item).filter(|_| status == Status::InProgress) {
+        let named = if who.is_empty() {
+            "nobody".to_owned()
+        } else {
+            who.join(", ")
+        };
+        let who_now = format!("assigned to {named}");
+        did = if item.status == status && !redated {
+            who_now
+        } else {
+            format!("{did}, {who_now}")
+        };
+        doc.set(Entry::Assignees(who));
+    }
     Ok(Change::from_docs([doc], format!("{}: {did}", item.id)))
 }
 

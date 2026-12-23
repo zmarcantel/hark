@@ -221,6 +221,11 @@ impl People {
         self.0.iter().find(|p| p.handle == handle)
     }
 
+    pub(crate) fn with_email(&self, email: &str) -> Option<Handle> {
+        let found = self.0.iter().find(|p| p.has_email(email));
+        found.map(|p| Handle::from(p.handle.as_str()))
+    }
+
     pub fn contains(&self, handle: &str) -> bool {
         self.get(handle).is_some()
     }
@@ -512,11 +517,7 @@ pub(crate) fn whoami(
             .ok_or(Unknown::Configured(me));
     }
     let email = history.me().email.ok_or(Unknown::NoEmail)?;
-    people
-        .iter()
-        .find(|p| p.has_email(&email))
-        .map(|p| Handle::from(p.handle.as_str()))
-        .ok_or(Unknown::Email(email))
+    people.with_email(&email).ok_or(Unknown::Email(email))
 }
 
 // -- editing people.yml ---------------------------------------------------------------------------

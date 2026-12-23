@@ -17,7 +17,7 @@ use hark_core::{
     change::Change,
     change::init::yes,
     change::ops::{self, EditError, NewEstimate, NewItem, Part, words},
-    change::request::{Done, ItemChange, Items, Question, Reply, Request, Who},
+    change::request::{Assign, Done, ItemChange, Items, Question, Reply, Request, Who},
     change::workspace::Workspace,
     editor::{self, Written},
     format::ids::looks_like_id,
@@ -363,12 +363,21 @@ fn ask_answers(c: &mut Context, plan: &Plan, decisions: &[ItemId]) -> Result<Opt
 fn change<'c>(command: &'c EachCommand, given: &mut Given<'_>) -> Result<ItemChange<'c>> {
     Ok(match command {
         EachCommand::Status {
-            cascade, answer, on, ..
+            cascade,
+            answer,
+            on,
+            assign,
+            no_claim,
+            ..
         } => {
             let status = given.value("a status")?;
             if (*cascade || !answer.is_empty()) && Status::parse(&status).is_some_and(|s| s != Status::Done) {
                 let option = if *cascade { "--cascade" } else { "--answer" };
                 return refuse(format!("{option} is for finishing items: {NAME} status done"));
+            }
+            if (*no_claim || !assign.is_empty()) && Status::parse(&status).is_some_and(|s| s != Status::InProgress) {
+                let option = if *no_claim { "--no-claim" } else { "--assign" };
+                return refuse(format!("{option} is for starting items: {NAME} status in-progress"));
             }
             let mut answers = Vec::new();
             for one in answer {
@@ -384,6 +393,13 @@ fn change<'c>(command: &'c EachCommand, given: &mut Given<'_>) -> Result<ItemCha
                 cascade: *cascade,
                 answers,
                 on: on.as_deref().map(Into::into),
+                assign: if *no_claim {
+                    Assign::AsItIs
+                } else if assign.is_empty() {
+                    Assign::Starter
+                } else {
+                    Assign::Only(assign.join(" ").into())
+                },
             }
         }
         EachCommand::Require { on, .. } => ItemChange::Require {

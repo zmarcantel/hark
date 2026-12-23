@@ -13,11 +13,12 @@ use super::{
 use crate::{
     NAME,
     change::edit::Doc,
+    change::ops,
     change::renumber::Filed,
     config::{self, Config},
     format::front::Field,
     format::ids::Ids,
-    format::item::{ItemId, Status},
+    format::item::{Handle, ItemId, Status},
     format::parse,
     git,
     history::gitlog,
@@ -158,12 +159,12 @@ impl Hook<'_> {
                 return Err(HookError::Unstaged(names(&unstaged)));
             }
         }
-        work_out(plan, &wanted).map(drop)
+        work_out(plan, &wanted, None).map(drop)
     }
 
     /// Of these files, a line each, those with more changed since `rev`, or since they were staged if it's
-    /// empty, than where the item stands. `hark status` leaves that much unstaged, and a commit that finishes
-    /// the item says it too, so it goes along. Anything else is someone's edit, to be left out.
+    /// empty, than where the item stands and, if nobody had it, who has. `hark status` leaves that much unstaged,
+    /// and a commit that finishes the item says it too, so it goes along. Anything else is someone's edit, to be left out.
     fn not_just_status(&self, listed: &str, rev: &str) -> String {
         let is_status = |path: &&str| {
             let was = gitlog::read_objects(&[&format!("{rev}:{path}")], &self.top)
@@ -175,6 +176,10 @@ impl Hook<'_> {
             );
             for field in [Field::Status, Field::Started, Field::Finished].map(Field::name) {
                 was.put_lines(field, now.lines_of(field));
+            }
+            let who = Field::Assignees.name();
+            if was.lines_of(who).is_empty() {
+                was.put_lines(who, now.lines_of(who));
             }
             Some(was.front() == now.front() && was.body == now.body)
         };
@@ -236,13 +241,22 @@ impl Hook<'_> {
         let held = Disk::at(&self.root).hold(WAIT)?;
         let plan = self.plan();
         let wanted = changes(&plan, &wants)?;
-        let Some(amended) = self.put_in_commit(&plan, &wanted, &held)? else {
+        let by = self.author(&plan)?;
+        let Some(amended) = self.put_in_commit(&plan, &wanted, by.clone(), &held)? else {
             return Ok(());
         };
+        let starts = |item: &Item, to: Status| to == Status::InProgress && ops::is_free(item);
         let summary = text::join(
-            wanted.iter().map(|(item, status)| format!("{} {status}", item.id)),
+            wanted.iter().map(|(item, status)| match &by {
+                Some(who) if starts(item, *status) => format!("{} {status} and assigned to {who}", item.id),
+                _ => format!("{} {status}", item.id),
+            }),
             ", ",
         );
+        if by.is_none() && plan.people.is_some() && wanted.iter().any(|(i, to)| starts(i, *to)) {
+            let why = "assigned to nobody: no one in people.yml has the email of this commit's author";
+            self.say(Tone::Hint, why);
+        }
         if amended {
             self.say(Tone::Done, format!("{summary}; added to this commit"));
         } else {
@@ -254,9 +268,21 @@ impl Hook<'_> {
         Ok(())
     }
 
+    /// Whoever wrote the last commit, if people.yml has them: it may be another's, committed for them.
+    fn author(&self, plan: &Plan) -> Result<Option<Handle>> {
+        let email = ask(&["log", "-1", "--format=%ae"])?;
+        Ok(plan.people.as_ref().and_then(|p| p.with_email(email.trim())))
+    }
+
     /// Make the changes in the plan's files, all or none, and amend the commit with them: whether that
     /// worked, or None if there was nothing to change.
-    fn put_in_commit(&self, plan: &Plan, wanted: &[(&Item, Status)], held: &PlanLock) -> Result<Option<bool>> {
+    fn put_in_commit(
+        &self,
+        plan: &Plan,
+        wanted: &[(&Item, Status)],
+        by: Option<Handle>,
+        held: &PlanLock,
+    ) -> Result<Option<bool>> {
         if wanted.is_empty() {
             return Ok(None);
         }
@@ -268,7 +294,7 @@ impl Hook<'_> {
         if !changed.is_empty() {
             return Err(HookError::Uncommitted(names(&changed)));
         }
-        let change = work_out(plan, wanted)?;
+        let change = work_out(plan, wanted, by)?;
         if change.is_empty() {
             return Ok(None);
         }
@@ -350,7 +376,7 @@ impl Hook<'_> {
                 .map(|(item, status)| format!("{} is back to {status}", item.id)),
             "; ",
         );
-        match self.put_in_commit(&plan, &wanted, &held) {
+        match self.put_in_commit(&plan, &wanted, None, &held) {
             Ok(None) => {}
             Ok(Some(true)) => self.say(Tone::Done, format!("{each}: the commit no longer says otherwise")),
             Ok(Some(false)) => self.say(
@@ -527,7 +553,7 @@ impl Hook<'_> {
             .filter_map(|i| plan.get(i))
             .filter(|i| i.status == Status::Done);
         let still_done: Vec<(&Item, Status)> = still_done.map(|i| (i, Status::InProgress)).collect();
-        match self.put_in_commit(&plan, &still_done, held) {
+        match self.put_in_commit(&plan, &still_done, None, held) {
             Err(why) => {
                 let first = still_done.first().map(|(i, _)| i.id.as_str()).unwrap_or_default();
                 let how = format!("{NAME} status in-progress {first}");

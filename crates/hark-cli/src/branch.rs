@@ -6,7 +6,7 @@ use super::{CliError, Context, Outcome, Result, args::BranchArgs};
 use hark_core::{
     NAME,
     change::ops,
-    change::request::{ItemChange, Items, Who},
+    change::request::{Assign, ItemChange, Items, Who},
     change::workspace::Workspace,
     config::Setting,
     format::item::{Role, Status},
@@ -139,6 +139,8 @@ fn claim(c: &mut Context, started_from: &Plan, item: &Item) -> Result<Outcome> {
             cascade: false,
             answers: Vec::new(),
             on: None,
+            // Who has it was seen to above.
+            assign: Assign::AsItIs,
         }
         .to(Items::from(item));
         space.apply(&request).map_err(|e| failed(e.to_string()))?;

@@ -2,9 +2,11 @@
 id: T00038
 title: Assign an item to whoever starts it
 kind: task
-status: todo
+status: done
 parent: T00028
 labels: [feature]
+started: 2026-12-22
+finished: 2026-12-22
 ---
 
 # T00038: Assign an item to whoever starts it
