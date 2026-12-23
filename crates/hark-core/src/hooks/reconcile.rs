@@ -212,8 +212,10 @@ impl Hook<'_> {
         if by != "rebase" {
             return self.amended(before);
         }
+        let onto = ask(&["rev-parse", &format!("{first}^")])?;
         self.rebased(first, before, &olds, &news)?;
-        self.say_unfinished(&olds, &news)
+        self.say_unfinished(&olds, &news)?;
+        self.say_broken("rebase", &[onto, before.clone()])
     }
 
     /// The points of a branch before a rebase that tell what its commits meant: its end, and before that the
@@ -319,12 +321,17 @@ impl Hook<'_> {
         if !is_merge || git_path("rebase-merge")?.is_dir() {
             return Ok(());
         }
-        let broken = self.errors_added("HEAD", &["HEAD^1".to_owned()])?;
+        self.say_broken("merge", &["HEAD^1".to_owned()])
+    }
+
+    /// The errors that joining two sides made, which these didn't have.
+    fn say_broken(&mut self, what: &str, before: &[String]) -> Result<()> {
+        let broken = self.errors_added("HEAD", before)?;
         if !broken.is_empty() {
             self.say(
                 Tone::Warn,
                 format!(
-                    "this merge breaks the plan, though each side was fine:\n{}",
+                    "this {what} breaks the plan, though each side was fine:\n{}",
                     listed(&broken)
                 ),
             );

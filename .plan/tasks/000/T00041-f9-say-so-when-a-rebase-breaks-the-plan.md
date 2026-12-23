@@ -2,12 +2,13 @@
 id: T00041
 title: Say so when a rebase breaks the plan
 kind: task
-status: in-progress
+status: done
 parent: T00028
 labels: [bug, git]
 assignees: [zach]
 impact: S
 started: 2026-12-23
+finished: 2026-12-23
 ---
 
 # T00041: Say so when a rebase breaks the plan

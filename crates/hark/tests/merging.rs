@@ -703,6 +703,38 @@ fn a_merge_that_breaks_the_plan_says_so_and_isnt_pushed() {
     tried(&repo, &["push", "origin", "main"]).fine();
 }
 
+#[test]
+fn a_rebase_that_breaks_the_plan_says_so() {
+    let repo = Repo::with_git();
+    repo.task("T00001");
+    repo.task("T00002");
+    repo.commit("Plan");
+    repo.run(&["hooks", "install"]).fine();
+    repo.git(&["switch", "-q", "-c", "other"]);
+    repo.run(&["require", "T00001", "--on", "T00002"]).fine();
+    repo.commit("Wait");
+    repo.git(&["switch", "-q", "main"]);
+    repo.run(&["status", "done", "T00001"]).fine();
+    repo.commit("Finish");
+    let did = tried(&repo, &["rebase", "other"]).fine();
+    let said = format!("{}{}", did.out, did.err);
+    assert!(
+        said.contains("this rebase breaks the plan") && said.contains("requires T00002"),
+        "{said}"
+    );
+
+    // One that breaks nothing says nothing, though the plan was broken before it.
+    repo.git(&["switch", "-q", "-c", "more"]);
+    repo.write("a", "a");
+    repo.commit("More");
+    repo.git(&["switch", "-q", "main"]);
+    repo.write("b", "b");
+    repo.git(&["add", "b"]);
+    repo.git(&["commit", "-q", "--no-verify", "-m", "Main"]);
+    let did = tried(&repo, &["rebase", "more"]).fine();
+    assert!(!did.err.contains("breaks the plan"), "{did:?}");
+}
+
 /// Never ours alone, said to be merged.
 #[test]
 fn without_the_program_git_merges_the_file_itself() {
