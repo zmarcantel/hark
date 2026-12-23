@@ -546,7 +546,8 @@ const THEIRS: [(&str, &str); 2] = [("[a]", "[a, theirs]"), ("## Notes\n", "## No
 fn the_same_title_in_two_clones_is_two_items() {
     for how in ["merge", "rebase", "without hooks"] {
         let repo = Repo::with_git();
-        repo.write(".plan/config.yml", "id_prefix: T\n");
+        // As long as it can be: of the usual two letters, one run in 200 had both draw the same.
+        repo.write(".plan/config.yml", "id_prefix: T\nrandom_length: 8\n");
         repo.commit("Plan");
         if how != "without hooks" {
             repo.run(&["hooks", "install"]).fine();
