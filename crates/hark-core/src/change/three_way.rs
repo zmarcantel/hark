@@ -92,10 +92,28 @@ pub fn merge(base: &[u8], ours: &[u8], theirs: &[u8], marks: &Marks<'_>) -> Opti
         }
     }
 
-    // The same in all three, what follows from the fields is nobody's change to the body.
+    let conflicts: Vec<(String, Vec<String>)> = conflicts
+        .into_iter()
+        .map(|f| {
+            let marked = marks.around(ours.lines_of(&f), theirs.lines_of(&f));
+            (f, marked)
+        })
+        .collect();
+
+    // The same in all three, what follows from the fields is nobody's change to the body. Two titles are left
+    // to settle in the heading too, and only there: compared with the text, it could take in what's under it.
     let names = [Field::Id, Field::Title].map(Field::name);
     let differ = |f: &&str| ours.get(f) != theirs.get(f) || ours.get(f) != base.get(f);
-    if names.iter().any(differ) && !conflicts.iter().any(|f| names.contains(&f.as_str())) {
+    let mut headings = None;
+    if names.iter().any(differ) {
+        if conflicts.iter().any(|(f, _)| names.contains(&f.as_str())) {
+            let heading = |doc: &Doc| {
+                let mut doc = doc.clone();
+                doc.sync_heading();
+                doc.heading().map(str::to_owned).into_iter().collect()
+            };
+            headings = Some(marks.around(heading(&ours), heading(&theirs)));
+        }
         for doc in [&mut base, &mut ours, &mut theirs] {
             names.iter().for_each(|f| doc.put_lines(f, out.lines_of(f)));
             doc.sync_heading();
@@ -127,13 +145,16 @@ pub fn merge(base: &[u8], ours: &[u8], theirs: &[u8], marks: &Marks<'_>) -> Opti
 
     let MergedText { text: body, clean } = merge_text(&base.body, &ours.body, &theirs.body, marks);
     out.body = body;
-    // Each goes in before those that are already there, so that none lands between another's markers.
-    let place = |f: &String| Field::rank(f);
-    conflicts.sort_by_key(|f| std::cmp::Reverse(place(f)));
-    for field in &conflicts {
-        out.put_lines(field, marks.around(ours.lines_of(field), theirs.lines_of(field)));
+    if let Some(marked) = headings {
+        out.put_heading(&marked);
     }
+    // Each goes in before those that are already there, so that none lands between another's markers.
     let clean = clean && conflicts.is_empty();
+    let mut conflicts = conflicts;
+    conflicts.sort_by_key(|(f, _)| std::cmp::Reverse(Field::rank(f)));
+    for (field, marked) in conflicts {
+        out.put_lines(&field, marked);
+    }
     if clean && yaml::load(&out.front().join("\n")).ok()?.as_map().is_none() {
         return None;
     }

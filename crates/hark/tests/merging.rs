@@ -134,6 +134,34 @@ fn a_new_title_is_in_the_heading_too() {
     assert!(!fine && text.matches("<<<<<<<").count() == 2, "{text}");
 }
 
+/// Whichever title is kept, what's under the heading is as it was merged.
+#[test]
+fn two_titles_take_no_text_with_them() {
+    let item = |title: &str, body: &str| {
+        format!(
+            "---\nid: T00001\ntitle: {title}\nkind: task\nstatus: todo\n---\n\n# T00001: {title}\n\n{body}\n## Links\n"
+        )
+    };
+    let base = item("One", "Why: a customer asked.\n");
+    let one = item("One, faster", "Why: a customer asked.\n\nMine too.\n");
+    let other = item("One, for all", "Why: they see only the first.\n\nTheirs too.\n");
+    for (ours, theirs, titles) in [
+        (&one, &other, ["One, faster", "One, for all"]),
+        (&other, &one, ["One, for all", "One, faster"]),
+    ] {
+        let (text, fine) = merged(&base, ours, theirs);
+        assert!(!fine);
+        let [mine, their] = titles;
+        let marked = format!("<<<<<<< HEAD\n# T00001: {mine}\n=======\n# T00001: {their}\n>>>>>>> other\n");
+        let (_, below) = text.split_once(&marked).unwrap_or_else(|| panic!("{text}"));
+        assert!(!below.contains("<<<<<<<"), "{text}");
+        for said in ["Why: they see only the first.", "Mine too.", "Theirs too."] {
+            assert!(below.contains(said), "{said}:\n{text}");
+        }
+        assert!(!text.contains("a customer asked"), "{text}");
+    }
+}
+
 #[test]
 fn the_requires_item_follows_the_field() {
     let with = |ids: &[u32], more: &str| {

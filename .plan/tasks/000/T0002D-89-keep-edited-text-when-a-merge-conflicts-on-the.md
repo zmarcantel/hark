@@ -2,9 +2,11 @@
 id: T0002D
 title: Keep edited text when a merge conflicts on the title
 kind: task
-status: todo
+status: done
 parent: T00028
 labels: [git, bug]
+started: 2026-12-22
+finished: 2026-12-22
 ---
 
 # T0002D: Keep edited text when a merge conflicts on the title

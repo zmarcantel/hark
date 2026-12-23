@@ -599,8 +599,7 @@ impl Doc {
         let said = |field| self.get(field).map(|v| v.to_string()).unwrap_or_default();
         let heading = format!("# {}: {}", said(Field::Id), said(Field::Title));
         let mut lines: Vec<String> = self.body.split('\n').map(str::to_owned).collect();
-        let at = mask_fences(&self.body).split('\n').position(|l| l.starts_with("# "));
-        match at.and_then(|n| lines.get_mut(n)) {
+        match self.heading_at().and_then(|n| lines.get_mut(n)) {
             Some(line) => *line = heading,
             None => {
                 let first = lines.iter().position(|l| !l.trim().is_empty()).unwrap_or(lines.len());
@@ -608,6 +607,27 @@ impl Doc {
             }
         }
         self.body = lines.join("\n");
+    }
+
+    /// Which line of the body is its heading.
+    fn heading_at(&self) -> Option<usize> {
+        mask_fences(&self.body).split('\n').position(|l| l.starts_with("# "))
+    }
+
+    /// The heading, as it is.
+    pub(crate) fn heading(&self) -> Option<&str> {
+        self.body.split('\n').nth(self.heading_at()?)
+    }
+
+    /// Put these lines in the heading's place.
+    pub(crate) fn put_heading(&mut self, with: &[String]) {
+        if let Some(at) = self.heading_at() {
+            let lines: Vec<&str> = self.body.split('\n').collect();
+            let (before, rest) = lines.split_at(at);
+            let with = with.iter().map(String::as_str);
+            let all = before.iter().copied().chain(with).chain(rest.iter().skip(1).copied());
+            self.body = text::join(all, "\n");
+        }
     }
 }
 
