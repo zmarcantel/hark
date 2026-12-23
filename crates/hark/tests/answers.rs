@@ -90,7 +90,10 @@ fn a_requirement_holds_back_only_what_has_it() {
     item("T00007", "task", "status: todo\nrequires: [T00004]");
     item("T00008", "task", "status: todo\nparent: T00003");
     let plan = load(&repo);
-    assert_eq!(ids(plan.work_lists(None).ready), ["T00004", "T00006", "T00008"]);
+    assert_eq!(
+        ids(plan.ready(None).iter().map(|r| r.item)),
+        ["T00004", "T00006", "T00008"]
+    );
     let blocked: Vec<_> = plan
         .items()
         .filter(|i| !plan.blockers(i).is_empty())
@@ -130,6 +133,7 @@ struct Thing {
     requires: BTreeSet<usize>,
     total: Option<(&'static str, f64)>,
     left: Option<(&'static str, f64)>,
+    impact: Option<&'static str>,
     due: Option<Date>,
 }
 
@@ -230,6 +234,7 @@ fn world(dice: &mut Dice) -> World {
             requires: BTreeSet::new(),
             total: dice.chance(55).then(|| dice.one(&SIZES)),
             left: dice.chance(40).then(|| dice.one(&LEFT)),
+            impact: dice.chance(50).then(|| dice.one(&["XS", "S", "M", "L", "XL"])),
             due: dice
                 .chance(35)
                 .then(|| TODAY.saturating_add(jiff::Span::new().days(i64::try_from(dice.below(28)).unwrap() - 3))),
@@ -288,6 +293,9 @@ fn written(world: &World) -> Repo {
                 .collect();
             body = format!("\n## Links\n\n- Requires: {}\n", links.join(", "));
         }
+        if let Some(impact) = t.impact {
+            front += &format!("\nimpact: {impact}");
+        }
         if let Some((total, _)) = t.total {
             let left = t.left.map(|(l, _)| format!(", remaining: {l}")).unwrap_or_default();
             front += &format!("\nestimate: {{total: {total}{left}}}");
@@ -298,6 +306,47 @@ fn written(world: &World) -> Repo {
         repo.item(&id(*n), &front, &body);
     }
     repo
+}
+
+/// How much it matters, where none said is as much as M.
+fn mass(t: &Thing) -> f64 {
+    match t.impact {
+        Some("XS") => 1.0,
+        Some("S") => 2.0,
+        Some("L") => 8.0,
+        Some("XL") => 16.0,
+        _ => 4.0,
+    }
+}
+
+/// The greatest mass among it and all that waits for it, half of the next, a quarter of the one after, and so on.
+fn gravity(world: &World, n: usize) -> f64 {
+    let mut all = BTreeSet::from([n]);
+    loop {
+        let more: Vec<usize> = world
+            .iter()
+            .filter(|(m, t)| t.open() && !all.contains(m) && t.requires.iter().any(|r| all.contains(r)))
+            .map(|(m, _)| *m)
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        all.extend(more);
+    }
+    let mut masses: Vec<f64> = all.iter().map(|m| mass(&world[m])).collect();
+    masses.sort_by(|a, b| b.total_cmp(a));
+    masses.iter().rev().fold(0.0, |sum, m| m + sum / 2.0)
+}
+
+/// Hours left on it, more than any if nobody has said.
+fn left(world: &World, n: usize) -> f64 {
+    let t = &world[&n];
+    match (rolled(world, n), t.total) {
+        (Some((sum, true)), _) => sum.1,
+        (_, Some(_)) if !t.open() => 0.0,
+        (_, Some((_, total))) => t.left.map_or(total, |(_, l)| l),
+        _ => f64::INFINITY,
+    }
 }
 
 /// The sum over what's under it, and whether anything there has an estimate.
@@ -372,14 +421,23 @@ fn random_plans_say_what_the_model_says() {
             }
         }
 
-        // The plan's order: each time, the first by id of those with everything before them placed.
+        // The plan's order: each time, of those with everything before them placed, the one that
+        // matters most, then the least work of those that say so, then the first by id.
         let mut order: Vec<usize> = Vec::new();
         let live: Vec<usize> = world.iter().filter(|(_, t)| t.live()).map(|(n, _)| *n).collect();
         while order.len() < live.len() {
             let can = |n: &&usize| {
                 !order.contains(n) && first(&world, **n).iter().all(|m| order.contains(m) || !world[m].live())
             };
-            let next = *live.iter().find(can).unwrap();
+            let worth = |n: usize| {
+                let size = world[&n].impact.map_or(f64::INFINITY, |_| left(&world, n));
+                (-mass(&world[&n]), size)
+            };
+            let next = *live
+                .iter()
+                .filter(can)
+                .min_by(|a, b| worth(**a).partial_cmp(&worth(**b)).unwrap().then(a.cmp(b)))
+                .unwrap();
             order.push(next);
         }
         let childless = |n: usize| !world.values().any(|t| t.parent == Some(n) && t.open());
@@ -388,9 +446,21 @@ fn random_plans_say_what_the_model_says() {
             .copied()
             .filter(|n| world[n].kind == "task" && world[n].status == "todo" && !blocked(*n) && childless(*n))
             .collect();
-        ready.sort_by_key(|n| due(*n).unwrap_or(Date::MAX)); // those due the same day stay in the plan's order
+        // Those alike in all of it stay in the plan's order.
+        let early = |n: usize| {
+            let over = above(&world, n).into_iter().filter(|m| world[m].kind == "milestone");
+            over.flat_map(|m| world[&m].requires.clone())
+                .any(|r| world[&r].kind == "milestone" && world[&r].open())
+        };
+        let begun = |n: usize| above(&world, n).iter().any(|m| world[m].status == "in-progress");
+        let turn = |n: usize| {
+            let gravity = -gravity(&world, n);
+            let due = due(n).unwrap_or(Date::MAX);
+            (early(n), !begun(n), gravity, due, left(&world, n))
+        };
+        ready.sort_by(|a, b| turn(*a).partial_cmp(&turn(*b)).unwrap());
         assert_eq!(
-            ids(plan.work_lists(None).ready),
+            ids(plan.ready(None).iter().map(|r| r.item)),
             ready.into_iter().map(id).collect::<Vec<_>>(),
             "seed {seed}: ready"
         );

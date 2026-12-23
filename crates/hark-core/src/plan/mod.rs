@@ -11,7 +11,7 @@ pub mod query;
 pub mod report;
 pub mod schedule;
 pub mod search;
-mod work;
+pub mod work;
 
 use std::{
     any::Any,

@@ -218,8 +218,10 @@ pub enum Command {
     Search(SearchArgs),
     /// What is in progress, and what can start now
     ///
-    /// Each section shows its most urgent: yours first, then the soonest due, then plan order; what's ready
-    /// goes by impact before when it's due.
+    /// Each section shows its most urgent: yours first, then the soonest due, then plan order. What's ready
+    /// goes by how much it matters, by itself and by what waits for it: yours first, then what isn't early (its
+    /// milestone waits for another), then pieces of something in progress, then the greatest impact it has or
+    /// unlocks, the soonest due, and the least work left. No impact counts as M.
     Next(NextArgs),
     /// Items: what each requires, what it blocks, and its text
     Show {

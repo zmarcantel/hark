@@ -206,6 +206,10 @@ pub enum Impact {
 words!(Impact);
 
 impl Impact {
+    /// What an item that doesn't say counts as, wherever items are put in order by it: neither held back for that
+    /// nor put before what someone called large.
+    pub(crate) const UNSAID: Impact = Impact::M;
+
     /// As someone typed it: in any case. In a file it's written one way.
     pub fn typed(word: &str) -> Result<Impact, String> {
         Impact::parse(&word.trim().to_uppercase()).ok_or_else(|| Impact::problem(word))

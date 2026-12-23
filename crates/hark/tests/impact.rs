@@ -115,7 +115,7 @@ fn its_searched_for() {
         ("impact:<m", &[1]),
         ("impact:none", &[4]),
         ("impact:any", &[3, 2, 1]),
-        ("-impact:xl", &[2, 1, 4]),
+        ("-impact:xl", &[2, 4, 1]),
     ] {
         assert_eq!(listed(&repo, &["list", "--where", query]), want, "{query}");
     }
@@ -134,7 +134,8 @@ fn it_decides_only_where_nothing_waits() {
     let repo = plan(&[(1, ""), (2, "impact: S"), (3, "impact: L"), (4, ""), (5, "impact: XL")]);
     repo.run(&["require", "--on", "T4", "T5"]).fine();
     let order = listed(&repo, &["list"]);
-    assert_eq!(order, [3, 2, 1, 4, 5]);
+    // No impact counts as M: after L, and before S.
+    assert_eq!(order, [3, 1, 4, 5, 2]);
 }
 
 #[test]
@@ -144,13 +145,13 @@ fn of_two_that_matter_the_same_the_smaller_is_first() {
         (2, "impact: L\nestimate: {total: 5d}"),
         (3, "impact: L\nestimate: {total: 9d, remaining: 1d}"),
         (4, "impact: L\nestimate: {total: 1w}"),
-        // Without an impact, how big one is says nothing.
+        // Without an impact, how big one is says nothing of the order they were planned in.
         (5, "estimate: {total: 2d}"),
         (6, "estimate: {total: 1d}"),
     ]);
-    for command in ["list", "next"] {
-        assert_eq!(listed(&repo, &[command]), [3, 2, 4, 1, 5, 6], "{command}");
-    }
+    assert_eq!(listed(&repo, &["list"]), [3, 2, 4, 1, 5, 6]);
+    // What to start is another question than what order the plan is in.
+    assert_eq!(listed(&repo, &["next"]), [3, 2, 4, 1, 6, 5]);
 }
 
 #[test]
@@ -167,7 +168,7 @@ fn next_is_by_impact_before_dates() {
     ]);
     repo.run(&["require", "--on", "T7", "T6"]).fine();
     repo.run(&["status", "done", "T7"]).fine();
-    assert_eq!(listed(&repo, &["next"]), [6, 4, 3, 2, 1, 5]);
+    assert_eq!(listed(&repo, &["next"]), [6, 4, 1, 3, 2, 5]);
     let said = repo.run(&["standup"]).fine().out;
     let up_next = &said[said.find("Up next").unwrap()..];
     let at = |id: &str| up_next.find(id).unwrap();
@@ -182,7 +183,7 @@ fn a_milestones_isnt_its_childrens() {
         (3, "impact: S"),
     ]);
     assert_eq!(listed(&repo, &["list"]), [1, 2, 3]);
-    assert_eq!(listed(&repo, &["next"]), [3, 2]);
+    assert_eq!(listed(&repo, &["next"]), [2, 3]);
     assert_eq!(listed(&repo, &["list", "--where", "impact:XL"]), [1]);
 }
 
@@ -223,4 +224,100 @@ fn it_merges_like_the_other_fields() {
         text.contains("impact: XL\n=======") && text.contains("impact: XS\n>>>>>>>"),
         "{text}"
     );
+}
+
+/// Numbers in the order `next` has them, and what it says of each.
+fn turns(items: &[(u32, &str)], waits: &[(u32, &str)]) -> (Vec<u32>, String) {
+    let repo = plan(items);
+    for (id, on) in waits {
+        repo.run(&["require", &format!("T{id}"), "--on", on]).fine();
+    }
+    (listed(&repo, &["next"]), repo.run(&["next"]).fine().out)
+}
+
+#[test]
+fn what_an_item_unlocks_gives_it_weight() {
+    // 5 matters most, and waits for 4, which waits for 3.
+    let (order, said) = turns(
+        &[
+            (1, "impact: L"),
+            (2, ""),
+            (3, "impact: XS"),
+            (4, "impact: S"),
+            (5, "impact: XL"),
+        ],
+        &[(4, "T3"), (5, "T4")],
+    );
+    assert_eq!(order, [3, 1, 2]);
+    assert!(said.contains("impact XS  unlocks T00005 (XL)"), "{said}");
+    assert_eq!(said.matches("unlocks").count(), 1, "{said}");
+
+    // A milestone's counts as any other's.
+    let (order, said) = turns(
+        &[(1, ""), (2, "impact: S"), (3, "impact: XL\nkind: milestone")],
+        &[(3, "T2")],
+    );
+    assert_eq!((order, said.contains("unlocks T00003 (XL)")), (vec![2, 1], true));
+}
+
+/// Many small ones add up to only a little: never to the next size.
+#[test]
+fn no_pile_of_smaller_items_outweighs_a_bigger_one() {
+    let repo = Repo::new();
+    let small = |n: u32, more: &str| {
+        repo.item(
+            &format!("T{n:05X}"),
+            &format!("title: S\nkind: task\nstatus: todo\nimpact: S{more}"),
+            &if more.is_empty() {
+                String::new()
+            } else {
+                "\n## Links\n\n- Requires: [T00001: S](T00001-x.md)\n".to_owned()
+            },
+        )
+    };
+    drop(small(1, ""));
+    (3..90).for_each(|n| drop(small(n, "\nrequires: [T00001]")));
+    repo.item("T00002", "title: M\nkind: task\nstatus: todo\nimpact: M", "");
+    drop(small(100, ""));
+    let said = repo.run(&["next"]).fine().out;
+    let at = |id: &str| said.find(id).unwrap();
+    assert!(at("T00002") < at("T00001") && at("T00001") < at("T00064"), "{said}");
+}
+
+#[test]
+fn what_is_early_comes_after_what_isnt() {
+    let (order, said) = turns(
+        &[
+            (1, "kind: milestone"),
+            (2, "kind: milestone"),
+            (3, "impact: XL\nparent: T00002"),
+            (4, "impact: XS\nparent: T00001"),
+        ],
+        &[(2, "T1")],
+    );
+    assert_eq!(order, [4, 3]);
+    assert!(said.contains("early: T00001 is first"), "{said}");
+}
+
+#[test]
+fn pieces_of_something_begun_come_before_what_matters_more() {
+    let repo = plan(&[(1, ""), (2, "parent: T00001\nimpact: XS"), (3, "impact: XL")]);
+    assert_eq!(listed(&repo, &["next"]), [3, 2]);
+    repo.run(&["status", "in-progress", "T1"]).fine();
+    assert_eq!(listed(&repo, &["next"])[1..], [2, 3]);
+}
+
+/// Each step settles only what those before it leave tied.
+#[test]
+fn dates_and_size_settle_the_rest() {
+    let (order, _) = turns(
+        &[
+            (1, "estimate: {total: 1d}"),
+            (2, "due: 2099-01-01\nestimate: {total: 3d}"),
+            (3, "due: 2099-01-01\nestimate: {total: 2d}"),
+            (4, ""),
+        ],
+        &[],
+    );
+    assert_eq!(order, [3, 2, 1, 4]);
 }

@@ -6,8 +6,8 @@
  ◐ T00003  Write it down  1d4h/3d  overdue 2026-12-15  @ana  ink paper
 
  Ready to start (2)
- ○ T00007  Read it aloud  ready  1w/1w
  ○ T00009  Tidy the desk, the shelf behind it, the floor, and whatever else is found …  ready  paper
+ ○ T00007  Read it aloud  early: T00001 is first  ready  1w/1w
 
  Waiting on a decision (1)
  ○ T00005  Which ink?  holds up 1  decision  @ben
@@ -33,8 +33,8 @@ fjjjjjjjjjjjjjjjffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 klllllllllllllllllllllllkkmmmmmmmkknnnnnnnnnnnnnnnnnnkkooookkmmmmmmmmmkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 fppppppppppppppppppfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-ffffffffffffffffffffffffffqqqqqffgggggffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffqqqqqffggggg
+ffffffffffffffffffffffffffggggggggggggggggggggggffqqqqqffgggggffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 fpppppppppppppppppppppppppffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 fffffffffffffffffffffffrrrrrrrrrrffssssssssffttttfffffffffffffffffffffffffffffffffffffffffffffffffff

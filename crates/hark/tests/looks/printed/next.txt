@@ -3,8 +3,8 @@ exit 0
     ‹32›◐ T00003  Write it down‹0›  ‹2›1d4h/3d‹0›  ‹1;31›overdue 2026-12-15‹0›  ‹34›@ana‹0›  ‹2›ink paper‹0›  ‹32›yours‹0›  ‹2›in T00001 Record‹0›
 
 ‹1›Ready‹0› (2)
-    ○ T00007  Read it aloud  ‹36›ready‹0›  ‹2›1w/1w‹0›  ‹2›in T00006 Play‹0›
     ○ T00009  Tidy the desk, the shelf behind it, the floor, and whatever else is found to be lying about  ‹36›ready‹0›  ‹2›paper‹0›
+    ○ T00007  Read it aloud  ‹36›ready‹0›  ‹2›1w/1w‹0›  ‹2›early: T00001 is first‹0›  ‹2›in T00006 Play‹0›
 
 ‹1›Waiting on a decision‹0› (1)
     ○ T00005  Which ink?  ‹35›decision‹0›  ‹1;31›overdue 2026-12-18 from T00001‹0›  ‹34›@ben‹0›  ‹33›holds up 1 item‹0›  ‹2›in T00001 Record‹0›

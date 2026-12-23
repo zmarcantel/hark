@@ -8,6 +8,7 @@ use crate::{
     format::item::{ItemId, Status},
     format::units::WorkWeek,
     history::Mention,
+    plan::work::Ready,
     plan::{Item, Plan},
     show::style::{Line, Style},
     text,
@@ -180,6 +181,16 @@ fn badges(plan: &Plan, item: &Item, skip: &[Badge]) -> Vec<(Badge, Line)> {
 /// The item's id, title and badges, however long.
 pub fn line(plan: &Plan, item: &Item, indent: &str) -> Line {
     line_without(plan, item, indent, &[])
+}
+
+/// Why something ready is where it is in the list, if that isn't by what it is itself.
+pub fn turn(ready: &Ready<'_>) -> Vec<Line> {
+    let early = ready.before.map(|m| Line::dim(format!("early: {} is first", m.id)));
+    let unlocks = ready.unlocks.map(|i| {
+        let size = i.impact.map(|s| format!(" ({s})")).unwrap_or_default();
+        Line::dim(format!("unlocks {}{size}", i.id))
+    });
+    early.into_iter().chain(unlocks).collect()
 }
 
 /// `line`, but for some badges.

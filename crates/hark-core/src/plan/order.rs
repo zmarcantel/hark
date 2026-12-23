@@ -14,9 +14,9 @@ use crate::{
 };
 
 /// What decides between items when neither waits for the other: the greater impact, then, of two with the same, the
-/// less work left. One without an impact comes after all with one, and then the order of ids stands.
+/// less work left. One without an impact counts as medium, and after those that say so; then the order of ids stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Worth(Reverse<Option<Impact>>, At);
+pub(crate) struct Worth(Reverse<Impact>, At);
 
 /// Each item's children in order, and the roots; and which siblings come before each item.
 #[derive(Debug)]
@@ -29,15 +29,18 @@ pub(crate) struct Siblings {
 impl Plan {
     pub(crate) fn worth(&self, item: &Item) -> Worth {
         // How big it is matters only between two that say how much they do.
-        let left = item.impact.map_or(0.0, |_| {
-            let effort = self.effort(item);
-            if effort.estimated > 0 {
-                effort.left.0
-            } else {
-                f64::INFINITY
-            }
-        });
-        Worth(Reverse(item.impact), At(left))
+        let left = item.impact.map_or(At(f64::INFINITY), |_| self.left(item));
+        Worth(Reverse(item.impact.unwrap_or(Impact::UNSAID)), left)
+    }
+
+    /// How much is left of an item, to order by: what nobody has estimated could be anything, so it's last.
+    pub(super) fn left(&self, item: &Item) -> At {
+        let effort = self.effort(item);
+        At(if effort.estimated > 0 {
+            effort.left.0
+        } else {
+            f64::INFINITY
+        })
     }
 
     /// Every live item after all that it requires, and a parent after its children but for a decision, which only

@@ -9,7 +9,7 @@ use super::{
     CliError, Context, Outcome, Result,
     args::{Format, GraphArgs, GraphFormat, HookAction, LIST_SHOWN, ReviewArgs, STANDUP_SHOWN, SinceArgs, StandupArgs},
     item_named,
-    show::{holds_up, matching, read_query},
+    show::{after, holds_up, matching, read_query},
 };
 use hark_core::{
     NAME,
@@ -23,7 +23,7 @@ use hark_core::{
     hooks::{self, Event, Marks, Tone, Verdict},
     plan::Item,
     show::graph::{CROWDED, Choice, Direction, Graph, Options, Shade, Theme},
-    show::render::{Badge, line, line_without},
+    show::render::{Badge, line, line_without, turn},
     show::style::{Line, Style},
     storage::files,
     text,
@@ -176,7 +176,11 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
                 .collect(),
         ));
     }
-    sections.push(("Up next", plain(&s.up_next)));
+    let up_next = s
+        .up_next
+        .iter()
+        .map(|r| line(&plan, r.item, "    ").join(after(turn(r))));
+    sections.push(("Up next", up_next.collect()));
     for (heading, rows) in sections {
         c.out.heading(heading, "")?;
         if rows.is_empty() {

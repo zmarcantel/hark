@@ -25,6 +25,7 @@ use crate::{
     format::units::{WorkWeek, days_after, days_between},
     history::questions,
     history::since::{self, ChangesSince, since},
+    plan::work::Ready,
     plan::{Item, Plan, schedule},
 };
 
@@ -53,7 +54,7 @@ pub struct Standup<'p> {
     pub decisions: Vec<(&'p Item, usize)>,
     /// The soonest first.
     pub due: Vec<Promise<'p>>,
-    pub up_next: Vec<&'p Item>,
+    pub up_next: Vec<Ready<'p>>,
 }
 
 /// An item with a due date of its own, and whether it will be met.
@@ -143,19 +144,16 @@ impl<'p> Standup<'p> {
         let decisions = plan
             .in_order()
             .filter(|i| i.is_decision() && i.status == Status::Todo && mine(i));
-        let mut ready: Vec<&Item> = plan
-            .in_order()
-            .filter(|i| wanted(i) && !i.is_decision() && plan.is_ready(i) && !under_way(i))
-            .collect();
-        ready.sort_by_key(|i| plan.worth(i));
-        let up_next: Vec<&Item> = match who {
+        let mut ready = plan.ready(who);
+        ready.retain(|r| wanted(r.item) && !under_way(r.item));
+        let up_next: Vec<Ready<'_>> = match who {
             None => ready,
             Some(who) => {
-                let (yours, others): (Vec<&Item>, Vec<&Item>) =
-                    ready.into_iter().partition(|i| !i.involves(who).is_empty());
+                let (yours, others): (Vec<Ready<'_>>, Vec<Ready<'_>>) =
+                    ready.into_iter().partition(|r| !r.item.involves(who).is_empty());
                 yours
                     .into_iter()
-                    .chain(others.into_iter().filter(|i| i.assignees.is_empty()))
+                    .chain(others.into_iter().filter(|r| r.item.assignees.is_empty()))
                     .collect()
             }
         };
@@ -262,7 +260,7 @@ impl<'p> Standup<'p> {
                     overdue: self.plan.is_overdue(p.item),
                 })
                 .collect(),
-            up_next: self.up_next.iter().map(|i| brief(i)).collect(),
+            up_next: self.up_next.iter().map(|r| brief(r.item)).collect(),
         }
     }
 }

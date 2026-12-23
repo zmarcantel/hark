@@ -24,7 +24,7 @@ use hark_core::{
     plan::search::{In, Words},
     plan::{Item, Plan, Row},
     show::export,
-    show::render::{self, dates, id_ranges, line, mention_line, named, people_line},
+    show::render::{self, dates, id_ranges, line, mention_line, named, people_line, turn},
     show::style::{Line, Style},
     text,
 };
@@ -426,6 +426,13 @@ pub(super) fn search(c: &mut Context, args: &SearchArgs) -> Result<Outcome> {
     Ok(Outcome::Fine)
 }
 
+/// Each of these, to go after an item.
+pub(super) fn after(marks: Vec<Line>) -> Line {
+    marks
+        .into_iter()
+        .fold(Line::default(), |out, mark| out.and("  ").join(mark))
+}
+
 /// What an item is in, after it.
 fn inside(plan: &Plan, item: &Item) -> Line {
     plan.parent(item)
@@ -446,7 +453,7 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
             who.as_ref().is_none_or(|w| !i.involves(w).is_empty())
         })?;
         lists.started.retain(|i| wanted.contains(&i.row));
-        lists.ready.retain(|i| wanted.contains(&i.row));
+        lists.ready.retain(|r| wanted.contains(&r.item.row));
         lists.decisions.retain(|(i, _)| wanted.contains(&i.row));
     }
     let yours = |item: &Item| {
@@ -470,6 +477,13 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
             holds_up: usize,
         }
         #[derive(Serialize)]
+        struct Startable<'p> {
+            #[serde(flatten)]
+            item: export::ItemData<'p>,
+            unlocks: Option<&'p ItemId>,
+            early_before: Option<&'p ItemId>,
+        }
+        #[derive(Serialize)]
         struct Counts {
             in_progress: usize,
             ready: usize,
@@ -480,7 +494,7 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
             #[serde(rename = "for")]
             who: Option<&'p Handle>,
             in_progress: Vec<export::ItemData<'p>>,
-            ready: Vec<export::ItemData<'p>>,
+            ready: Vec<Startable<'p>>,
             decisions: Vec<Owed<'p>>,
             counts: Counts,
         }
@@ -490,7 +504,16 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
             &Next {
                 who: who.as_ref(),
                 in_progress: lists.started.iter().take(cap).map(|i| export::item(&plan, i)).collect(),
-                ready: lists.ready.iter().take(cap).map(|i| export::item(&plan, i)).collect(),
+                ready: lists
+                    .ready
+                    .iter()
+                    .take(cap)
+                    .map(|r| Startable {
+                        item: export::item(&plan, r.item),
+                        unlocks: r.unlocks.map(|i| &i.id),
+                        early_before: r.before.map(|i| &i.id),
+                    })
+                    .collect(),
                 decisions: lists
                     .decisions
                     .iter()
@@ -536,9 +559,14 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
     if lists.ready.is_empty() {
         c.out.line(Line::plain("    ").with(Style::DIM, "nothing"))?;
     }
-    for item in lists.ready.iter().take(cap) {
-        c.out
-            .line(line(&plan, item, "    ").join(yours(item)).join(inside(&plan, item)))?;
+    for ready in lists.ready.iter().take(cap) {
+        let item = ready.item;
+        c.out.line(
+            line(&plan, item, "    ")
+                .join(yours(item))
+                .join(after(turn(ready)))
+                .join(inside(&plan, item)),
+        )?;
     }
     more(c, lists.ready.len())?;
     if !lists.decisions.is_empty() {

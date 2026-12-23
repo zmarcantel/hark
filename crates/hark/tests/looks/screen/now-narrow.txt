@@ -7,8 +7,8 @@
  ◐ T00003  Write it down  overdue 2026-12-15
 
  Ready to start (2)
- ○ T00007  Read it aloud  ready  1w/1w
  ○ T00009  Tidy the desk, the shelf be…  ready
+ ○ T00007  Read it…  early: T00001 is first  …
 
  Waiting on a decision (1)
  ○ T00005  Which ink?  holds up 1  decision
@@ -28,8 +28,8 @@ fiiiiiiiiiiiiiiiffffffffffffffffffffffffffffff
 jkkkkkkkkkkkkkkkkkkkkkkkjjlllllllllllllllllljj
 ffffffffffffffffffffffffffffffffffffffffffffff
 fmmmmmmmmmmmmmmmmmmfffffffffffffffffffffffffff
-ffffffffffffffffffffffffffnnnnnffoooooffffffff
 fffffffffffffffffffffffffffffffffffffffffnnnnn
+fffffffffffffffffffffooooooooooooooooooooooffn
 ffffffffffffffffffffffffffffffffffffffffffffff
 fmmmmmmmmmmmmmmmmmmmmmmmmmffffffffffffffffffff
 fffffffffffffffffffffffppppppppppffqqqqqqqqfff

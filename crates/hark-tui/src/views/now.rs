@@ -24,6 +24,7 @@ use hark_core::{
 };
 
 const STARTED: usize = 0;
+const READY: usize = 1;
 const DECISIONS: usize = 2;
 const DATES: usize = 3;
 /// Rows a section shows before it scrolls by itself.
@@ -64,6 +65,8 @@ pub struct Now {
     sections: Sections<ItemId>,
     /// How much waits for each decision.
     holds: HashMap<ItemId, usize>,
+    /// Why each that's ready is where it is, where it doesn't say so itself.
+    turns: HashMap<ItemId, Vec<Line>>,
     overdue: Vec<ItemId>,
     stale: BTreeSet<ItemId>,
 }
@@ -79,6 +82,7 @@ impl Default for Now {
         Now {
             sections: Sections::of(titles.into_iter().map(|t| Section::new(t, true, MOST)).collect()),
             holds: HashMap::new(),
+            turns: HashMap::new(),
             overdue: Vec::new(),
             stale: BTreeSet::new(),
         }
@@ -93,11 +97,17 @@ impl View for Now {
         let lists = plan.work_lists(me.as_deref());
         let shown = |items: Vec<&Item>| ids(items.into_iter().filter(|i| state.is_shown(i)));
         self.holds = lists.decisions.iter().map(|(i, n)| (i.id.clone(), *n)).collect();
+        self.turns = lists
+            .ready
+            .iter()
+            .map(|r| (r.item.id.clone(), render::turn(r)))
+            .filter(|(_, marks)| !marks.is_empty())
+            .collect();
         let decisions = lists.decisions.iter().map(|(i, _)| *i).collect();
         self.overdue = shown(lists.overdue);
         for (n, rows) in [
             shown(lists.started),
-            shown(lists.ready),
+            shown(lists.ready.iter().map(|r| r.item).collect()),
             shown(decisions),
             self.overdue.clone(),
         ]
@@ -154,6 +164,9 @@ impl View for Now {
             let mut marks = Vec::new();
             if section == STARTED && stale.contains(id) {
                 marks.push(Line::styled(Style::WRONG, "stale"));
+            }
+            if section == READY {
+                marks.extend(self.turns.get(id).into_iter().flatten().cloned());
             }
             if section == DECISIONS {
                 marks.extend(holds.get(id).and_then(|n| holds_up(*n)));

@@ -2,9 +2,11 @@
 id: T00037
 title: Order what's ready by what it unlocks
 kind: task
-status: todo
+status: done
 parent: T00028
 labels: [core, feature]
+started: 2026-12-22
+finished: 2026-12-22
 ---
 
 # T00037: Order what's ready by what it unlocks
