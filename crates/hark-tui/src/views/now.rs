@@ -185,7 +185,7 @@ impl View for Now {
             }
             let on = begun.get(id).filter(|_| section == STARTED);
             // Its name is on the item's page: there's no room here for that and for who has it.
-            marks.extend(on.map(|_| Line::dim("branch")));
+            marks.extend(on.map(|_| Line::styled(Style::UNDER_WAY, "branch")));
             if section == READY {
                 marks.extend(self.turns.get(id).into_iter().flatten().cloned());
             }
