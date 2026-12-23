@@ -62,7 +62,8 @@ fn on_item(state: &mut State, edit: Edit, plan: &Plan, item: &Item) {
         Edit::Title => retitle(state, item),
         Edit::Drop => {
             let items = Items::from(item);
-            ask(
+            ask_to(
+                "drops it",
                 state,
                 format!("Drop {}: why?", item.id),
                 "",
@@ -72,7 +73,8 @@ fn on_item(state: &mut State, edit: Edit, plan: &Plan, item: &Item) {
         }
         Edit::Duplicate => {
             let items = Items::from(item);
-            ask(
+            ask_to(
+                "creates it",
                 state,
                 format!("{} is a duplicate of", item.id),
                 "",
@@ -181,14 +183,29 @@ fn ask(
     hint: &str,
     request: impl Fn(&str) -> Option<Request> + 'static,
 ) {
+    ask_to("saves", state, prompt, value, hint, request);
+}
+
+/// The same, and what enter does.
+fn ask_to(
+    enter: &'static str,
+    state: &mut State,
+    prompt: String,
+    value: &str,
+    hint: &str,
+    request: impl Fn(&str) -> Option<Request> + 'static,
+) {
     let shown = value.to_owned();
-    state.open(Ask::new(prompt, value, hint, move |state, typed| {
-        let typed = typed.trim();
-        if !shown.is_empty() && typed == shown {
-            return true;
-        }
-        request(typed).is_none_or(|r| state.apply(&r).is_some())
-    }));
+    state.open(
+        Ask::new(prompt, value, hint, move |state, typed| {
+            let typed = typed.trim();
+            if !shown.is_empty() && typed == shown {
+                return true;
+            }
+            request(typed).is_none_or(|r| state.apply(&r).is_some())
+        })
+        .enter(enter),
+    );
 }
 
 // -- status ----------------------------------------------------------------------------------------
@@ -231,20 +248,28 @@ fn status(state: &mut State, plan: &Plan, item: &Item) {
 }
 
 /// Set a status, asking first for the answer to each decision that needs one. Nothing is written until
-/// all are answered; leaving any of them leaves everything as it was.
-fn set_status(state: &mut State, request: Request<'static>) {
-    if let Some(Reply::Question(Question::Answers(decisions))) = state.apply(&request) {
-        ask_next(state, request, decisions, Vec::new());
+/// all are answered; leaving any of them leaves everything as it was. Whether it could: if not, the last
+/// question stays open with its answer.
+fn set_status(state: &mut State, request: Request<'static>) -> bool {
+    match state.apply(&request) {
+        Some(Reply::Question(Question::Answers(decisions))) => ask_next(state, request, decisions, Vec::new()),
+        reply => reply.is_some(),
     }
 }
 
-fn ask_next(state: &mut State, request: Request<'static>, waiting: Vec<ItemId>, answers: Vec<(String, String)>) {
+fn ask_next(
+    state: &mut State,
+    request: Request<'static>,
+    waiting: Vec<ItemId>,
+    answers: Vec<(String, String)>,
+) -> bool {
     let Some(next) = waiting.get(answers.len()).cloned() else {
         return set_status(state, request.answered(answers));
     };
     let plan = state.plan().clone();
     let Some(decision) = plan.get(&next) else {
-        return state.warn(format!("{next} is gone, so nothing was changed."));
+        state.warn(format!("{next} is gone, so nothing was changed."));
+        return true;
     };
     let name = decision.name().to_owned();
     let place = if waiting.len() > 1 {
@@ -261,12 +286,11 @@ fn ask_next(state: &mut State, request: Request<'static>, waiting: Vec<ItemId>, 
     let (begun, begun_with, many) = (!answers.is_empty(), answers.len(), waiting.len());
     let hint = format!("{about}{place}What was decided? It goes under ## Outcome.");
     let ask = Ask::new(format!("{next}  {}", decision.title), "", hint, move |state, typed| {
-        let said = !typed.trim().is_empty();
-        if said {
-            let answers = answers.iter().cloned().chain([(name.clone(), typed)]).collect();
-            ask_next(state, request.clone(), waiting.clone(), answers);
+        if typed.trim().is_empty() {
+            return false;
         }
-        said
+        let answers = answers.iter().cloned().chain([(name.clone(), typed)]).collect();
+        ask_next(state, request.clone(), waiting.clone(), answers)
     });
     let last = begun_with + 1 == many;
     let ask = ask
@@ -277,6 +301,7 @@ fn ask_next(state: &mut State, request: Request<'static>, waiting: Vec<ItemId>, 
     } else {
         ask
     });
+    true
 }
 
 // -- where it is, and what it's called ----------------------------------------------------------------

@@ -75,6 +75,12 @@ impl Layer for Search {
         }
     }
 
+    /// A count that was on its way when the plan changed is of the plan before.
+    fn refresh(&mut self, state: &mut State, _: bool) -> Step {
+        self.say(state, false);
+        Step::Stay
+    }
+
     fn typing(&self) -> bool {
         true
     }

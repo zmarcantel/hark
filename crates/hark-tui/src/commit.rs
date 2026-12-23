@@ -150,6 +150,7 @@ impl Layer for CommitScreen {
         self.read_with = Some(Arc::clone(state.plan()));
         let Some(shown) = shown else {
             state.warn(format!("There's no commit {} here.", text::slice_to(sha, 7)));
+            self.side.parts.iter_mut().for_each(|p| p.text = None);
             return;
         };
         self.page.set_plain(shown.rest());

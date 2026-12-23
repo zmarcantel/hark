@@ -24,7 +24,7 @@ use hark_core::{
 };
 
 const HINT: &str = "The body only. The '# id: title' heading and the '- Requires:' line are rewritten from the frontmatter when \
-                    you save. Type @ to mention someone, or : for an emoji; tab completes. Ctrl+S saves, Escape closes.";
+                    you save. Type @ to mention someone, or : for an emoji; tab completes. ctrl+s saves, escape closes.";
 const VIM_HINT: &str = "The body only. The '# id: title' heading and the '- Requires:' line are rewritten from the frontmatter \
                         when you save. In insert mode, type @ to mention someone, or : for an emoji; tab completes. :w saves, :q \
                         closes, :wq does both, and :q! drops your changes. / and :s look for plain text, not a pattern.";

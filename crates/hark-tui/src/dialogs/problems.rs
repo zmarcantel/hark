@@ -90,7 +90,11 @@ impl Layer for Problems {
             ..area
         };
         self.whole.draw(canvas, rest, &state.commits);
-        canvas.keys(area, &format!("enter opens the item · {close}"));
+        if self.item(state).is_some() {
+            canvas.keys(area, &format!("enter opens the item · {close}"));
+        } else {
+            canvas.keys(area, &close);
+        }
     }
 
     fn key(&mut self, state: &mut State, key: Key) -> Step {

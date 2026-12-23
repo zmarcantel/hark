@@ -27,13 +27,13 @@ impl Choices {
         cells(self.list.len().min(Self::MOST))
     }
 
-    /// Up and down, round from one end to the other. Whether the key was one of those.
+    /// Up and down, a page at a time or round from one end to the other. Whether the key was one of those.
     pub fn moved(&mut self, key: Key) -> bool {
         let moves = matches!(key, Key::UP | Key::DOWN) && !self.is_empty();
         if moves {
             self.list.round(key == Key::DOWN);
         }
-        moves
+        moves || matches!(key, Key::PAGE_UP | Key::PAGE_DOWN) && !self.is_empty() && self.list.moved(key)
     }
 
     pub fn clicked(&mut self, row: usize) {

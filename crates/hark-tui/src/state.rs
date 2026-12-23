@@ -392,6 +392,11 @@ impl State {
         self.say(MessageLevel::Error, text);
     }
 
+    /// An action's key as the config writes it, for a sentence.
+    pub fn key_named(&self, action: impl Into<Action>) -> String {
+        self.keymap.key(action).map_or_else(String::new, |k| k.to_string())
+    }
+
     /// The key an action has, as it's shown.
     pub fn key_for(&self, action: impl Into<Action>) -> String {
         super::keys::shown(self.keymap.key(action))

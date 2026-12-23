@@ -7,6 +7,8 @@ pub struct Palette {
     typed: Typed,
     list: List<usize>,
     all: Vec<crate::palette::Command>,
+    /// How many there's room for.
+    page: usize,
 }
 
 impl Palette {
@@ -16,6 +18,7 @@ impl Palette {
             typed: Typed::line(""),
             list: List::of((0..all.len()).collect()),
             all,
+            page: 1,
         }
     }
 
@@ -58,13 +61,15 @@ impl Layer for Palette {
     }
 
     fn draw(&mut self, _: &State, canvas: &mut Canvas<'_>) {
-        let rows = cells(2 * self.all.len()).min(canvas.area().height.saturating_sub(10));
+        let rows = cells(2 * self.all.len()).min(canvas.area().height.saturating_sub(10).max(2));
         let area = canvas.dialog(WIDE + 10, rows + 4, "Commands");
         self.typed
             .draw_line(canvas, Rect { height: 1, ..area }, 0, true, "Search for commands…");
+        // In a short window the commands matter more than the line of keys.
+        let keys = if area.height >= 6 { 2 } else { 0 };
         let body = Rect {
             y: area.y + 2,
-            height: area.height.saturating_sub(4),
+            height: area.height.saturating_sub(2 + keys),
             ..area
         };
         let theme = canvas.theme;
@@ -115,11 +120,14 @@ impl Layer for Palette {
             );
         }
         let bar = Rect {
-            height: cells(2 * fit),
+            height: cells(2 * fit).min(body.height),
             ..body
         };
         canvas.scroll_bar(bar, 2 * from, 2 * self.list.len());
-        canvas.keys(area, "↑↓ choose · enter runs it · escape closes");
+        if keys > 0 {
+            canvas.keys(area, "↑↓ choose · enter runs it · escape closes");
+        }
+        self.page = fit;
         if self.list.is_empty() {
             let rows = Rect { x: body.x + 1, ..body };
             canvas.nothing(rows, "No command matches.");
@@ -136,6 +144,8 @@ impl Layer for Palette {
                 }
             }
             Key::UP | Key::DOWN => self.list.round(key == Key::DOWN),
+            Key::PAGE_UP => self.list.go_to(self.list.cursor().saturating_sub(self.page)),
+            Key::PAGE_DOWN => self.list.go_to(self.list.cursor() + self.page),
             _ => {
                 let before = self.typed.text();
                 self.typed.key(key);

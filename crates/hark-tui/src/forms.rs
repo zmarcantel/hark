@@ -196,6 +196,10 @@ impl ItemBox {
     }
 
     pub fn key(&mut self, plan: &Plan, key: Key) -> bool {
+        if self.open && matches!(key, Key::PAGE_UP | Key::PAGE_DOWN) {
+            self.picked = true;
+            return self.found.moved(key);
+        }
         if matches!(key, Key::UP | Key::DOWN) {
             if !self.open {
                 self.list(plan);
@@ -237,6 +241,16 @@ impl ItemBox {
     pub fn draw(&mut self, plan: &Plan, canvas: &mut Canvas<'_>, area: Rect, field: usize, focused: bool, hint: &str) {
         self.typed
             .draw_line(canvas, Rect { height: 1, ..area }, field, focused, hint);
+        let sought = self.changed() && !self.typed.text().trim().is_empty();
+        if focused && sought && self.found.is_empty() && area.height > 1 {
+            let rows = Rect {
+                x: area.x + 1,
+                y: area.y + 1,
+                width: area.width.saturating_sub(1),
+                height: area.height - 1,
+            };
+            canvas.nothing(rows, "No item matches.");
+        }
         if self.open {
             let rows = Rect {
                 y: area.y + 1,
@@ -544,21 +558,33 @@ pub struct NewForm {
     under: ItemBox,
     picks: Picks,
     at: At,
+    /// All of it, as it was when it opened.
+    was: String,
     leaving: Leaving,
     accept: Taken<NewItem>,
 }
 
 impl NewForm {
     pub fn new(plan: &Plan, under: ItemBox, accept: impl FnMut(&mut State, NewItem) -> bool + 'static) -> NewForm {
-        NewForm {
+        let mut form = NewForm {
             fields: vec![Typed::line(""); Field::VARIANTS.len()],
             kind: Kind::Task,
             under,
             picks: Picks::new(plan, &[]),
             at: At::Field(Field::Title),
+            was: String::new(),
             leaving: Leaving::default(),
             accept: Box::new(accept),
-        }
+        };
+        form.was = form.all();
+        form
+    }
+
+    /// Everything that's been filled in or chosen.
+    fn all(&self) -> String {
+        let typed: Vec<String> = self.fields.iter().map(|f| f.text().trim().to_owned()).collect();
+        let under = self.under.typed.text();
+        format!("{typed:?} {:?} {under:?} {:?}", self.kind, self.picks.chosen)
     }
 
     /// Its rows, in order: the groups come before the labels that are in none.
@@ -671,7 +697,7 @@ impl Layer for NewForm {
     }
 
     fn unsaved(&self) -> bool {
-        self.fields.iter().any(|f| !f.text().trim().is_empty())
+        self.all() != self.was
     }
 
     fn refresh(&mut self, _: &mut State, top: bool) -> Step {
@@ -873,6 +899,9 @@ pub struct LabelsForm {
     other: Typed,
     /// A group's row, or None for the rest.
     at: Option<usize>,
+    /// What was chosen and typed when it opened.
+    was: (Vec<Option<usize>>, String),
+    leaving: Leaving,
     accept: Taken<Vec<String>>,
 }
 
@@ -888,6 +917,8 @@ impl LabelsForm {
         LabelsForm {
             id: item.id.clone(),
             at: (picks.len() > 0).then_some(0),
+            was: (picks.chosen.clone(), rest.join(" ")),
+            leaving: Leaving::default(),
             picks,
             other: Typed::line(&rest.join(" ")),
             accept: Box::new(accept),
@@ -915,6 +946,14 @@ impl LabelsForm {
 impl Layer for LabelsForm {
     fn typing(&self) -> bool {
         self.at.is_none()
+    }
+
+    fn unsaved(&self) -> bool {
+        self.picks.chosen != self.was.0 || self.other.text().trim() != self.was.1
+    }
+
+    fn refresh(&mut self, _: &mut State, top: bool) -> Step {
+        closes(top && self.leaving.agreed())
     }
 
     fn draw(&mut self, _: &State, canvas: &mut Canvas<'_>) {
@@ -947,6 +986,13 @@ impl Layer for LabelsForm {
 
     fn key(&mut self, state: &mut State, key: Key) -> Step {
         match (key, self.at) {
+            (Key::ESCAPE, _) if self.unsaved() => {
+                self.leaving.ask(
+                    state,
+                    "Close without saving?",
+                    "Your changes to its labels will be lost.",
+                );
+            }
             (Key::ESCAPE, _) => return Step::Close,
             (Key::ENTER | Key(Modifiers::CTRL, Code::Char('s')), _) => return self.done(state),
             (Key::TAB | Key::DOWN, _) => self.go(1),

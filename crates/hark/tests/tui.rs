@@ -3181,3 +3181,303 @@ fn the_palette_is_the_first_to_leave_the_bottom_bar() {
     let told = s.lines().iter().any(|l| l.contains('│') && l.contains("ctrl+p"));
     assert!(told, "{}", s.text());
 }
+
+// -- what the audits before 0.3 found -----------------------------------------------------------------------
+
+/// Whatever's been chosen in a form is as much work as what's typed.
+#[test]
+fn a_form_asks_before_losing_whats_chosen() {
+    let repo = grouped();
+    let mut s = open(&repo, "T00006");
+    let kind = "tab right";
+    let under = "tab tab ctrl+u T";
+    for (opens, changes, title) in [
+        ("n", kind, "New item"),
+        ("n", under, "New item"),
+        ("n", "tab tab tab tab tab tab right", "New item"),
+        ("l", "right", "Labels for T00006"),
+        ("l", "tab tab x", "Labels for T00006"),
+    ] {
+        s.press(opens).sees(title).press("escape").misses(title);
+        s.press(opens).press(changes).press("escape");
+        s.sees("will be lost").press("n").sees(title);
+        s.press("ctrl+q").sees("Quit without saving?").press("n").sees(title);
+        assert!(!s.app.is_over());
+        s.press("escape y").misses(title);
+    }
+}
+
+#[test]
+fn the_palette_shows_whats_chosen_in_any_window() {
+    let repo = plan();
+    for height in 8..=24 {
+        let mut s = Screen::with(&repo.plan(), &env(None), (80, height));
+        s.press("ctrl+p").say("install git hooks").sees("Install git hooks");
+        s.press("ctrl+u").sees("▐");
+        for line in s.lines().iter().filter(|l| l.contains("enter runs it")) {
+            let inside = line.split('│').nth(1).unwrap();
+            assert!(!inside.contains('▐'), "{height}:\n{}", s.text());
+        }
+    }
+}
+
+#[test]
+fn a_page_moves_through_what_a_dialog_lists() {
+    let repo = plan();
+    let mut s = Screen::with(&repo.plan(), &env(None), (100, 24));
+    s.press("ctrl+p");
+    let first = s.text();
+    s.press("pagedown");
+    assert_ne!(s.text(), first);
+    s.press("pageup");
+    assert_eq!(s.text(), first);
+}
+
+/// Lists that together are taller than the page.
+#[test]
+fn a_page_of_lists_says_theres_more() {
+    let repo = plan();
+    let mut s = Screen::with(&repo.plan(), &env(None), (72, 14));
+    s.press("2").sees("▐");
+    Screen::with(&repo.plan(), &env(None), (72, 50)).press("2").misses("▐");
+}
+
+/// The lists that git fills stay as they are while it's asked again.
+#[test]
+fn an_items_commits_stay_while_git_is_asked_again() {
+    let (repo, _) = committed();
+    let mut s = open(&repo, "T00002");
+    until(&mut s, "the commit", |s| s.shows("Keep a queue"));
+    // Not settled: git hasn't answered again yet.
+    for key in ["?", "escape"] {
+        s.app.key(hark_tui::Key::parse(key).expect("a key"));
+        s.draw();
+    }
+    s.sees("Keep a queue").misses("asking git");
+}
+
+#[test]
+fn a_commit_that_isnt_there_says_so_and_stops_reading() {
+    let (repo, sha) = committed();
+    let mut s = open(&repo, "T00002");
+    until(&mut s, "the commit", |s| s.shows("Keep a queue"));
+    repo.git(&["checkout", "-q", "--orphan", "other"]);
+    repo.git(&["branch", "-D", "main"]);
+    repo.git(&["reflog", "expire", "--expire=now", "--all"]);
+    repo.git(&["gc", "-q", "--prune=now"]);
+    s.click(&sha[..7]).click(&sha[..7]);
+    until(&mut s, "word of it", |s| s.said().contains("There's no commit"));
+    s.misses("reading the commit");
+}
+
+#[test]
+fn choosing_people_fits_a_short_window() {
+    let repo = people();
+    let more: String = (0..12)
+        .map(|n| format!("p{n}: {{name: Person {n}, emails: [p{n}@example.com]}}\n"))
+        .collect();
+    repo.write(".plan/people.yml", &(repo.read(".plan/people.yml") + &more));
+    for height in 12..=24 {
+        let mut s = Screen::with(&repo.plan(), &env(None), (90, height));
+        s.press(": 3 enter").press("a").say("nosuch").press("enter");
+        let lines = s.lines();
+        let border = lines
+            .iter()
+            .find_map(|l| l.split_once('╰')?.1.split_once('╯'))
+            .unwrap()
+            .0;
+        assert_eq!(border.trim_matches('─'), "", "{height}:\n{}", s.text());
+        s.sees("escape cancels").sees("nosuch");
+    }
+}
+
+/// Undo doesn't take it back.
+#[test]
+fn archiving_starts_on_no() {
+    let repo = Repo::new();
+    repo.item("T00001", "title: Old\nkind: task\nstatus: done", "");
+    let mut s = main(&repo);
+    command(&mut s, "Archive finished work");
+    s.sees("Archive 1 finished").press("enter").misses("Archive 1 finished");
+    command(&mut s, "Archive finished work");
+    s.press("escape").misses("Archive 1 finished");
+    assert!(!repo.path(".plan/archive").exists());
+}
+
+/// The question at the end of a longer form gives all of it up, by a no as by escape.
+#[test]
+fn a_no_at_the_end_of_a_form_says_nothing_changed() {
+    let repo = people();
+    let before = repo.files();
+    for no in ["enter", "n", "escape"] {
+        let mut s = main(&repo);
+        command(&mut s, "Remove a person");
+        s.say("meg").press("enter").sees("Remove meg from people.yml?");
+        s.press(no).sees("Nothing changed.");
+    }
+    assert_eq!(repo.files(), before);
+}
+
+#[test]
+fn a_dialog_says_what_enter_does() {
+    let repo = people();
+    let mut s = open(&repo, "T00003");
+    s.press("x").sees("why?").sees("enter drops it").press("escape");
+    s.press("X")
+        .sees("is a duplicate of")
+        .sees("enter creates it")
+        .press("escape");
+    command(&mut s, "Edit a person");
+    s.sees("Edit whom?").sees("enter goes on").misses("empty clears");
+}
+
+/// Whatever else there's no room for, how to leave is there.
+#[test]
+fn a_narrow_dialog_still_says_how_to_leave() {
+    let repo = people();
+    for wide in [48, 60, 70] {
+        for key in ["n", "m", "a", "t", "l"] {
+            let mut s = Screen::with(&repo.plan(), &env(None), (wide, 30));
+            s.press(": 3 enter").press(key).sees("enter").sees("escape c");
+            assert!(
+                s.shows("escape cancels") || s.shows("escape closes"),
+                "{wide} {key}:\n{}",
+                s.text()
+            );
+        }
+    }
+}
+
+#[test]
+fn stack_and_now_keep_to_the_item_chosen() {
+    let repo = plan();
+    let mut s = main(&repo);
+    s.press("2");
+    while s.current() != "T00002" {
+        s.press("down");
+    }
+    repo.run(&["status", "in-progress", "T00002"]).fine();
+    s.settle();
+    s.press("ctrl+r");
+    assert_eq!(s.current(), "T00002", "{}", s.text());
+
+    let repo = big(600);
+    let mut s = main(&repo);
+    s.press("5");
+    until(&mut s, "the steps", |s| !s.current().is_empty());
+    s.press("down down");
+    let at = s.current();
+    repo.run(&["new", "Another"]).fine();
+    until(&mut s, "the new one", |s| s.app.plan().len() > 600);
+    until(&mut s, "the steps again", |s| !s.current().is_empty());
+    assert_eq!(s.current(), at);
+}
+
+#[test]
+fn coverage_of_one_item_speaks_only_of_it() {
+    let repo = plan();
+    let mut s = Screen::at(&repo.plan(), Some("T00003"), None);
+    s.press("8")
+        .sees("Nothing in T00003 Second links to a design document.");
+}
+
+#[test]
+fn dates_never_cover_the_bottom_bar() {
+    let repo = plan();
+    swap(&repo, "T00002", "status: todo", "status: todo\ndue: 2030-01-01");
+    for height in 6..14 {
+        let mut s = Screen::with(&repo.plan(), &env(None), (80, height));
+        s.press("6");
+        let last = s.lines().pop().unwrap();
+        assert!(!last.contains("today"), "{height}: {last}");
+    }
+}
+
+/// If the change is refused, the answers aren't lost with it.
+#[test]
+fn a_refused_answer_stays_to_be_tried_again() {
+    let repo = plan();
+    let mut s = open(&repo, "T00005");
+    s.press("s end enter")
+        .sees("What was decided?")
+        .say("Left, at the fork");
+    let before = repo.read(&place("T00005"));
+    repo.write(&place("T00005"), "---\ntitle: [\n---\n");
+    s.press("enter").sees("Left, at the fork");
+    repo.write(&place("T00005"), &before);
+    s.settle();
+    s.press("enter").misses("What was decided?");
+    assert!(repo.read(&place("T00005")).contains("Left, at the fork"));
+}
+
+#[test]
+fn the_mouse_answers_and_chooses() {
+    let repo = grouped();
+    let mut s = open(&repo, "T00006");
+    s.press("l").click("feature").press("enter");
+    let labels = &s.app.plan().get("T00006").unwrap().labels;
+    assert!(
+        labels.iter().any(|l| l == "feature") && labels.iter().all(|l| l != "bug"),
+        "{labels:?}"
+    );
+    s.press("n")
+        .click("decision")
+        .press("escape")
+        .sees("will be lost")
+        .click(" No ")
+        .sees("New item");
+    s.press("escape").click(" Yes ").misses("New item");
+    s.press("ctrl+p")
+        .say("keys")
+        .click("Keys")
+        .sees("open the selected item");
+    s.press("escape").click("e/E Edit").sees("ctrl+s saves");
+}
+
+/// At any width, the palette's key never takes the room of another.
+#[test]
+fn the_bottom_bar_fits_at_any_width() {
+    let repo = plan();
+    let mut s = Screen::with(&repo.plan(), &env(None), (200, 20));
+    for wide in 40..=200 {
+        s.buffer.resize(ratatui::layout::Rect::new(0, 0, wide, 20));
+        s.draw();
+        let bar = s.lines().pop().unwrap();
+        assert!(bar.contains("? Keys"), "{wide}: {bar}");
+        assert!(!bar.contains("^p commands") || bar.contains("q Quit"), "{wide}: {bar}");
+    }
+    s.sees("^p commands");
+}
+
+#[test]
+fn stack_counts_the_steps_at_any_width() {
+    let repo = plan();
+    for wide in [36, 73, 74, 110] {
+        let mut s = Screen::with(&repo.plan(), &env(None), (wide, 30));
+        s.press("5");
+        let all = !s.shows(" steps");
+        s.press("right right right right");
+        assert_eq!(all, !s.shows(" steps"), "{wide}:\n{}", s.text());
+        s.press("left left left left");
+        assert!(all || s.shows("←→ 1"), "{wide}:\n{}", s.text());
+    }
+}
+
+#[test]
+fn what_isnt_there_is_said_in_gray() {
+    let repo = plan();
+    let mut s = main(&repo);
+    s.press(":").say("zzz").sees("No item matches.");
+    assert_eq!(style_of(&s, "No item matches.").fg, DARK.faint().fg);
+    s.press("escape").press("M").sees("Nothing yet.");
+    assert_eq!(style_of(&s, "Nothing yet.").fg, DARK.faint().fg);
+}
+
+/// Enter does nothing for a problem that's about no item.
+#[test]
+fn a_problem_about_no_item_doesnt_offer_to_open_one() {
+    let repo = plan();
+    repo.write(".plan/people.yml", "ana: [\n");
+    let mut s = main(&repo);
+    s.press("!").sees("people.yml").misses("enter opens the item");
+}

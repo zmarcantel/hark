@@ -47,7 +47,8 @@ pub struct ItemScreen {
     commits: Vec<Mention>,
     /// Whether the keyboard is in the lists at the side, and not the text.
     on_side: bool,
-    /// For a requirement of something it's under, what that is.
+    /// Whether git has answered. What it said stays up while it's asked again.
+    told: bool,
     /// Where every branch was when what's shown was asked for.
     refs: Option<String>,
 }
@@ -67,6 +68,7 @@ impl ItemScreen {
             side: Sections::of(lists.into_iter().chain([branches, commits]).collect()),
             commits: Vec::new(),
             on_side: false,
+            told: false,
             refs: None,
         }
     }
@@ -253,6 +255,7 @@ impl Layer for ItemScreen {
             && *item == self.id
         {
             self.refs = Some(refs.clone());
+            self.told = true;
             self.show_git(&state.plan().zone, shown, branches, commits);
             state.commits.ask_again();
             state.look_up(self.page.hashes());
@@ -277,7 +280,7 @@ impl Layer for ItemScreen {
         let body = canvas.band(area, about(plan, item), area.height / 2);
         let (words, side) = text_and_side(canvas, body);
         self.page.draw(canvas, words, &state.commits);
-        if let Some(turning) = state.spinner(Work::Git).filter(|_| self.refs.is_none()) {
+        if let Some(turning) = state.spinner(Work::Git).filter(|_| !self.told) {
             for part in [BRANCHES, COMMITS] {
                 let part = self.side.parts.get_mut(part);
                 part.into_iter()

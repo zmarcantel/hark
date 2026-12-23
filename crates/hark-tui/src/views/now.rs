@@ -88,6 +88,7 @@ impl Default for Now {
 impl View for Now {
     fn refresh(&mut self, state: &mut State) {
         let plan = state.plan().clone();
+        let had = self.sections.chosen().cloned();
         let me = state.me().ok();
         let lists = plan.work_lists(me.as_deref());
         let shown = |items: Vec<&Item>| ids(items.into_iter().filter(|i| state.is_shown(i)));
@@ -105,6 +106,7 @@ impl View for Now {
         {
             self.sections.set(n, rows);
         }
+        had.iter().for_each(|had| self.sections.follow(had));
         self.sections.settle();
         // What needs the schedule and git arrives later, and is added to what's on screen.
         let started = !self.sections.keys_of(STARTED).is_empty();
@@ -220,6 +222,7 @@ impl Default for Mine {
 
 impl View for Mine {
     fn refresh(&mut self, state: &mut State) {
+        let had = self.sections.chosen().cloned();
         let label = |me: &Handle| {
             state
                 .plan()
@@ -246,6 +249,7 @@ impl View for Mine {
                 .filter(|i| state.is_shown(i));
             self.sections.set(n, ids(items));
         }
+        had.iter().for_each(|had| self.sections.follow(had));
         self.sections.settle();
     }
 

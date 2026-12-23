@@ -11,6 +11,8 @@ pub struct Choose {
     feedback: Line,
     me: Option<Handle>,
     single: bool,
+    /// What enter does, if it's not to save: then nobody is no answer.
+    enter: Option<&'static str>,
     accept: Accept<Vec<String>>,
 }
 
@@ -42,10 +44,19 @@ impl Choose {
             feedback: Line::default(),
             me,
             single,
+            enter: None,
             accept: Box::new(accept),
         };
         out.look(state);
         out
+    }
+
+    pub fn enter(self, enter: &'static str) -> Choose {
+        Choose {
+            enter: Some(enter),
+            feedback: Line::default(),
+            ..self
+        }
     }
 
     /// The word being typed, as a handle is written, and those before it.
@@ -113,7 +124,7 @@ impl Choose {
             self.feedback = wrong("just one".to_owned());
             return None;
         }
-        self.feedback = if handles.is_empty() {
+        self.feedback = if handles.is_empty() && self.enter.is_none() {
             Line::dim("empty: nobody")
         } else {
             Line::default()
@@ -143,14 +154,19 @@ impl Layer for Choose {
         self.typed.draw_line(canvas, typed, 0, true, hint);
         let list = Rect {
             y: typed.y + 1,
-            height: self.choices.height().min(area.bottom().saturating_sub(typed.y + 1)),
+            height: self.choices.height().min(area.bottom().saturating_sub(typed.y + 5)),
             ..area
         };
         self.choices.draw(canvas, list, 1);
-        canvas.line(area.x, list.bottom() + 1, area.width, self.feedback.clone());
+        if list.bottom() + 2 < area.bottom() {
+            canvas.line(area.x, list.bottom() + 1, area.width, self.feedback.clone());
+        }
         canvas.keys(
             area,
-            "tab completes · ↑↓ choose · enter saves · empty clears · escape cancels",
+            &match self.enter {
+                Some(does) => format!("tab completes · ↑↓ choose · enter {does} · escape cancels"),
+                None => "tab completes · ↑↓ choose · enter saves · empty clears · escape cancels".to_owned(),
+            },
         );
     }
 

@@ -1,7 +1,7 @@
  hark                              Editing T00003: Write it down
  The body only. The '# id: title' heading and the '- Requires:' line are rewritten from the
- frontmatter when you save. Type @ to mention someone, or : for an emoji; tab completes. Ctrl+S
- saves, Escape closes.
+ frontmatter when you save. Type @ to mention someone, or : for an emoji; tab completes. ctrl+s
+ saves, escape closes.
  1  # T00003: Write it down
  2
  3  Neatly, as @ben asked.

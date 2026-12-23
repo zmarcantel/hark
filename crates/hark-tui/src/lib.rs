@@ -563,11 +563,14 @@ impl App {
             lines.truncate(most.saturating_sub(1));
             lines.push(Line::dim(format!(
                 "… {} shows the rest",
-                self.state.key_for(Global::Messages)
+                self.state.key_named(Global::Messages)
             )));
         }
         if message.severity == MessageLevel::Error {
-            lines.push(Line::dim(format!("{} dismisses", self.state.key_for(Global::Dismiss))));
+            lines.push(Line::dim(format!(
+                "{} dismisses",
+                self.state.key_named(Global::Dismiss)
+            )));
         }
         let wide = cells(lines.iter().map(Line::width).max().unwrap_or(0)) + 4;
         let high = cells(lines.len()) + 2;

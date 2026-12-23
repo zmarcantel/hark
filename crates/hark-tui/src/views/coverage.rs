@@ -153,15 +153,18 @@ impl View for Coverage {
                 );
                 return;
             }
-            let said = if state.query.is_empty() {
+            let everywhere = state.query.is_empty() && state.root.is_none();
+            let said = if everywhere {
                 "No item links to a design document yet. Once one does, this shows every section of it, and which items build \
                  it. Link to one from an item's ## Links, by its path from the item's file:"
                     .to_owned()
+            } else if state.query.is_empty() {
+                format!("Nothing in {} links to a design document.", state.root_label())
             } else {
                 "Nothing matching the search links to a design document.".to_owned()
             };
             let used = canvas.nothing(inside, &said);
-            if state.query.is_empty() {
+            if everywhere {
                 let example = "- Design: [Storage](../../../docs/design.md#storage)";
                 canvas.line(
                     inside.x + 2,

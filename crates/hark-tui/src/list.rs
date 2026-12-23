@@ -255,6 +255,17 @@ impl<K: PartialEq + Clone> Sections<K> {
         to.is_some()
     }
 
+    /// To wherever this is now, if the list that the keyboard is in no longer has it.
+    pub fn follow(&mut self, key: &K) {
+        let has = |p: &Section<K>| p.list.keys().contains(key);
+        if !self.parts.get(self.focus).is_some_and(has)
+            && let Some(at) = self.parts.iter().position(has)
+        {
+            self.focus = at;
+            self.list().into_iter().for_each(|l| l.choose(key));
+        }
+    }
+
     pub fn first(&mut self, forward: bool) -> bool {
         let full = |(n, p): (usize, &Section<K>)| (!p.list.is_empty()).then_some(n);
         let parts = self.parts.iter().enumerate();
@@ -299,6 +310,8 @@ impl<K: PartialEq + Clone> Sections<K> {
             at += height + 2;
         }
         let height = usize::from(area.height);
+        let at = at.saturating_sub(1); // but for the blank line after the last
+        let page = at > height;
         if let (Some((top, rows, _)), Some(part)) = (places.get(self.focus), self.parts.get(self.focus))
             && focused
             && !part.list.is_empty()
@@ -335,7 +348,7 @@ impl<K: PartialEq + Clone> Sections<K> {
                 canvas.line(
                     area.x + used + 3,
                     y,
-                    area.width.saturating_sub(used + 3),
+                    area.width.saturating_sub(used + if page { 5 } else { 3 }),
                     part.note.clone(),
                 );
             }
@@ -356,7 +369,9 @@ impl<K: PartialEq + Clone> Sections<K> {
             part.list.height = rows;
             part.list.offset = scrolled(part.list.offset, part.list.cursor, rows, part.list.len());
             let more = part.list.len() > rows;
-            let width = area.width.saturating_sub(if more || at > height { 2 } else { 0 });
+            let width = area
+                .width
+                .saturating_sub(if page { 2 } else { 0 } + if more { 2 } else { 0 });
             for (k, (at, key)) in part
                 .list
                 .keys
@@ -391,15 +406,17 @@ impl<K: PartialEq + Clone> Sections<K> {
                     },
                 );
             }
-            if let (true, Some(y)) = (more, y_of(top + 1)) {
+            let mut seen = (top + 1..top + 1 + rows).filter_map(y_of);
+            if let (true, Some(y)) = (more, seen.next()) {
                 let bar = Rect {
                     x: area.x,
                     y,
-                    width: area.width,
-                    height: cells(rows).min(area.bottom() - y),
+                    width: area.width.saturating_sub(if page { 2 } else { 0 }),
+                    height: 1 + cells(seen.count()),
                 };
                 canvas.scroll_bar(bar, part.list.offset, part.list.len());
             }
         }
+        canvas.scroll_bar(area, offset, at);
     }
 }

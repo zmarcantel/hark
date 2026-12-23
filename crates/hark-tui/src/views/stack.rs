@@ -24,6 +24,8 @@ const WIDE: usize = 36;
 
 #[derive(Default)]
 pub struct Stack {
+    /// The one that was chosen, while the steps are worked out again.
+    had: Option<ItemId>,
     steps: Vec<Vec<ItemId>>,
     column: usize,
     row: usize,
@@ -44,7 +46,7 @@ impl Stack {
     }
 
     fn show(&mut self, state: &State, levels: &[Vec<hark_core::plan::Row>]) {
-        let had = self.chosen().cloned();
+        let had = self.had.take().or_else(|| self.chosen().cloned());
         let shown = |step: &Vec<_>| -> Vec<ItemId> {
             step.iter()
                 .filter_map(|r| state.plan().at(*r))
@@ -76,6 +78,7 @@ impl View for Stack {
             let levels = schedule::levels(state.plan());
             return self.show(state, &levels);
         }
+        self.had = self.chosen().cloned().or(self.had.take());
         self.steps.clear();
         state.spawn(Work::Steps, |plan| Found::Steps(schedule::levels(plan)));
     }

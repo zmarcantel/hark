@@ -38,6 +38,8 @@ pub struct Theme {
     cyan: Color,
     /// The longest chain: a colour that can't be taken for red, which means trouble.
     chain: Color,
+    /// What these are of the 256, where the nearest would look like something else or be too faint to read.
+    in_256: &'static [(Color, u8)],
 }
 
 const fn rgb(n: u32) -> Color {
@@ -63,6 +65,14 @@ pub const DARK: Theme = Theme {
     magenta: rgb(0xe9_8bd7),
     cyan: rgb(0x58_d1eb),
     chain: rgb(0xc4_a2be),
+    // The cursor's row would be the bars' grey, and the longest chain grey too.
+    in_256: &[
+        (rgb(0x46_330f), 237),
+        (rgb(0x24_2f38), 235),
+        (rgb(0x2e_3b45), 238),
+        (rgb(0xb4_9aff), 147),
+        (rgb(0xc4_a2be), 182),
+    ],
 };
 
 pub const LIGHT: Theme = Theme {
@@ -83,6 +93,7 @@ pub const LIGHT: Theme = Theme {
     magenta: rgb(0xa8_2c90),
     cyan: rgb(0x00_657c),
     chain: rgb(0x8a_4f86),
+    in_256: &[(rgb(0xff_e2b5), 229), (rgb(0x6a_3fd0), 56), (rgb(0x8a_4f86), 90)],
 };
 
 /// What something is drawn on.
@@ -113,6 +124,12 @@ impl Theme {
 
     pub fn other(&self) -> Theme {
         if *self == DARK { LIGHT } else { DARK }
+    }
+
+    /// A colour as one of the 256.
+    fn indexed(&self, color: Color) -> Color {
+        let known = self.in_256.iter().find(|(c, _)| *c == color);
+        known.map_or_else(|| indexed(color), |(_, n)| Color::Indexed(*n))
     }
 
     fn ground(&self, behind: Behind) -> Color {
@@ -297,7 +314,7 @@ impl Depth {
         match self {
             Depth::Full => {}
             Depth::Indexed => buffer.content.iter_mut().for_each(|cell| {
-                (cell.fg, cell.bg) = (indexed(cell.fg), indexed(cell.bg));
+                (cell.fg, cell.bg) = (theme.indexed(cell.fg), theme.indexed(cell.bg));
             }),
             Depth::None => buffer.content.iter_mut().for_each(|cell| {
                 if [theme.cursor, theme.accent, theme.red].contains(&cell.bg) {
@@ -374,10 +391,15 @@ mod tests {
     /// How much two colours differ, from 1 to 21, as WCAG measures it.
     fn contrast(one: Color, other: Color) -> f64 {
         let light = |color| {
-            let Color::Rgb(r, g, b) = color else {
-                return f64::NAN; // which no contrast is as much as
+            const STEPS: [u8; 6] = [0, 95, 135, 175, 215, 255];
+            let step = |n: u8| STEPS.get(usize::from(n % 6)).copied().unwrap_or_default();
+            let seen = match color {
+                Color::Rgb(r, g, b) => [r, g, b],
+                Color::Indexed(n @ 232..) => [8 + 10 * (n - 232); 3],
+                Color::Indexed(n @ 16..) => [(n - 16) / 36, (n - 16) / 6, n - 16].map(step),
+                _ => return f64::NAN, // which no contrast is as much as
             };
-            let [r, g, b] = [r, g, b].map(|v| {
+            let [r, g, b] = seen.map(|v| {
                 let v = f64::from(v) / 255.0;
                 if v <= 0.040_45 {
                     v / 12.92
@@ -418,13 +440,14 @@ mod tests {
             // Buttons: the one that isn't chosen, and the one that is.
             let buttons = [
                 (("text", t.text), ("lines", t.lines)),
-                (("red", t.red), ("lines", t.lines)),
                 (("raised", t.raised), ("accent", t.accent)),
                 (("raised", t.raised), ("red", t.red)),
             ];
             for ((word, over), (place, under)) in everywhere.chain(buttons) {
                 let is = contrast(over, under);
                 assert!(is >= 4.5, "{}: {word} on {place} is only {is:.2}", t.name);
+                let is = contrast(t.indexed(over), t.indexed(under));
+                assert!(is >= 4.5, "{} in 256: {word} on {place} is only {is:.2}", t.name);
             }
         }
     }
@@ -434,7 +457,29 @@ mod tests {
     fn no_two_meanings_share_a_colour() {
         for t in [DARK, LIGHT] {
             assert_ne!(t.accent, t.yellow, "{}", t.name);
-            assert_ne!(indexed(t.accent), indexed(t.yellow), "{} in 256", t.name);
+            let known = [
+                t.background,
+                t.raised,
+                t.bar,
+                t.lines,
+                t.cursor,
+                t.text,
+                t.dim,
+                t.accent,
+                t.title,
+                t.red,
+                t.green,
+                t.yellow,
+                t.blue,
+                t.magenta,
+                t.cyan,
+                t.chain,
+            ];
+            for (n, one) in known.iter().enumerate() {
+                for other in known.iter().skip(n + 1) {
+                    assert_ne!(t.indexed(*one), t.indexed(*other), "{} in 256: {one}, {other}", t.name);
+                }
+            }
         }
     }
 

@@ -7,7 +7,7 @@ use super::{
     canvas::{Canvas, Hit, cells},
     theme::Behind,
 };
-use hark_core::show::style::Line;
+use hark_core::{show::style::Line, text};
 
 /// One of some choices that are side by side.
 pub struct Choice {
@@ -87,10 +87,16 @@ impl Canvas<'_> {
         used + 1
     }
 
-    /// Which keys do what, on the last line of a dialog.
+    /// Which keys do what, on the last line of a dialog. Where there isn't room for all of them, what enter and
+    /// escape do is left till last.
     pub fn keys(&mut self, dialog: Rect, said: &str) {
         let y = dialog.bottom().saturating_sub(1);
-        self.text(dialog.x, y, dialog.width, said, self.theme.faint());
+        let mut parts: Vec<&str> = said.split(" · ").collect();
+        while parts.len() > 1 && text::width(&parts.join(" · ")) > usize::from(dialog.width) {
+            let spare = |p: &&str| !p.starts_with("enter") && !p.starts_with("escape");
+            parts.remove(parts.iter().position(spare).unwrap_or(0));
+        }
+        self.text(dialog.x, y, dialog.width, &parts.join(" · "), self.theme.faint());
     }
 
     /// A list with nothing in it says so, where its first row would be. Gives back how many lines it took.

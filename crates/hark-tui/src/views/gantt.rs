@@ -236,7 +236,7 @@ impl View for Gantt {
         if state.workers() == Workers::All {
             legend = legend.with(Style::CHAIN, "  purple: longest chain");
         }
-        let body = canvas.band(area, [said, legend], area.height);
+        let body = canvas.band(area, [said, legend], (area.height / 2).max(1));
         if self.list.is_empty() {
             let rows = Rect {
                 x: body.x + 1,
@@ -280,7 +280,7 @@ impl View for Gantt {
                 .filter(|x| *x < bars.right())
         };
         for (at, said) in chart.axis(days) {
-            if let Some(x) = x_of(at) {
+            if let Some(x) = x_of(at).filter(|_| body.height > 0) {
                 canvas.text(x, body.y, bars.right() - x, &said, theme.drawn(Style::COLUMN));
             }
         }

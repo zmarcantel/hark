@@ -33,7 +33,7 @@ impl Reading {
             }
         }
         if lines.is_empty() {
-            lines.push((Line::default(), Line::plain("Nothing yet.")));
+            lines.push((Line::default(), Line::dim("Nothing yet.")));
         }
         let title = format!("Messages ({})", state.messages.all.len());
         Reading::new(title, lines, 23, Action::Global(Global::Messages), 120, state)

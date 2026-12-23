@@ -97,8 +97,11 @@ fn a_release_checks_for_overflow() {
 }
 
 /// What names a color, or makes a style of its own.
-const MAKES_STYLES: [&str; 11] = [
+const MAKES_STYLES: [&str; 14] = [
     "ratatui::style",
+    "ratatui::prelude",
+    "\\u{1b}[",
+    "\\x1B[",
     "Color",
     "Modifier::",
     "Drawn::",
@@ -126,7 +129,7 @@ fn styles_made(text: &str) -> impl Iterator<Item = &str> {
 fn no_screen_or_command_names_a_color() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let mut files = Vec::new();
-    for part in ["hark-tui/src", "hark-cli/src", "hark-core/src/show"] {
+    for part in ["hark/src", "hark-tui/src", "hark-cli/src", "hark-core/src"] {
         sources(&crates.join(part), &mut files);
     }
     assert!(files.len() > 50, "{files:?}");
@@ -136,6 +139,7 @@ fn no_screen_or_command_names_a_color() {
         "hark-cli/src/term.rs",        // and in a terminal's own colors
         "hark-tui/src/svg.rs",         // a picture of what was drawn
         "hark-core/src/show/graph.rs", // diagrams, whose colors can be set
+        "hark-core/src/config.rs",     // and the setting for them
         "hark-tui/src/edit_text/vim/tests.rs",
         "hark-tui/src/edit_text/vim/against_vim.rs",
     ];
@@ -150,7 +154,6 @@ fn no_screen_or_command_names_a_color() {
 
 #[test]
 fn a_style_is_found_however_its_made() {
-    let made =
-        "let a = Drawn::new();\n// Color::Red\nlet b = Style { bold: true, ..Style::DIM };\nx.fg(y)\nStyle::WARNING\n";
-    assert_eq!(styles_made(made).count(), 3);
+    let made = "let a = Drawn::new();\n// Color::Red\nlet b = Style { bold: true, ..Style::DIM };\nx.fg(y)\nStyle::WARNING\nuse ratatui::prelude::*;\nlet c = \"\\u{1b}[31m\";\n";
+    assert_eq!(styles_made(made).count(), 5);
 }

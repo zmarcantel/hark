@@ -58,7 +58,7 @@ Blue and underlined means that a click takes you somewhere. Nothing else is unde
 - A **question** is bold, at the top, inside the box. A dialog that's a **place**, such as Problems or a form, has its
   name on the border.
 - The last line says which keys do what, in gray, as `enter saves · escape cancels`. The verb is what will happen:
-  `saves`, `creates`, or `applies`, not `ok`.
+  `saves`, `creates`, or `applies`, not `ok`. In a narrow window it keeps what enter and escape do till last.
 - Every dialog says so, a question included: `y or n · escape cancels`, or `escape says no` where that's what it does.
 - Of **choices side by side**, as in a form or a question, the chosen one is filled and the rest are bare.
 - One that's refused stays open, with what was typed, and says why.
@@ -84,8 +84,8 @@ nothing.
 
 - **Escape goes back one step, and changes nothing.** It closes what's in front, and in a question it's never an answer
   that writes. With vim's keys, it never closes the editor.
-- **It asks before losing more than a line**: what's typed in the editor or in a form's fields, or the answers before
-  this one. A single line is as quick to type again as the question is to answer.
+- **It asks before losing more than a line**: what's typed in the editor, what's typed or chosen in a form, or the
+  answers before this one. A single line is as quick to type again as the question is to answer.
 - **Enter** does the main thing, and **tab** goes to the next field or list.
 - **Undo** on an item's page is for that item. On a screen of many, it's for the last change to any of them.
 - Whatever has a key can be done with the mouse, and the other way around.
@@ -104,7 +104,7 @@ nothing.
   and red for an error, and an error stays until it's dismissed.
 - What's wrong with something being typed is said beside it, not in a message.
 - Work that takes a while says so where its result will be: a turning mark in cyan, then what's being done, in gray. The
-  screen never waits for it.
+  screen never waits for it, and what was there already stays until there's something newer.
 
 ## Words
 

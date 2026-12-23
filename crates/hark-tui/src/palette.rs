@@ -173,15 +173,18 @@ pub fn offer_to_archive(state: &mut State, found: Result<Vec<ItemId>, ArchiveErr
         id_ranges(&state.plan().ids, &ids),
         hark_core::NAME
     );
-    state.open(Confirm::new(
-        format!("Archive {} finished items?", ids.len()),
-        detail,
-        |state, yes| {
-            if yes {
-                relocate(state, "Archived", &Request::Archive(None));
-            }
-        },
-    ));
+    state.open(
+        Confirm::new(
+            format!("Archive {} finished items?", ids.len()),
+            detail,
+            |state, yes| {
+                if yes {
+                    relocate(state, "Archived", &Request::Archive(None));
+                }
+            },
+        )
+        .danger(),
+    );
 }
 
 /// Ask for something that undo doesn't take back. None if it was refused, which is said.
@@ -275,7 +278,9 @@ fn renumber_items(state: &mut State) {
             let question = format!("Renumber {}?", text::count(many, "item"));
             state.open(
                 Confirm::new(question, shown.join("\n"), move |state, yes| {
-                    if let Some(done) = yes.then(|| for_good(state, &request)).flatten() {
+                    if !yes {
+                        state.tell("Nothing changed.");
+                    } else if let Some(done) = for_good(state, &request) {
                         let said = moves(&done).chain(done.notes.iter().map(|n| format!("check: {n}")));
                         state.tell(text::join(said, "\n"));
                     }
@@ -334,7 +339,8 @@ fn pick(state: &mut State, prompt: &str, then: impl Fn(&mut State, String) + 'st
     }
     let choose = Choose::new(state, prompt, &[], true, move |state, who| {
         who.into_iter().take(1).for_each(|h| then(state, h))
-    });
+    })
+    .enter("goes on");
     state.open(choose);
 }
 
@@ -358,7 +364,9 @@ fn remove_person(state: &mut State) {
         let question = format!("Remove {handle} from people.yml?");
         state.open(
             Confirm::new(question, "Refused while any item names them.", move |state, yes| {
-                if yes && for_good(state, &Request::RemovePerson(handle.as_str().into())).is_some() {
+                if !yes {
+                    state.tell("Nothing changed.");
+                } else if for_good(state, &Request::RemovePerson(handle.as_str().into())).is_some() {
                     state.tell(format!("Removed {handle}."));
                 }
             })
