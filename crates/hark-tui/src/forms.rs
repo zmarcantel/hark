@@ -412,18 +412,20 @@ const OTHERS: &str = "labels in no group, separated by spaces";
 /// One choice for each group of labels the config names: one of its labels, or none.
 struct Picks {
     groups: Vec<LabelGroup>,
+    /// What the item is, which says whether it needs one of a group.
+    kind: Kind,
     chosen: Vec<Option<usize>>,
 }
 
 impl Picks {
     /// What these labels have chosen of each group.
-    fn new(plan: &Plan, labels: &[String]) -> Picks {
+    fn new(plan: &Plan, kind: Kind, labels: &[String]) -> Picks {
         let groups = plan.config.label_groups();
         let chosen = groups
             .iter()
             .map(|g| g.chosen(labels).and_then(|l| g.labels.iter().position(|o| o == l)))
             .collect();
-        Picks { groups, chosen }
+        Picks { groups, kind, chosen }
     }
 
     fn len(&self) -> usize {
@@ -435,7 +437,7 @@ impl Picks {
         let Some(g) = self.groups.get(group) else {
             return Vec::new();
         };
-        let none = (!g.required).then_some(None);
+        let none = (!g.is_required_of(self.kind)).then_some(None);
         none.into_iter().chain((0..g.labels.len()).map(Some)).collect()
     }
 
@@ -496,7 +498,7 @@ impl Picks {
         self.groups
             .iter()
             .zip(&self.chosen)
-            .position(|(g, c)| g.required && c.is_none())
+            .position(|(g, c)| g.is_required_of(self.kind) && c.is_none())
     }
 
     /// What a group's row is called: its name, with a capital.
@@ -526,7 +528,7 @@ impl Picks {
             }
         });
         let x = canvas.choices(after_one(place), focused, choices);
-        if g.required && chosen.is_none() {
+        if g.is_required_of(self.kind) && chosen.is_none() {
             canvas.text(x, place.y, place.right().saturating_sub(x), "pick one", theme.faint());
         }
     }
@@ -555,7 +557,6 @@ enum At {
 /// A new item: its title, kind and parent, and whatever else is known already.
 pub struct NewForm {
     fields: Vec<Typed>,
-    kind: Kind,
     under: ItemBox,
     picks: Picks,
     at: At,
@@ -569,9 +570,8 @@ impl NewForm {
     pub fn new(plan: &Plan, under: ItemBox, accept: impl FnMut(&mut State, NewItem) -> bool + 'static) -> NewForm {
         let mut form = NewForm {
             fields: vec![Typed::line(""); Field::VARIANTS.len()],
-            kind: Kind::Task,
             under,
-            picks: Picks::new(plan, &[]),
+            picks: Picks::new(plan, Kind::Task, &[]),
             at: At::Field(Field::Title),
             was: String::new(),
             leaving: Leaving::default(),
@@ -585,7 +585,7 @@ impl NewForm {
     fn all(&self) -> String {
         let typed: Vec<String> = self.fields.iter().map(|f| f.text().trim().to_owned()).collect();
         let under = self.under.typed.text();
-        format!("{typed:?} {:?} {under:?} {:?}", self.kind, self.picks.chosen)
+        format!("{typed:?} {:?} {under:?} {:?}", self.picks.kind, self.picks.chosen)
     }
 
     /// Its rows, in order: the groups come before the labels that are in none.
@@ -625,7 +625,7 @@ impl NewForm {
         }
         if let Some(group) = self.picks.missing() {
             state.warn(format!(
-                "Pick its {}: every item has one.",
+                "Pick its {}: every task has one.",
                 self.picks.name(group).to_lowercase()
             ));
             self.go(state, At::Group(group));
@@ -635,7 +635,7 @@ impl NewForm {
         let mut labels = self.picks.labels();
         labels.extend(words(&self.given(Field::Labels)));
         let item = NewItem {
-            kind: self.kind,
+            kind: self.picks.kind,
             parent: self.under.value(state.plan()),
             impact: one(Field::Impact),
             estimate: one(Field::Estimate),
@@ -770,7 +770,7 @@ impl Layer for NewForm {
                     let kinds = [Kind::Task, Kind::Milestone, Kind::Decision];
                     let kinds = kinds.map(|k| Choice {
                         word: k.word().to_owned(),
-                        chosen: k == self.kind,
+                        chosen: k == self.picks.kind,
                         danger: false,
                         hit: Hit::Kind(k),
                     });
@@ -827,15 +827,15 @@ impl Layer for NewForm {
             }
             (Key::LEFT | Key::RIGHT | Key::SPACE, At::Field(Field::Kind)) => {
                 let kinds = [Kind::Task, Kind::Milestone, Kind::Decision];
-                let here = kinds.iter().position(|k| *k == self.kind).unwrap_or(0);
+                let here = kinds.iter().position(|k| *k == self.picks.kind).unwrap_or(0);
                 let by = if key == Key::LEFT { 2 } else { 1 };
-                self.kind = kinds.get((here + by) % 3).copied().unwrap_or(Kind::Task);
+                self.picks.kind = kinds.get((here + by) % 3).copied().unwrap_or(Kind::Task);
             }
             (Key(Modifiers::NONE, Code::Char(first @ ('t' | 'm' | 'd'))), At::Field(Field::Kind)) => {
-                self.kind = [Kind::Task, Kind::Milestone, Kind::Decision]
+                self.picks.kind = [Kind::Task, Kind::Milestone, Kind::Decision]
                     .into_iter()
                     .find(|k| k.word().starts_with(first))
-                    .unwrap_or(self.kind);
+                    .unwrap_or(self.picks.kind);
             }
             (key, At::Field(at)) => {
                 let rest = if key == Key::RIGHT {
@@ -870,7 +870,7 @@ impl Layer for NewForm {
             Hit::Row { row, .. } => self.under.clicked(state.plan(), *row),
             Hit::Kind(kind) => {
                 self.go(state, At::Field(Field::Kind));
-                self.kind = *kind;
+                self.picks.kind = *kind;
             }
             Hit::Pick { group, choice } => {
                 self.go(state, At::Group(*group));
@@ -911,7 +911,7 @@ pub struct LabelsForm {
 
 impl LabelsForm {
     pub fn new(plan: &Plan, item: &Item, accept: impl FnMut(&mut State, Vec<String>) -> bool + 'static) -> LabelsForm {
-        let picks = Picks::new(plan, &item.labels);
+        let picks = Picks::new(plan, item.kind, &item.labels);
         let rest: Vec<&str> = item
             .labels
             .iter()

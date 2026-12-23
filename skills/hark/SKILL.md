@@ -255,11 +255,11 @@ gantt: {workers: 1}
 graph: {direction: TB, detail: false, theme: light}
 branches: {main: main, window_days: 90, pattern: "{me}/{id}-{slug}", trailer: true}
 label_groups:                  # an item has at most one label from each group
-  type: {labels: [bug, feature, chore], required: true}   # and every open item one from this
+  type: {labels: [bug, feature, chore], required: true}   # and every open task one from this
   area: [cli, tui, core]
 ```
 
-With `label_groups`, give each new item a label from every required group (`check` warns of one without); when you
+With `label_groups`, give each new task a label from every required group (`check` warns of one without); when you
 don't know which, ask. Two from one group is an error. A group's name isn't a query field, so `type:bug` finds them.
 
 The user's own file (`hark config` names it: `~/.hark.yml`, `~/.config/hark.yml`, or the like, or

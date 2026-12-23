@@ -22,7 +22,7 @@ use jiff::tz::TimeZone;
 use crate::{
     NAME,
     format::ids::prefix_problem,
-    format::item::Status,
+    format::item::{Kind, Status},
     format::units::WorkWeek,
     format::yaml::{self, Map, Value},
     plan::Overlay,
@@ -135,7 +135,7 @@ settings! {
     StaleDays: "stale_days", Plan, "in-progress work untouched this many days is stale";
     Releases: "releases", Plan, "which tags are releases, as a pattern like v*; unset, any tag";
     Trailers: "trailers", Plan, "commit trailers the hooks act on, and the status each sets (null: only mention)";
-    LabelGroups: "label_groups", Plan, "sets of labels an item has at most one of, each by its name: {type: [bug, feature]}, or {type: {labels: [bug, feature], required: true}} for one every open item needs";
+    LabelGroups: "label_groups", Plan, "sets of labels an item has at most one of, each by its name: {type: [bug, feature]}, or {type: {labels: [bug, feature], required: true}} for one every open task needs";
     WorkHoursPerDay: "work.hours_per_day", Plan, "the hours in a working day: what 1d is in an estimate. Changing it changes what the estimates there are come to";
     WorkDays: "work.days", Plan, "the days that are worked, from mon to sun: 1w in an estimate is this many, and nothing is scheduled on the others";
     BranchesMain: "branches.main", Plan, "the main branch, for which commits are a branch's own; unset, the remote's default branch, else main, master, or trunk";
@@ -385,7 +385,7 @@ pub struct LabelGroup {
     /// What it's called, and asked for in a query: `type:bug`.
     pub name: String,
     pub labels: Vec<String>,
-    /// Whether every open item should have one: it's warned of if it hasn't.
+    /// Whether every open task should have one: it's warned of if it hasn't.
     pub required: bool,
 }
 
@@ -393,6 +393,12 @@ impl LabelGroup {
     /// The one of its labels that this list has first, if any.
     pub fn chosen<'l>(&self, labels: &'l [String]) -> Option<&'l String> {
         labels.iter().find(|l| self.labels.contains(l))
+    }
+
+    /// Whether an item of this kind should have one. Only tasks: a milestone or a decision may, but it's of no type
+    /// that work is.
+    pub fn is_required_of(&self, kind: Kind) -> bool {
+        self.required && kind == Kind::Task
     }
 }
 

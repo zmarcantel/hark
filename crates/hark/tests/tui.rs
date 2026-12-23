@@ -764,6 +764,18 @@ fn a_new_item_takes_a_label_from_each_group() {
     let made = fs::read_to_string(repo.plan().join("tasks/000/T00007-typed.md")).unwrap();
     assert!(made.contains("labels: [feature, cli, extra]"), "{made}");
 
+    // A milestone needs none, and a task does again.
+    let mut s = open(&repo, "T00001");
+    s.press("n")
+        .say("Version")
+        .sees("pick one")
+        .press("tab m")
+        .misses("pick one");
+    s.press("t")
+        .sees("pick one")
+        .press("m ctrl+s")
+        .sees("T00008 — milestone");
+
     // Two from one group, one picked and one typed, is refused, and the form stays.
     let mut s = open(&repo, "T00001");
     s.press("n")

@@ -376,7 +376,7 @@ impl Plan {
     }
 }
 
-/// At most one label from each group, and one from each that's required, if the item is open: what's finished
+/// At most one label from each group, and one from each that's required, if it's an open task: what's finished
 /// was finished before the group was, perhaps.
 fn check_groups(groups: &[LabelGroup], item: &Item, report: &mut Report) {
     let part = || Part::Item(item.id.clone());
@@ -389,7 +389,7 @@ fn check_groups(groups: &[LabelGroup], item: &Item, report: &mut Report) {
                 item.name(),
                 format!("has {had}, and at most one of {} is meant", group.name),
             );
-        } else if had.is_empty() && group.required && item.is_open() {
+        } else if had.is_empty() && group.is_required_of(item.kind) && item.is_open() {
             let some = text::join(group.labels.iter(), ", ");
             report.warn(
                 part(),

@@ -23,7 +23,7 @@ A name with a dot in it is one inside another: `tui.editor` is `editor` under `t
 | `stale_days` | in-progress work untouched this many days is stale | `14` | the project's |
 | `releases` | which tags are releases, as a pattern like v*; unset, any tag | none | the project's |
 | `trailers` | commit trailers the hooks act on, and the status each sets (null: only mention) | `{"fixes": "done", "closes": "done", "verified": "done", "starts": "in-progress", "refs": null, "see": null}` | the project's |
-| `label_groups` | sets of labels an item has at most one of, each by its name: {type: [bug, feature]}, or {type: {labels: [bug, feature], required: true}} for one every open item needs | none | the project's |
+| `label_groups` | sets of labels an item has at most one of, each by its name: {type: [bug, feature]}, or {type: {labels: [bug, feature], required: true}} for one every open task needs | none | the project's |
 | `work.hours_per_day` | the hours in a working day: what 1d is in an estimate. Changing it changes what the estimates there are come to | `8` | the project's |
 | `work.days` | the days that are worked, from mon to sun: 1w in an estimate is this many, and nothing is scheduled on the others | `["mon", "tue", "wed", "thu", "fri"]` | the project's |
 | `branches.main` | the main branch, for which commits are a branch's own; unset, the remote's default branch, else main, master, or trunk | none | the project's |
@@ -118,6 +118,6 @@ label_groups:
   area: [cli, tui, core]
 ```
 
-Then `check` refuses an item with two from one group, and warns of an open one with none from a required group. The
+Then `check` refuses an item with two from one group, and warns of an open task with none from a required group. The
 TUI's new-item form and its labels dialog (`l`) give a choice for each group, and `--where 'type:bug'` or `type:none`
 finds items by them. `hark label add feature T00012` on a `bug` is refused; `hark label swap feature T00012` puts it in `bug`'s place.

@@ -1,4 +1,4 @@
-//! Groups of labels: an item has at most one from each, and one from each that's required, if it's open.
+//! Groups of labels: an item has at most one from each, and one from each that's required, if it's an open task.
 #![allow(
     clippy::disallowed_methods,
     clippy::unwrap_used,
@@ -60,6 +60,13 @@ fn two_from_a_group_is_an_error_and_none_from_a_required_one_a_warning() {
         "what's finished isn't asked for one: {did:?}"
     );
     assert!(!did.out.contains("from area"), "area isn't required: {did:?}");
+
+    // Nor is what isn't work: a version is neither a bug nor a feature. It may have one all the same.
+    repo.item("T00005", "title: Five\nkind: milestone\nstatus: todo", "");
+    repo.item("T00006", "title: Six\nkind: decision\nstatus: todo", "");
+    let did = repo.run(&["check"]);
+    assert!(did.out.matches("has no label from type").count() == 1, "{did:?}");
+    repo.run(&["label", "add", "chore", "T5"]).fine();
 
     repo.item(
         "T00004",
