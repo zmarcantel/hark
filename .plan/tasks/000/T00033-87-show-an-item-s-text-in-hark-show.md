@@ -2,9 +2,11 @@
 id: T00033
 title: Show an item's text in `hark show`
 kind: task
-status: todo
+status: done
 parent: T00028
 labels: [cli, feature]
+started: 2026-12-22
+finished: 2026-12-22
 ---
 
 # T00033: Show an item's text in `hark show`

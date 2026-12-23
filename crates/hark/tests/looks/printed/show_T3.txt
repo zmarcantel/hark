@@ -9,3 +9,13 @@ exit 0
 
 ‹1›Blocks‹0›
     ○ T00004  Check what was written  ‹31›blocked by T00003, T00005‹0›  ‹2›1d/1d‹0›  ‹1;31›overdue 2026-12-18 from T00001‹0›  ‹34›@ana @ben‹0›  ‹2›ink‹0›
+
+‹1›Text‹0›
+‹2›│ ‹0›Neatly, as @ben asked.
+‹2›│ ‹0›
+‹2›│ ‹0›- [x] Find a pen
+‹2›│ ‹0›- [ ] Find paper
+‹2›│ ‹0›
+‹2›│ ‹0›## Notes
+‹2›│ ‹0›
+‹2›│ ‹0›None.

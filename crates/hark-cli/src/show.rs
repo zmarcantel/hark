@@ -15,6 +15,7 @@ use hark_core::{
     change::ops,
     format::characters::folded,
     format::item::{Handle, ItemId, Kind, Role},
+    format::parse,
     history::Mention,
     history::questions,
     history::review,
@@ -743,6 +744,11 @@ fn show_item(c: &mut Context, plan: &Plan, item: &Item) -> Result<()> {
         commits
             .iter()
             .try_for_each(|m| c.out.text(format!("    {}", mention_line(m, true))))?;
+    }
+    let words = parse::words_of(&plan.body(item));
+    if !words.is_empty() {
+        c.out.heading("Text", "")?;
+        c.out.quoted(&words)?;
     }
     Ok(())
 }

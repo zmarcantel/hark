@@ -221,7 +221,7 @@ pub enum Command {
     /// Each section shows its most urgent: yours first, then the soonest due, then plan order; what's ready
     /// goes by impact before when it's due.
     Next(NextArgs),
-    /// Items, what each requires, and what it blocks
+    /// Items: what each requires, what it blocks, and its text
     Show {
         /// As JSON, one is an object, and several a list
         #[arg(required = true, value_name = "ITEM")]

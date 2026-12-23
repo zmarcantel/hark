@@ -4,3 +4,8 @@ exit 0
     in: T00001 Record
     due: 2026-12-18 (from T00001)
     ‹2›finished 2026-12-04‹0›
+
+‹1›Text‹0›
+‹2›│ ‹0›## Outcome
+‹2›│ ‹0›
+‹2›│ ‹0›Very.

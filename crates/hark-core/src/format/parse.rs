@@ -489,6 +489,36 @@ pub fn section_of<'b>(body: &'b str, heading: &str) -> Option<&'b str> {
     start.map(|start| text::slice_from(body, start))
 }
 
+/// What someone wrote in a body: without its title and its `- Requires:` line, which only repeat its fields,
+/// and without sections that hold nothing.
+pub fn words_of(body: &str) -> String {
+    let masked = mask_fences(body);
+    let mut out: Vec<&str> = Vec::new();
+    // Where a section starts that has held nothing so far.
+    let mut empty: Option<usize> = None;
+    let (mut titled, mut in_requires) = (false, false);
+    for (line, seen) in body.lines().zip(masked.lines()) {
+        in_requires = is_requires_line(seen) || in_requires && seen.starts_with([' ', '\t']) && !seen.trim().is_empty();
+        if in_requires {
+            continue;
+        }
+        if !titled && seen.starts_with("# ") {
+            titled = true;
+            continue;
+        }
+        if seen.starts_with("## ") {
+            out.truncate(empty.unwrap_or(out.len()));
+            empty = Some(out.len());
+        } else if !line.trim().is_empty() {
+            empty = None;
+        }
+        out.push(line);
+    }
+    out.truncate(empty.unwrap_or(out.len()));
+    let first = out.iter().take_while(|l| l.trim().is_empty()).count();
+    text::join(out.iter().skip(first), "\n").trim_end().to_owned()
+}
+
 /// Top-level list items in `text`, each with its indented continuation lines joined on: a long item
 /// wraps onto indented lines, and those are still part of it.
 fn list_items(text: &str) -> Vec<String> {
@@ -509,6 +539,29 @@ fn list_items(text: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn words_leave_out_what_only_repeats_the_fields() {
+        for (body, want) in [
+            (
+                "# T1: A\n\nWhy.\n\n## Done when\n\n## Notes\n\n- One.\n",
+                "Why.\n\n## Notes\n\n- One.",
+            ),
+            ("# T1: A\n\n## Links\n\n- Requires: [T2](x),\n  [T3](y)\n", ""),
+            (
+                "# T1: A\n\n## Links\n\n- Requires: [T2](x)\n- See: z\n",
+                "## Links\n\n- See: z",
+            ),
+            (
+                "# T1: A\n\n```\n# T1: B\n## C\n- Requires: D\n```\n",
+                "```\n# T1: B\n## C\n- Requires: D\n```",
+            ),
+            ("# T1: A\n\n    code\n", "    code"),
+            ("# T1: A\n", ""),
+        ] {
+            assert_eq!(words_of(body), want, "{body}");
+        }
+    }
 
     fn facts(text: &str) -> Facts {
         read_facts(text.as_bytes(), "T00001-a.md", &Ids::new("T"))

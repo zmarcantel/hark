@@ -590,3 +590,22 @@ fn the_packages_own_command_runs_hark() {
         "{did:?}"
     );
 }
+
+/// What an item says is where one person leaves word for the next.
+#[test]
+fn show_gives_an_items_text() {
+    let repo = Repo::new();
+    repo.task("T00001");
+    let place = ".plan/tasks/000/T00001-x.md";
+    let bare = repo.run(&["show", "T1"]).fine().out;
+    assert!(!bare.contains("Text"), "{bare}");
+    repo.write(
+        place,
+        &(repo.read(place) + "\nMind the *gap*.\n\n## Scope\n\n## Notes\n\n- One.\n"),
+    );
+    let said = repo.run(&["show", "T1"]).fine().out;
+    assert!(
+        said.ends_with("\nText\n│ Mind the *gap*.\n│ \n│ ## Notes\n│ \n│ - One.\n"),
+        "{said}"
+    );
+}
