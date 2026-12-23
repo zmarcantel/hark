@@ -178,7 +178,7 @@ impl<'p> Standup<'p> {
                 .filter(|(i, _)| mine(i))
                 .collect(),
             blocked,
-            decisions: decisions.map(|i| (i, plan.blocks(i).len())).collect(),
+            decisions: decisions.map(|i| (i, plan.held_up_by(i))).collect(),
             due: promises(plan, &mine),
             up_next: up_next.into_iter().take(UP_NEXT).collect(),
         }

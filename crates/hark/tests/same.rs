@@ -408,3 +408,26 @@ fn a_renumber_that_comes_to_nothing_says_so() {
     s.press("y");
     assert!(files(&repo) == before && !s.text().contains("→"), "{}", s.text());
 }
+
+/// All that waits for it, directly or further along, wherever it's said.
+#[test]
+fn a_decision_holds_up_as_many_everywhere() {
+    let repo = Repo::new();
+    repo.item("T00001", "title: Which?\nkind: decision\nstatus: todo", "");
+    for n in 2..=5 {
+        repo.task(&format!("T0000{n}"));
+    }
+    for (waits, on) in [("T2", "T1"), ("T3", "T2"), ("T4", "T3"), ("T5", "T1")] {
+        repo.run(&["require", waits, "--on", on]).fine();
+    }
+    repo.run(&["drop", "Not needed", "T5"]).fine(); // which waits for nothing now
+    for args in [&["next"][..], &["standup", "--team"]] {
+        let said = repo.run(args).fine().out;
+        assert!(said.contains("holds up 3 items"), "{args:?}: {said}");
+        let data = repo.run(&[args, &["--format", "json"]].concat()).fine().out;
+        assert!(data.contains("\"holds_up\": 3"), "{args:?}: {data}");
+    }
+    let mut s = Screen::at(&repo.plan(), None, None);
+    s.press("2").sees("holds up 3");
+    s.press("7").sees("holds up 3");
+}

@@ -67,7 +67,7 @@ impl View for Decisions {
                 return Line::default();
             };
             let waiting = if decision.is_open() {
-                plan.blocks(decision).len()
+                plan.held_up_by(decision)
             } else {
                 0
             };

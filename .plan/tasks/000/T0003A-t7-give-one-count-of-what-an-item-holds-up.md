@@ -2,9 +2,11 @@
 id: T0003A
 title: Give one count of what an item holds up
 kind: task
-status: todo
+status: done
 parent: T00028
 labels: [core, bug]
+started: 2026-12-22
+finished: 2026-12-22
 ---
 
 # T0003A: Give one count of what an item holds up
