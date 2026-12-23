@@ -6,6 +6,7 @@ id_prefix: T
 #   feature  something new, or better than it was
 #   test     only tests: a gap closed, or a flaky one put right
 #   docs     the guide, the README, the skill's text, and guidelines
+#   planning a design to agree on before it's built
 #   chore    what users don't see: tidying, CI, publishing, and licenses
 label_groups:
-  type: {labels: [bug, feature, test, docs, chore], required: true}
+  type: {labels: [bug, feature, test, docs, planning, chore], required: true}
