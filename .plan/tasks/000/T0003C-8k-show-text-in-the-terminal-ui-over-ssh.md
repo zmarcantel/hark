@@ -2,7 +2,7 @@
 id: T0003C
 title: Show text in the terminal UI over SSH
 kind: task
-status: todo
+status: dropped
 parent: T00028
 labels: [cli, bug]
 ---
@@ -26,3 +26,7 @@ Not known: which terminal it was, what size and colors it reported, and which ha
 
 - What caused it is known, and text shows there.
 - A test would have caught it.
+
+## Notes
+
+Dropped on 2026-12-22: It works over SSH from another terminal. Only VS Code's own terminal, over Remote-SSH, showed no text; hark sends the right text at that size and in those colors, so it's likely how that terminal draws, which wasn't confirmed.
