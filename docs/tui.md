@@ -23,7 +23,9 @@ screen needs something these don't cover, settle it here first, and then draw it
 - **Never color alone.** Some people can't tell these apart, and `NO_COLOR` takes them all away. A word, a mark, bold,
   an underline, or reversed text says it as well.
 - **By meaning, not by color.** Code asks for "a warning", never for yellow, so that a meaning looks the same everywhere
-  and can be changed in one place.
+  and can be changed in one place: `Style` in `hark-core` for lines the command line shows too, `theme.rs` in
+  `hark-tui` for the rest, and `parts.rs` for what's drawn on more than one screen. A test fails if anything else
+  names a color.
 - **It can be read** in both themes, on whatever is behind it, the cursor's row included: a contrast of 4.5 to 1,
   which a test measures.
 

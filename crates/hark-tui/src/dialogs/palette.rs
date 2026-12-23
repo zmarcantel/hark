@@ -83,7 +83,7 @@ impl Layer for Palette {
             };
             let here = Rect { y, height: 2, ..body };
             if row == self.list.cursor() {
-                canvas.fill(here, theme.cursor);
+                canvas.fill(here, Behind::Cursor);
             }
             canvas.text(
                 here.x + 1,
@@ -92,12 +92,11 @@ impl Layer for Palette {
                 &command.title,
                 theme.bold(),
             );
-            canvas.line_over(
+            canvas.line(
                 here.x + 1,
                 y + 1,
                 here.width.saturating_sub(2),
                 Line::dim(&command.about),
-                Drawn::new(),
             );
             canvas.hit(
                 here,
@@ -109,7 +108,8 @@ impl Layer for Palette {
             );
         }
         if self.list.is_empty() {
-            canvas.text(body.x + 1, body.y, body.width, "No command matches.", theme.faint());
+            let rows = Rect { x: body.x + 1, ..body };
+            canvas.nothing(rows, "No command matches.");
         }
     }
 

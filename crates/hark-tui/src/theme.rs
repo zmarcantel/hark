@@ -1,11 +1,15 @@
-//! The terminal UI's colours. Screens are drawn in full colour on a background of their own, and
+//! The terminal UI's colours, and the styles made of them. Only this module knows a colour: a screen asks for
+//! what a thing is, such as a heading or a warning, and docs/tui.md says how each looks. Screens are drawn in full colour on a background of their own, and
 //! what's drawn is turned into what the terminal can show last of all.
 
 use ratatui::{
     buffer::Buffer,
     layout::Rect,
-    style::{Color, Modifier, Style as Drawn},
+    style::{Color, Modifier},
 };
+
+/// How text is drawn. A screen gets one from the theme, and never makes its own.
+pub use ratatui::style::Style as Drawn;
 
 use hark_core::show::style;
 
@@ -13,27 +17,27 @@ use hark_core::show::style;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Theme {
     pub name: &'static str,
-    pub background: Color,
+    background: Color,
     /// Behind what's said above a view, and dialogs.
-    pub raised: Color,
+    raised: Color,
     /// The bars at the top and bottom.
-    pub bar: Color,
-    pub lines: Color,
-    pub text: Color,
-    pub dim: Color,
+    bar: Color,
+    lines: Color,
+    text: Color,
+    dim: Color,
     /// What's chosen, and a dialog's border.
-    pub accent: Color,
-    pub cursor: Color,
+    accent: Color,
+    cursor: Color,
     /// Titles, headings and the tab that's open.
-    pub title: Color,
-    pub red: Color,
-    pub green: Color,
-    pub yellow: Color,
-    pub blue: Color,
-    pub magenta: Color,
-    pub cyan: Color,
+    title: Color,
+    red: Color,
+    green: Color,
+    yellow: Color,
+    blue: Color,
+    magenta: Color,
+    cyan: Color,
     /// The longest chain: a colour that can't be taken for red, which means trouble.
-    pub chain: Color,
+    chain: Color,
 }
 
 const fn rgb(n: u32) -> Color {
@@ -81,6 +85,19 @@ pub const LIGHT: Theme = Theme {
     chain: rgb(0x8a_4f86),
 };
 
+/// What something is drawn on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Behind {
+    /// A field that's being typed in.
+    Page,
+    /// What's said above a view, and dialogs.
+    Raised,
+    /// The bars at the top and bottom, and messages.
+    Bar,
+    /// The row the cursor's on.
+    Cursor,
+}
+
 impl Theme {
     /// The one to begin with: light where the terminal says that its background is.
     pub fn of_terminal(colorfgbg: Option<&str>) -> Theme {
@@ -98,29 +115,137 @@ impl Theme {
         if *self == DARK { LIGHT } else { DARK }
     }
 
-    pub fn plain(&self) -> Drawn {
-        Drawn::new().fg(self.text).bg(self.background)
+    fn ground(&self, behind: Behind) -> Color {
+        match behind {
+            Behind::Page => self.background,
+            Behind::Raised => self.raised,
+            Behind::Bar => self.bar,
+            Behind::Cursor => self.cursor,
+        }
     }
 
+    /// What's behind, for what's there already.
+    pub fn behind(&self, behind: Behind) -> Drawn {
+        Drawn::new().bg(self.ground(behind))
+    }
+
+    /// Text on something.
+    pub fn on(&self, behind: Behind) -> Drawn {
+        self.text().bg(self.ground(behind))
+    }
+
+    /// The colours of text and of the page, for a picture.
+    pub(super) fn page(&self) -> (Color, Color) {
+        (self.text, self.background)
+    }
+
+    pub fn text(&self) -> Drawn {
+        Drawn::new().fg(self.text)
+    }
+
+    /// Lines between things.
     pub fn lined(&self) -> Drawn {
         Drawn::new().fg(self.lines)
     }
 
+    /// A dialog's border.
+    pub fn edge(&self) -> Drawn {
+        Drawn::new().fg(self.accent)
+    }
+
+    /// True, but not what you came for: a hint, or what goes in an empty field.
     pub fn faint(&self) -> Drawn {
         Drawn::new().fg(self.dim)
     }
 
+    /// Bold, in whatever colour it would be.
     pub fn bold(&self) -> Drawn {
         Drawn::new().add_modifier(Modifier::BOLD)
     }
 
-    pub fn strong(&self, color: Color) -> Drawn {
+    fn strong(&self, color: Color) -> Drawn {
         Drawn::new().fg(color).add_modifier(Modifier::BOLD)
+    }
+
+    /// Where you are, or what's chosen; and a key to press.
+    pub fn chosen(&self) -> Drawn {
+        self.strong(self.accent)
+    }
+
+    /// Over a list or a text: blue when the keyboard is in it.
+    pub fn heading(&self, focused: bool) -> Drawn {
+        self.strong(if focused { self.title } else { self.text })
+    }
+
+    /// The name of a field.
+    pub fn label(&self, focused: bool) -> Drawn {
+        if focused { self.chosen() } else { self.faint() }
+    }
+
+    /// One of a dialog's buttons. The dangerous one is red.
+    pub fn button(&self, chosen: bool, danger: bool) -> Drawn {
+        match (chosen, danger) {
+            (true, true) => self.strong(self.raised).bg(self.red),
+            (true, false) => self.strong(self.raised).bg(self.accent),
+            (false, true) => self.strong(self.red).bg(self.lines),
+            (false, false) => self.text().bg(self.lines),
+        }
+    }
+
+    /// One of a field's choices.
+    pub fn choice(&self, chosen: bool, focused: bool) -> Drawn {
+        match (chosen, focused) {
+            (true, true) => self.button(true, false),
+            (true, false) => self.heading(false).bg(self.lines),
+            (false, _) => self.faint(),
+        }
+    }
+
+    /// Text that's selected.
+    pub fn selected(&self, style: Drawn) -> Drawn {
+        style.bg(self.cursor)
+    }
+
+    /// Filled in, for a mark that has taken another's place.
+    pub fn filled(&self, style: Drawn) -> Drawn {
+        style.add_modifier(Modifier::REVERSED)
     }
 
     /// What leads somewhere: nothing else is underlined.
     pub fn link(&self) -> Drawn {
         Drawn::new().fg(self.title).add_modifier(Modifier::UNDERLINED)
+    }
+
+    // -- a page of Markdown --
+
+    pub fn title(&self, level: usize) -> Drawn {
+        match level {
+            1 => self.strong(self.title),
+            2 => self.chosen(),
+            _ => self.mark(),
+        }
+    }
+
+    /// What leads a quote, or an item of a list.
+    pub fn mark(&self) -> Drawn {
+        Drawn::new().fg(self.title)
+    }
+
+    pub fn code(&self) -> Drawn {
+        Drawn::new().fg(self.green)
+    }
+
+    /// Code in the middle of text, which is drawn as `around`.
+    pub fn code_in(&self, around: Drawn) -> Drawn {
+        around.fg(self.green).bg(self.raised)
+    }
+
+    pub fn emphasis(&self) -> Drawn {
+        Drawn::new().add_modifier(Modifier::ITALIC)
+    }
+
+    pub fn struck(&self) -> Drawn {
+        Drawn::new().add_modifier(Modifier::CROSSED_OUT)
     }
 
     /// How text that the command line shows too is drawn here.
@@ -132,6 +257,7 @@ impl Theme {
                 style::Color::Green => self.green,
                 style::Color::Yellow => self.yellow,
                 style::Color::Orange => self.accent,
+                style::Color::Purple => self.chain,
                 style::Color::Blue => self.blue,
                 style::Color::Magenta => self.magenta,
                 style::Color::Cyan => self.cyan,

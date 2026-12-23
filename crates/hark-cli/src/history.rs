@@ -23,7 +23,7 @@ use hark_core::{
     plan::Item,
     show::graph::{CROWDED, Choice, Direction, Graph, Options, Shade, Theme},
     show::render::line,
-    show::style::{Color, Line, Style},
+    show::style::{Line, Style},
     storage::files,
     text,
 };
@@ -98,7 +98,7 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
                 let by = if by.is_empty() {
                     Line::default()
                 } else {
-                    Line::plain("  ").with(Style::color(Color::Blue), by)
+                    Line::plain("  ").with(Style::PERSON, by)
                 };
                 c.out.line(
                     Line::plain(format!(
@@ -119,7 +119,7 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
     }
     let progress = |item: &Item| {
         let stale = if s.stale.contains(&item.id) {
-            Line::plain("  ").with(Style::WARN, "stale")
+            Line::plain("  ").with(Style::WRONG, "stale")
         } else {
             Line::default()
         };
@@ -128,7 +128,7 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
             None => stale,
         }
     };
-    let merged = |branch: &str| Line::plain("  ").with(Style::color(Color::Yellow), format!("{branch} merged"));
+    let merged = |branch: &str| Line::plain("  ").with(Style::WARNING, format!("{branch} merged"));
     let plain = |items: &[&Item]| items.iter().map(|i| line(&plan, i, "    ")).collect::<Vec<_>>();
     let blocked: Vec<&Item> = s.blocked.iter().map(|(i, _)| *i).collect();
     let mut sections = vec![(
@@ -308,22 +308,17 @@ pub(super) fn hooks(c: &mut Context, action: HookAction) -> Result<Outcome> {
     };
     let err = &mut c.err;
     let verdict = hooks::run(&event, &c.env, &mut |tone, message| {
-        let (color, whole) = match tone {
-            Tone::Done => (Some(Color::Green), false),
-            Tone::Fixed | Tone::Warn => (Some(Color::Yellow), true),
-            Tone::Refused => (Some(Color::Red), true),
-            Tone::Note => (None, false),
-            Tone::Hint => (None, true),
-        };
-        let style = Style {
-            color,
-            dim: tone == Tone::Hint,
-            ..Style::PLAIN
+        let (style, whole) = match tone {
+            Tone::Done => (Style::GOOD, false),
+            Tone::Fixed | Tone::Warn => (Style::WARNING, true),
+            Tone::Refused => (Style::STOPPED, true),
+            Tone::Note => (Style::PLAIN, false),
+            Tone::Hint => (Style::DIM, true),
         };
         let said = if whole { style } else { Style::PLAIN };
         for (n, text) in message.split('\n').enumerate() {
             let start = if n == 0 {
-                Line::styled(Style { bold: true, ..style }, format!("{NAME}:")).and(" ")
+                Line::styled(style.strong(), format!("{NAME}:")).and(" ")
             } else {
                 Line::default()
             };

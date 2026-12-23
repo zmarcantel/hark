@@ -2,18 +2,15 @@
 
 use std::collections::HashMap;
 
-use pulldown_cmark::{Alignment, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
-use ratatui::{
-    layout::Rect,
-    style::{Modifier, Style as Drawn},
-};
+use pulldown_cmark::{Alignment, Event, Options, Parser, Tag, TagEnd};
+use ratatui::layout::Rect;
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::{
     canvas::{Canvas, Hit},
     keys::Key,
     state::Commits,
-    theme::Theme,
+    theme::{Behind, Drawn, Theme},
 };
 use hark_core::{
     format::characters::harmless,
@@ -173,7 +170,7 @@ impl Page {
                         width: wide,
                         height: 1,
                     },
-                    theme.raised,
+                    Behind::Raised,
                 );
             }
             let mut x = area.x;
@@ -203,7 +200,7 @@ impl Page {
             theme: *theme,
             lines: Vec::new(),
             links: Vec::new(),
-            styles: vec![Drawn::new().fg(theme.text)],
+            styles: vec![theme.text()],
             run: Vec::new(),
             link: None,
             hangs: Vec::new(),
@@ -223,7 +220,7 @@ impl Page {
                     let said = line.trim_start_matches(' ');
                     let rest = Piece {
                         text: " ".repeat((line.len() - said.len()).min(wide / 2)),
-                        style: Drawn::new(),
+                        style: theme.text(),
                         link: None,
                     };
                     layout.hangs.push(Hang {
@@ -411,12 +408,12 @@ impl Layout<'_> {
                 Some(code) => code.push_str(&text),
                 None => self.say(&text, self.style()),
             },
-            Event::Code(text) => self.say(&text, self.style().fg(theme.green).bg(theme.raised)),
+            Event::Code(text) => self.say(&text, theme.code_in(self.style())),
             Event::SoftBreak => self.say(" ", self.style()),
             Event::HardBreak => self.flush(),
             Event::Rule => {
                 self.blank();
-                let style = Drawn::new().fg(theme.lines);
+                let style = theme.lined();
                 self.lines.push(Shown {
                     pieces: vec![Piece {
                         text: "─".repeat(self.wide),
@@ -441,18 +438,13 @@ impl Layout<'_> {
             Tag::Paragraph if !self.tight => self.blank_unless_led(),
             Tag::Heading { level, .. } => {
                 self.blank();
-                let style = theme.strong(theme.title);
-                self.push(match level {
-                    HeadingLevel::H1 => style,
-                    HeadingLevel::H2 => theme.strong(theme.accent),
-                    _ => Drawn::new().fg(theme.title),
-                });
+                self.push(theme.title(level as usize));
             }
             Tag::BlockQuote(_) => {
                 self.blank_unless_led();
                 let bar = Piece {
                     text: "▎ ".to_owned(),
-                    style: Drawn::new().fg(theme.title),
+                    style: theme.mark(),
                     link: None,
                 };
                 self.hangs.push(Hang {
@@ -475,7 +467,7 @@ impl Layout<'_> {
                 }
                 let nothing = Piece {
                     text: String::new(),
-                    style: Drawn::new(),
+                    style: theme.text(),
                     link: None,
                 };
                 self.hangs.push(Hang {
@@ -504,12 +496,12 @@ impl Layout<'_> {
                 };
                 let rest = Piece {
                     text: " ".repeat(width(&mark)),
-                    style: Drawn::new(),
+                    style: theme.text(),
                     link: None,
                 };
                 let first = Piece {
                     text: mark,
-                    style: Drawn::new().fg(theme.title),
+                    style: theme.mark(),
                     link: None,
                 };
                 self.hangs.push(Hang {
@@ -532,9 +524,9 @@ impl Layout<'_> {
                 self.table_row();
             }
             Tag::TableRow => self.table_row(),
-            Tag::Emphasis => self.push(Drawn::new().add_modifier(Modifier::ITALIC)),
+            Tag::Emphasis => self.push(theme.emphasis()),
             Tag::Strong => self.push(theme.bold()),
-            Tag::Strikethrough => self.push(Drawn::new().add_modifier(Modifier::CROSSED_OUT)),
+            Tag::Strikethrough => self.push(theme.struck()),
             Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. } => {
                 self.link = Some(self.links.len());
                 self.links.push(Hit::Link(dest_url.into_string()));
@@ -581,7 +573,7 @@ impl Layout<'_> {
             }
             TagEnd::CodeBlock => {
                 let code = self.code.take().unwrap_or_default();
-                let style = Drawn::new().fg(self.theme.green);
+                let style = self.theme.code();
                 let room = self.room();
                 for line in code.trim_end_matches('\n').split('\n') {
                     let mut rest = format!(" {}", harmless(&line.replace('\t', "    ")));
@@ -678,7 +670,7 @@ impl Layout<'_> {
                 spare = spare.saturating_sub(1);
             }
         }
-        let line = Drawn::new().fg(self.theme.lines);
+        let line = self.theme.lined();
         let ruled = |text: &str| Piece {
             text: text.to_owned(),
             style: line,

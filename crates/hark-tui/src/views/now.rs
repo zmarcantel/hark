@@ -19,7 +19,7 @@ use hark_core::{
     plan::Item,
     plan::schedule,
     show::render::{self, Beside},
-    show::style::{Color, Line, Style},
+    show::style::{Line, Style},
     text,
 };
 
@@ -141,11 +141,8 @@ impl View for Now {
     fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>, area: Rect) {
         let plan = &state.plan();
         let turning = state.spinner(Work::Risk);
-        let cyan = Style::color(Color::Cyan);
         if let Some(dates) = self.sections.parts.get_mut(DATES) {
-            dates.note = turning.map_or_else(Line::default, |s| {
-                Line::styled(cyan, s).with(Style::DIM, " working out what's at risk")
-            });
+            dates.note = turning.map_or_else(Line::default, |s| Line::busy(s, "working out what's at risk"));
         }
         let (stale, holds) = (&self.stale, &self.holds);
         self.sections.draw(canvas, area, 0, true, |section, id, width| {
@@ -153,13 +150,13 @@ impl View for Now {
                 return Line::default();
             };
             let marks = if section == STARTED && stale.contains(id) {
-                vec![Line::styled(Style::WARN, "stale")]
+                vec![Line::styled(Style::WRONG, "stale")]
             } else {
                 Vec::new()
             };
             let mut side = Line::default();
             if let Some(s) = turning.filter(|_| section == STARTED) {
-                side = Line::styled(cyan, s).with(Style::DIM, " checking  ");
+                side = Line::busy(s, "checking  ");
             }
             if let Some(n) = holds.get(id).filter(|n| section == DECISIONS && **n > 0) {
                 side = side.with(Style::DIM, format!("holds up {n}  "));
@@ -252,7 +249,7 @@ impl View for Mine {
     fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>, area: Rect) {
         let said = match &self.me {
             Ok((_, label)) => Line::dim("You are ").and(label),
-            Err(why) => Line::styled(Style::color(Color::Yellow), why).with(Style::DIM, "  ctrl+p: Add yourself"),
+            Err(why) => Line::styled(Style::WARNING, why).with(Style::DIM, "  ctrl+p: Add yourself"),
         };
         let used = canvas.paragraph(
             Rect {
@@ -261,7 +258,7 @@ impl View for Mine {
                 ..area
             },
             said,
-            Default::default(),
+            canvas.theme.text(),
         );
         let rest = Rect {
             y: area.y + used + 1,

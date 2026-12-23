@@ -2,11 +2,10 @@
 
 use std::sync::Arc;
 
-use ratatui::layout::Rect;
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::{
-    canvas::{Canvas, Hit, cells},
+    canvas::{Canvas, Hit},
     frame::{Tell, frame},
     item::ItemScreen,
     jobs::{Found, Work},
@@ -22,7 +21,7 @@ use hark_core::{
     keys::{Action, Global},
     plan::Plan,
     show::render::{self, Beside},
-    show::style::{Color, Line, Style},
+    show::style::{Line, Style},
     text,
 };
 
@@ -95,10 +94,10 @@ fn end_of(path: &str, columns: usize) -> String {
 }
 
 fn file_line(file: &Touched, columns: usize) -> Line {
-    let color = match file.how {
-        'A' => Color::Green,
-        'D' => Color::Red,
-        _ => Color::Yellow,
+    let how = match file.how {
+        'A' => Style::ADDED,
+        'D' => Style::REMOVED,
+        _ => Style::CHANGED,
     };
     let path = file
         .was
@@ -111,14 +110,14 @@ fn file_line(file: &Touched, columns: usize) -> Line {
     let counts = text::width(&added) + text::width(&removed) + 1;
     let room = columns.saturating_sub(counts + 4);
     let path = end_of(&path.replace(['\n', '\t'], " "), room);
-    Line::styled(Style::color(color), format!("{} ", file.how))
+    Line::styled(how, format!("{} ", file.how))
         .and(&path)
         .pad(columns.saturating_sub(counts))
-        .with(Style::color(Color::Green), added)
+        .with(Style::ADDED, added)
         .and(" ")
         .with(
             if file.lines.is_some() {
-                Style::color(Color::Red)
+                Style::REMOVED
             } else {
                 Style::DIM
             },
@@ -177,29 +176,14 @@ impl Layer for CommitScreen {
             .as_ref()
             .map_or(text::slice_to(&self.sha, 7), |s| s.commit.short.as_str());
         let area = frame(state, canvas, short, "commit", &keys);
-        let wide = area.width.saturating_sub(2);
         let about = self.shown.as_ref().map(|s| {
             [
                 Line::styled(Style::BOLD, &s.commit.subject),
-                Line::styled(Style::color(Color::Blue), s.author()).with(Style::DIM, format!("  {}", s.commit.date)),
+                Line::styled(Style::PERSON, s.author()).with(Style::DIM, format!("  {}", s.commit.date)),
                 Line::dim(&s.commit.sha),
             ]
         });
-        let lines: Vec<Line> = about
-            .into_iter()
-            .flatten()
-            .flat_map(|l| l.wrapped(wide.into()))
-            .collect();
-        let high = cells(lines.len()).min(area.height / 2);
-        canvas.fill(Rect { height: high, ..area }, canvas.theme.raised);
-        for (y, line) in (area.y..area.y + high).zip(lines) {
-            canvas.line(area.x + 1, y, wide, line);
-        }
-        let body = Rect {
-            y: area.y + high,
-            height: area.height.saturating_sub(high),
-            ..area
-        };
+        let body = canvas.band(area, about.into_iter().flatten(), area.height / 2);
         let (words, side) = text_and_side(canvas, body);
         self.page.draw(canvas, words, &state.commits);
         let (plan, shown) = (state.plan(), self.shown.as_ref());

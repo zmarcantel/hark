@@ -1437,12 +1437,14 @@ fn a_dangerous_yes_is_red_and_has_to_be_chosen() {
     let mut s = open(&repo, "T00002");
     let before = repo.files();
     let asks = |s: &mut Screen, question: &str| {
+        let behind = |chosen, danger| DARK.button(chosen, danger).bg.unwrap();
+        let (red, chosen, unchosen) = (behind(true, true), behind(true, false), behind(false, false));
         s.sees(question);
-        assert_eq!(button(s, "Yes").0, DARK.red, "{question}");
-        assert_eq!(button(s, "No").1, DARK.accent, "{question}");
+        assert_eq!(button(s, "Yes").0, red, "{question}");
+        assert_eq!(button(s, "No").1, chosen, "{question}");
         s.press("left");
-        assert_eq!(button(s, "Yes").1, DARK.red, "{question}");
-        assert_eq!(button(s, "No").1, DARK.lines, "{question}");
+        assert_eq!(button(s, "Yes").1, red, "{question}");
+        assert_eq!(button(s, "No").1, unchosen, "{question}");
         s.press("right enter").misses(question);
     };
     s.press("e").say("x").press("escape");
@@ -2221,16 +2223,16 @@ fn whats_chosen_is_one_color() {
         .press("enter")
         .sees("search status:todo");
     let (x, y) = s.find("search status:todo").unwrap();
-    assert_eq!(s.buffer[(x + 7, y)].fg, DARK.accent, "the search");
+    assert_eq!(s.buffer[(x + 7, y)].fg, DARK.chosen().fg.unwrap(), "the search");
     s.press("4");
     assert_eq!(
         color(&s, "● todo"),
-        Some(DARK.accent),
+        DARK.chosen().fg,
         "a filter that's on:\n{}",
         s.text()
     );
     s.press("?");
-    assert_eq!(color(&s, "1 – 8"), Some(DARK.accent), "a key:\n{}", s.text());
+    assert_eq!(color(&s, "1 – 8"), DARK.chosen().fg, "a key:\n{}", s.text());
 }
 
 #[test]

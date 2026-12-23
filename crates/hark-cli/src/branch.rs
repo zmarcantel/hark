@@ -2,7 +2,7 @@
 
 use std::{path::Path, sync::Arc};
 
-use super::{CliError, Context, Outcome, Result, args::BranchArgs, term::GREEN};
+use super::{CliError, Context, Outcome, Result, args::BranchArgs};
 use hark_core::{
     NAME,
     change::ops,
@@ -16,7 +16,7 @@ use hark_core::{
     history::questions,
     people::{Person, me_from},
     plan::{Item, Plan},
-    show::style::{Color, Line, Style},
+    show::style::{Line, Style},
     storage::WAIT,
     text,
 };
@@ -266,7 +266,7 @@ fn list(c: &mut Context, plan: &Plan, everything: bool) -> Result<Outcome> {
     let asked = questions::perhaps_done(plan);
     for branch in shown {
         let mark = if branch.current {
-            Line::styled(GREEN, "* ")
+            Line::styled(Style::GOOD, "* ")
         } else {
             Line::plain("  ")
         };
@@ -285,7 +285,7 @@ fn list(c: &mut Context, plan: &Plan, everything: bool) -> Result<Outcome> {
             } else {
                 String::new()
             };
-            c.out.line(row.with(Style::color(Color::Yellow), hint))?;
+            c.out.line(row.with(Style::WARNING, hint))?;
         }
         if branch.items.is_empty() {
             c.out.dim(format!(

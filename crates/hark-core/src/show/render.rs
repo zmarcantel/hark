@@ -9,7 +9,7 @@ use crate::{
     format::units::WorkWeek,
     history::Mention,
     plan::{Item, Plan},
-    show::style::{Color, Line, Style},
+    show::style::{Line, Style},
     text,
 };
 
@@ -17,15 +17,9 @@ use crate::{
 pub(crate) fn status_mark(status: Status) -> (&'static str, Style) {
     match status {
         Status::Todo => ("○", Style::PLAIN),
-        Status::InProgress => ("◐", Style::color(Color::Green)),
+        Status::InProgress => ("◐", Style::UNDER_WAY),
         Status::Done => ("●", Style::DIM),
-        Status::Dropped => (
-            "✕",
-            Style {
-                strike: true,
-                ..Style::DIM
-            },
-        ),
+        Status::Dropped => ("✕", Style::DROPPED),
     }
 }
 
@@ -43,7 +37,7 @@ pub(crate) fn estimate_badge(plan: &Plan, item: &Item) -> Option<Line> {
             text += &format!(" (first guess {})", own.raw_total);
         }
         return Some(Line::styled(
-            if sum.left > sum.total { Style::WARN } else { Style::DIM },
+            if sum.left > sum.total { Style::WRONG } else { Style::DIM },
             text,
         ));
     }
@@ -57,7 +51,7 @@ pub(crate) fn estimate_badge(plan: &Plan, item: &Item) -> Option<Line> {
         estimate.raw_total
     );
     Some(if estimate.over(&plan.week) {
-        Line::styled(Style::WARN, text + " over")
+        Line::styled(Style::WRONG, text + " over")
     } else {
         Line::dim(text)
     })
@@ -86,7 +80,7 @@ fn due_badge(plan: &Plan, item: &Item, how: Due) -> Option<Line> {
         } else {
             format!(" from {}", source.id)
         };
-        return Some(Line::styled(Style::WARN, format!("overdue {}{note}", day(due))));
+        return Some(Line::styled(Style::WRONG, format!("overdue {}{note}", day(due))));
     }
     item.due
         .filter(|_| item.is_open())
@@ -110,7 +104,7 @@ fn people_badge(item: &Item) -> Option<Line> {
     } else {
         &item.assignees
     };
-    (!who.is_empty()).then(|| Line::styled(Style::color(Color::Blue), handles(who.iter().map(|h| h.as_str()), " ")))
+    (!who.is_empty()).then(|| Line::styled(Style::PERSON, handles(who.iter().map(|h| h.as_str()), " ")))
 }
 
 /// An item by its id, with its title if it's there: `T00004 Download queue`.
@@ -160,8 +154,7 @@ fn badges(plan: &Plan, item: &Item, skip: &[Badge]) -> Vec<(Badge, Line)> {
         }
     };
     add(Badge::Kind, &|| {
-        item.is_decision()
-            .then(|| Line::styled(Style::color(Color::Magenta), "decision"))
+        item.is_decision().then(|| Line::styled(Style::DECISION, "decision"))
     });
     add(Badge::State, &|| {
         if item.status != Status::Todo {
@@ -170,10 +163,9 @@ fn badges(plan: &Plan, item: &Item, skip: &[Badge]) -> Vec<(Badge, Line)> {
         let blockers = plan.blockers(item);
         if !blockers.is_empty() {
             let text = format!("blocked by {}", text::join(blockers.iter().map(|b| &b.id), ", "));
-            return Some(Line::styled(Style::color(Color::Red), text));
+            return Some(Line::styled(Style::STOPPED, text));
         }
-        plan.is_ready(item)
-            .then(|| Line::styled(Style::color(Color::Cyan), "ready"))
+        plan.is_ready(item).then(|| Line::styled(Style::READY, "ready"))
     });
     add(Badge::Impact, &|| item.impact.map(|i| Line::dim(format!("impact {i}"))));
     add(Badge::Estimate, &|| estimate_badge(plan, item));
@@ -269,7 +261,7 @@ pub fn fitted(plan: &Plan, item: &Item, width: usize, beside: Beside<'_>) -> Lin
                     .iter_mut()
                     .find(|(b, l)| *b == Badge::State && l.text().starts_with("blocked"))
                 {
-                    *state = Line::styled(Style::color(Color::Red), "blocked");
+                    *state = Line::styled(Style::STOPPED, "blocked");
                 }
             }
         }

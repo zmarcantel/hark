@@ -1,15 +1,13 @@
 //! Text being typed: one line of it in a dialog, or an item's whole body.
 
 use hark_core::format::characters::is_control;
-use ratatui::{
-    layout::{Position, Rect},
-    style::{Modifier, Style as Drawn},
-};
+use ratatui::layout::{Position, Rect};
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::{
     canvas::{Canvas, Hit, cells, columns_of, scrolled},
     keys::{Code, Key, Modifiers},
+    theme::{Behind, Drawn, Theme},
 };
 use hark_core::text::{slice, slice_from, slice_to, width};
 
@@ -701,16 +699,12 @@ impl Typed {
         let chosen = self.chosen(line, start, end).filter(|_| focused);
         // An empty line that's chosen shows it with one cell, as the end of a line does.
         if text.is_empty() && chosen.is_some() && place.width > 0 {
-            canvas.text(place.x, place.y, 1, " ", style.bg(canvas.theme.cursor));
+            canvas.text(place.x, place.y, 1, " ", canvas.theme.selected(style));
         }
         let mut byte = start;
         for (column, g) in columns_of(slice(text, start, end)) {
             let is_chosen = chosen.is_some_and(|(from, to)| (from..to).contains(&byte));
-            let style = if is_chosen {
-                style.bg(canvas.theme.cursor)
-            } else {
-                style
-            };
+            let style = if is_chosen { canvas.theme.selected(style) } else { style };
             let x = place.x + cells(column);
             if x < place.right() {
                 canvas.text(x, place.y, place.right() - x, g, style);
@@ -723,7 +717,7 @@ impl Typed {
     pub fn draw_line(&mut self, canvas: &mut Canvas<'_>, area: Rect, id: usize, focused: bool, hint: &str) {
         self.columns = usize::MAX;
         let theme = canvas.theme;
-        canvas.fill(area, if focused { theme.background } else { theme.raised });
+        canvas.fill(area, if focused { Behind::Page } else { Behind::Raised });
         let text = self.current().to_owned();
         let inside = Rect {
             x: area.x + 1,
@@ -736,14 +730,7 @@ impl Typed {
             .take_while(|(at, _)| *at < self.offset)
             .map(|(_, g)| g.len())
             .sum();
-        self.draw_piece(
-            canvas,
-            inside,
-            0,
-            (start, text.len()),
-            Drawn::new().fg(theme.text),
-            focused,
-        );
+        self.draw_piece(canvas, inside, 0, (start, text.len()), theme.text(), focused);
         if text.is_empty() {
             canvas.text(inside.x, inside.y, inside.width, hint, theme.faint());
         }
@@ -802,16 +789,16 @@ impl Typed {
             let line = self.lines.get(*n).map(String::as_str).unwrap_or_default();
             let here = *n == self.at.line;
             if here {
-                canvas.fill(Rect { y, height: 1, ..area }, theme.raised);
+                canvas.fill(Rect { y, height: 1, ..area }, Behind::Raised);
             }
             if piece.0 == 0 {
-                let color = if here { theme.text } else { theme.dim };
+                let style = if here { theme.text() } else { theme.faint() };
                 canvas.text(
                     area.x,
                     y,
                     margin,
                     &format!("{:>1$} ", n + 1, usize::from(margin) - 2),
-                    Drawn::new().fg(color),
+                    style,
                 );
                 fenced ^= line.starts_with("```");
             }
@@ -843,16 +830,16 @@ impl Typed {
 }
 
 /// How a line of Markdown is drawn while it's being edited.
-pub fn markdown(line: &str, fenced: bool, theme: &super::theme::Theme) -> Drawn {
+pub fn markdown(line: &str, fenced: bool, theme: &Theme) -> Drawn {
     let start = line.trim_start();
     if fenced || line.starts_with("```") {
-        Drawn::new().fg(theme.green)
+        theme.code()
     } else if line.starts_with('#') {
-        theme.strong(theme.title)
+        theme.title(1)
     } else if start.starts_with('>') {
-        theme.faint().add_modifier(Modifier::ITALIC)
+        theme.faint().patch(theme.emphasis())
     } else {
-        Drawn::new().fg(theme.text)
+        theme.text()
     }
 }
 

@@ -13,10 +13,6 @@ use hark_core::{
     text,
 };
 
-pub const RED: Style = Style::color(Color::Red);
-pub const YELLOW: Style = Style::color(Color::Yellow);
-pub const GREEN: Style = Style::color(Color::Green);
-
 /// One of the streams a command writes to. Each line goes as it's written, so that what a program run
 /// from here says comes in its place.
 pub struct Out<W: Write> {
@@ -92,7 +88,7 @@ impl<W: Write> Out<W> {
             Color::Green => "32",
             Color::Yellow | Color::Orange => "33",
             Color::Blue => "34",
-            Color::Magenta => "35",
+            Color::Magenta | Color::Purple => "35",
             Color::Cyan => "36",
         }));
         if codes.is_empty() || !self.colored {
@@ -159,15 +155,15 @@ impl<W: Write> Out<W> {
     }
 
     pub fn error(&mut self, text: impl fmt::Display) -> io::Result<()> {
-        self.marked("error", RED, text.to_string())
+        self.marked("error", Style::STOPPED, text.to_string())
     }
 
     pub fn warning(&mut self, text: impl fmt::Display) -> io::Result<()> {
-        self.marked("warning", YELLOW, text.to_string())
+        self.marked("warning", Style::WARNING, text.to_string())
     }
 
     pub fn note(&mut self, text: impl fmt::Display) -> io::Result<()> {
-        self.marked("check", YELLOW, text.to_string())
+        self.marked("check", Style::WARNING, text.to_string())
     }
 
     /// For a script to read: never wrapped, nor coloured.

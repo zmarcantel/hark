@@ -3,7 +3,7 @@
 //! Each acts through a function given to it, which says whether it could: a dialog stays open, with what
 //! was typed, until it can.
 
-use ratatui::{layout::Rect, style::Style as Drawn};
+use ratatui::layout::Rect;
 
 use super::{
     canvas::{Canvas, Hit, cells, scrolled},
@@ -14,6 +14,7 @@ use super::{
     list::List,
     markdown::Page,
     state::{Layer, Message, MessageLevel, State, Step, Wheel},
+    theme::{Behind, Drawn},
 };
 use hark_core::{
     format::item::{Handle, ItemId},
@@ -22,7 +23,7 @@ use hark_core::{
     people::ME,
     plan::query::completions,
     plan::report::{self, Problem},
-    show::style::{Color, Line, Style},
+    show::style::{Line, Style},
     text,
 };
 

@@ -1,18 +1,17 @@
 //! What's around every screen: its title above, its keys below.
 
-use ratatui::{
-    layout::{Position, Rect},
-    style::Style as Drawn,
-};
+use ratatui::layout::{Position, Rect};
 
 use super::{
     canvas::{Canvas, Hit, cells},
     edit_text::{Mode, Said, Typed},
     keys::{Code, Key, Modifiers, shown},
     state::State,
+    theme::Behind,
 };
 use hark_core::{
     keys::{Action, Edit},
+    show::style::Style,
     text::width,
 };
 
@@ -60,9 +59,9 @@ pub fn frame_in(
 ) -> Rect {
     let (all, theme) = (canvas.area(), canvas.theme);
     let top = Rect { height: 1, ..all };
-    canvas.blank(top, theme.bar);
+    canvas.blank(top, Behind::Bar);
     let name = format!(" {} ", hark_core::NAME);
-    let used = canvas.text(top.x, top.y, top.width, &name, theme.strong(theme.accent).bg(theme.bar));
+    let used = canvas.text(top.x, top.y, top.width, &name, theme.chosen());
     let about = if about.is_empty() {
         String::new()
     } else {
@@ -74,29 +73,23 @@ pub fn frame_in(
     );
     // In the middle, if there's room to the left of it for the name.
     let x = (top.x + top.width.saturating_sub(cells(width(&said))) / 2).max(top.x + used);
-    canvas.text(
-        x,
-        top.y,
-        top.right().saturating_sub(x),
-        &said,
-        theme.strong(theme.text).bg(theme.bar),
-    );
+    canvas.text(x, top.y, top.right().saturating_sub(x), &said, theme.heading(false));
 
     let bottom = Rect {
         y: all.bottom().saturating_sub(1),
         height: 1,
         ..all
     };
-    canvas.blank(bottom, theme.bar);
+    canvas.blank(bottom, Behind::Bar);
     let one = |canvas: &mut Canvas<'_>, x: u16, key: &str, what: &str, hit: Option<Hit>| {
         let room = bottom.right().saturating_sub(x);
-        let used = canvas.text(x, bottom.y, room, key, theme.strong(theme.accent).bg(theme.bar));
+        let used = canvas.text(x, bottom.y, room, key, theme.chosen());
         let more = canvas.text(
             x + used,
             bottom.y,
             room.saturating_sub(used),
             &format!(" {what}"),
-            Drawn::new().fg(theme.text).bg(theme.bar),
+            theme.text(),
         );
         if let Some(hit) = hit {
             let width = used + more;
@@ -112,18 +105,12 @@ pub fn frame_in(
     if let Some(Modes { mode, half, .. }) = modes {
         let said = format!(" {} ", mode.word());
         let x = bottom.right().saturating_sub(cells(said.len()));
-        canvas.text(
-            x,
-            bottom.y,
-            bottom.width,
-            &said,
-            theme.strong(theme.raised).bg(theme.accent),
-        );
+        canvas.text(x, bottom.y, bottom.width, &said, theme.button(true, false));
         // The end of it, if it's long.
         let extra = half.chars().count().saturating_sub(palette.len());
         let half: String = half.chars().skip(extra).collect();
         let x = bottom.right().saturating_sub(corner + cells(width(&half)));
-        canvas.text(x, bottom.y, corner, &half, theme.strong(theme.text).bg(theme.bar));
+        canvas.text(x, bottom.y, corner, &half, theme.heading(false));
     }
     let end = bottom.right().saturating_sub(cells(palette.len()) + 1 + corner);
     if modes.is_none() {
@@ -136,16 +123,16 @@ pub fn frame_in(
         );
     }
     if let Some(said) = modes.and_then(|m| m.said) {
-        let (said, color) = match said {
-            Said::Refused(what) => (format!("!! UNSUPPORTED: {what} !!"), theme.red),
-            Said::Told(what) => (what.clone(), theme.text),
+        let (said, style) = match said {
+            Said::Refused(what) => (format!("!! UNSUPPORTED: {what} !!"), theme.drawn(Style::WRONG)),
+            Said::Told(what) => (what.clone(), theme.heading(false)),
         };
         let room = end.saturating_sub(bottom.x + 1);
         let said = hark_core::text::fit(&said, usize::from(room));
         // In the middle, if what's in the corner leaves room there.
         let wide = cells(width(&said));
         let x = (bottom.x + bottom.width.saturating_sub(wide) / 2).min(end.saturating_sub(wide));
-        canvas.text(x, bottom.y, wide, &said, theme.strong(color).bg(theme.bar));
+        canvas.text(x, bottom.y, wide, &said, style);
     }
     let mut x = bottom.x + 1;
     let tell = if modes.is_some_and(|m| m.said.is_some()) {
@@ -182,8 +169,8 @@ pub fn prompt(canvas: &mut Canvas<'_>, kind: char, line: &Typed) {
         height: 1,
         ..all
     };
-    canvas.blank(bottom, theme.bar);
-    let style = theme.strong(theme.text).bg(theme.bar);
+    canvas.blank(bottom, Behind::Bar);
+    let style = theme.heading(false);
     let typed = format!("{kind}{}", line.text());
     let cursor = width(line.before_cursor()) + 1;
     // The part with the cursor in it, if there isn't room for all.

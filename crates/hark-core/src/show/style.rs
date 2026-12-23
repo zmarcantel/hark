@@ -10,6 +10,8 @@ pub enum Color {
     Yellow,
     /// The command line has no orange, and says yellow.
     Orange,
+    /// Nor two purples: it says magenta.
+    Purple,
     Blue,
     Magenta,
     Cyan,
@@ -41,29 +43,66 @@ impl Style {
         dim: true,
         ..Style::PLAIN
     };
-    /// For anything that isn't ideal: work over its estimate, a date at risk or past.
-    pub const WARN: Style = Style {
-        color: Some(Color::Red),
+    /// Over a column of a list, or a day in a chart.
+    pub const COLUMN: Style = Style {
         bold: true,
-        ..Style::PLAIN
+        ..Style::DIM
     };
 
+    // By what they mean, so that a meaning looks the same everywhere: docs/tui.md says which is which. Nothing
+    // else names a colour.
+
     /// Where you are, or what's chosen.
-    pub const CHOSEN: Style = Style {
-        color: Some(Color::Orange),
-        bold: true,
-        ..Style::PLAIN
+    pub const CHOSEN: Style = Style::bold(Color::Orange);
+    /// For anything that isn't ideal: work over its estimate, a date at risk or past, a mistake.
+    pub const WRONG: Style = Style::bold(Color::Red);
+    /// What can't go on: it's blocked, or was refused.
+    pub const STOPPED: Style = Style::color(Color::Red);
+    /// Look at this, though nothing's wrong.
+    pub const WARNING: Style = Style::color(Color::Yellow);
+    pub const GOOD: Style = Style::color(Color::Green);
+    /// An item that's in progress.
+    pub const UNDER_WAY: Style = Style::color(Color::Green);
+    pub const DROPPED: Style = Style {
+        strike: true,
+        ..Style::DIM
     };
+    /// An item that can start.
+    pub const READY: Style = Style::color(Color::Cyan);
+    /// The mark that turns while hark works something out.
+    pub const BUSY: Style = Style::color(Color::Cyan);
+    /// The day something is due, in a chart.
+    pub const DUE: Style = Style::color(Color::Cyan);
+    pub const PERSON: Style = Style::color(Color::Blue);
+    pub const DECISION: Style = Style::color(Color::Magenta);
+    /// The longest chain of work: a colour that can't be taken for red, which means trouble.
+    pub const CHAIN: Style = Style::bold(Color::Purple);
+    /// Files and lines in a commit.
+    pub const ADDED: Style = Style::color(Color::Green);
+    pub const REMOVED: Style = Style::color(Color::Red);
+    pub const CHANGED: Style = Style::color(Color::Yellow);
+
+    #[must_use]
+    pub const fn strong(self) -> Style {
+        Style { bold: true, ..self }
+    }
 
     #[must_use]
     pub const fn linked(self) -> Style {
         Style { link: true, ..self }
     }
 
-    pub const fn color(color: Color) -> Style {
+    const fn color(color: Color) -> Style {
         Style {
             color: Some(color),
             ..Style::PLAIN
+        }
+    }
+
+    const fn bold(color: Color) -> Style {
+        Style {
+            bold: true,
+            ..Style::color(color)
         }
     }
 }
@@ -83,6 +122,11 @@ impl Line {
 
     pub fn dim(text: impl AsRef<str>) -> Line {
         Line::styled(Style::DIM, text)
+    }
+
+    /// Work that's going on: a mark that turns, and what's being done.
+    pub fn busy(turning: &str, doing: &str) -> Line {
+        Line::styled(Style::BUSY, turning).with(Style::DIM, format!(" {doing}"))
     }
 
     pub fn push(&mut self, style: Style, text: impl AsRef<str>) {

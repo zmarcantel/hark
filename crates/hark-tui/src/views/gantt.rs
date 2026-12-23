@@ -1,10 +1,7 @@
 //! Bars in working days from today. Open items only: done work is behind us.
 
 use jiff::civil::Date;
-use ratatui::{
-    layout::Rect,
-    style::{Modifier, Style as Drawn},
-};
+use ratatui::layout::Rect;
 
 use super::{View, outline::nothing};
 use crate::{
@@ -14,6 +11,7 @@ use crate::{
     keys::Key,
     list::List,
     state::{BIG, State, Wheel},
+    theme::{Drawn, Theme},
 };
 use hark_core::{
     config::Workers,
@@ -23,7 +21,7 @@ use hark_core::{
     plan::schedule::{self, Bar, Schedule},
     plan::{Item, Plan, Row},
     show::render,
-    show::style::{Color, Line, Style},
+    show::style::{Line, Style},
     text,
 };
 
@@ -80,7 +78,7 @@ struct Chart<'c> {
     schedule: &'c Schedule,
     start: Date,
     zoom: usize,
-    theme: crate::theme::Theme,
+    theme: Theme,
 }
 
 /// Whole columns from a length that's never negative.
@@ -103,18 +101,18 @@ impl Chart<'_> {
             let to = whole(self.columns(end).ceil()).max(from + 1);
             let bar = self.schedule.bars.get(&item.row);
             let (mark, mut style) = match bar {
-                None => ("━", theme.strong(theme.text)), // a parent: from the first of its leaves to the last
+                None => ("━", theme.heading(false)), // a parent: from the first of its leaves to the last
                 Some(bar) if bar.placeholder => ("░", theme.faint()),
-                Some(_) => ("█", Drawn::new().fg(theme.text)),
+                Some(_) => ("█", theme.text()),
             };
             if bar.is_some() && item.status == Status::InProgress {
-                style = Drawn::new().fg(theme.green);
+                style = theme.drawn(Style::UNDER_WAY);
             }
             if bar.is_some_and(|b| b.critical) {
-                style = theme.strong(theme.chain);
+                style = theme.drawn(Style::CHAIN);
             }
             if risky || item.estimate.as_ref().is_some_and(|e| e.over(&self.schedule.week)) {
-                style = theme.strong(theme.red);
+                style = theme.drawn(Style::WRONG);
             }
             out.push(Run { from, to, mark, style });
         }
@@ -127,17 +125,13 @@ impl Chart<'_> {
             if let Ok(day) = usize::try_from(day) {
                 let at = day * self.zoom + self.zoom - 1;
                 let style = if risky || self.state.plan().is_overdue(item) {
-                    theme.strong(theme.red)
+                    theme.drawn(Style::WRONG)
                 } else {
-                    Drawn::new().fg(theme.cyan)
+                    theme.drawn(Style::DUE)
                 };
                 // In the place of a bar one character wide, but filled, so that both still show.
                 let hides = out.iter().any(|r| r.from == at && r.to == at + 1);
-                let style = if hides {
-                    style.add_modifier(Modifier::REVERSED)
-                } else {
-                    style
-                };
+                let style = if hides { theme.filled(style) } else { style };
                 out.push(Run {
                     from: at,
                     to: at + 1,
@@ -196,9 +190,7 @@ impl View for Gantt {
         let theme = canvas.theme;
         let wide = area.width.saturating_sub(2);
         if let Some(turning) = state.spinner(Work::Schedule) {
-            canvas.fill(Rect { height: 1, ..area }, theme.raised);
-            let said = Line::styled(Style::color(Color::Cyan), turning).with(Style::DIM, " working out the schedule");
-            canvas.line(area.x + 1, area.y, wide, said);
+            canvas.band(area, [Line::busy(turning, "working out the schedule")], 1);
             return;
         }
         let Some(schedule) = &self.schedule else {
@@ -238,30 +230,13 @@ impl View for Gantt {
             .with(Style::DIM, "░ not estimated (1 day)")
             .and("  ━ group  ");
         legend = legend
-            .with(Style::color(Color::Cyan), "◆")
+            .with(Style::DUE, "◆")
             .and(" due  ")
-            .with(Style::WARN, "red: over or at risk");
-        let (said, legend) = (said.wrapped(wide.into()), legend.wrapped(wide.into()));
-        let high = cells(said.len() + legend.len()).min(area.height);
-        canvas.fill(Rect { height: high, ..area }, theme.raised);
-        let mut end = (area.x, area.y);
-        for (y, line) in (area.y..area.y + high).zip(said.into_iter().chain(legend)) {
-            end = (area.x + 1 + canvas.line(area.x + 1, y, wide, line), y);
-        }
+            .with(Style::WRONG, "red: over or at risk");
         if state.workers() == Workers::All {
-            canvas.text(
-                end.0,
-                end.1,
-                area.right().saturating_sub(end.0),
-                "  purple: longest chain",
-                theme.strong(theme.chain),
-            );
+            legend = legend.with(Style::CHAIN, "  purple: longest chain");
         }
-        let body = Rect {
-            y: area.y + high,
-            height: area.height.saturating_sub(high),
-            ..area
-        };
+        let body = canvas.band(area, [said, legend], area.height);
         if self.list.is_empty() {
             canvas.line(body.x + 1, body.y + 1, wide, Line::dim(nothing(state)));
             return;
@@ -300,7 +275,7 @@ impl View for Gantt {
         };
         for (at, said) in chart.axis(days) {
             if let Some(x) = x_of(at) {
-                canvas.text(x, body.y, bars.right() - x, &said, theme.strong(theme.dim));
+                canvas.text(x, body.y, bars.right() - x, &said, theme.drawn(Style::COLUMN));
             }
         }
         let rows = Rect {

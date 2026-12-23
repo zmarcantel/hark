@@ -24,7 +24,7 @@ use thiserror::Error;
 
 use self::{
     args::{Cli, Command},
-    term::{Out, RED, interactive},
+    term::{Out, interactive},
 };
 use hark_core::{
     NAME,
@@ -48,7 +48,7 @@ use hark_core::{
     plan::query::QueryError,
     plan::report::Problem,
     show::graph::GraphError,
-    show::style::Line,
+    show::style::{Line, Style},
     storage::{LockError, find_root},
 };
 
@@ -211,7 +211,7 @@ fn fail(err: &mut Out<Stderr>, why: &CliError) -> io::Result<()> {
     match why {
         CliError::Broken(errors) => {
             errors.iter().try_for_each(|e| err.error(e))?;
-            err.line(Line::styled(RED, why.to_string()))
+            err.line(Line::styled(Style::STOPPED, why.to_string()))
         }
         CliError::Query { query, source } => {
             err.error(source.to_string())?;
@@ -221,7 +221,7 @@ fn fail(err: &mut Out<Stderr>, why: &CliError) -> io::Result<()> {
             // Where in the query the problem is, with a caret under it.
             let before = hark_core::text::width(hark_core::text::slice_to(query, position));
             err.text(format!("  {query}"))?;
-            err.line(Line::plain(format!("  {}", " ".repeat(before))).with(RED, "^"))
+            err.line(Line::plain(format!("  {}", " ".repeat(before))).with(Style::STOPPED, "^"))
         }
         _ => err.error(why.to_string()),
     }

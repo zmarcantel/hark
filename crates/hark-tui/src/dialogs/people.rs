@@ -83,7 +83,7 @@ impl Choose {
 
     /// The handles typed, or None and why not. A half-typed last word isn't a mistake until enter.
     fn check(&mut self, state: &State, entering: bool) -> Option<Vec<String>> {
-        let wrong = |said: String| Line::styled(Style::WARN, said);
+        let wrong = |said: String| Line::styled(Style::WRONG, said);
         let text = self.typed.text();
         let words: Vec<&str> = text.split_whitespace().collect();
         let mut handles: Vec<String> = Vec::new();
@@ -129,7 +129,6 @@ impl Layer for Choose {
 
     fn draw(&mut self, _: &State, canvas: &mut Canvas<'_>) {
         let area = canvas.dialog(WIDE, 1 + self.choices.height() + 4, &self.prompt);
-        let theme = canvas.theme;
         self.typed
             .draw_line(canvas, Rect { height: 1, ..area }, 0, true, "a handle, or me");
         let list = Rect {
@@ -141,7 +140,7 @@ impl Layer for Choose {
         canvas.line(area.x, list.bottom() + 1, area.width, self.feedback.clone());
         let what = if self.single { "one handle" } else { "like ana ben" };
         let hint = format!("{what} · tab completes, ↑↓ choose · enter sets · empty clears");
-        canvas.text(area.x, list.bottom() + 3, area.width, &hint, theme.faint());
+        canvas.keys(area, &hint);
     }
 
     fn key(&mut self, state: &mut State, key: Key) -> Step {

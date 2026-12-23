@@ -8,7 +8,6 @@ use super::{
     CliError, Context, Outcome, Result,
     args::{CheckArgs, FOUND_SHOWN, Format, LIST_SHOWN, ListArgs, MineArgs, NEXT_SHOWN, NextArgs, SearchArgs},
     item_named,
-    term::GREEN,
 };
 use hark_core::{
     NAME,
@@ -25,11 +24,10 @@ use hark_core::{
     plan::{Item, Plan, Row},
     show::export,
     show::render::{self, dates, id_ranges, line, mention_line, named, people_line},
-    show::style::{Color, Line, Style},
+    show::style::{Line, Style},
     text,
 };
 
-const YELLOW: Style = Style::color(Color::Yellow);
 /// Commits shown for an item, or for a person.
 const COMMITS: usize = 20;
 /// Lists stand in no further than this many levels down.
@@ -115,7 +113,7 @@ pub(super) fn check(c: &mut Context, args: &CheckArgs) -> Result<Outcome> {
             };
             c.out.marked(
                 "ok",
-                GREEN,
+                Style::GOOD,
                 format!("nothing new since it left {} ({}){before}", left.name, left.short()),
             )?;
         }
@@ -137,7 +135,7 @@ pub(super) fn check(c: &mut Context, args: &CheckArgs) -> Result<Outcome> {
     if warnings > 0 {
         counts.push(text::count(warnings, "warning"));
     }
-    c.out.marked("ok", GREEN, counts.join(", "))?;
+    c.out.marked("ok", Style::GOOD, counts.join(", "))?;
     let ready = archive::archivable_items(&plan).len();
     if ready > 0 {
         c.out.dim(format!(
@@ -455,7 +453,7 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
             .as_ref()
             .is_some_and(|me| item.has_role(me, Role::Assignee) || item.has_role(me, Role::Owner));
         if yours {
-            Line::plain("  ").with(GREEN, "yours")
+            Line::plain("  ").with(Style::GOOD, "yours")
         } else {
             Line::default()
         }
@@ -646,7 +644,7 @@ fn item_json<'p>(plan: &'p Plan, item: &'p Item) -> Shown<'p> {
 /// What a roll-up comes to, in words.
 fn show_item(c: &mut Context, plan: &Plan, item: &Item) -> Result<()> {
     let field = |name: &str, warn: bool, value: String| {
-        Line::plain(format!("    {name}: ")).with(if warn { Style::WARN } else { Style::PLAIN }, value)
+        Line::plain(format!("    {name}: ")).with(if warn { Style::WRONG } else { Style::PLAIN }, value)
     };
     c.out.line(line(plan, item, ""))?;
     let path = export::path_in_repository(plan, &item.place);
@@ -717,7 +715,7 @@ fn show_item(c: &mut Context, plan: &Plan, item: &Item) -> Result<()> {
         if asked.iter().any(|(i, b)| i.row == item.row && *b == branch.name) {
             row = row
                 .and("  ")
-                .with(YELLOW, format!("merged: done? {NAME} status done {}", item.id));
+                .with(Style::WARNING, format!("merged: done? {NAME} status done {}", item.id));
         }
         c.out.line(row)?;
     }

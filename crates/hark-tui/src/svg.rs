@@ -27,7 +27,8 @@ fn escaped(text: &str) -> String {
 pub fn picture(buffer: &Buffer, theme: &Theme) -> String {
     let area = buffer.area;
     let (wide, high) = (f64::from(area.width) * WIDE, usize::from(area.height) * HIGH);
-    let back = hex(theme.background, theme.background);
+    let (text_color, page) = theme.page();
+    let back = hex(page, page);
     let mut out = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {wide:.0} {high}\" font-family=\"Menlo, 'DejaVu Sans Mono', Consolas, \
          monospace\" font-size=\"14\">\n<rect width=\"100%\" height=\"100%\" fill=\"{back}\"/>\n"
@@ -54,7 +55,7 @@ pub fn picture(buffer: &Buffer, theme: &Theme) -> String {
                     break;
                 }
             }
-            let (mut front, mut behind) = (hex(first.fg, theme.text), hex(first.bg, theme.background));
+            let (mut front, mut behind) = (hex(first.fg, text_color), hex(first.bg, page));
             if first.modifier.contains(Modifier::REVERSED) {
                 std::mem::swap(&mut front, &mut behind);
             }

@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ratatui::{layout::Rect, style::Style as Drawn};
+use ratatui::layout::Rect;
 
 use super::{View, inside, outline::nothing, split};
 use crate::{
@@ -11,6 +11,7 @@ use crate::{
     keys::Key,
     list::List,
     state::{State, Wheel},
+    theme::Behind,
 };
 use hark_core::{
     format::item::{ItemId, Kind, Status},
@@ -158,7 +159,7 @@ impl View for Browse {
                 }
             });
         let head = Rect { height: 1, ..right };
-        canvas.fill(head, theme.raised);
+        canvas.fill(head, Behind::Raised);
         let said = Line::plain("").with(Style::BOLD, many.to_string()).and(if many == 1 {
             " item matches "
         } else {
@@ -175,13 +176,7 @@ impl View for Browse {
                 theme.faint(),
             )
         } else {
-            canvas.text(
-                x,
-                head.y,
-                room,
-                &text::fit(&state.query, room.into()),
-                theme.strong(theme.accent),
-            )
+            canvas.text(x, head.y, room, &text::fit(&state.query, room.into()), theme.chosen())
         };
         canvas.line(x + used, head.y, room.saturating_sub(used), self.archived.clone());
         let body = Rect {
@@ -208,7 +203,7 @@ impl View for Browse {
                 plan.get(id).map(row).unwrap_or_default()
             });
         if self.results.is_empty() {
-            canvas.paragraph(body, Line::plain(nothing(state)), Drawn::new().fg(theme.dim));
+            canvas.nothing(body, &nothing(state));
         }
     }
 

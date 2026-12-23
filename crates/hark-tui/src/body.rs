@@ -10,6 +10,7 @@ use super::{
     frame::{Modes, Tell, frame_in, prompt},
     keys::{Code, Key, Modifiers},
     state::{Layer, Opened, State, Step, Wheel},
+    theme::Behind,
 };
 use hark_core::{
     change::ops::{self, Part},
@@ -405,7 +406,7 @@ impl Layer for BodyEditor {
                 width: area.width.saturating_sub(8).min(60),
                 height: area.bottom() - words.bottom(),
             };
-            canvas.blank(list, theme.raised);
+            canvas.blank(list, Behind::Raised);
             self.choices.draw(canvas, list, 1);
         }
         if let Some((kind, line)) = self.area.prompt() {

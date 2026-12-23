@@ -12,7 +12,7 @@ use super::{
     CliError, Context, Outcome, Result,
     args::{InitArgs, PeopleAction, PeopleArgs},
     edit::{edit_until, look},
-    term::{YELLOW, ask, interactive, words_in},
+    term::{ask, interactive, words_in},
 };
 use hark_core::{
     NAME,
@@ -26,7 +26,7 @@ use hark_core::{
     keys::{Action, Keymap, default_key},
     people::{ME, PEOPLE_FILE, Person, form, me_from, parse_form, parse_usernames},
     plan::report::Problem,
-    show::style::{Color, Line, Style},
+    show::style::{Line, Style},
     storage::{Indexed, index as index_plan},
     text,
 };
@@ -64,7 +64,7 @@ pub(super) fn init(c: &mut Context, args: &InitArgs) -> Result<Outcome> {
         }
     };
     for note in &choices.notes {
-        c.out.line(Line::styled(YELLOW, note))?;
+        c.out.line(Line::styled(Style::WARNING, note))?;
     }
     init::create(&root, &choices, &c.env)?
         .iter()
@@ -265,7 +265,7 @@ pub(super) fn people(c: &mut Context, args: PeopleArgs) -> Result<Outcome> {
         });
         let counts = text::join(counts, ", ");
         let you = me.as_ref().is_some_and(|me| me.as_str() == person.handle);
-        let row = Line::plain(person.label()).with(Style::color(Color::Green), if you { "  (you)" } else { "" });
+        let row = Line::plain(person.label()).with(Style::GOOD, if you { "  (you)" } else { "" });
         c.out.line(
             row.and("  ")
                 .with(Style::DIM, if counts.is_empty() { "nothing open" } else { &counts }),

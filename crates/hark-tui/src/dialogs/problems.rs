@@ -46,11 +46,9 @@ impl Layer for Problems {
         let close = format!("{} or escape to close", state.key_for(Global::Problems));
         if self.list.is_empty() {
             let area = canvas.dialog(WIDE, 3, "Problems");
-            let none =
-                Line::styled(Style::color(Color::Green), "None.").and(" check finds nothing wrong with the plan.");
+            let none = Line::styled(Style::GOOD, "None.").and(" check finds nothing wrong with the plan.");
             canvas.line(area.x, area.y, area.width, none);
-            let faint = canvas.theme.faint();
-            canvas.text(area.x, area.y + 2, area.width, &close, faint);
+            canvas.keys(area, &close);
             return;
         }
         let wide = 120.min(canvas.area().width.saturating_sub(2)).saturating_sub(6);
@@ -69,8 +67,8 @@ impl Layer for Problems {
         self.list.draw(canvas, rows, 0, true, |_, problem, _| {
             let name = problem.id().unwrap_or(&problem.place);
             let (style, word) = match problem.severity {
-                report::Severity::Error => (Style::WARN, "error"),
-                report::Severity::Warning => (Style::color(Color::Yellow), "warning"),
+                report::Severity::Error => (Style::WRONG, "error"),
+                report::Severity::Warning => (Style::WARNING, "warning"),
             };
             Line::styled(style, format!("{word:<9}"))
                 .and(text::fit(name, 12))
@@ -84,14 +82,7 @@ impl Layer for Problems {
             ..area
         };
         self.whole.draw(canvas, rest, &state.commits);
-        let faint = canvas.theme.faint();
-        canvas.text(
-            area.x,
-            area.bottom().saturating_sub(1),
-            area.width,
-            &format!("enter opens the item · {close}"),
-            faint,
-        );
+        canvas.keys(area, &format!("enter opens the item · {close}"));
     }
 
     fn key(&mut self, state: &mut State, key: Key) -> Step {

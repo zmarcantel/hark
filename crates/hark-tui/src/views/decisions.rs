@@ -17,7 +17,7 @@ use hark_core::{
     format::parse::section_of,
     plan::{Item, Row},
     show::render::{self, Badge, Beside},
-    show::style::{Color, Line, Style},
+    show::style::{Line, Style},
 };
 
 #[derive(Default)]
@@ -72,7 +72,7 @@ impl View for Decisions {
                 0
             };
             let marks = if waiting > 0 {
-                vec![Line::styled(Style::color(Color::Yellow), format!("holds up {waiting}"))]
+                vec![Line::styled(Style::WARNING, format!("holds up {waiting}"))]
             } else {
                 Vec::new()
             };

@@ -185,14 +185,11 @@ impl View for Coverage {
                 let many = if many > 0 { many.to_string() } else { String::new() };
                 label.pad(width.saturating_sub(6)).and(format!(" {many:>4}"))
             });
-        let theme = canvas.theme;
-        canvas.text(
-            right.x + 1,
-            right.y,
-            right.width,
-            "Linked from",
-            theme.strong(theme.text),
-        );
+        let over = Rect {
+            x: right.x + 1,
+            ..right
+        };
+        canvas.heading(over, "Linked from", false);
         let list = Rect {
             x: right.x + 1,
             y: right.y + 1,

@@ -111,11 +111,11 @@ impl Layer for DocScreen {
             Tell::Key(Key::TAB, "Linked from"),
         ];
         let mut area = frame(state, canvas, &self.title, "", &keys);
-        let theme = canvas.theme;
         if self.shows_contents {
             let (left, at, right) = split(area, (area.width / 4).clamp(16, 40));
             canvas.divider(at, area);
-            canvas.text(left.x + 1, left.y, left.width, "Contents", theme.strong(theme.text));
+            let over = Rect { x: left.x + 1, ..left };
+            canvas.heading(over, "Contents", false);
             let rows = Rect {
                 y: left.y + 1,
                 height: left.height.saturating_sub(1),
@@ -141,13 +141,11 @@ impl Layer for DocScreen {
             height: left.height.saturating_sub(1),
         };
         self.page.draw(canvas, words, &state.commits);
-        canvas.text(
-            right.x + 1,
-            right.y,
-            right.width,
-            "Linked from",
-            theme.strong(theme.text),
-        );
+        let over = Rect {
+            x: right.x + 1,
+            ..right
+        };
+        canvas.heading(over, "Linked from", false);
         let rows = Rect {
             x: right.x + 1,
             y: right.y + 1,

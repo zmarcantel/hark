@@ -95,3 +95,62 @@ fn a_release_checks_for_overflow() {
         "{release}"
     );
 }
+
+/// What names a color, or makes a style of its own.
+const MAKES_STYLES: [&str; 11] = [
+    "ratatui::style",
+    "Color",
+    "Modifier::",
+    "Drawn::",
+    ".fg(",
+    ".bg(",
+    "add_modifier(",
+    "Style {",
+    "Style::default",
+    "Stylize",
+    "\\x1b[",
+];
+
+fn styles_made(text: &str) -> impl Iterator<Item = &str> {
+    // Up to a file's own tests, and not what's said in comments.
+    text.split("#[cfg(test)]\nmod tests {")
+        .take(1)
+        .flat_map(str::lines)
+        .filter(|l| !l.trim_start().starts_with("//") && MAKES_STYLES.iter().any(|m| l.contains(m)))
+}
+
+/// What's drawn asks for what it means, such as a warning, and one place says how that looks: `Style` in hark-core
+/// for lines that both show, and `Theme` in hark-tui. The compiler keeps the theme's colors to itself; this
+/// keeps out the terminal library's own.
+#[test]
+fn no_screen_or_command_names_a_color() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let mut files = Vec::new();
+    for part in ["hark-tui/src", "hark-cli/src", "hark-core/src/show"] {
+        sources(&crates.join(part), &mut files);
+    }
+    assert!(files.len() > 50, "{files:?}");
+    let may = [
+        "hark-core/src/show/style.rs", // what each meaning is
+        "hark-tui/src/theme.rs",       // and how it looks
+        "hark-cli/src/term.rs",        // and in a terminal's own colors
+        "hark-tui/src/svg.rs",         // a picture of what was drawn
+        "hark-core/src/show/graph.rs", // diagrams, whose colors can be set
+        "hark-tui/src/edit_text/vim/tests.rs",
+        "hark-tui/src/edit_text/vim/against_vim.rs",
+    ];
+    files.retain(|f| !may.iter().any(|m| f.ends_with(m)));
+    let mut found = Vec::new();
+    for file in files {
+        let text = fs::read_to_string(&file).unwrap();
+        found.extend(styles_made(&text).map(|l| format!("{}: {}", file.display(), l.trim())));
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+#[test]
+fn a_style_is_found_however_its_made() {
+    let made =
+        "let a = Drawn::new();\n// Color::Red\nlet b = Style { bold: true, ..Style::DIM };\nx.fg(y)\nStyle::WARNING\n";
+    assert_eq!(styles_made(made).count(), 3);
+}

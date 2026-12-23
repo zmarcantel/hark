@@ -21,6 +21,7 @@ mod list;
 mod main_screen;
 mod markdown;
 mod palette;
+mod parts;
 mod state;
 mod svg;
 mod theme;
@@ -51,7 +52,6 @@ use ratatui::{
         execute, terminal,
     },
     layout::{Position, Rect},
-    style::Style as Drawn,
 };
 
 use self::{
@@ -69,14 +69,14 @@ pub use self::{
     keys::{Code, EVERY_KEY, Key, Modifiers, Pressed},
     state::MessageLevel,
     svg::picture,
-    theme::{DARK, LIGHT, Theme},
+    theme::{Behind, DARK, LIGHT, Theme},
 };
 use hark_core::{
     change::workspace::Loaded,
     format::item::ItemId,
     keys::{Action, Global},
     plan::Plan,
-    show::style::Line,
+    show::style::{Line, Style},
 };
 
 /// Something in front of the views, and for which state of things it was last made.
@@ -511,7 +511,7 @@ impl App {
         self.size = (area.width, area.height);
         let mut canvas = Canvas::new(buffer, self.state.theme);
         if area.width < 20 || area.height < 8 {
-            canvas.text(area.x, area.y, area.width, "Too small a window", Drawn::new());
+            canvas.text(area.x, area.y, area.width, "Too small a window", canvas.theme.text());
             return None;
         }
         let shown = self.over.iter().rposition(|o| o.layer.fills());
@@ -547,11 +547,11 @@ impl App {
             return;
         };
         let (all, theme) = (canvas.area(), canvas.theme);
-        let color = match message.severity {
-            MessageLevel::Information => theme.green,
-            MessageLevel::Warning => theme.yellow,
-            MessageLevel::Error => theme.red,
-        };
+        let edge = theme.drawn(match message.severity {
+            MessageLevel::Information => Style::GOOD,
+            MessageLevel::Warning => Style::WARNING,
+            MessageLevel::Error => Style::STOPPED,
+        });
         let room = usize::from(all.width.saturating_sub(8)).min(70);
         let mut lines: Vec<Line> = message
             .text
@@ -577,9 +577,9 @@ impl App {
             width: wide,
             height: high,
         };
-        canvas.blank(area, theme.bar);
+        canvas.blank(area, Behind::Bar);
         for y in area.y..area.bottom() {
-            canvas.text(area.x, y, 1, "▌", Drawn::new().fg(color).bg(theme.bar));
+            canvas.text(area.x, y, 1, "▌", edge);
         }
         for (line, y) in lines.into_iter().zip(area.y + 1..) {
             canvas.line(area.x + 2, y, area.width.saturating_sub(3), line);

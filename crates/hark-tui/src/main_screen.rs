@@ -1,12 +1,9 @@
 //! The screen everything else is in front of: the plan's views, on tabs.
 
-use ratatui::{
-    layout::Rect,
-    style::{Modifier, Style as Drawn},
-};
+use ratatui::layout::Rect;
 
 use super::{
-    canvas::{Canvas, Hit, cells},
+    canvas::{Canvas, Hit},
     dialogs::{Ask, Search},
     frame::{EDITS, Tell, frame},
     jobs::{Found, Work},
@@ -19,7 +16,7 @@ use hark_core::{
     format::item::ItemId,
     keys::{Action, Global, Look},
     plan::report::Severity,
-    show::style::{Color, Line, Style},
+    show::style::{Line, Style},
     text,
 };
 
@@ -132,12 +129,12 @@ impl MainScreen {
         let problems = state.key_for(Global::Problems);
         if errors > 0 {
             parts.push(Line::styled(
-                Style::WARN,
+                Style::WRONG,
                 format!("{}: {problems}", text::count(errors, "error")),
             ));
         } else if warnings > 0 {
             parts.push(Line::styled(
-                Style::color(Color::Yellow),
+                Style::WARNING,
                 format!("{}: {problems}", text::count(warnings, "warning")),
             ));
         }
@@ -194,17 +191,13 @@ impl MainScreen {
                     area.y,
                     area.right().saturating_sub(x),
                     &format!("{key} "),
-                    Drawn::new().fg(theme.dim),
+                    theme.faint(),
                 );
             }
-            let style = if on {
-                theme.strong(theme.accent)
-            } else {
-                Drawn::new().fg(theme.text)
-            };
+            let style = if on { theme.chosen() } else { theme.text() };
             x += canvas.text(x, area.y, area.right().saturating_sub(x), name, style);
             if on {
-                let style = theme.strong(theme.accent).remove_modifier(Modifier::UNDERLINED);
+                let style = theme.chosen();
                 canvas.text(start, area.y + 1, x - start, &"━".repeat(usize::from(x - start)), style);
             }
             canvas.hit(
@@ -237,17 +230,8 @@ impl MainScreen {
             .chain([Tell::Do(Action::Global(Global::Quit))])
             .collect();
         let area = frame(state, canvas, &state.root_label(), "", &keys);
-        let status = Self::status(state).wrapped(area.width.saturating_sub(2).into());
-        let high = cells(status.len()).min(3);
-        canvas.fill(Rect { height: high, ..area }, canvas.theme.raised);
-        for (y, line) in (area.y..area.y + high).zip(status) {
-            canvas.line(area.x + 1, y, area.width.saturating_sub(2), line);
-        }
-        let tabs = Rect {
-            y: area.y + high,
-            height: 2,
-            ..area
-        };
+        let under = canvas.band(area, [Self::status(state)], 3);
+        let tabs = Rect { height: 2, ..under };
         self.draw_tabs(state, canvas, tabs);
         let rest = Rect {
             y: tabs.bottom(),

@@ -1,11 +1,12 @@
 //! A list of rows, each made only when it's drawn: a plan of tens of thousands of items has as many, and a
 //! screen shows fifty.
 
-use ratatui::{layout::Rect, style::Style as Drawn};
+use ratatui::layout::Rect;
 
 use super::{
     canvas::{Canvas, Hit, cells, scrolled},
     keys::Key,
+    theme::Behind,
 };
 use hark_core::show::style::Line;
 
@@ -145,7 +146,7 @@ impl<K: PartialEq + Clone> List<K> {
                 height: 1,
             };
             if focused && n == self.cursor {
-                canvas.fill(here, canvas.theme.cursor);
+                canvas.fill(here, Behind::Cursor);
             }
             canvas.line(area.x, y, width, row(n, key, width.into()));
             canvas.hit(
@@ -318,19 +319,19 @@ impl<K: PartialEq + Clone> Sections<K> {
                 .map(|y| area.y + cells(y))
         };
         for (n, (part, (top, rows, wrapped))) in self.parts.iter_mut().zip(places).enumerate() {
-            let theme = canvas.theme;
             if let Some(y) = y_of(top) {
                 let title = if part.counted {
                     format!("{} ({})", part.title, part.list.len())
                 } else {
                     part.title.to_owned()
                 };
-                let color = if focused && n == self.focus {
-                    theme.title
-                } else {
-                    theme.text
+                let over = Rect {
+                    x: area.x + 1,
+                    y,
+                    width: area.width.saturating_sub(1),
+                    height: 1,
                 };
-                let used = canvas.text(area.x + 1, y, area.width.saturating_sub(1), &title, theme.strong(color));
+                let used = canvas.heading(over, &title, focused && n == self.focus);
                 canvas.line(
                     area.x + used + 3,
                     y,
@@ -373,14 +374,13 @@ impl<K: PartialEq + Clone> Sections<K> {
                     height: 1,
                 };
                 if focused && n == self.focus && at == part.list.cursor {
-                    canvas.fill(here, theme.cursor);
+                    canvas.fill(here, Behind::Cursor);
                 }
-                canvas.line_over(
+                canvas.line(
                     area.x + 1,
                     y,
                     width.saturating_sub(1),
                     row(n, key, usize::from(width.saturating_sub(1))),
-                    Drawn::new(),
                 );
                 canvas.hit(
                     here,

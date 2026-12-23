@@ -21,8 +21,8 @@ impl Reading {
     pub fn messages(state: &State) -> Reading {
         let style = |s: MessageLevel| match s {
             MessageLevel::Information => Style::PLAIN,
-            MessageLevel::Warning => Style::color(Color::Yellow),
-            MessageLevel::Error => Style::WARN,
+            MessageLevel::Warning => Style::WARNING,
+            MessageLevel::Error => Style::WRONG,
         };
         let mut lines = Vec::new();
         for Message { at, severity, text } in state.messages.all.iter().rev() {
@@ -101,8 +101,7 @@ impl Layer for Reading {
             canvas.line(list.x, y, list.width.saturating_sub(2), line.clone());
         }
         canvas.scroll_bar(list, self.offset, rows.len());
-        let faint = canvas.theme.faint();
-        canvas.text(area.x, area.bottom().saturating_sub(1), area.width, &self.hint, faint);
+        canvas.keys(area, &self.hint);
     }
 
     fn key(&mut self, state: &mut State, key: Key) -> Step {

@@ -22,8 +22,8 @@ use hark_core::{
     show::style::{Color, Style},
 };
 use hark_files::files::{Scratch, create_dir_all, write_own};
-use hark_tui::{App, DARK, Key, LIGHT, Theme, picture};
-use ratatui::{buffer::Buffer, layout::Rect, style::Style as Drawn};
+use hark_tui::{App, Behind, DARK, Key, LIGHT, Theme, picture};
+use ratatui::{buffer::Buffer, layout::Rect};
 use xtask::screen::{Screen, env};
 
 type Done<T = ()> = Result<T, Box<dyn Error>>;
@@ -237,7 +237,7 @@ fn tour(project: &Path, who: &std::sync::Arc<hark_core::config::Env>, images: &P
 fn call_out(s: &mut Screen, keys: &str) {
     if let Some(cursor) = s.typing {
         s.buffer
-            .set_style(Rect::new(cursor.x, cursor.y, 1, 1), Drawn::new().bg(DARK.cursor));
+            .set_style(Rect::new(cursor.x, cursor.y, 1, 1), DARK.behind(Behind::Cursor));
     }
     let pressed: String = keys.split(' ').map(|k| if k == "escape" { "esc" } else { k }).collect();
     let lines = [
@@ -251,10 +251,8 @@ fn call_out(s: &mut Screen, keys: &str) {
     let wide: u16 = 34;
     let x = s.buffer.area.width.saturating_sub(wide + 4);
     for (y, line) in (18..).zip(&lines) {
-        let style = Drawn::new()
-            .bg(DARK.lines)
-            .fg(if y == 22 { DARK.accent } else { DARK.text })
-            .bold();
+        let bold = if y == 22 { DARK.chosen() } else { DARK.heading(false) };
+        let style = DARK.button(false, false).patch(bold);
         s.buffer
             .set_string(x, y, format!("{line:<0$}", usize::from(wide)), style);
     }
@@ -293,7 +291,7 @@ fn commands(hark: &Path, directory: &Path, list: &str, out: &Path, wide: u16) ->
         )]];
         lines.extend(said.trim_end().lines().map(painted));
         let mut buffer = Buffer::empty(Rect::new(0, 0, wide + 2, u16::try_from(lines.len() + 2)?));
-        buffer.set_style(buffer.area, DARK.plain());
+        buffer.set_style(buffer.area, DARK.on(Behind::Page));
         for (row, line) in (1..).zip(&lines) {
             let mut column = 1;
             for (style, text) in line {

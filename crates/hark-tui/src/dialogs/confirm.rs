@@ -84,33 +84,12 @@ impl Layer for Confirm {
         };
         said(canvas, rest, detail, theme.faint());
         let y = area.bottom().saturating_sub(1);
-        let mut x = area.x;
-        for (word, key, yes) in [
-            (" Yes ", Key(Modifiers::NONE, Code::Char('y')), true),
-            (" No ", Key(Modifiers::NONE, Code::Char('n')), false),
-        ] {
-            let red = yes && self.danger;
-            let style = if yes == self.yes {
-                theme
-                    .strong(theme.raised)
-                    .bg(if red { theme.red } else { theme.accent })
-            } else if red {
-                theme.strong(theme.red).bg(theme.lines)
-            } else {
-                Drawn::new().fg(theme.text).bg(theme.lines)
-            };
-            let used = canvas.text(x, y, area.width, word, style);
-            canvas.hit(
-                Rect {
-                    x,
-                    y,
-                    width: used,
-                    height: 1,
-                },
-                Hit::Key(key),
-            );
-            x += used + 2;
-        }
+        let buttons = [
+            ("Yes", Key(Modifiers::NONE, Code::Char('y')), true),
+            ("No", Key(Modifiers::NONE, Code::Char('n')), false),
+        ]
+        .map(|(word, key, yes)| (word, yes == self.yes, yes && self.danger, Hit::Key(key)));
+        let x = canvas.buttons(Rect { y, height: 1, ..area }, buttons);
         let keys = if self.left.is_some() {
             "y or n · escape cancels"
         } else {

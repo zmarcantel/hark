@@ -3,11 +3,13 @@
 use ratatui::{
     buffer::Buffer,
     layout::{Position, Rect},
-    style::{Color, Style as Drawn},
 };
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::{keys::Key, theme::Theme};
+use super::{
+    keys::Key,
+    theme::{Behind, Drawn, Theme},
+};
 use hark_core::{format::characters::harmless, format::item::Kind, keys::Action, show::style::Line, text};
 
 /// What a click does. Each is found again by the screen that drew it.
@@ -73,7 +75,7 @@ impl<'b> Canvas<'b> {
     pub fn new(buffer: &'b mut Buffer, theme: Theme) -> Canvas<'b> {
         let area = buffer.area;
         buffer.reset();
-        buffer.set_style(area, theme.plain());
+        buffer.set_style(area, theme.on(Behind::Page));
         Canvas {
             buffer,
             theme,
@@ -100,13 +102,13 @@ impl<'b> Canvas<'b> {
         self.typing = None;
     }
 
-    pub fn fill(&mut self, area: Rect, color: Color) {
+    pub fn fill(&mut self, area: Rect, behind: Behind) {
         self.buffer
-            .set_style(area.intersection(self.buffer.area), Drawn::new().bg(color));
+            .set_style(area.intersection(self.buffer.area), self.theme.behind(behind));
     }
 
-    pub fn blank(&mut self, area: Rect, color: Color) {
-        let style = Drawn::new().fg(self.theme.text).bg(color);
+    pub fn blank(&mut self, area: Rect, behind: Behind) {
+        let style = self.theme.on(behind);
         for place in area.intersection(self.buffer.area).positions() {
             if let Some(cell) = self.buffer.cell_mut(place) {
                 cell.reset();
@@ -126,7 +128,7 @@ impl<'b> Canvas<'b> {
 
     /// A line, cut to this many columns, with an ellipsis if anything goes.
     pub fn line(&mut self, x: u16, y: u16, width: u16, line: Line) -> u16 {
-        self.line_over(x, y, width, line, Drawn::new())
+        self.line_over(x, y, width, line, self.theme.text())
     }
 
     /// `line`, with what it doesn't say of how it's drawn taken from `base`.
@@ -173,7 +175,7 @@ impl<'b> Canvas<'b> {
     /// A vertical line.
     pub fn divider(&mut self, x: u16, area: Rect) {
         for y in area.y..area.bottom() {
-            self.text(x, y, 1, "│", Drawn::new().fg(self.theme.lines));
+            self.text(x, y, 1, "│", self.theme.lined());
         }
     }
 
@@ -186,12 +188,12 @@ impl<'b> Canvas<'b> {
         let size = (height * height / of).max(1);
         let from = offset * (height - size) / (of - height).max(1);
         for (n, y) in (area.y..area.bottom()).enumerate() {
-            let color = if (from..from + size).contains(&n) {
-                self.theme.dim
+            let style = if (from..from + size).contains(&n) {
+                self.theme.faint()
             } else {
-                self.theme.lines
+                self.theme.lined()
             };
-            self.text(area.right() - 1, y, 1, "▐", Drawn::new().fg(color));
+            self.text(area.right() - 1, y, 1, "▐", style);
         }
     }
 
@@ -210,8 +212,8 @@ impl<'b> Canvas<'b> {
             height,
         };
         let theme = self.theme;
-        self.blank(area, theme.raised);
-        let edge = Drawn::new().fg(theme.accent);
+        self.blank(area, Behind::Raised);
+        let edge = theme.edge();
         let across = "─".repeat(usize::from(width.saturating_sub(2)));
         self.text(area.x, area.y, width, &format!("╭{across}╮"), edge);
         self.text(
@@ -227,13 +229,7 @@ impl<'b> Canvas<'b> {
         }
         if !title.is_empty() {
             let said = text::fit(&format!(" {title} "), usize::from(width.saturating_sub(4)));
-            self.text(
-                area.x + 2,
-                area.y,
-                width.saturating_sub(4),
-                &said,
-                theme.strong(theme.accent),
-            );
+            self.text(area.x + 2, area.y, width.saturating_sub(4), &said, theme.chosen());
         }
         // A blank line and two columns around what's in it, if there's room for them.
         let (left, top) = (3.min(width / 4), if height >= all.height { 1 } else { 2 });

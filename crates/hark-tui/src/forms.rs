@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use ratatui::{layout::Rect, style::Style as Drawn};
+use ratatui::layout::Rect;
 use strum::VariantArray;
 
 use super::{
@@ -288,8 +288,7 @@ impl Layer for PickItem {
         };
         self.found
             .draw(state.plan(), canvas, room, 0, true, "words from it, or an id");
-        let faint = canvas.theme.faint();
-        canvas.text(area.x, area.bottom().saturating_sub(1), area.width, self.hint, faint);
+        canvas.keys(area, self.hint);
     }
 
     fn key(&mut self, state: &mut State, key: Key) -> Step {
@@ -484,32 +483,13 @@ impl Picks {
             return;
         };
         let chosen = self.chosen.get(group).copied().flatten();
-        let mut x = place.x + 1;
-        for choice in self.choices(group) {
+        let choices = self.choices(group).into_iter().map(|choice| {
             let word = choice.and_then(|c| g.labels.get(c)).map_or("none", String::as_str);
-            let style = match (choice == chosen, focused) {
-                (true, true) => theme.strong(theme.raised).bg(theme.accent),
-                (true, false) => theme.strong(theme.text).bg(theme.lines),
-                _ => theme.faint(),
-            };
-            let used = canvas.text(x, place.y, place.right().saturating_sub(x), &format!(" {word} "), style);
-            let spot = Rect {
-                x,
-                y: place.y,
-                width: used,
-                height: 1,
-            };
-            canvas.hit(spot, Hit::Pick { group, choice });
-            x += used + 1;
-        }
+            (word.to_owned(), choice == chosen, Hit::Pick { group, choice })
+        });
+        let x = canvas.choices(place, focused, choices);
         if g.required && chosen.is_none() {
-            canvas.text(
-                x,
-                place.y,
-                place.right().saturating_sub(x),
-                "pick one",
-                Drawn::new().fg(theme.dim),
-            );
+            canvas.text(x, place.y, place.right().saturating_sub(x), "pick one", theme.faint());
         }
     }
 
@@ -691,9 +671,9 @@ impl Layer for NewForm {
             }
             if grouped && at == self.order().into_iter().find(|a| in_labels(*a)).unwrap_or(at) {
                 let style = if in_labels(self.at) {
-                    theme.strong(theme.accent)
+                    theme.chosen()
                 } else {
-                    theme.bold()
+                    theme.heading(false)
                 };
                 canvas.text(area.x, y, 11, "Labels", style);
                 y += 1;
@@ -708,12 +688,7 @@ impl Layer for NewForm {
                 At::Field(field) => field,
                 At::Group(group) => {
                     let focused = self.at == at;
-                    let style = if focused {
-                        theme.strong(theme.accent)
-                    } else {
-                        theme.faint()
-                    };
-                    canvas.text(area.x + 2, y, 9, &self.picks.name(group), style);
+                    canvas.label(area.x + 2, y, 9, &self.picks.name(group), focused);
                     self.picks.draw(canvas, place, group, focused);
                     y += 1;
                     continue;
@@ -730,17 +705,7 @@ impl Layer for NewForm {
                 Field::Labels if others => ("  Others", area.x + 11),
                 _ => (field.label(), area.x + 11),
             };
-            canvas.text(
-                area.x,
-                y,
-                11,
-                label,
-                if focused {
-                    theme.strong(theme.accent)
-                } else {
-                    theme.faint()
-                },
-            );
+            canvas.label(area.x, y, 11, label, focused);
             let place = Rect {
                 x,
                 y,
@@ -749,31 +714,9 @@ impl Layer for NewForm {
             };
             match field {
                 Field::Kind => {
-                    let mut x = place.x + 1;
-                    for kind in [Kind::Task, Kind::Milestone, Kind::Decision] {
-                        let style = match (kind == self.kind, focused) {
-                            (true, true) => theme.strong(theme.raised).bg(theme.accent),
-                            (true, false) => theme.strong(theme.text).bg(theme.lines),
-                            _ => theme.faint(),
-                        };
-                        let used = canvas.text(
-                            x,
-                            y,
-                            place.right().saturating_sub(x),
-                            &format!(" {} ", kind.word()),
-                            style,
-                        );
-                        canvas.hit(
-                            Rect {
-                                x,
-                                y,
-                                width: used,
-                                height: 1,
-                            },
-                            Hit::Kind(kind),
-                        );
-                        x += used + 1;
-                    }
+                    let kinds = [Kind::Task, Kind::Milestone, Kind::Decision];
+                    let kinds = kinds.map(|k| (k.word().to_owned(), k == self.kind, Hit::Kind(k)));
+                    canvas.choices(place, focused, kinds);
                 }
                 Field::Under => {
                     let room = Rect {
@@ -788,13 +731,7 @@ impl Layer for NewForm {
                         typed.draw_line(canvas, place, field.row(), focused, hint);
                         if let (true, Some((_, _, rest))) = (focused, &suggestion) {
                             let at = place.x + 1 + cells(text::width(&typed.text()));
-                            canvas.text(
-                                at,
-                                y,
-                                place.right().saturating_sub(at),
-                                rest,
-                                Drawn::new().fg(theme.dim),
-                            );
+                            canvas.text(at, y, place.right().saturating_sub(at), rest, theme.faint());
                         }
                     }
                 }
@@ -803,7 +740,7 @@ impl Layer for NewForm {
         }
         let hint = "tab moves on · enter or ctrl+s creates · escape cancels";
         if y + 1 < area.bottom() {
-            canvas.text(area.x, area.bottom().saturating_sub(1), area.width, hint, theme.faint());
+            canvas.keys(area, hint);
         }
     }
 
@@ -955,14 +892,6 @@ impl Layer for LabelsForm {
     fn draw(&mut self, _: &State, canvas: &mut Canvas<'_>) {
         let rows = cells(self.picks.len()) + 1;
         let area = canvas.dialog(80, rows + 3, &format!("Labels for {}", self.id));
-        let theme = canvas.theme;
-        let label = |focused: bool| {
-            if focused {
-                theme.strong(theme.accent)
-            } else {
-                theme.faint()
-            }
-        };
         let mut y = area.y;
         for group in 0..self.picks.len() {
             let place = Rect {
@@ -972,7 +901,7 @@ impl Layer for LabelsForm {
                 height: 1,
             };
             let focused = self.at == Some(group);
-            canvas.text(area.x, y, 11, &self.picks.name(group), label(focused));
+            canvas.label(area.x, y, 11, &self.picks.name(group), focused);
             self.picks.draw(canvas, place, group, focused);
             y += 1;
         }
@@ -982,10 +911,10 @@ impl Layer for LabelsForm {
             width: area.width.saturating_sub(11),
             height: 1,
         };
-        canvas.text(area.x, y, 11, "Others", label(self.at.is_none()));
+        canvas.label(area.x, y, 11, "Others", self.at.is_none());
         self.other.draw_line(canvas, place, 0, self.at.is_none(), OTHERS);
         let hint = "tab moves on · ←→ choose · enter saves · escape cancels";
-        canvas.text(area.x, area.bottom().saturating_sub(1), area.width, hint, theme.faint());
+        canvas.keys(area, hint);
     }
 
     fn key(&mut self, state: &mut State, key: Key) -> Step {
@@ -1124,20 +1053,9 @@ impl Layer for PersonForm {
 
     fn draw(&mut self, _: &State, canvas: &mut Canvas<'_>) {
         let area = canvas.dialog(80, 8, &self.title);
-        let theme = canvas.theme;
         for (n, ((name, hint), y)) in PERSON.iter().zip(area.y..area.bottom()).enumerate() {
             let focused = n == self.at;
-            canvas.text(
-                area.x,
-                y,
-                9,
-                name,
-                if focused {
-                    theme.strong(theme.accent)
-                } else {
-                    theme.faint()
-                },
-            );
+            canvas.label(area.x, y, 9, name, focused);
             let place = Rect {
                 x: area.x + 9,
                 y,
@@ -1154,9 +1072,9 @@ impl Layer for PersonForm {
             height: area.height.saturating_sub(5),
             ..area
         };
-        canvas.paragraph(rest, Line::styled(Style::WARN, &self.feedback), Drawn::new());
+        canvas.paragraph(rest, Line::styled(Style::WRONG, &self.feedback), canvas.theme.text());
         let hint = "tab moves on · enter or ctrl+s saves · escape cancels";
-        canvas.text(area.x, area.bottom().saturating_sub(1), area.width, hint, theme.faint());
+        canvas.keys(area, hint);
     }
 
     fn key(&mut self, state: &mut State, key: Key) -> Step {

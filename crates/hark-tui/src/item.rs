@@ -6,7 +6,7 @@ use jiff::tz::TimeZone;
 use ratatui::layout::Rect;
 
 use super::{
-    canvas::{Canvas, Hit, cells},
+    canvas::{Canvas, Hit},
     commit::{CommitScreen, Row},
     frame::{EDITS, Tell, frame},
     jobs::{Found, Work},
@@ -23,7 +23,7 @@ use hark_core::{
     keys::{Action, Detail, Global, Look},
     plan::{Item, Plan},
     show::render::{self, Badge, Beside},
-    show::style::{Color, Line, Style},
+    show::style::{Line, Style},
 };
 
 const REQUIRES: usize = 0;
@@ -106,11 +106,11 @@ impl ItemScreen {
         let branch = |b: &Branch| {
             let mut line = Line::default();
             if b.current {
-                line = line.with(Style::color(Color::Green), "* ");
+                line = line.with(Style::GOOD, "* ");
             }
             line = line.and(&b.name).with(Style::DIM, format!("  {}", b.state(zone)));
             if b.merged && item.is_open() {
-                line.with(Style::color(Color::Yellow), "  done?")
+                line.with(Style::WARNING, "  done?")
             } else {
                 line
             }
@@ -128,11 +128,11 @@ impl ItemScreen {
     }
 }
 
-/// The lines above an item's text: itself, where it is, who's on it, and how it's going.
 fn link(id: &ItemId) -> Line {
     Line::styled(Style::PLAIN.linked(), id.to_string())
 }
 
+/// The lines above an item's text: itself, where it is, who's on it, and how it's going.
 fn about(plan: &Plan, item: &Item) -> Vec<Line> {
     let mut out = vec![render::line_without(plan, item, "", &[Badge::People, Badge::Due])]; // said in full further down
     let mut trail = plan.ancestors(item);
@@ -150,14 +150,18 @@ fn about(plan: &Plan, item: &Item) -> Vec<Line> {
     }
     let who = render::people_line(item);
     if !who.is_empty() {
-        out.push(Line::styled(Style::color(Color::Blue), who));
+        out.push(Line::styled(Style::PERSON, who));
     }
     let mut details: Vec<Line> = Vec::new();
     if let Some(said) = plan.rollup(item).and_then(|r| r.describe(&plan.week)) {
         details.push(Line::plain(format!("children: {said}")));
     }
     if let Some((due, of)) = plan.effective_due(item) {
-        let style = if plan.is_overdue(item) { Style::WARN } else { Style::DIM };
+        let style = if plan.is_overdue(item) {
+            Style::WRONG
+        } else {
+            Style::DIM
+        };
         let mut said = Line::styled(style, format!("due {due}"));
         if of.id != item.id {
             said = said.with(style, " (from ").join(link(&of.id)).with(style, ")");
@@ -269,21 +273,7 @@ impl Layer for ItemScreen {
             return;
         };
         let area = frame(state, canvas, &item.id, item.kind.word(), &keys);
-        let wide = area.width.saturating_sub(2);
-        let lines: Vec<Line> = about(plan, item)
-            .into_iter()
-            .flat_map(|l| l.wrapped(wide.into()))
-            .collect();
-        let high = cells(lines.len()).min(area.height / 2);
-        canvas.fill(Rect { height: high, ..area }, canvas.theme.raised);
-        for (y, line) in (area.y..area.y + high).zip(lines) {
-            canvas.line_with_links(area.x + 1, y, wide, line);
-        }
-        let body = Rect {
-            y: area.y + high,
-            height: area.height.saturating_sub(high),
-            ..area
-        };
+        let body = canvas.band(area, about(plan, item), area.height / 2);
         let (words, side) = text_and_side(canvas, body);
         self.page.draw(canvas, words, &state.commits);
         let commits = &self.commits;
@@ -463,18 +453,7 @@ impl Layer for Closure {
             canvas.line(area.x + 1, area.y + 1, wide, Line::dim(none));
             return;
         }
-        canvas.line(
-            area.x + 1,
-            area.y,
-            wide,
-            Line::styled(
-                Style {
-                    bold: true,
-                    ..Style::DIM
-                },
-                "distance  item",
-            ),
-        );
+        canvas.line(area.x + 1, area.y, wide, Line::styled(Style::COLUMN, "distance  item"));
         let rows = Rect {
             y: area.y + 1,
             height: area.height.saturating_sub(1),

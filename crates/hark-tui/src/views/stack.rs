@@ -10,12 +10,13 @@ use crate::{
     jobs::{Found, Work},
     keys::Key,
     state::{BIG, State, Wheel},
+    theme::Behind,
 };
 use hark_core::{
     format::item::ItemId,
     plan::schedule,
     show::render,
-    show::style::{Color, Line, Style},
+    show::style::{Line, Style},
 };
 
 /// Columns a step takes, with the gap after it.
@@ -86,9 +87,8 @@ impl View for Stack {
     }
 
     fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>, area: Rect) {
-        let theme = canvas.theme;
         if let Some(turning) = state.spinner(Work::Steps).filter(|_| self.steps.is_empty()) {
-            let said = Line::styled(Style::color(Color::Cyan), turning).with(Style::DIM, " working out the steps");
+            let said = Line::busy(turning, "working out the steps");
             canvas.line(area.x + 1, area.y + 1, area.width.saturating_sub(1), said);
             return;
         }
@@ -122,14 +122,8 @@ impl View for Stack {
         {
             let x = area.x + cells(k * WIDE);
             let room = area.right().saturating_sub(x).min(cells(WIDE));
-            let title = Line::styled(
-                Style {
-                    bold: true,
-                    ..Style::DIM
-                },
-                format!(" Step {}", column + 1),
-            )
-            .with(Style::DIM, format!("  {}", step.len()));
+            let title = Line::styled(Style::COLUMN, format!(" Step {}", column + 1))
+                .with(Style::DIM, format!("  {}", step.len()));
             canvas.line(x, area.y, room, title);
             for ((row, id), y) in step.iter().enumerate().skip(self.from.0).zip(area.y + 1..area.bottom()) {
                 let Some(item) = state.plan().get(id) else {
@@ -142,7 +136,7 @@ impl View for Stack {
                     height: 1,
                 };
                 if (row, column) == (self.row, self.column) {
-                    canvas.fill(here, theme.cursor);
+                    canvas.fill(here, Behind::Cursor);
                 }
                 canvas.line(x + 1, y, room.saturating_sub(2), render::head(item));
                 canvas.hit(here, Hit::Row { list: 0, row, column });

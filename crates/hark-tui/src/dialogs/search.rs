@@ -48,11 +48,11 @@ impl Search {
                 vec![Line::dim("tab picks the highlighted one")]
             }
             Err(e) => {
-                let mut lines = vec![Line::styled(Style::WARN, e.to_string())];
+                let mut lines = vec![Line::styled(Style::WRONG, e.to_string())];
                 if let Some(at) = e.position {
                     let before = text::width(text::slice_to(&text, at));
                     lines.push(Line::dim(&text));
-                    lines.push(Line::plain(" ".repeat(before)).with(Style::WARN, "^"));
+                    lines.push(Line::plain(" ".repeat(before)).with(Style::WRONG, "^"));
                 }
                 lines
             }
@@ -63,10 +63,7 @@ impl Search {
 
 fn matching(many: usize) -> Line {
     let matches = if many == 1 { "matches" } else { "match" };
-    Line::styled(
-        Style::color(Color::Green),
-        format!("{} {matches}", text::count(many, "item")),
-    )
+    Line::styled(Style::GOOD, format!("{} {matches}", text::count(many, "item")))
 }
 
 impl Layer for Search {
