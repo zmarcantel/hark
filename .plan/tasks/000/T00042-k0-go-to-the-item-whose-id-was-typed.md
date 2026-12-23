@@ -2,12 +2,13 @@
 id: T00042
 title: Go to the item whose id was typed
 kind: task
-status: in-progress
+status: done
 parent: T00028
 labels: [bug, tui]
 assignees: [zach]
 impact: S
 started: 2026-12-23
+finished: 2026-12-23
 ---
 
 # T00042: Go to the item whose id was typed

@@ -1948,6 +1948,22 @@ fn starting_an_item_says_who_has_it() {
     s.press("s").sees("Status of T00001").misses("Assigned to");
 }
 
+/// An id that's all letters is one all the same, however many items have the letter in them.
+#[test]
+fn going_to_an_id_thats_a_letter_opens_it() {
+    let repo = plan();
+    for n in 0x10..0x20 {
+        repo.item(
+            &format!("T{n:05X}"),
+            &format!("title: A thing {n}\nkind: task\nstatus: todo"),
+            "",
+        );
+    }
+    repo.task("T0000A");
+    let mut s = main(&repo);
+    s.press(":").say("a").press("enter").sees("T0000A — task");
+}
+
 /// Whoever adds several from the page of the last wants them together, not each under the one before.
 #[test]
 fn a_task_made_after_another_goes_beside_it() {

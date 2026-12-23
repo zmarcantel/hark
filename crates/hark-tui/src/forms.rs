@@ -67,7 +67,8 @@ fn can_hold(kind: Kind) -> bool {
 }
 
 /// Items for what's typed: the one with that id, then those with the words, the likeliest first. What looks
-/// like an id may be a word too, such as "add", so one with no digit in it comes last.
+/// like an id may be a word too, such as "add". To go to an item is mostly to type its id, so it's first there; of
+/// those that others go under, one with no digit in it comes last.
 fn matching(plan: &Plan, typed: &str, of: Of) -> Vec<ItemId> {
     // A whole id is that item or none: another with digits like it would be taken for it.
     if plan
@@ -89,7 +90,7 @@ fn matching(plan: &Plan, typed: &str, of: Of) -> Vec<ItemId> {
         .collect();
     if let Some(item) = plan.canonical(typed).and_then(|i| plan.get(&i)).filter(|i| fits(i)) {
         found.retain(|i| *i != item.id);
-        let at = if typed.contains(|c: char| c.is_ascii_digit()) {
+        let at = if of == Of::All || typed.contains(|c: char| c.is_ascii_digit()) {
             0
         } else {
             found.len()
