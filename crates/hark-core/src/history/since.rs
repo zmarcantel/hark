@@ -498,7 +498,12 @@ fn report(
             .filter(|p| id_in_path(p).is_some())
             .filter_map(|p| p.rsplit('/').next()),
     );
+    let lowered = lowered(&plan.ids, &at_start, &at_end);
     let mut before = Snapshot::of(history, at_start, &plan.ids, &names);
+    before.held = std::mem::take(&mut before.held)
+        .into_iter()
+        .map(|(id, held)| (lowered.get(&id).cloned().unwrap_or(id), held))
+        .collect();
     let mut after = Snapshot::of(history, at_end, &plan.ids, &names);
     // What the start has as the end does is no change, however each came by it, as a fix that's on both.
     let as_at_start: HashSet<ItemId> = match (&parted_at, &start_rev) {
@@ -519,6 +524,14 @@ fn report(
     commits
         .iter_mut()
         .for_each(|c| c.who = emails.get(&c.email.to_lowercase()).cloned());
+    // What was said of one by the id that it had is said of it still, unless another has that now.
+    for (was, now) in lowered.iter().filter(|(was, _)| !after.held.contains_key(*was)) {
+        for ids in commits.iter_mut().flat_map(|c| [&mut c.ids, &mut c.files]) {
+            if ids.remove(was) {
+                ids.insert(now.clone());
+            }
+        }
+    }
     let mentioned: HashSet<&ItemId> = commits.iter().flat_map(|c| &c.ids).collect();
     let mut touched: HashMap<&ItemId, Vec<&Commit>> = HashMap::new();
     for commit in &commits {
@@ -617,6 +630,30 @@ fn report(
         commits,
         other,
     })
+}
+
+/// Items that someone gave a lower id than they had, each by that one: a merge only ever gives a higher one, which
+/// `Names` follows. An item is known by how its file's name goes on, if just one file at each end goes on so, and
+/// the item that has the lower id wasn't there already.
+fn lowered(ids: &Ids, start: &BTreeMap<String, String>, end: &BTreeMap<String, String>) -> HashMap<ItemId, ItemId> {
+    let by_slug = |files: &BTreeMap<String, String>| {
+        let mut out: HashMap<String, Vec<ItemId>> = HashMap::new();
+        for path in files.keys().filter(|p| id_in_path(p).is_some()) {
+            if let Some((id, slug)) = path.rsplit('/').next().and_then(|n| ids.split_name(n)) {
+                out.entry(slug.to_owned()).or_default().push(id.into());
+            }
+        }
+        out
+    };
+    let now = by_slug(end);
+    let pairs =
+        by_slug(start)
+            .into_iter()
+            .filter_map(|(slug, was)| match (was.as_slice(), now.get(&slug)?.as_slice()) {
+                ([was], [now]) if ids.number(now) < ids.number(was) => Some((was.clone(), now.clone())),
+                _ => None,
+            });
+    pairs.collect()
 }
 
 fn classify(old: Option<&Old>, new: Option<&Old>) -> Option<(Happened, String)> {

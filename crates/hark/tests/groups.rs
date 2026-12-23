@@ -103,7 +103,14 @@ fn another_label_from_a_group_takes_the_place_of_one_only_when_asked() {
     );
 
     // Swap adds where there's nothing to put it in place of, and says the verbs it takes.
-    repo.run(&["label", "swap", "tui", "T00003"]).fine();
+    let did = repo.run(&["label", "swap", "tui", "T00003"]).fine();
+    assert!(did.out.contains("tui took no label's place"), "{did:?}");
+    let did = repo.run(&["label", "swap", "loose", "T00003"]).fine();
+    assert!(
+        did.out.contains("loose took no label's place: it's in no group"),
+        "{did:?}"
+    );
+    repo.run(&["label", "remove", "loose", "T00003"]).fine();
     assert!(repo.read(".plan/tasks/000/T00003-x.md").contains("labels: [tui]"));
     let did = repo.run(&["label", "put", "tui", "T00003"]).refused();
     assert!(did.err.contains("say add, remove, or swap first"), "{did:?}");

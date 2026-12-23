@@ -41,6 +41,7 @@ pub struct ItemScreen {
     id: ItemId,
     /// None until it's first shown.
     opened: Option<Opened>,
+    just_made: bool,
     page: Page,
     side: Sections<Row>,
     /// Its commits, as they're listed.
@@ -54,6 +55,14 @@ pub struct ItemScreen {
 }
 
 impl ItemScreen {
+    /// The page of one just made.
+    pub fn just_made(id: &ItemId) -> ItemScreen {
+        ItemScreen {
+            just_made: true,
+            ..ItemScreen::new(id)
+        }
+    }
+
     pub fn new(id: &ItemId) -> ItemScreen {
         let lists = ["Requires", "Unblocks", "Children"].map(|t| Section::new(t, false, MOST));
         let branches = Section::text("Branches");
@@ -63,6 +72,7 @@ impl ItemScreen {
         };
         ItemScreen {
             id: id.clone(),
+            just_made: false,
             opened: None,
             page: Page::default(),
             side: Sections::of(lists.into_iter().chain([branches, commits]).collect()),
@@ -190,6 +200,10 @@ impl Layer for ItemScreen {
 
     fn current(&self, _: &State) -> Option<ItemId> {
         Some(self.id.clone())
+    }
+
+    fn just_made(&self) -> bool {
+        self.just_made
     }
 
     fn page(&self) -> Option<ItemId> {

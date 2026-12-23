@@ -878,3 +878,30 @@ mod one {
         );
     }
 }
+
+/// Given a lower id, by hand, it's the same item, and what was said of it by the old one is said of it still.
+#[test]
+fn an_item_given_a_lower_id_is_the_same_item() {
+    let repo = Repo::with_git();
+    for (id, name) in [("T00001", "One"), ("T00009", "Nine")] {
+        repo.made(id, name, "");
+    }
+    repo.commit("Plan");
+    repo.git(&["tag", "start"]);
+    repo.commit("Work\n\nRefs: T00009");
+    repo.run(&["renumber", "T9", "--to", "T2"]).fine();
+    repo.commit("Tidy");
+    let said = repo.run(&["since", "start"]).fine().out;
+    assert!(
+        said.contains("worked on     T00002  Nine") && !said.contains("removed") && !said.contains("added"),
+        "{said}"
+    );
+    // Another that went while one of its name was here already is gone.
+    repo.made("T00005", "Nine", "");
+    repo.commit("Twin");
+    repo.git(&["tag", "twins"]);
+    std::fs::remove_file(repo.path(".plan/tasks/000/T00005-nine.md")).unwrap();
+    repo.commit("Gone");
+    let said = repo.run(&["since", "twins"]).fine().out;
+    assert!(said.contains("removed       T00005"), "{said}");
+}

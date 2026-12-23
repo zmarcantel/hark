@@ -997,3 +997,14 @@ fn a_username_says_its_service_only_if_it_must() {
     };
     assert!(told("ana") && told("bo"), "{did:?}");
 }
+
+/// The other commands take what to set and then the items.
+#[test]
+fn a_title_may_come_before_its_item() {
+    let repo = Repo::new();
+    repo.task("T00001");
+    repo.run(&["title", "Reworded", "T1"]).fine();
+    repo.run(&["title", "T1", "Again"]).fine();
+    assert!(repo.read(".plan/tasks/000/T00001-x.md").contains("title: Again"));
+    repo.run(&["title", "Neither", "nor"]).refused();
+}

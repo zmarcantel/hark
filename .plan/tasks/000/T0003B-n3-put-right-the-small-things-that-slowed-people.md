@@ -2,9 +2,12 @@
 id: T0003B
 title: Put right the small things that slowed people down
 kind: task
-status: todo
+status: done
 parent: T00028
 labels: [cli, feature]
+assignees: [zach]
+started: 2026-12-22
+finished: 2026-12-22
 ---
 
 # T0003B: Put right the small things that slowed people down
@@ -20,3 +23,11 @@ From trying hark on real work:
 ## Done when
 
 - Each is put right, with a test where it's code, or dropped with a reason here.
+
+## Notes
+
+- `move --to` and `require --on` stay as they are. They take items in either order already, since the other item is
+  named by its option; two ids side by side wouldn't say which is which, and a wrong guess would change the wrong one.
+  Leaving the option out says how it's written. `title` takes either order now.
+- `since` and `review` did follow an item to a higher id, which is all a merge gives. It was one renumbered by hand to
+  a lower id that they lost.

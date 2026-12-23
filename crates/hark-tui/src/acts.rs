@@ -24,13 +24,13 @@ use hark_core::{
 };
 
 /// Do what a key asks to the item the cursor is on.
-pub fn act(state: &mut State, edit: Edit, current: Option<ItemId>) {
+pub fn act(state: &mut State, edit: Edit, current: Option<ItemId>, just_made: bool) {
     match edit {
         Edit::Undo => state.undo(),
         Edit::Redo => state.redo(),
         Edit::Go => go(state),
-        Edit::New => new(state, current, false),
-        Edit::NewTop => new(state, current, true),
+        Edit::New => new(state, current, false, just_made),
+        Edit::NewTop => new(state, current, true, just_made),
         _ => {
             let plan = state.plan().clone();
             match current.as_ref().and_then(|i| plan.get(i)) {
@@ -403,12 +403,16 @@ fn go(state: &mut State) {
     ));
 }
 
-/// Under the item the cursor is on, or what's shown is under; at the top, under nothing.
-fn new(state: &mut State, current: Option<ItemId>, top: bool) {
+/// Under the item the cursor is on, or what's shown is under; at the top, under nothing. On the page of a task
+/// that was just made, beside it: whoever adds several wants them in one place.
+fn new(state: &mut State, current: Option<ItemId>, top: bool, just_made: bool) {
     let plan = state.plan().clone();
     let here = current.as_ref().and_then(|i| plan.get(i));
     let parent = (!top)
-        .then(|| here.map(|i| i.id.clone()).or_else(|| state.root.clone()))
+        .then(|| match here {
+            Some(item) if just_made && !item.is_milestone() => item.parent.clone(),
+            _ => here.map(|i| i.id.clone()).or_else(|| state.root.clone()),
+        })
         .flatten();
     let suggested = parents(
         &plan,
@@ -427,7 +431,7 @@ fn new(state: &mut State, current: Option<ItemId>, top: bool) {
             }) = &reply
                 && let Some(id) = created.first()
             {
-                state.open(ItemScreen::new(id));
+                state.open(ItemScreen::just_made(id));
             }
             true
         },

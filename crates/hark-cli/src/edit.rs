@@ -547,6 +547,18 @@ fn required(given: &Given<'_>, on: &[String]) -> Result<String> {
 
 pub(super) fn title(c: &mut Context, id: &str, title: &str, update_links: bool, dry_run: bool) -> Result<Outcome> {
     let mut space = open(c, dry_run)?;
+    // The item may come last, as it does for the commands that take several.
+    let is_item = |typed: &str| {
+        space
+            .plan()
+            .canonical(typed)
+            .is_some_and(|i| space.plan().get(&i).is_some())
+    };
+    let (id, title) = if !is_item(id) && is_item(title) {
+        (title, id)
+    } else {
+        (id, title)
+    };
     let request = Request::Title {
         item: id.into(),
         title: title.into(),

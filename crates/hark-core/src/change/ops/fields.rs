@@ -189,6 +189,17 @@ pub(crate) fn labels(plan: &Plan, item: &Item, add: &[String], remove: &[String]
     } else {
         format!("labels {}", now.join(" "))
     };
+    // One that took no other's place was only added, which isn't all that was asked for.
+    for new in add.iter().filter(|_| swap) {
+        let group = plan.config.label_groups().into_iter().find(|g| g.labels.contains(new));
+        match group {
+            Some(g) if !swapped.iter().any(|s| s.ends_with(&format!(" → {new}"))) => {
+                swapped.push(format!("{new} took no label's place: it had no other from {}", g.name));
+            }
+            None => swapped.push(format!("{new} took no label's place: it's in no group")),
+            Some(_) => {}
+        }
+    }
     if !swapped.is_empty() {
         said += &format!(" ({})", swapped.join(", "));
     }

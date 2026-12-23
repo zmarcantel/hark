@@ -80,6 +80,11 @@ pub trait Layer {
         None
     }
 
+    /// Whether it's the page of an item just made, so that another is more likely wanted beside it than under it.
+    fn just_made(&self) -> bool {
+        false
+    }
+
     /// The item it's all about, if it's one item's page: undo there is for that item.
     fn page(&self) -> Option<ItemId> {
         None

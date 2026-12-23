@@ -118,7 +118,7 @@ matched and asks first unless given `--yes`; anywhere else it doesn't ask, so lo
 | `hark owner ana T00004 …`, `hark owner none T00004` | Who answers for it. |
 | `hark assign ana[,me] T00004 …`, `hark assign add\|remove ana T00004`, `hark assign none T00004` | Who is doing it. For this, `owner`, `due`, `impact`, and `estimate`, `--clear` is the same as `none`. |
 | `hark watch add\|remove [ana[,ben]] T00004 …` | Watchers; with no handles, you. |
-| `hark title T00004 "New title" [--update-links]` | Changes the title and heading; the file name stays. Other items' links that show the old title are listed, or changed with `--update-links`. |
+| `hark title T00004 "New title" [--update-links]` | Changes the title and heading (the title may come first); the file name stays. Other items' links that show the old title are listed, or changed with `--update-links`. |
 | `hark edit T00004 --section Outcome [--create] < text` | Replaces one section; `--create` adds it if it's missing. |
 | `hark edit T00004 --append Notes < text` | Adds a paragraph to the end of one section. |
 | `hark edit T00004 < body.md` | Replaces the whole body. Without input, in a terminal, it opens `$VISUAL` or `$EDITOR`: that's for the user. |
@@ -202,6 +202,10 @@ rearrange the plan. It reloads by itself as you change files.
 ## Git hooks
 
 `hark hooks install` adds them to this clone (each clone needs its own); `hark hooks uninstall` takes them out.
+Without them, trailers do nothing: no item changes, and nothing says so. Then run `hark status done <id>` (or
+`in-progress`) yourself, stage the item's file under `.plan/`, and commit it with the work. Run `hark check` first,
+since nothing else checks the plan. Keep the trailer all the same: it links the commit to the item.
+
 Hooks already there are kept, and `core.hooksPath` is honoured. The plan has to be at the top of the repository. If
 the output says `NOT installed` for a hook, pass that on.
 

@@ -294,7 +294,8 @@ impl App {
                 let current = self.current();
                 let page = self.over.last().and_then(|o| o.layer.page());
                 self.state.on_page(page);
-                acts::act(&mut self.state, edit, current);
+                let just_made = self.over.last().is_some_and(|o| o.layer.just_made());
+                acts::act(&mut self.state, edit, current, just_made);
             }
             Action::Look(view) if leads_here(view) => {
                 self.over.clear();

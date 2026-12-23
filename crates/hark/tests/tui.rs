@@ -1936,6 +1936,28 @@ fn starting_an_item_says_who_has_it() {
     s.press("s").sees("Status of T00001").misses("Assigned to");
 }
 
+/// Whoever adds several from the page of the last wants them together, not each under the one before.
+#[test]
+fn a_task_made_after_another_goes_beside_it() {
+    let repo = plan();
+    let mut s = open(&repo, "T00001");
+    for title in ["One more", "And another"] {
+        s.press("n").say(title).press("ctrl+s");
+    }
+    let made = |s: &Screen, title: &str| {
+        let plan = s.app.plan();
+        let item = plan.items().find(|i| i.title == title).unwrap();
+        (item.id.clone(), item.parent.clone().map(|p| p.to_string()))
+    };
+    let (first, under) = made(&s, "One more");
+    assert_eq!(under.as_deref(), Some("T00001"));
+    assert_eq!(made(&s, "And another").1.as_deref(), Some("T00001"), "{}", s.text());
+    // On its page at any other time, it's to be split up.
+    let mut s = open(&repo, first.as_str());
+    s.press("n").say("A part").press("ctrl+s");
+    assert_eq!(made(&s, "A part").1.as_deref(), Some(first.as_str()));
+}
+
 /// Someone is found by any of their names elsewhere, which is said, wherever people are suggested. What's put in is
 /// their handle.
 #[test]
