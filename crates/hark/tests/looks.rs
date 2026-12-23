@@ -300,6 +300,12 @@ fn everything_printed_looks_as_it_did() {
             String::from_utf8(did.stderr).unwrap()
         );
         let text = text.replace("\x1b[", "‹");
+        // A forecast is counted from the day it is, which only the program itself can say.
+        let mut parts = text.split("likely done ");
+        let mut text = parts.next().unwrap().to_owned();
+        for part in parts {
+            let _ = write!(text, "likely done DAY{}", part.get("2026-12-16".len()..).unwrap());
+        }
         let text: String = text
             .split('‹')
             .enumerate()

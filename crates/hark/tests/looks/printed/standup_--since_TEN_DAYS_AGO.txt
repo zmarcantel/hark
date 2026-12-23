@@ -14,8 +14,8 @@ exit 0
 ‹2›    nothing‹0›
 
 ‹1›Due‹0›
-    ‹32›◐ T00003  Write it down‹0›  ‹2›1d4h/3d‹0›  ‹1;31›overdue 2026-12-15‹0›  ‹34›@ana‹0›  ‹2›ink paper‹0›  ‹2›likely done 2026-12-23‹0›
-    ‹32›◐ T00001  Record‹0›  ‹2›2d4h/1w1d · 1 decision‹0›  ‹1;31›overdue 2026-12-18‹0›  ‹34›@ana‹0›  ‹2›likely done 2026-12-25‹0›
+    ‹32›◐ T00003  Write it down‹0›  ‹2›1d4h/3d‹0›  ‹1;31›overdue 2026-12-15‹0›  ‹34›@ana‹0›  ‹2›ink paper‹0›  ‹2›likely done DAY‹0›
+    ‹32›◐ T00001  Record‹0›  ‹2›2d4h/1w1d · 1 decision‹0›  ‹1;31›overdue 2026-12-18‹0›  ‹34›@ana‹0›  ‹2›likely done DAY‹0›
 
 ‹1›Up next‹0›
     ○ T00009  Tidy the desk, the shelf behind it, the floor, and whatever else is found to be lying about  ‹36›ready‹0›  ‹2›paper‹0›
