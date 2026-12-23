@@ -26,8 +26,8 @@ What they do:
   write a message in your editor, the hooks offer the items you're working on.
 - **Refuse what would break the plan**: a commit that adds errors, a trailer that names an item that can't be
   finished, or a push of two items with one id or of a plan that can't be read.
-- **Say when a merge breaks the plan.** One branch finishes an item while another has it wait for open work: each is
-  fine alone, and git merges them without asking. The hooks say what's wrong, and it can't be pushed until it's right.
+- **Say when a merge or a rebase breaks the plan.** One branch finishes an item while another has it wait for open work: each is
+  fine alone, and git joins them without asking. The hooks say what's wrong, and it can't be pushed until it's right.
 
 Everything install writes is inside `.git/`, never in the repository's files: the hooks themselves (yours are kept,
 with hark's part marked so it can be taken out; `core.hooksPath` is honoured, but never one the repository tracks),

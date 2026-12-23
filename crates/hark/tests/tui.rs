@@ -567,6 +567,31 @@ fn a_due_date_never_hides_a_one_day_bar() {
     assert!(cell.bg != s.buffer[(u16::try_from(at + 3).unwrap(), 30)].bg || cell.modifier.contains(Modifier::REVERSED)); // filled, as the bar is
 }
 
+/// "Feb 0" isn't a day, and "Feb 1" is another one.
+#[test]
+fn the_gantts_dates_are_whole_or_left_out() {
+    let repo = Repo::new();
+    repo.item(
+        "T00001",
+        "title: Long\nkind: task\nstatus: todo\nestimate: {total: 40w}",
+        "",
+    );
+    for width in 100..112 {
+        let mut s = Screen::with(&repo.plan(), &screen::env(None), (width, 20));
+        s.press("6");
+        let lines = s.lines();
+        let axis = lines.iter().find(|l| l.contains("today")).unwrap();
+        let words: Vec<&str> = axis.split_whitespace().skip_while(|w| *w != "today").skip(1).collect();
+        assert!(words.len() > 4, "{axis}");
+        assert!(
+            words
+                .chunks(2)
+                .all(|d| d.len() == 2 && d[0].len() == 3 && d[1].len() == 2),
+            "{width}: {axis}"
+        );
+    }
+}
+
 #[test]
 fn at_risk_is_the_same_whatever_the_gantt_is_set_to() {
     let repo = plan();

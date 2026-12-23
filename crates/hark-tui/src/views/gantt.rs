@@ -276,7 +276,9 @@ impl View for Gantt {
                 .filter(|x| *x < bars.right())
         };
         for (at, said) in chart.axis(days) {
-            if let Some(x) = x_of(at).filter(|_| body.height > 0) {
+            // Part of a date could be read as another.
+            let fits = |x: &u16| usize::from(bars.right() - x) >= said.len();
+            if let Some(x) = x_of(at).filter(|_| body.height > 0).filter(fits) {
                 canvas.text(x, body.y, bars.right() - x, &said, theme.drawn(Style::COLUMN));
             }
         }
