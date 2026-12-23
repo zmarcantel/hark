@@ -25,3 +25,9 @@ loses anything. What people run into once they use v0.1 goes here too, and may w
 
 **[v0.3](tasks/000/T00028-6l-release-v0-3.md) comes after.** It begins with writing down the terminal UI's rules
 ([T00029](tasks/000/T00029-q9-write-guidelines-for-the-terminal-ui.md)), so that what's added to it later keeps to them.
+The rest is what came of trying hark on real work, as four people: someone new, a small team, a coding agent, and a team
+of forty. It has the faults they ran into, and the two gaps that most of them did.
+
+**[v0.4](tasks/000/T00035-j1-release-v0-4.md) schedules by person.** The Gantt chart counts workers but not who does
+what, so it can promise a date that one busy person can't make
+([T00036](tasks/000/T00036-w4-schedule-work-by-who-does-it.md)). That needs a design first.
