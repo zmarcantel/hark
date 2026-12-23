@@ -4,7 +4,7 @@ title: Test that a rewritten commit keeps its author and dates
 kind: task
 status: done
 parent: T00013
-labels: [tests]
+labels: [test]
 assignees: [zach]
 finished: 2026-12-21
 ---

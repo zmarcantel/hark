@@ -4,7 +4,7 @@ title: Hold the README to the program's commands and options
 kind: task
 status: done
 parent: T00013
-labels: [tests]
+labels: [test]
 assignees: [zach]
 finished: 2026-12-21
 ---

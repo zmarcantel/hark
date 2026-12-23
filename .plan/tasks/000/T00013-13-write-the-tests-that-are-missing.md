@@ -4,7 +4,7 @@ title: Write the tests that are missing
 kind: task
 status: done
 parent: T0000A
-labels: [tests]
+labels: [test]
 assignees: [zach]
 finished: 2026-12-21
 ---

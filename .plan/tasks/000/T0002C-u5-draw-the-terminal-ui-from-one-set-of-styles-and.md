@@ -4,7 +4,7 @@ title: Draw the terminal UI from one set of styles and parts
 kind: task
 status: done
 parent: T00028
-labels: [tui]
+labels: [tui, chore]
 requires: [T00029]
 started: 2026-12-22
 finished: 2026-12-22

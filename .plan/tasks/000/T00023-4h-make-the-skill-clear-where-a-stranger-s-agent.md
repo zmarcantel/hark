@@ -4,7 +4,7 @@ title: Make the skill clear where a stranger's agent had to guess
 kind: task
 status: done
 parent: T0000A
-labels: [skill]
+labels: [skill, docs]
 assignees: [zach]
 finished: 2026-12-21
 ---

@@ -4,7 +4,7 @@ title: Allow no lint outside of tests
 kind: task
 status: done
 parent: T00001
-labels: [maintenance]
+labels: [chore]
 assignees: [zach]
 started: 2026-12-21
 finished: 2026-12-21

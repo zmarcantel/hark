@@ -4,7 +4,7 @@ title: Build and run on Windows
 kind: task
 status: dropped
 parent: T00001
-labels: [ci, windows]
+labels: [ci, windows, feature]
 assignees: [zach]
 ---
 

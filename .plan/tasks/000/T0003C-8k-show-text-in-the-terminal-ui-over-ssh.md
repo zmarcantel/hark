@@ -29,4 +29,4 @@ Not known: which terminal it was, what size and colors it reported, and which ha
 
 ## Notes
 
-Dropped on 2026-12-22: It works over SSH from another terminal. Only VS Code's own terminal, over Remote-SSH, showed no text; hark sends the right text at that size and in those colors, so it's likely how that terminal draws, which wasn't confirmed.
+Dropped on 2026-12-22: It works over SSH from another terminal. Only VS Code's own terminal, over Remote-SSH, showed no text; hark sends the right text at that size and in those colors, so it's how that terminal draws. Turning off its GPU drawing (`terminal.integrated.gpuAcceleration`) brought the text back, and it was still there in a new terminal with that on again: a passing fault there, not in hark.

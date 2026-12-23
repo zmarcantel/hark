@@ -4,7 +4,7 @@ title: Ask only tasks for a label from a required group
 kind: task
 status: done
 parent: T00028
-labels: [core, tui]
+labels: [core, tui, bug]
 assignees: [zach]
 impact: S
 started: 2026-12-22

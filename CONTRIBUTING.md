@@ -16,7 +16,17 @@ hark hooks install
 ```
 
 Something you'd like to work on that isn't in the plan can be added with `hark new`, in its own commit or with the
-work.
+work. Every task has a type, one of these labels, as in `hark new "Title" --label bug`:
+
+| Type      | For                                                            |
+|-----------|----------------------------------------------------------------|
+| `bug`     | something does the wrong thing                                 |
+| `feature` | something new, or better than it was                           |
+| `test`    | only tests: a gap closed, or a flaky one put right             |
+| `docs`    | the guide, the README, the skill's text, and guidelines        |
+| `chore`   | what users don't see: tidying, CI, publishing, and licenses    |
+
+`hark list --where type:bug` finds them. Any other label may go beside it.
 
 ## Before you commit
 

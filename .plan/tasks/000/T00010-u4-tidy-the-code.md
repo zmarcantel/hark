@@ -4,6 +4,7 @@ title: Tidy the code
 kind: task
 status: done
 parent: T0000A
+labels: [chore]
 assignees: [zach]
 finished: 2026-12-21
 ---

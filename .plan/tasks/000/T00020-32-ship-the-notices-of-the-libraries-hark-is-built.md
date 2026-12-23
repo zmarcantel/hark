@@ -4,7 +4,7 @@ title: Ship the notices of the libraries hark is built from
 kind: task
 status: done
 parent: T00001
-labels: [release]
+labels: [release, chore]
 assignees: [zach]
 started: 2026-12-21
 finished: 2026-12-21

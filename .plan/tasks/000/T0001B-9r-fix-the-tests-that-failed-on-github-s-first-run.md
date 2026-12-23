@@ -4,7 +4,7 @@ title: Fix the tests that failed on GitHub's first run
 kind: task
 status: done
 parent: T00003
-labels: [bug, ci, tests]
+labels: [ci, test]
 assignees: [zach]
 started: 2026-12-21
 finished: 2026-12-21

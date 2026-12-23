@@ -4,7 +4,7 @@ title: Test repairing a merge that was pushed, across two clones
 kind: task
 status: done
 parent: T00013
-labels: [tests]
+labels: [test]
 assignees: [zach]
 finished: 2026-12-21
 ---

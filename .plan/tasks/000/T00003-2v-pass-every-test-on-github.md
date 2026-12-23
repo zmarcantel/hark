@@ -4,7 +4,7 @@ title: Pass every test on GitHub
 kind: task
 status: done
 parent: T00001
-labels: [ci]
+labels: [ci, chore]
 assignees: [zach]
 started: 2026-12-21
 finished: 2026-12-21

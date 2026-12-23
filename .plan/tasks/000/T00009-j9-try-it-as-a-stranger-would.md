@@ -4,7 +4,7 @@ title: Try it as a stranger would
 kind: task
 status: done
 parent: T00001
-labels: [release]
+labels: [release, chore]
 assignees: [zach]
 requires: [T00008]
 finished: 2026-12-21

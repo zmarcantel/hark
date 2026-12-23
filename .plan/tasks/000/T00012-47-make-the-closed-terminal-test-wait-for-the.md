@@ -4,7 +4,7 @@ title: Make the closed-terminal test wait for the screen, not the clock
 kind: task
 status: done
 parent: T00010
-labels: [tests]
+labels: [test]
 assignees: [zach]
 finished: 2026-12-21
 ---

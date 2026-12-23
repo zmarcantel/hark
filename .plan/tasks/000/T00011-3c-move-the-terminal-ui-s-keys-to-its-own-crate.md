@@ -4,6 +4,7 @@ title: Move the terminal UI's keys to its own crate
 kind: task
 status: dropped
 parent: T00010
+labels: [chore]
 assignees: [zach]
 ---
 

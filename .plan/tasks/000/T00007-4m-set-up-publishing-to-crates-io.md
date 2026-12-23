@@ -4,7 +4,7 @@ title: Set up publishing to crates.io
 kind: task
 status: done
 parent: T00001
-labels: [release]
+labels: [release, chore]
 assignees: [zach]
 requires: [T00002, T00005]
 finished: 2026-12-21
