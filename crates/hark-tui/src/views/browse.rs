@@ -150,14 +150,7 @@ impl View for Browse {
                 Facet::Group(title) => Line::plain(" ").with(Style::BOLD, *title),
                 Facet::Term { value, many, .. } => {
                     let on = facet.term().is_some_and(|t| active.contains(t.as_str()));
-                    let style = if on {
-                        Style {
-                            bold: true,
-                            ..Style::color(hark_core::show::style::Color::Yellow)
-                        }
-                    } else {
-                        Style::PLAIN
-                    };
+                    let style = if on { Style::CHOSEN } else { Style::PLAIN };
                     let count = many.to_string();
                     let name = Line::styled(style, if on { " ● " } else { "   " }).with(style, value);
                     name.pad(width.saturating_sub(count.len() + 2))

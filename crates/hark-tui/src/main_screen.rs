@@ -116,15 +116,11 @@ impl MainScreen {
 
     fn status(state: &State) -> Line {
         let mut parts = vec![Line::styled(Style::BOLD, state.root_label())];
-        let accent = Style {
-            bold: true,
-            ..Style::color(Color::Yellow)
-        };
         if let Some(turning) = state.spinner(Work::Reading) {
-            parts.push(Line::styled(accent, format!("{turning} reloading…")));
+            parts.push(Line::styled(Style::CHOSEN, format!("{turning} reloading…")));
         }
         if !state.query.is_empty() {
-            parts.push(Line::plain("search ").with(accent, &state.query));
+            parts.push(Line::plain("search ").with(Style::CHOSEN, &state.query));
         }
         if state.hide_done {
             parts.push(Line::plain("open items only"));
@@ -148,7 +144,7 @@ impl MainScreen {
         if state.messages.unread > 0 {
             let many = text::count(state.messages.unread, "unread message");
             parts.push(Line::styled(
-                accent,
+                Style::CHOSEN,
                 format!("{many}: {}", state.key_for(Global::Messages)),
             ));
         }

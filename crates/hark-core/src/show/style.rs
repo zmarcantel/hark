@@ -8,6 +8,8 @@ pub enum Color {
     Red,
     Green,
     Yellow,
+    /// The command line has no orange, and says yellow.
+    Orange,
     Blue,
     Magenta,
     Cyan,
@@ -42,6 +44,13 @@ impl Style {
     /// For anything that isn't ideal: work over its estimate, a date at risk or past.
     pub const WARN: Style = Style {
         color: Some(Color::Red),
+        bold: true,
+        ..Style::PLAIN
+    };
+
+    /// Where you are, or what's chosen.
+    pub const CHOSEN: Style = Style {
+        color: Some(Color::Orange),
         bold: true,
         ..Style::PLAIN
     };

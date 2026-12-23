@@ -131,6 +131,7 @@ impl Theme {
                 style::Color::Red => self.red,
                 style::Color::Green => self.green,
                 style::Color::Yellow => self.yellow,
+                style::Color::Orange => self.accent,
                 style::Color::Blue => self.blue,
                 style::Color::Magenta => self.magenta,
                 style::Color::Cyan => self.cyan,

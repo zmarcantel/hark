@@ -90,7 +90,7 @@ impl<W: Write> Out<W> {
         codes.extend(style.color.map(|c| match c {
             Color::Red => "31",
             Color::Green => "32",
-            Color::Yellow => "33",
+            Color::Yellow | Color::Orange => "33",
             Color::Blue => "34",
             Color::Magenta => "35",
             Color::Cyan => "36",

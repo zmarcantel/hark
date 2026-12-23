@@ -2210,6 +2210,29 @@ fn adding_yourself_from_the_palette() {
         .sees("You are kim");
 }
 
+/// It isn't the color of a warning, which none of these is.
+#[test]
+fn whats_chosen_is_one_color() {
+    let repo = plan();
+    let mut s = main(&repo);
+    let color = |s: &Screen, words: &str| s.find(words).map(|at| s.buffer[at].fg);
+    s.press("/")
+        .say("status:todo")
+        .press("enter")
+        .sees("search status:todo");
+    let (x, y) = s.find("search status:todo").unwrap();
+    assert_eq!(s.buffer[(x + 7, y)].fg, DARK.accent, "the search");
+    s.press("4");
+    assert_eq!(
+        color(&s, "● todo"),
+        Some(DARK.accent),
+        "a filter that's on:\n{}",
+        s.text()
+    );
+    s.press("?");
+    assert_eq!(color(&s, "1 – 8"), Some(DARK.accent), "a key:\n{}", s.text());
+}
+
 #[test]
 fn the_theme_changes() {
     let repo = plan();

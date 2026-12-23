@@ -57,10 +57,6 @@ impl Reading {
     /// Every key, with whatever it is now: your config's, or ours.
     pub fn keys(state: &State) -> Reading {
         let mut lines = Vec::new();
-        let accent = Style {
-            bold: true,
-            ..Style::color(Color::Yellow)
-        };
         for (title, rows) in EVERY_KEY {
             if !lines.is_empty() {
                 lines.push((Line::default(), Line::default()));
@@ -68,7 +64,7 @@ impl Reading {
             lines.push((Line::styled(Style::BOLD, *title), Line::default()));
             lines.extend(rows.iter().map(|(pressed, what)| {
                 let key = pressed.said(|action| state.key_for(action));
-                (Line::styled(accent, key), Line::plain(*what))
+                (Line::styled(Style::CHOSEN, key), Line::plain(*what))
             }));
         }
         Reading::new(

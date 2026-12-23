@@ -2,10 +2,11 @@
 id: T0002C
 title: Draw the terminal UI from one set of styles and parts
 kind: task
-status: todo
+status: in-progress
 parent: T00028
 labels: [tui]
 requires: [T00029]
+started: 2026-12-22
 ---
 
 # T0002C: Draw the terminal UI from one set of styles and parts
