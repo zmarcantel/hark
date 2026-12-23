@@ -28,6 +28,10 @@ loses anything. What people run into once they use v0.1 goes here too, and may w
 The rest is what came of trying hark on real work, as four people: someone new, a small team, a coding agent, and a team
 of forty. It has the faults they ran into, and the two gaps that most of them did.
 
-**[v0.4](tasks/000/T00035-j1-release-v0-4.md) schedules by person.** The Gantt chart counts workers but not who does
-what, so it can promise a date that one busy person can't make
-([T00036](tasks/000/T00036-w4-schedule-work-by-who-does-it.md)). That needs a design first.
+**[v0.4](tasks/000/T00035-j1-release-v0-4.md) is about who does the work.** The schedule follows who has it now
+([T00036](tasks/000/T00036-w4-schedule-work-by-who-does-it.md)). Teams and projects come next, and need a design first
+([T0004F](tasks/000/T0004F-40-design-teams-and-projects.md)): how much work each person has, and catching up after time
+away ([T00051](tasks/000/T00051-y1-say-what-happened-while-you-were-away.md)), wait for it.
+
+**[v0.5](tasks/000/T00050-9w-release-v0-5.md) follows the main branch live,** without pulling
+([T00052](tasks/000/T00052-8z-follow-the-main-branch-live-in-the-terminal-ui.md)).

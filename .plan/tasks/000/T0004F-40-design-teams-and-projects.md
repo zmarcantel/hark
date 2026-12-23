@@ -18,18 +18,24 @@ differently.
 - **Teams are nested paths:** `ux.mobile.android` is a team in `ux.mobile`, in `ux`. The tree is listed in the config, so that
   a typo isn't a new team.
 - **`people.yml` lists each person's teams,** at any depth.
-- **An item's team is a label,** from a group with a meaning of its own. What's under an item has its team, unless it has one
-  itself.
+- **An item's teams are labels,** from a group with a meaning of its own. It can have several, as it can several people:
+  whoever is free first does it, and the work is counted once, in equal shares. What's under an item has its teams, and
+  teams of its own replace those.
 - **Looking down:** `team:ux.mobile` finds everything in it too, and someone on it sees all of that in their views.
 - **Looking up:** someone on android sees android's, not all of ux's. Work that's only `ux.mobile`'s can still go to them.
-- **Your own config can add teams to what you're shown, or take them away,** for each view. It changes only what you see, not
-  who work is scheduled for.
+- **Your own config changes which teams you're shown,** on top of those that `people.yml` says you're in. That's the truth,
+  and everyone's; this is on your computer alone, and never changes who work is scheduled for. One list is for every view,
+  and a view can have its own over it:
+
+  ```yaml
+  teams: [+payments, -ux.mobile.ios]
+  standup: {teams: [+ux.web]}
+  ```
 - **Work that a team has and nobody in it does** goes to whoever on the team is free first.
 
 ## To settle
 
-- Whether an item can have several teams. Several people can have one, so the same rules could do: whoever is free first, and
-  the work counted once, in equal shares.
+- Whether a view's own list is applied after the one for every view, or instead of it.
 - What a project is: a milestone, a milestone shown differently, or something of its own. A team lasts, and a project ends and
   can take several teams.
 - What `standup --team` means, which is everyone today.
