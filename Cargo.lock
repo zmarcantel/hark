@@ -536,7 +536,7 @@ dependencies = [
 
 [[package]]
 name = "hark-tasks"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "clap",
  "hark-tasks-cli",
@@ -550,7 +550,7 @@ dependencies = [
 
 [[package]]
 name = "hark-tasks-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "clap",
  "hark-tasks-core",
@@ -564,7 +564,7 @@ dependencies = [
 
 [[package]]
 name = "hark-tasks-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "criterion",
  "hark-tasks-files",
@@ -586,7 +586,7 @@ dependencies = [
 
 [[package]]
 name = "hark-tasks-files"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rustix",
  "serde",
@@ -597,7 +597,7 @@ dependencies = [
 
 [[package]]
 name = "hark-tasks-tui"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "emojis",
  "hark-tasks-core",
@@ -1722,7 +1722,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hark-tasks-core",
  "hark-tasks-files",
