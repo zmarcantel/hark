@@ -2,10 +2,11 @@
 id: T00048
 title: Say which commits `hark show` lists
 kind: task
-status: todo
+status: done
 parent: T00028
 labels: [docs]
 impact: XS
+finished: 2026-12-23
 ---
 
 # T00048: Say which commits `hark show` lists

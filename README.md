@@ -42,7 +42,7 @@ same commands and the rules that keep a plan trustworthy. There's no server, no 
 
 ![hark next](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/cli-next.svg)
 
-`hark show` gives one item: where it sits, what it waits on, what it unblocks, the commits that touched it, and its
+`hark show` gives one item: where it sits, what it waits on, what it unblocks, the commits that name it, and its
 text:
 
 ![hark show](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/cli-show.svg)
