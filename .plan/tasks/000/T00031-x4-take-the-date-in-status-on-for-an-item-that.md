@@ -2,9 +2,11 @@
 id: T00031
 title: Take the date in `status --on` for an item that already has that status
 kind: task
-status: todo
+status: done
 parent: T00028
 labels: [cli, bug]
+started: 2026-12-22
+finished: 2026-12-22
 ---
 
 # T00031: Take the date in `status --on` for an item that already has that status

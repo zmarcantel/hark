@@ -7,8 +7,14 @@ pub(crate) type Answers<'a> = [(&'a Item, &'a str)];
 
 /// Mark items done; with `cascade`, everything unfinished under them too. Refused as `Unanswered` for
 /// any decision among them that still needs an outcome and has none in `answers`.
-/// `day`: when it happened.
-pub(crate) fn finish(plan: &Plan, items: &[&Item], cascade: bool, answers: &Answers<'_>, day: Date) -> Result<Change> {
+/// `on`: when it happened.
+pub(crate) fn finish(
+    plan: &Plan,
+    items: &[&Item],
+    cascade: bool,
+    answers: &Answers<'_>,
+    on: Option<Date>,
+) -> Result<Change> {
     let mut going = Vec::new();
     for item in items {
         if cascade {
@@ -21,19 +27,19 @@ pub(crate) fn finish(plan: &Plan, items: &[&Item], cascade: bool, answers: &Answ
         }
         going.push((item, Status::Done));
     }
-    set_statuses(plan, &going, answers, day)
+    set_statuses(plan, &going, answers, on)
 }
 
 /// Give items these statuses, together: what matters is how the plan stands afterwards, so one may be
-/// finished along with what it was waiting for. `day`: when it happened, which is today unless someone says
-/// otherwise; what starts or finishes is recorded as of then.
+/// finished along with what it was waiting for. `on`: when it happened, if someone says; otherwise it's
+/// today. What starts or finishes is recorded as of then, and what already had is put right.
 pub(crate) fn set_statuses(
     plan: &Plan,
     wanted: &[(&Item, Status)],
     answers: &Answers<'_>,
-    day: Date,
+    on: Option<Date>,
 ) -> Result<Change> {
-    if day > plan.today {
+    if let Some(day) = on.filter(|day| *day > plan.today) {
         return Err(EditError::Later(day));
     }
     let mut going: Vec<(&Item, Status)> = Vec::new();
@@ -96,7 +102,7 @@ pub(crate) fn set_statuses(
     together(
         going
             .iter()
-            .map(|(i, s)| status_change(plan, i, *s, given.get(&i.id).copied(), day))
+            .map(|(i, s)| status_change(plan, i, *s, given.get(&i.id).copied(), on))
             .collect::<Result<_>>()?,
     )
 }
@@ -115,7 +121,10 @@ pub fn question(plan: &Plan, decision: &Item) -> String {
     if text.starts_with("TODO:") { String::new() } else { text }
 }
 
-fn status_change(plan: &Plan, item: &Item, status: Status, answer: Option<&str>, day: Date) -> Result<Change> {
+fn status_change(plan: &Plan, item: &Item, status: Status, answer: Option<&str>, on: Option<Date>) -> Result<Change> {
+    let day = on.unwrap_or(plan.today);
+    // Said again, with a day: it's the day that was wrong.
+    let redated = item.status == status && on.is_some();
     let mut doc = doc_to_change(plan, item)?;
     doc.set(Entry::Status(status));
     doc.set(Entry::Duplicate(None)); // which only what's dropped is
@@ -123,11 +132,11 @@ fn status_change(plan: &Plan, item: &Item, status: Status, answer: Option<&str>,
     // back clears what no longer holds; an earlier start is kept when an item is reopened.
     match status {
         Status::Todo => doc.set(Entry::Started(None)),
-        Status::InProgress if item.started.is_none() => doc.set(Entry::Started(Some(day))),
+        Status::InProgress if item.started.is_none() || redated => doc.set(Entry::Started(Some(day))),
         _ => {}
     }
     match status {
-        Status::Done if item.status == Status::Done => {}
+        Status::Done if item.status == Status::Done && !redated => {}
         Status::Done => {
             if let Some(started) = item.started.filter(|s| *s > day) {
                 let id = item.id.clone();
@@ -140,10 +149,12 @@ fn status_change(plan: &Plan, item: &Item, status: Status, answer: Option<&str>,
     if let Some(answer) = answer {
         doc.set_section("Outcome", answer, true)?;
     }
-    Ok(Change::from_docs(
-        [doc],
-        format!("{}: status {} → {status}", item.id, item.status),
-    ))
+    let did = match status {
+        Status::InProgress if redated => format!("started {day}"),
+        Status::Done if redated => format!("finished {day}"),
+        _ => format!("status {} → {status}", item.status),
+    };
+    Ok(Change::from_docs([doc], format!("{}: {did}", item.id)))
 }
 
 /// Drop an item, saying why. `along_with`: what's being dropped in the same change.

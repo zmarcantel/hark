@@ -856,6 +856,21 @@ fn a_status_can_be_set_as_of_another_day() {
     repo.run(&["status", "done", "T4", "--answer", "T4=Red", "--on", "2026-01-03"])
         .fine();
     assert_eq!(field(&repo, 4, "finished"), "2026-01-03");
+
+    // A day that was wrong is put right the same way, and without one, nothing is.
+    let said = |args: &[&str]| repo.run(&[&["status"], args].concat()).fine().out;
+    assert!(said(&["done", "T8", "--on", "2026-01-05"]).contains("T00008: finished 2026-01-05"));
+    assert_eq!(field(&repo, 8, "finished"), "2026-01-05");
+    assert!(said(&["done", "T8"]).contains("no change"));
+    assert!(said(&["done", "T8", "--on", "2026-01-05"]).contains("no change"));
+    refused(
+        &repo,
+        &["status", "done", "T8", "--on", "2026-01-01"],
+        "started on 2026-01-02",
+    );
+    repo.run(&["status", "in-progress", "T8"]).fine();
+    assert!(said(&["in-progress", "T8", "--on", "2026-01-04"]).contains("T00008: started 2026-01-04"));
+    assert_eq!(field(&repo, 8, "started"), "2026-01-04");
 }
 
 /// A decision only groups what's under it: it's settled whenever its answer is known, what's under it is

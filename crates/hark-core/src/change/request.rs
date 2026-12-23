@@ -327,10 +327,10 @@ fn status(
     let status = Status::parse(typed.trim())
         .filter(|s| *s != Status::Dropped)
         .ok_or_else(|| Refused::NoStatus(typed.to_owned()))?;
-    let day = match on {
-        Some(on) => crate::format::units::parse_date(on.trim()).map_err(EditError::from)?,
-        None => plan.today,
-    };
+    let on = on
+        .map(|on| crate::format::units::parse_date(on.trim()))
+        .transpose()
+        .map_err(EditError::from)?;
     if status != Status::Done {
         if cascade || !answers.is_empty() {
             return Err(Refused::NotFinishing(if cascade {
@@ -341,13 +341,13 @@ fn status(
             .into());
         }
         let wanted: Vec<(&Item, Status)> = items.iter().map(|i| (*i, status)).collect();
-        return Ok(ops::set_statuses(plan, &wanted, &[], day)?);
+        return Ok(ops::set_statuses(plan, &wanted, &[], on)?);
     }
     let said = answers
         .iter()
         .map(|(id, answer)| Ok((ops::item(plan, id)?, answer.as_str())))
         .collect::<Result<Vec<_>, EditError>>()?;
-    match ops::finish(plan, items, cascade, &said, day) {
+    match ops::finish(plan, items, cascade, &said, on) {
         Err(EditError::Unanswered(decisions)) => Err(Stop::Ask(Question::Answers(decisions))),
         other => Ok(other?),
     }

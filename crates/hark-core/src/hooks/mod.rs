@@ -399,7 +399,7 @@ fn work_out(plan: &Plan, wanted: &[(&Item, Status)]) -> Result<Change> {
     if wanted.is_empty() {
         return Ok(Change::default());
     }
-    let change = ops::set_statuses(plan, wanted, &[], plan.today)?;
+    let change = ops::set_statuses(plan, wanted, &[], None)?;
     change.check(plan)?;
     Ok(change)
 }
