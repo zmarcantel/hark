@@ -14,6 +14,7 @@ use crate::{
     state::{State, Wheel},
 };
 use hark_core::{
+    config::Workers,
     format::item::{Handle, ItemId, Role},
     history::questions,
     plan::schedule,
@@ -71,6 +72,8 @@ pub struct Now {
     stale: BTreeSet<ItemId>,
     /// As of the last look at git.
     begun: Begun,
+    /// How many people what's at risk was worked out for.
+    workers: Workers,
 }
 
 impl Default for Now {
@@ -88,6 +91,7 @@ impl Default for Now {
             overdue: Vec::new(),
             stale: BTreeSet::new(),
             begun: Begun::new(),
+            workers: Workers::Assigned,
         }
     }
 }
@@ -107,6 +111,7 @@ impl Now {
             .filter(|(_, marks)| !marks.is_empty())
             .collect();
         let decisions = lists.decisions.iter().map(|(i, _)| *i).collect();
+        self.workers = schedule::workers(&plan);
         self.overdue = shown(lists.overdue);
         for (n, rows) in [
             shown(lists.started),
@@ -167,10 +172,10 @@ impl View for Now {
 
     fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>, area: Rect) {
         let plan = &state.plan();
-        let turning = state.spinner(Work::Risk);
+        let (turning, workers) = (state.spinner(Work::Risk), self.workers);
         if let Some(dates) = self.sections.parts.get_mut(DATES) {
             dates.note = turning.map_or_else(
-                || Line::dim(format!("for {}", plan.config.workers())),
+                || Line::dim(format!("for {workers}")),
                 |s| Line::busy(s, "working out what's at risk"),
             );
         }

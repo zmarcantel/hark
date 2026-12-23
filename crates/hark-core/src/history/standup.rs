@@ -226,9 +226,9 @@ impl<'p> Standup<'p> {
             who: self.who.as_deref(),
             changed: self.changed.as_ref().ok(),
             changed_error: self.changed.as_ref().err().map(ToString::to_string),
-            workers: match self.plan.config.workers() {
+            workers: match schedule::workers(self.plan) {
                 Workers::Limit(n) => Some(n),
-                Workers::All => None,
+                Workers::Assigned | Workers::All => None,
             },
             in_progress: self
                 .in_progress

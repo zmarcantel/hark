@@ -16,7 +16,7 @@ use hark_core::{
     config::{Env, Workers},
     format::units::WorkWeek,
     plan::Plan,
-    plan::schedule::{Schedule, build, levels, tree_rows},
+    plan::schedule::{Schedule, build, levels, tree_rows, workers},
 };
 use jiff::civil::{Date, date};
 
@@ -105,6 +105,216 @@ fn nobody_waits_while_something_can_start() {
         ("T00005", "8h", ""),
     ]);
     assert_eq!(build(&more, Workers::Limit(2)).finish(), 24.0);
+}
+
+#[test]
+fn someone_idle_doesnt_let_work_start_early() {
+    let after = "requires: [T00002]";
+    let some = plan(&[
+        ("T00001", "1h", ""),
+        ("T00002", "3h", ""),
+        ("T00003", "3h", after),
+        ("T00004", "8h", after),
+    ]);
+    let made = bars(&some, &build(&some, Workers::Limit(3)));
+    assert_eq!((made["T00003"].0, made["T00004"].0), (3.0, 3.0));
+}
+
+/// The same made-up plans each time, with people, requirements and estimates of all sorts.
+#[test]
+fn no_schedule_breaks_its_own_rules() {
+    let mut state: u64 = 88_172_645_463_325_252;
+    let mut pick = |n: usize| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        usize::try_from(state % 1_000_003).unwrap() % n
+    };
+    for _ in 0..120 {
+        let items: Vec<(String, &str, String)> = (1..4 + pick(14))
+            .map(|n| {
+                let who = [
+                    "",
+                    "assignees: [ana]\n",
+                    "assignees: [ben]\n",
+                    "assignees: [ana, ben, cy]\n",
+                ][pick(4)];
+                let needs = if n > 1 && pick(2) == 0 {
+                    format!("requires: [T{:05}]", 1 + pick(n - 1))
+                } else {
+                    String::new()
+                };
+                let hours = ["1h", "4h", "2d", "0.2h"][pick(4)];
+                (format!("T{n:05}"), hours, format!("{who}{needs}"))
+            })
+            .collect();
+        let items: Vec<(&str, &str, &str)> = items.iter().map(|(a, b, c)| (a.as_str(), *b, c.as_str())).collect();
+        let plan = plan(&items);
+        for workers in [
+            Workers::Assigned,
+            Workers::Limit(1),
+            Workers::Limit(2),
+            Workers::Limit(5),
+            Workers::All,
+        ] {
+            let made = build(&plan, workers);
+            assert_eq!(made.bars.len(), items.len(), "{workers:?} {items:?}");
+            let most = if let Workers::Limit(n) = made.workers {
+                n
+            } else {
+                usize::MAX
+            };
+            for item in plan.items() {
+                let bar = made.bars[&item.row];
+                for required in plan.requires(item) {
+                    assert!(bar.start >= made.bars[&required.row].end, "{workers:?} {items:?}");
+                }
+                if bar.end <= bar.start {
+                    continue;
+                }
+                // Whatever else is being done as this begins.
+                let others = || {
+                    plan.items().filter(|i| {
+                        let b = made.bars[&i.row];
+                        i.row != item.row && b.start <= bar.start && bar.start < b.end
+                    })
+                };
+                assert!(others().count() < most, "{workers:?} {items:?}");
+                if let [who] = item.assignees.as_slice() {
+                    assert!(
+                        others().all(|i| i.assignees != [who.clone()]),
+                        "{who:?} {workers:?} {items:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn nobody_does_two_things_at_once() {
+    let hers = plan(&[
+        ("T00001", "8h", "assignees: [ana]"),
+        ("T00002", "8h", "assignees: [ana]"),
+        ("T00003", "8h", "assignees: [ben]"),
+    ]);
+    let one_each = want(&[("T00001", 0.0, 8.0), ("T00002", 8.0, 16.0), ("T00003", 0.0, 8.0)]);
+    // However many others there are, her second waits for her.
+    for workers in [Workers::Assigned, Workers::Limit(2), Workers::Limit(9), Workers::All] {
+        assert_eq!(bars(&hers, &build(&hers, workers)), one_each, "{workers:?}");
+    }
+    assert_eq!(build(&hers, Workers::Limit(1)).finish(), 24.0);
+}
+
+#[test]
+fn moving_work_to_someone_with_none_brings_the_finish_forward() {
+    let with = |who: &str| {
+        plan(&[
+            ("T00001", "8h", "assignees: [ana]"),
+            ("T00002", "8h", &format!("assignees: [{who}]")),
+        ])
+    };
+    let finish = |who: &str| build(&with(who), Workers::Limit(2)).finish();
+    assert_eq!((finish("ana"), finish("ben")), (16.0, 8.0));
+}
+
+#[test]
+fn what_nobody_has_goes_to_whoever_is_free_first() {
+    let some = plan(&[
+        ("T00001", "8h", "assignees: [ana]"),
+        ("T00002", "2h", "assignees: [ben]"),
+        ("T00003", "8h", ""),
+        ("T00004", "1h", "assignees: [ben]\nrequires: [T00002]"),
+        ("T00005", "4h", "assignees: [ben]\nrequires: [T00001]"),
+    ]);
+    // Ben takes it once he's free, and then he's busy: his last waits for it, though Ana's was done at 8.
+    let theirs = want(&[
+        ("T00001", 0.0, 8.0),
+        ("T00002", 0.0, 2.0),
+        ("T00003", 2.0, 10.0),
+        ("T00004", 10.0, 11.0),
+        ("T00005", 11.0, 15.0),
+    ]);
+    assert_eq!(bars(&some, &build(&some, Workers::Assigned)), theirs);
+    // With one more who has nothing, it's theirs at once.
+    let made = bars(&some, &build(&some, Workers::Limit(3)));
+    assert_eq!((made["T00003"], made["T00004"]), ((0.0, 8.0), (2.0, 3.0)));
+    // Of two who are free, it's the one with less to do.
+    let some = plan(&[
+        ("T00001", "1h", ""),
+        ("T00002", "8h", "assignees: [ana]"),
+        ("T00003", "2h", "assignees: [ben]"),
+    ]);
+    let made = bars(&some, &build(&some, Workers::Assigned));
+    assert_eq!((made["T00002"].0, made["T00003"].0), (0.0, 1.0));
+}
+
+#[test]
+fn what_several_have_is_done_by_whichever_is_free_first() {
+    let shared = plan(&[
+        ("T00001", "8h", "assignees: [ana]"),
+        ("T00002", "2h", "assignees: [ben]"),
+        ("T00003", "3h", "assignees: [ana, ben]"),
+        ("T00004", "1h", "assignees: [ana]"),
+    ]);
+    // It takes its three hours once, and leaves the other free.
+    assert_eq!(
+        bars(&shared, &build(&shared, Workers::Assigned)),
+        want(&[
+            ("T00001", 0.0, 8.0),
+            ("T00002", 0.0, 2.0),
+            ("T00003", 2.0, 5.0),
+            ("T00004", 8.0, 9.0)
+        ])
+    );
+}
+
+#[test]
+fn a_decision_takes_its_owners_time_unless_its_assigned() {
+    let with = |kind: &str, who: &str| {
+        let repo = Repo::new();
+        let task = "title: a\nkind: task\nstatus: todo\nestimate: {total: 8h}\nassignees: [ana]";
+        repo.item("T00001", task, "");
+        repo.item("T00002", &format!("title: b\nkind: {kind}\nstatus: todo\n{who}"), "");
+        let plan = load(&repo);
+        (
+            bars(&plan, &build(&plan, Workers::Limit(2)))["T00002"].0,
+            workers(&plan),
+        )
+    };
+    assert_eq!(with("decision", "owner: ana"), (8.0, Workers::Limit(1)));
+    assert_eq!(with("decision", "owner: ben"), (0.0, Workers::Limit(2)));
+    assert_eq!(
+        with("decision", "owner: ana\nassignees: [ben]"),
+        (0.0, Workers::Limit(2))
+    );
+    assert_eq!(with("task", "owner: ana"), (0.0, Workers::Limit(1)));
+}
+
+#[test]
+fn there_are_as_many_as_have_open_work() {
+    let count = |items: &[(&str, &str, &str)]| workers(&plan(items));
+    assert_eq!(count(&[("T00001", "8h", ""), ("T00002", "8h", "")]), Workers::Limit(1));
+    let some = [
+        ("T00001", "8h", "assignees: [ana, ben]"),
+        ("T00002", "8h", "assignees: [ana]"),
+        ("T00003", "8h", "assignees: [cy]\nstatus: done"),
+        ("T00004", "8h", "owner: di"),
+    ];
+    assert_eq!(count(&some), Workers::Limit(2));
+    let made = build(&plan(&some), Workers::Assigned);
+    assert_eq!((made.workers, made.finish()), (Workers::Limit(2), 16.0));
+}
+
+#[test]
+fn the_longest_chain_goes_through_who_has_it() {
+    let some = plan(&[
+        ("T00001", "8h", "assignees: [ana]"),
+        ("T00002", "8h", "assignees: [ana]"),
+        ("T00003", "8h", ""),
+        ("T00004", "4h", "requires: [T00003]"),
+    ]);
+    assert_eq!(critical(&some, &build(&some, Workers::All)), ["T00001", "T00002"]);
 }
 
 #[test]

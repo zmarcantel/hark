@@ -24,7 +24,7 @@ use hark_core::{
     history::since::{self, Amount},
     history::standup::{Promise, Standup},
     hooks::{self, Event, Marks, Tone, Verdict},
-    plan::Item,
+    plan::{Item, schedule},
     show::graph::{CROWDED, Choice, Direction, Graph, Options, Shade, Theme},
     show::render::{Badge, line, line_without, started_on, turn},
     show::style::{Line, Style},
@@ -194,7 +194,7 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
     sections.push(("Up next", up_next.collect()));
     for (heading, rows) in sections {
         let rest = if heading == "Due" {
-            format!(" (likely dates are for {})", plan.config.workers())
+            format!(" (likely dates are for {})", schedule::workers(&plan))
         } else {
             String::new()
         };

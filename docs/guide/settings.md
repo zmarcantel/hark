@@ -30,7 +30,7 @@ A name with a dot in it is one inside another: `tui.editor` is `editor` under `t
 | `branches.window_days` | branches with no commit in this many days are taken as abandoned, and not read | `90` | either |
 | `branches.trailer` | offer trailers for the current branch's items in the commit message editor | `true` | either |
 | `branches.pattern` | the name `hark branch` gives a branch: {me} is your handle, {id} the item's id, {slug} its file's slug | `{me}/{id}-{slug}` | either |
-| `gantt.workers` | people working in parallel, for the Gantt chart and what's at risk: a number, or all | `1` | either |
+| `gantt.workers` | how many people there are, for the Gantt chart and what's at risk: a number, assigned for as many as have open work, or all for as many as the work allows | `assigned` | either |
 | `graph.direction` | TB, top to bottom, or LR, left to right | `TB` | either |
 | `graph.detail` | draw every arrow between items, not boxes | `false` | either |
 | `graph.theme` | light, or dark: which set of colours to draw with | `light` | either |

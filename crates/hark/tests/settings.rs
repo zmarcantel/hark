@@ -103,7 +103,7 @@ fn yours_wins_over_the_plans_where_its_yours_to_say() {
         ("graph.theme", "dark  ("),
         ("tui.hide_done", "true  (~/.hark; personal)"),
         ("me", "unset  (default; personal)"),
-        ("gantt.workers", "1  (default; either)"),
+        ("gantt.workers", "assigned  (default; either)"),
     ] {
         assert!(setting(&did, name).starts_with(want), "{name}: {}", setting(&did, name));
     }

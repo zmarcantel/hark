@@ -305,18 +305,20 @@ impl MainScreen {
 fn ask_workers(state: &mut State) {
     let now = match state.workers() {
         Workers::All => "all".to_owned(),
+        Workers::Assigned => "assigned".to_owned(),
         Workers::Limit(n) => n.to_string(),
     };
-    let hint = "A whole number, or all for as many as the work allows. For now only: gantt.workers in your config is what it \
-                starts from.";
+    let hint = "A whole number, assigned for as many as have open work, or all for as many as the work allows. \
+                For now only: gantt.workers in your config is what it starts from.";
     state.open(
-        Ask::new("How many people work at once?", &now, hint, |state, typed| {
+        Ask::new("How many people are there?", &now, hint, |state, typed| {
             let typed = typed.trim().to_lowercase();
             state.told_workers = Some(match typed.parse::<usize>() {
                 _ if typed == "all" => Workers::All,
+                _ if typed == "assigned" => Workers::Assigned,
                 Ok(n) if n > 0 && typed.bytes().all(|b| b.is_ascii_digit()) => Workers::Limit(n),
                 _ => {
-                    state.warn("Give a whole number above 0, or all.");
+                    state.warn("Give a whole number above 0, assigned, or all.");
                     return false;
                 }
             });

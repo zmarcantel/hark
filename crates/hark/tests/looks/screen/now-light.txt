@@ -12,10 +12,10 @@
  Waiting on a decision (1)
  ○ T00005  Which ink?  holds up 2  decision  @ben
 
- Overdue or at risk (3)  for 1 worker
+ Overdue or at risk (1)  for 2 workers
  ◐ T00003  Write it down  1d4h/3d  overdue 2026-12-15  @ana  ink paper
- ○ T00004  Check what was written  blocked by T00003, T00005  1d/1d  @ana @ben  ink
- ◐ T00001  Record  2d4h/1w1d · 1 decision  due 2026-12-18  @ana
+
+
 
 
 
@@ -39,10 +39,10 @@ ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 fpppppppppppppppppppppppppffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 fffffffffffffffffffffffrrrrrrrrrrffssssssssffttttfffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-fppppppppppppppppppppppffggggggggggggfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+fppppppppppppppppppppppffgggggggggggggffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 fuuuuuuuuuuuuuuuuuuuuuuuffgggggggffvvvvvvvvvvvvvvvvvvffttttffgggggggggffffffffffffffffffffffffffffff
-fffffffffffffffffffffffffffffffffffwwwwwwwwwwwwwwwwwwwwwwwwwffgggggfftttttttttffgggfffffffffffffffff
-fuuuuuuuuuuuuuuuuffggggggggggggggggggggggffggggggggggggggffttttfffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
@@ -74,4 +74,3 @@ s Rgb(168, 44, 144) on Rgb(251, 251, 250) NONE
 t Rgb(106, 63, 208) on Rgb(251, 251, 250) NONE
 u Rgb(34, 106, 22) on Rgb(251, 251, 250) NONE
 v Rgb(173, 15, 59) on Rgb(251, 251, 250) BOLD
-w Rgb(173, 15, 59) on Rgb(251, 251, 250) NONE

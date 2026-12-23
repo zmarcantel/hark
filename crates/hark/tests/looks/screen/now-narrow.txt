@@ -13,10 +13,10 @@
  Waiting on a decision (1)
  ○ T00005  Which ink?  holds up 2  decision
 
- Overdue or at risk (3)  for 1 worker
+ Overdue or at risk (1)  for 2 workers
  ◐ T00003  Write it down  overdue 2026-12-15
- ○ T00004  Check what was written  blocked
- ◐ T00001  Record  due 2026-12-18
+
+
  ? Keys  tab Next list  z Root here
 
 ......aaaaaaaaaaaabbbbbbbbbbaaaaaaaaaaaaaaaaaa
@@ -34,10 +34,10 @@ ffffffffffffffffffffffffffffffffffffffffffffff
 fmmmmmmmmmmmmmmmmmmmmmmmmmffffffffffffffffffff
 fffffffffffffffffffffffppppppppppffqqqqqqqqfff
 ffffffffffffffffffffffffffffffffffffffffffffff
-fmmmmmmmmmmmmmmmmmmmmmmffoooooooooooofffffffff
+fmmmmmmmmmmmmmmmmmmmmmmffoooooooooooooffffffff
 frrrrrrrrrrrrrrrrrrrrrrrffssssssssssssssssssff
-ffffffffffffffffffffffffffffffffffftttttttffff
-frrrrrrrrrrrrrrrrffoooooooooooooofffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffff
 a.aaaaaaa...aaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaa
 . Rgb(255, 166, 43) on Rgb(36, 47, 56) BOLD
 a Rgb(224, 224, 224) on Rgb(36, 47, 56) NONE
@@ -59,4 +59,3 @@ p Rgb(242, 220, 78) on Rgb(18, 20, 22) NONE
 q Rgb(233, 139, 215) on Rgb(18, 20, 22) NONE
 r Rgb(126, 203, 95) on Rgb(18, 20, 22) NONE
 s Rgb(255, 128, 150) on Rgb(18, 20, 22) BOLD
-t Rgb(255, 128, 150) on Rgb(18, 20, 22) NONE

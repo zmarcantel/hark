@@ -21,7 +21,7 @@ A key with a name in the last column can be [changed](#changing-them), and that'
 | `.` | hide or show finished items | `hide-done` |
 | `,` | Outline: fold or open every finished branch | `fold-done` |
 | space ← → | Outline: fold or open a branch; shift with space: all that's under it |  |
-| `W` | Gantt: how many people work at once, or all the work allows | `workers` |
+| `W` | Gantt: how many people there are, for the schedule | `workers` |
 | `+` / `-` | Gantt: zoom in or out | `zoom-in`, `zoom-out` |
 | tab | the next list on the screen |  |
 

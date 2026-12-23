@@ -2,17 +2,17 @@
  Whole plan   1-8 views, / search, ctrl+p commands, ? keys
  1 For me   2 Now   3 Outline   4 Browse   5 Stack   6 Gantt   7 Decisions   8 Coverage
 ─────────────────────────────────────────────────────━━━━━━━────────────────────────────────────────
- 1 worker: finishes 2026-12-29, 1w4d4h from now, for 1w4d4h of work   W workers, +/- zoom, ←→
- scroll
+ 2 workers: finishes 2026-12-23, 1w1d from now, for 1w4d4h of work   W workers, +/- zoom, ←→ scroll
  █ estimated  ░ not estimated (1 day)  ━ group  ◆ due  red: over or at risk
                                                   today Dec 21    Dec 28
- ◐ T00001  Record                                 ━━━━━◆━
+ ◐ T00001  Record                                 ━━━━━◆
    ◐ T00003  Write it down                        █◆█
-   ○ T00005  Which ink?                              ░░
-   ○ T00004  Check what was written                    ██
- ○ T00006  Play                                          ━━━━━━━━━━
-   ○ T00007  Read it aloud                               ██████████
- ○ T00009  Tidy the desk, the shelf behind it, …                   ░░
+   ○ T00005  Which ink?                           ░░
+   ○ T00004  Check what was written                  ██
+ ○ T00006  Play                                     ━━━━━━━━━━
+   ○ T00007  Read it aloud                          ██████████
+ ○ T00009  Tidy the desk, the shelf behind it, …       ░░
+
 
 
 
@@ -29,17 +29,17 @@
 cddddddddddccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecccccccccccccccccccccccccccccccccccccccccc
 fggfffffffffggffffffggffffffffffggfffffffffggffffffffgghhhhhfffggffffffffffffggfffffffffffffffffffff
 iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiihhhhhhhiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-ccccccccccccccccccccddddddddddccccccccccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeecccccc
-ceeeeeeccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+cccccccccccccccccccccddddddddddccccccccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeec
 cccccccccccccceeeeeeeeeeeeeeeeeeeeeeecccccccccccjcccccckkkkkkkkkkkkkkkkkkkkccccccccccccccccccccccccc
 fffffffffffffffffffffffffffffffffffffffffffffffffflllllfllllllffffllllllffffffffffffffffffffffffffff
-mnnnnnnnnnnnnnnnnmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmooooooommmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
-fffpppppppppppppppppppppppffffffffffffffffffffffffqqqfffffffffffffffffffffffffffffffffffffffffffffff
-fffffffffffffffffffffffffffffffffffffffffffffffffffffggfffffffffffffffffffffffffffffffffffffffffffff
-fffffffffffffffffffffffffffffffffffffffffffffffffffffffqqfffffffffffffffffffffffffffffffffffffffffff
-fffffffffffffffffffffffffffffffffffffffffffffffffffffffffrrrrrrrrrrfffffffffffffffffffffffffffffffff
+mnnnnnnnnnnnnnnnnmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmooooopmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+fffqqqqqqqqqqqqqqqqqqqqqqqffffffffffffffffffffffffrrrfffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffggffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffggfffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffssssssssssffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffffffffffffffffffffffffffffggfffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
@@ -66,7 +66,8 @@ k Rgb(173, 15, 59) on Rgb(238, 240, 242) BOLD
 l Rgb(86, 94, 102) on Rgb(251, 251, 250) BOLD
 m Rgb(31, 35, 40) on Rgb(255, 226, 181) NONE
 n Rgb(34, 106, 22) on Rgb(255, 226, 181) NONE
-o Rgb(173, 15, 59) on Rgb(255, 226, 181) BOLD
-p Rgb(34, 106, 22) on Rgb(251, 251, 250) NONE
-q Rgb(173, 15, 59) on Rgb(251, 251, 250) BOLD
-r Rgb(31, 35, 40) on Rgb(251, 251, 250) BOLD
+o Rgb(31, 35, 40) on Rgb(255, 226, 181) BOLD
+p Rgb(0, 101, 124) on Rgb(255, 226, 181) NONE
+q Rgb(34, 106, 22) on Rgb(251, 251, 250) NONE
+r Rgb(173, 15, 59) on Rgb(251, 251, 250) BOLD
+s Rgb(31, 35, 40) on Rgb(251, 251, 250) BOLD

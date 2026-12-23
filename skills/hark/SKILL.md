@@ -251,7 +251,7 @@ stale_days: 14
 releases: "v*"                 # which tags are releases
 trailers: {fixes: done, closes: done, verified: done, starts: in-progress, refs: null, see: null}
 work: {hours_per_day: 8, days: [mon, tue, wed, thu, fri]}   # what 1d and 1w are
-gantt: {workers: 1}
+gantt: {workers: assigned}
 graph: {direction: TB, detail: false, theme: light}
 branches: {main: main, window_days: 90, pattern: "{me}/{id}-{slug}", trailer: true}
 label_groups:                  # an item has at most one label from each group

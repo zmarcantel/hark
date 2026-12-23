@@ -11,7 +11,7 @@
  You ow│  ,               Outline: fold or open every finished branch                    ▐  │
  ◐ T000│  space ← →       Outline: fold or open a branch; shift with space: all that's   ▐  │
        │                  under it                                                       ▐  │
- Mentio│  W               Gantt: how many people work at once, or all the work allows    ▐  │
+ Mentio│  W               Gantt: how many people there are, for the schedule             ▐  │
  none  │  + / -           Gantt: zoom in or out                                          ▐  │
        │  tab             the next list on the screen                                    ▐  │
  You wa│                                                                                 ▐  │

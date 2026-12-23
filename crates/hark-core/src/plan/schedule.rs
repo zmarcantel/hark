@@ -1,8 +1,11 @@
 //! Laying the plan out in time, for the Gantt and stack views.
 //!
 //! A schedule places the leaves, the items with no open children, one after another as
-//! their requirements allow. Time is in working hours from now, and a calendar date is found by counting
-//! the plan's working days from today.
+//! their requirements and people allow. Time is in working hours from now, and a calendar date is found by
+//! counting the plan's working days from today.
+//!
+//! Assigned work waits for whoever has it, the first of them to be free, and nobody does two things at
+//! once. Work that nobody has goes to whoever is free first. A decision is its owner's, unless it's assigned.
 //!
 //! Estimates are best effort. A leaf with an estimate takes what remains of it. A leaf without one
 //! takes a one-day placeholder, marked as such, so the chart shows that it is there without claiming to
@@ -10,14 +13,14 @@
 
 use std::{
     cmp::Reverse,
-    collections::{BTreeMap, BinaryHeap, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet},
 };
 
 use jiff::civil::Date;
 
 use crate::{
     config::Workers,
-    format::item::Status,
+    format::item::{Handle, Status},
     format::units::{Hours, WorkWeek},
     plan::{Item, Plan, Row},
 };
@@ -37,6 +40,7 @@ pub struct Bar {
 pub struct Schedule {
     pub today: Date,
     pub week: WorkWeek,
+    /// How many there are: a number, or all.
     pub workers: Workers,
     /// The leaves.
     pub bars: HashMap<Row, Bar>,
@@ -167,8 +171,95 @@ impl Ord for At {
 /// Work already in progress goes first, then the order the tree is shown in.
 type Priority = (bool, usize, Row);
 
+/// Someone with open work assigned to them.
+struct Person {
+    is_free: bool,
+    /// The hours of assigned work they have left to start, with what's shared counted by the share.
+    owed: f64,
+    /// What of theirs can start. Work that several have is in each one's, and stays there once one has begun it.
+    ready: BinaryHeap<Reverse<Priority>>,
+    /// What they did last.
+    last: Option<Row>,
+}
+
+/// Who there is to do the work, and what each could do now.
+struct Crew {
+    people: Vec<Person>,
+    /// What can start that nobody has.
+    unassigned: BinaryHeap<Reverse<Priority>>,
+    /// How many are free who have nothing assigned to them.
+    spare: usize,
+    /// How many more things can be done at once.
+    room: usize,
+}
+
+impl Crew {
+    /// Of some people, whoever is free and has the least left to do.
+    fn freest(&self, among: impl Iterator<Item = usize>) -> Option<usize> {
+        among
+            .filter_map(|who| Some((who, self.people.get(who)?)))
+            .filter(|(_, person)| person.is_free)
+            .min_by_key(|(who, person)| (At(person.owed), *who))
+            .map(|(who, _)| who)
+    }
+
+    /// The next thing to start, and which person does it, or None for one of the spare ones. Nothing, if
+    /// all that's ready waits for someone.
+    fn next(&mut self, has: &HashMap<Row, Vec<usize>>, begun: &HashMap<Row, Bar>) -> Option<(Row, Option<usize>)> {
+        if self.room == 0 {
+            return None;
+        }
+        let mut first: Option<Priority> = None;
+        for person in self.people.iter_mut().filter(|p| p.is_free) {
+            while person
+                .ready
+                .peek()
+                .is_some_and(|Reverse((_, _, row))| begun.contains_key(row))
+            {
+                person.ready.pop();
+            }
+            let theirs = person.ready.peek().map(|Reverse(p)| *p);
+            first = first.into_iter().chain(theirs).min();
+        }
+        let anyone = self.freest(0..self.people.len());
+        let unassigned = self.unassigned.peek().map(|Reverse(p)| *p);
+        if let Some(priority) = unassigned
+            && (self.spare > 0 || anyone.is_some())
+            && first.is_none_or(|f| priority < f)
+        {
+            self.unassigned.pop();
+            return Some((priority.2, if self.spare > 0 { None } else { anyone }));
+        }
+        let (_, _, row) = first?;
+        let who = self.freest(has.get(&row)?.iter().copied())?;
+        Some((row, Some(who)))
+    }
+
+    /// Have someone begin something. What they did before it, if they're one of the people.
+    fn begin(&mut self, row: Row, who: Option<usize>) -> Option<Row> {
+        self.room -= 1;
+        let Some(who) = who else {
+            self.spare -= 1;
+            return None;
+        };
+        let person = self.people.get_mut(who)?;
+        person.is_free = false;
+        person.last.replace(row)
+    }
+
+    fn end(&mut self, who: Option<usize>) {
+        self.room += 1;
+        match who {
+            None => self.spare += 1,
+            Some(who) => self.people.get_mut(who).into_iter().for_each(|p| p.is_free = true),
+        }
+    }
+}
+
 struct Builder<'p> {
     plan: &'p Plan,
+    /// Who has each leaf that someone has, by their place in the crew.
+    has: HashMap<Row, Vec<usize>>,
     needs: BTreeMap<Node, HashSet<Node>>,
     waiting: HashMap<Node, usize>,
     dependents: HashMap<Node, Vec<Node>>,
@@ -233,7 +324,8 @@ impl Builder<'_> {
             .copied()
             .fold(0.0, f64::max);
         match node {
-            Node::Leaf(row) if !self.unlimited && self.duration(row).0 > 0.0 => {
+            // With no limit, only what someone has can have to wait for them.
+            Node::Leaf(row) if self.duration(row).0 > 0.0 && (!self.unlimited || self.has.contains_key(&row)) => {
                 let started = self.plan.at(row).is_some_and(|i| i.status == Status::InProgress);
                 let priority = (!started, self.position.get(&row).copied().unwrap_or(usize::MAX), row);
                 self.later.push(Reverse((At(earliest), priority)));
@@ -243,30 +335,88 @@ impl Builder<'_> {
         }
     }
 
-    /// Whoever is free soonest takes the first of those that can start by then, and waits only if none
-    /// can.
-    fn share_out(&mut self, workers: usize) {
-        // More people than leaves have nothing to do.
-        let mut free: BinaryHeap<Reverse<At>> =
-            std::iter::repeat_n(Reverse(At(0.0)), workers.clamp(1, self.needs.len().max(1))).collect();
-        let mut ready: BinaryHeap<Reverse<Priority>> = BinaryHeap::new();
-        while let Some(Reverse(At(mut at))) = free.pop() {
-            match self.later.peek() {
-                None if ready.is_empty() => break,
-                Some(Reverse((At(next), _))) if ready.is_empty() => at = at.max(*next), // nothing can start yet
-                _ => {}
+    /// The people there are, with nothing begun.
+    fn crew(&self, people: usize, workers: Workers) -> Crew {
+        let mut owed = vec![0.0; people];
+        for (row, who) in &self.has {
+            for person in who {
+                if let Some(owed) = owed.get_mut(*person) {
+                    *owed += self.share(*row, who.len());
+                }
             }
-            while let Some(Reverse((At(when), priority))) = self.later.peek().copied()
-                && when <= at
+        }
+        // More people than leaves have nothing to do.
+        let room = match workers {
+            Workers::Limit(n) => n.clamp(1, self.needs.len().max(1)),
+            _ => self.needs.len().max(1),
+        };
+        let person = |owed| Person {
+            is_free: true,
+            owed,
+            ready: BinaryHeap::new(),
+            last: None,
+        };
+        Crew {
+            people: owed.into_iter().map(person).collect(),
+            unassigned: BinaryHeap::new(),
+            spare: room.saturating_sub(people),
+            room,
+        }
+    }
+
+    /// One person's part of the hours of what several have.
+    fn share(&self, row: Row, among: usize) -> f64 {
+        self.duration(row).0 / f64::from(u32::try_from(among).unwrap_or(u32::MAX))
+    }
+
+    /// From one time that someone is free or something can start to the next, begin all that can be, in
+    /// order.
+    fn share_out(&mut self, mut crew: Crew) {
+        let mut busy: BinaryHeap<Reverse<(At, Option<usize>)>> = BinaryHeap::new();
+        let mut now = At(0.0);
+        loop {
+            while let Some(Reverse((end, who))) = busy.peek().copied()
+                && end <= now
+            {
+                busy.pop();
+                crew.end(who);
+            }
+            while let Some(Reverse((when, priority))) = self.later.peek().copied()
+                && when <= now
             {
                 self.later.pop();
-                ready.push(Reverse(priority));
+                match self.has.get(&priority.2) {
+                    None => crew.unassigned.push(Reverse(priority)),
+                    Some(who) => {
+                        for who in who {
+                            let person = crew.people.get_mut(*who);
+                            person.into_iter().for_each(|p| p.ready.push(Reverse(priority)));
+                        }
+                    }
+                }
             }
-            let Some(Reverse((_, _, row))) = ready.pop() else {
+            while let Some((row, who)) = crew.next(&self.has, &self.bars) {
+                let had = self.has.get(&row).map_or(&[][..], Vec::as_slice);
+                let share = self.share(row, had.len().max(1));
+                for person in had {
+                    crew.people.get_mut(*person).into_iter().for_each(|p| p.owed -= share);
+                }
+                if let Some(before) = crew.begin(row, who) {
+                    // It follows that as much as if it required it, for the longest chain.
+                    self.dependents
+                        .entry(Node::Leaf(before))
+                        .or_default()
+                        .push(Node::Leaf(row));
+                }
+                busy.push(Reverse((At(now.0 + self.duration(row).0), who)));
+                self.place(Node::Leaf(row), now.0);
+            }
+            let ends = busy.peek().map(|Reverse((end, _))| *end);
+            let starts = self.later.peek().map(|Reverse((when, _))| *when);
+            let Some(next) = ends.into_iter().chain(starts).min() else {
                 break;
             };
-            free.push(Reverse(At(at + self.duration(row).0)));
-            self.place(Node::Leaf(row), at);
+            now = next;
         }
     }
 
@@ -291,12 +441,48 @@ impl Builder<'_> {
     }
 }
 
+/// Whose time an item takes, any one of them: who it's assigned to, or for a decision that's assigned to
+/// nobody, its owner. Owning a task is answering for it, not doing it.
+fn doers(item: &Item) -> &[Handle] {
+    match &item.owner {
+        Some(owner) if item.is_decision() && item.assignees.is_empty() => std::slice::from_ref(owner),
+        _ => &item.assignees,
+    }
+}
+
+/// Everyone who has open work, in order.
+fn assigned<'p>(leaves: &[&'p Item]) -> BTreeSet<&'p Handle> {
+    leaves.iter().flat_map(|i| doers(i)).collect()
+}
+
+/// How many people there are, as a number or all.
+fn counted(workers: Workers, assigned: usize) -> Workers {
+    match workers {
+        Workers::Assigned => Workers::Limit(assigned.max(1)),
+        said => said,
+    }
+}
+
+/// How many people the config says there are, as a number or all.
+pub fn workers(plan: &Plan) -> Workers {
+    match plan.config.workers() {
+        Workers::Assigned => counted(Workers::Assigned, assigned(&open_leaves(plan)).len()),
+        said => said,
+    }
+}
+
 /// Schedule the whole plan with some people, or as many as the work allows. A person works through one
 /// milestone before the next, not through the plan's global order, which would push a late-numbered item
 /// with no requirements to the very end. Looking at part of a plan moves no dates: the rest still has to
 /// be done by the same people.
 pub fn build(plan: &Plan, workers: Workers) -> Schedule {
     let leaves = open_leaves(plan);
+    let people: HashMap<&Handle, usize> = assigned(&leaves).into_iter().zip(0..).collect();
+    let workers = counted(workers, people.len());
+    let has = leaves.iter().filter(|i| !doers(i).is_empty()).map(|i| {
+        let who: BTreeSet<usize> = doers(i).iter().filter_map(|a| people.get(a).copied()).collect();
+        (i.row, who.into_iter().collect())
+    });
     let needs = dependencies(plan, &leaves);
     let rows = tree_rows(plan, None);
     let mut dependents: HashMap<Node, Vec<Node>> = HashMap::new();
@@ -307,6 +493,7 @@ pub fn build(plan: &Plan, workers: Workers) -> Schedule {
     }
     let mut builder = Builder {
         plan,
+        has: has.collect(),
         waiting: needs.iter().map(|(n, needed)| (*n, needed.len())).collect(),
         dependents,
         position: rows.iter().enumerate().map(|(n, (row, _))| (*row, n)).collect(),
@@ -329,11 +516,11 @@ pub fn build(plan: &Plan, workers: Workers) -> Schedule {
         }
     }
     // Leaves caught in a requirement cycle never become ready; `check` reports the cycle.
-    match workers {
-        Workers::Limit(n) => builder.share_out(n),
-        // With a fixed number of workers, any leaf can delay the finish by occupying a worker, so
-        // "critical" only means something when requirements alone decide.
-        Workers::All => builder.mark_critical(),
+    builder.share_out(builder.crew(people.len(), workers));
+    // With a fixed number of workers, any leaf can delay the finish by occupying a worker, so "critical" only
+    // means something when what each follows, and who has it, decide alone.
+    if workers == Workers::All {
+        builder.mark_critical();
     }
     let mut out = Schedule {
         today: plan.today,
@@ -364,8 +551,7 @@ pub fn build(plan: &Plan, workers: Workers) -> Schedule {
     out
 }
 
-/// What can't be done by its due date by as many people as the config says work at once, taking the plan in
-/// order: what "at risk" means wherever it's said.
+/// What can't be done by its due date by the people there are, taking the plan in order: what "at risk" means wherever it's said.
 pub fn at_risk(plan: &Plan) -> HashSet<Row> {
     build(plan, plan.config.workers()).at_risk
 }

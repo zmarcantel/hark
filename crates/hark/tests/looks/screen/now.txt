@@ -12,10 +12,10 @@
  Waiting on a decision (1)
  ○ T00005  Which ink?  holds up 2  decision  @ben
 
- Overdue or at risk (3)  for 1 worker
+ Overdue or at risk (1)  for 2 workers
  ◐ T00003  Write it down  1d4h/3d  overdue 2026-12-15  @ana  ink paper
- ○ T00004  Check what was written  blocked by T00003, T00005  1d/1d  @ana @ben  ink
- ◐ T00001  Record  2d4h/1w1d · 1 decision  due 2026-12-18  @ana
+
+
 
 
 
@@ -39,10 +39,10 @@ ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 fpppppppppppppppppppppppppffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 fffffffffffffffffffffffrrrrrrrrrrffssssssssffttttfffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-fppppppppppppppppppppppffggggggggggggfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+fppppppppppppppppppppppffgggggggggggggffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 fuuuuuuuuuuuuuuuuuuuuuuuffgggggggffvvvvvvvvvvvvvvvvvvffttttffgggggggggffffffffffffffffffffffffffffff
-fffffffffffffffffffffffffffffffffffwwwwwwwwwwwwwwwwwwwwwwwwwffgggggfftttttttttffgggfffffffffffffffff
-fuuuuuuuuuuuuuuuuffggggggggggggggggggggggffggggggggggggggffttttfffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
@@ -74,4 +74,3 @@ s Rgb(233, 139, 215) on Rgb(18, 20, 22) NONE
 t Rgb(180, 154, 255) on Rgb(18, 20, 22) NONE
 u Rgb(126, 203, 95) on Rgb(18, 20, 22) NONE
 v Rgb(255, 128, 150) on Rgb(18, 20, 22) BOLD
-w Rgb(255, 128, 150) on Rgb(18, 20, 22) NONE

@@ -195,7 +195,7 @@ impl View for Gantt {
         let Some(schedule) = &self.schedule else {
             return;
         };
-        let workers = state.workers();
+        let workers = schedule.workers;
         let finish = if schedule.bars.is_empty() {
             schedule.today
         } else {
@@ -229,7 +229,7 @@ impl View for Gantt {
             .with(Style::DUE, "◆")
             .and(" due  ")
             .with(Style::WRONG, "red: over or at risk");
-        if state.workers() == Workers::All {
+        if workers == Workers::All {
             legend = legend.with(Style::CHAIN, "  purple: longest chain");
         }
         let body = canvas.band(area, [said, legend], (area.height / 2).max(1));

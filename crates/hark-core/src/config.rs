@@ -142,7 +142,7 @@ settings! {
     BranchesWindowDays: "branches.window_days", Both, "branches with no commit in this many days are taken as abandoned, and not read";
     BranchesTrailer: "branches.trailer", Both, "offer trailers for the current branch's items in the commit message editor";
     BranchesPattern: "branches.pattern", Both, concat!("the name `", crate::name!(), " branch` gives a branch: {me} is your handle, {id} the item's id, {slug} its file's slug");
-    GanttWorkers: "gantt.workers", Both, "people working in parallel, for the Gantt chart and what's at risk: a number, or all";
+    GanttWorkers: "gantt.workers", Both, "how many people there are, for the Gantt chart and what's at risk: a number, assigned for as many as have open work, or all for as many as the work allows";
     GraphDirection: "graph.direction", Both, "TB, top to bottom, or LR, left to right";
     GraphDetail: "graph.detail", Both, "draw every arrow between items, not boxes";
     GraphTheme: "graph.theme", Both, "light, or dark: which set of colours to draw with";
@@ -212,7 +212,7 @@ impl Setting {
             Setting::BranchesPattern => word("{me}/{id}-{slug}"),
             Setting::WorkHoursPerDay => Value::Int(8),
             Setting::WorkDays => Value::List(["mon", "tue", "wed", "thu", "fri"].map(word).to_vec()),
-            Setting::GanttWorkers => Value::Int(1),
+            Setting::GanttWorkers => word("assigned"),
             Setting::GraphDirection => word("TB"),
             Setting::GraphDetail | Setting::TuiHideDone => Value::Bool(false),
             Setting::TuiFoldDone => Value::Bool(true),
@@ -288,8 +288,8 @@ impl Setting {
                 "must list the days that are worked, like [mon, tue, wed, thu]",
             ),
             Setting::GanttWorkers => said(
-                count || value.as_str() == Some("all"),
-                "must be a whole number above 0, or all",
+                count || matches!(value.as_str(), Some("all" | "assigned")),
+                "must be a whole number above 0, assigned, or all",
             ),
             Setting::Releases | Setting::BranchesMain | Setting::Me => said(
                 value.as_str().is_some_and(|t| !t.trim().is_empty()),
@@ -561,10 +561,12 @@ impl fmt::Display for Source {
     }
 }
 
-/// How many work at once, for the schedule.
+/// How many people there are, for the schedule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Workers {
     Limit(usize),
+    /// As many as have open work, or one.
+    Assigned,
     All,
 }
 
@@ -572,6 +574,7 @@ impl fmt::Display for Workers {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Workers::Limit(n) => f.write_str(&text::count(*n, "worker")),
+            Workers::Assigned => f.write_str("as many workers as have open work"),
             Workers::All => f.write_str("as many workers as the work allows"),
         }
     }
@@ -763,7 +766,8 @@ impl Config {
     pub fn workers(&self) -> Workers {
         match self.value(Setting::GanttWorkers) {
             Value::Int(n) => Workers::Limit(usize::try_from(*n).unwrap_or(usize::MAX)),
-            _ => Workers::All,
+            said if said.as_str() == Some("all") => Workers::All,
+            _ => Workers::Assigned,
         }
     }
 

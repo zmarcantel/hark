@@ -135,7 +135,7 @@ pub const EVERY_KEY: &[(&str, &[(Pressed, &str)])] = &[
             ),
             (
                 Pressed::For(&[Action::Look(Look::Workers)]),
-                "Gantt: how many people work at once, or all the work allows",
+                "Gantt: how many people there are, for the schedule",
             ),
             (
                 Pressed::For(&[Action::Look(Look::ZoomIn), Action::Look(Look::ZoomOut)]),
