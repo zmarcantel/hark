@@ -120,6 +120,8 @@ pub enum Problem {
     Stray(char),
     #[error("no field or group of labels '{0}'; fields are {known}", known = text::join(Field::ALL.iter().map(|f| f.word()), ", "))]
     NoField(String),
+    #[error("a field is followed by a colon: {right}; to look for the words themselves, quote them: \"{typed}\"")]
+    NoColon { typed: String, right: String },
     #[error("unexpected '{0}'")]
     Unexpected(&'static str),
     #[error("the query ends too soon")]
@@ -200,6 +202,16 @@ fn word(rest: &str) -> (&str, &str) {
     (text::slice_to(rest, end), text::slice_from(rest, end))
 }
 
+/// How `impact<M` is meant to be written, if it's a field with its colon left out: `impact:<M`. As words to look for
+/// it would find nothing, which would be taken for the answer.
+fn without_colon(found: &str) -> Option<String> {
+    let (name, rest) = found.split_at_checked(found.find(['<', '>', '='])?)?;
+    let field = Field::parse(&name.to_ascii_lowercase())?;
+    let compares = matches!(field, Field::Due | Field::Impact | Field::Estimate);
+    let value = if compares { rest } else { rest.strip_prefix('=')? };
+    Some(format!("{}:{value}", field.word()))
+}
+
 fn tokenize(query: &str) -> Result<Vec<(usize, Token)>> {
     let mut out = Vec::new();
     let mut rest = query.trim_start();
@@ -236,6 +248,10 @@ fn tokenize(query: &str) -> Result<Vec<(usize, Token)>> {
                         "and" => (Token::And, after),
                         "or" => (Token::Or, after),
                         "not" => (Token::Not, after),
+                        _ if let Some(right) = without_colon(found) => {
+                            let typed = found.to_owned();
+                            return at(Problem::NoColon { typed, right }, start);
+                        }
                         _ => (Token::Term(None, found.to_owned()), after),
                     },
                 }
@@ -924,6 +940,18 @@ mod tests {
         assert!("x lable:a".parse::<Query>().is_ok());
         assert_eq!(problem("label:").0, "label: needs a value");
         assert_eq!(problem("a title:(eu)").1, Some(8));
+        for (typed, right) in [
+            ("impact<M", "impact:<M"),
+            ("Estimate<=1d", "estimate:<=1d"),
+            ("due=2027-01-01", "due:=2027-01-01"),
+            ("label=io", "label:io"),
+        ] {
+            let (said, position) = problem(&format!("is:open {typed}"));
+            assert!(said.contains(right) && position == Some(8), "{typed}: {said}");
+        }
+        for words in ["\"impact<M\"", "x<y", "=>", "label<io", "impact"] {
+            assert!(words.parse::<Query>().is_ok(), "{words}");
+        }
         assert!(problem("is:redy").0.starts_with("is: must be one of ready,"));
         assert!(problem("due:<soon").0.ends_with("; or none, or any"));
         assert!(problem(&"(".repeat(100_000)).0.contains("too deep"));

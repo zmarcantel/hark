@@ -246,6 +246,7 @@ It's safe to look at a plan you cloned: nothing in a repository gets hark to run
 - **[Settings](docs/guide/settings.md)**: every one there is, with examples, such as the tab the terminal UI opens on,
   the hours in a working day, and labels that an item has only one of. `hark config` shows what yours are now.
 - **[Keys](docs/guide/keys.md)**: every key in the terminal UI, and how to change them.
+- **[Searching](docs/guide/search.md)**: how to write a search, for `/` and `--where`.
 - **[The body editor](docs/guide/editor.md)**: the one built in, which has a mode with vim's keys, or your own.
 - **[Git](docs/guide/git.md)**: the hooks, trailers in commit messages, merging, and CI.
 

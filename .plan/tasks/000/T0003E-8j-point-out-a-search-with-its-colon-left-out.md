@@ -2,12 +2,13 @@
 id: T0003E
 title: Point out a search with its colon left out
 kind: task
-status: in-progress
+status: done
 parent: T00028
 labels: [bug, core]
 assignees: [zach]
 impact: M
 started: 2026-12-23
+finished: 2026-12-23
 ---
 
 # T0003E: Point out a search with its colon left out
