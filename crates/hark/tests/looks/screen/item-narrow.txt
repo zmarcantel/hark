@@ -21,7 +21,7 @@
 
  Unblocks
  none
- ? Keys  esc Back  [ Needs        ^p commands
+ ? Keys  esc Back  tab Next list  [ Needs
 
 ......aaaaaaaaaabbbbbbbbbbbbbaaaaaaaaaaaaaaaaa
 cccccccccccccccccccccccccccccccccccddddddddddc
@@ -46,7 +46,7 @@ hhhkkkkkkhhhhhhhhhhhhhhpppppppphhqqqqhhhhhhhhh
 hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
 hmmmmmmmmhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
 hrrrrhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
-a.aaaaaaa...aaaaaaa.aaaaaaaaaaaaaa..aaaaaaaaaa
+a.aaaaaaa...aaaaaaa...aaaaaaaaaaaa.aaaaaaaaaaa
 . Rgb(255, 166, 43) on Rgb(36, 47, 56) BOLD
 a Rgb(224, 224, 224) on Rgb(36, 47, 56) NONE
 b Rgb(224, 224, 224) on Rgb(36, 47, 56) BOLD

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use ratatui::layout::Rect;
 
-use super::View;
+use super::{View, holds_up, outline::nothing};
 use crate::{
     canvas::{Canvas, Hit},
     item::ItemScreen,
@@ -17,7 +17,7 @@ use hark_core::{
     format::parse::section_of,
     plan::{Item, Row},
     show::render::{self, Badge, Beside},
-    show::style::{Line, Style},
+    show::style::Line,
 };
 
 #[derive(Default)]
@@ -71,11 +71,7 @@ impl View for Decisions {
             } else {
                 0
             };
-            let marks = if waiting > 0 {
-                vec![Line::styled(Style::WARNING, format!("holds up {waiting}"))]
-            } else {
-                Vec::new()
-            };
+            let marks = holds_up(waiting).into_iter().collect();
             // What was decided is in its body, which is read only for the rows that show.
             let body = plan.body(decision);
             let outcome = section_of(&body, "Outcome")
@@ -94,7 +90,12 @@ impl View for Decisions {
             )
         });
         if self.list.is_empty() {
-            canvas.line(area.x, area.y + 1, area.width, Line::dim("No decisions."));
+            let why = if state.plan().is_empty() || !state.query.is_empty() {
+                nothing(state)
+            } else {
+                "No decisions to show.".to_owned()
+            };
+            canvas.nothing(area, &why);
         }
     }
 

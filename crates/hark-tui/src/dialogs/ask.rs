@@ -7,6 +7,7 @@ pub struct Ask {
     prompt: String,
     hint: String,
     typed: Typed,
+    enter: &'static str,
     accept: Accept<String>,
     /// Said if it's left without an answer.
     left: Option<&'static str>,
@@ -26,11 +27,17 @@ impl Ask {
             prompt: prompt.into(),
             hint: hint.into(),
             typed: Typed::line(value),
+            enter: "saves",
             accept: Box::new(accept),
             left: None,
             lost: None,
             leaving: Leaving::default(),
         }
+    }
+
+    /// What enter does, if it's not to save.
+    pub fn enter(self, enter: &'static str) -> Ask {
+        Ask { enter, ..self }
     }
 
     pub fn or_say(self, left: &'static str) -> Ask {
@@ -75,9 +82,9 @@ impl Layer for Ask {
         let hint = lines_of(&self.hint);
         let wide = WIDE.min(canvas.area().width.saturating_sub(2)).saturating_sub(6);
         let prompt = lines_of(&self.prompt);
-        let area = canvas.dialog(WIDE, high(&prompt, wide) + high(&hint, wide) + 3, "");
+        let area = canvas.dialog(WIDE, high(&prompt, wide) + high(&hint, wide) + 5, "");
         let theme = canvas.theme;
-        let used = said(canvas, area, prompt, theme.bold()) + 1;
+        let used = canvas.question(area, &self.prompt);
         let typed = Rect {
             y: (area.y + used).min(area.bottom().saturating_sub(1)),
             height: 1,
@@ -86,10 +93,11 @@ impl Layer for Ask {
         self.typed.draw_line(canvas, typed, 0, true, "");
         let rest = Rect {
             y: typed.y + 2,
-            height: area.bottom().saturating_sub(typed.y + 2),
+            height: area.bottom().saturating_sub(typed.y + 4),
             ..area
         };
         said(canvas, rest, hint, theme.faint());
+        canvas.keys(area, &format!("enter {} · escape cancels", self.enter));
     }
 
     fn key(&mut self, state: &mut State, key: Key) -> Step {

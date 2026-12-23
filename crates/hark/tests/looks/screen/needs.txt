@@ -23,7 +23,7 @@
 
 
 
- esc Back  enter Open  s Status  n New  e Edit  E $EDITOR  : Go to  u Undo              ^p commands
+ esc Back  enter Open  s Status  n New  e/E Edit  : Go to  u Undo                       ^p commands
 
 ......aaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
@@ -50,7 +50,7 @@ cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
-a...aaaaaaa.....aaaaaaa.aaaaaaaaa.aaaaaa.aaaaaaa.aaaaaaaaaa.aaaaaaaa.aaaaaaaaaaaaaaaaaaa..aaaaaaaaaa
+a...aaaaaaa.....aaaaaaa.aaaaaaaaa.aaaaaa...aaaaaaa.aaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaa..aaaaaaaaaa
 . Rgb(255, 166, 43) on Rgb(36, 47, 56) BOLD
 a Rgb(224, 224, 224) on Rgb(36, 47, 56) NONE
 b Rgb(224, 224, 224) on Rgb(36, 47, 56) BOLD

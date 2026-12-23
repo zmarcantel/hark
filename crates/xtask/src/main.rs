@@ -252,7 +252,7 @@ fn call_out(s: &mut Screen, keys: &str) {
     let x = s.buffer.area.width.saturating_sub(wide + 4);
     for (y, line) in (18..).zip(&lines) {
         let bold = if y == 22 { DARK.chosen() } else { DARK.heading(false) };
-        let style = DARK.button(false, false).patch(bold);
+        let style = DARK.choice(true, false, false).patch(bold);
         s.buffer
             .set_string(x, y, format!("{line:<0$}", usize::from(wide)), style);
     }

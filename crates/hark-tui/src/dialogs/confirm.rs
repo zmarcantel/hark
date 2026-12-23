@@ -72,30 +72,44 @@ impl Leaving {
 
 impl Layer for Confirm {
     fn draw(&mut self, _: &State, canvas: &mut Canvas<'_>) {
-        let (question, detail) = (lines_of(&self.question), lines_of(&self.detail));
+        let detail = lines_of(&self.detail);
         let wide = WIDE.min(canvas.area().width.saturating_sub(2)).saturating_sub(6);
-        let area = canvas.dialog(WIDE, high(&question, wide) + high(&detail, wide) + 3, "");
+        let area = canvas.dialog(
+            WIDE,
+            high(&lines_of(&self.question), wide) + high(&detail, wide) + 3,
+            "",
+        );
         let theme = canvas.theme;
-        let used = said(canvas, area, question, theme.bold());
+        let used = canvas.question(area, &self.question);
         let rest = Rect {
-            y: area.y + used + 1,
-            height: area.height.saturating_sub(used + 3),
+            y: area.y + used,
+            height: area.height.saturating_sub(used + 2),
             ..area
         };
         said(canvas, rest, detail, theme.faint());
         let y = area.bottom().saturating_sub(1);
-        let buttons = [
+        let answers = [
             ("Yes", Key(Modifiers::NONE, Code::Char('y')), true),
             ("No", Key(Modifiers::NONE, Code::Char('n')), false),
         ]
-        .map(|(word, key, yes)| (word, yes == self.yes, yes && self.danger, Hit::Key(key)));
-        let x = canvas.buttons(Rect { y, height: 1, ..area }, buttons);
+        .map(|(word, key, yes)| Choice {
+            word: word.to_owned(),
+            chosen: yes == self.yes,
+            danger: yes && self.danger,
+            hit: Hit::Key(key),
+        });
+        let x = canvas.choices(Rect { y, height: 1, ..area }, true, answers);
         let keys = if self.left.is_some() {
             "y or n · escape cancels"
         } else {
-            "y or n"
+            "y or n · escape says no"
         };
-        canvas.text(x, y, area.right().saturating_sub(x), keys, theme.faint());
+        let rest = Rect {
+            x: x + 1,
+            width: area.right().saturating_sub(x + 1),
+            ..area
+        };
+        canvas.keys(rest, keys);
     }
 
     fn key(&mut self, state: &mut State, key: Key) -> Step {

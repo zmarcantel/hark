@@ -231,18 +231,21 @@ impl BodyEditor {
             (Keep::Theirs, "Take what's on disk, and lose mine"),
         ];
         let options = options.into_iter().map(|(k, said)| (k, said.to_owned())).collect();
-        state.open(Pick::new(
-            "The file changed on disk, in the same places as your text",
-            options,
-            None,
-            move |_, keep| {
-                *answer.borrow_mut() = Some(Merge {
-                    keep,
-                    both: both.clone(),
-                    theirs: theirs.clone(),
-                });
-            },
-        ));
+        state.open(
+            Pick::new(
+                "The file changed on disk, in the same places as your text",
+                options,
+                None,
+                move |_, keep| {
+                    *answer.borrow_mut() = Some(Merge {
+                        keep,
+                        both: both.clone(),
+                        theirs: theirs.clone(),
+                    });
+                },
+            )
+            .enter("goes on"),
+        );
     }
 
     fn show(&mut self, text: &str) {

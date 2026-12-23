@@ -238,7 +238,13 @@ impl View for Gantt {
         }
         let body = canvas.band(area, [said, legend], area.height);
         if self.list.is_empty() {
-            canvas.line(body.x + 1, body.y + 1, wide, Line::dim(nothing(state)));
+            let rows = Rect {
+                x: body.x + 1,
+                y: body.y + 1,
+                width: wide,
+                height: body.height.saturating_sub(1),
+            };
+            canvas.nothing(rows, &nothing(state));
             return;
         }
         let chart = Chart {

@@ -27,7 +27,7 @@
                                                            │
                                                            │
                                                            │
- ? Keys  esc Back  [ Needs  ] Unblocks  s Status  n New  e Edit  E $EDITOR  : Go to     ^p commands
+ ? Keys  esc Back  tab Next list  [ Needs  ] Unblocks  s Status  n New  e/E Edit  : Go to  u Undo
 
 ......aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 cdddddddddddddddddddddddcceeeeeeecceeeeeeeeecccccccccccccccccccccccccccccccccccccccccccccccccccccccc
@@ -58,7 +58,7 @@ iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijiiiiiiiiiiiiiiiiiiii
 iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
 iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
 iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-a.aaaaaaa...aaaaaaa.aaaaaaaa.aaaaaaaaaaa.aaaaaaaaa.aaaaaa.aaaaaaa.aaaaaaaaaa.aaaaaaaaaaa..aaaaaaaaaa
+a.aaaaaaa...aaaaaaa...aaaaaaaaaaaa.aaaaaaaa.aaaaaaaaaaa.aaaaaaaaa.aaaaaa...aaaaaaa.aaaaaaaa.aaaaaaaa
 . Rgb(255, 166, 43) on Rgb(36, 47, 56) BOLD
 a Rgb(224, 224, 224) on Rgb(36, 47, 56) NONE
 b Rgb(224, 224, 224) on Rgb(36, 47, 56) BOLD

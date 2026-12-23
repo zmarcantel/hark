@@ -139,23 +139,29 @@ impl View for Coverage {
 
     fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>, area: Rect) {
         if self.sections.is_empty() {
-            let said = if let Some(turning) = state.spinner(Work::ArchivedLinks) {
-                format!("{turning} reading the archive's links")
-            } else if state.query.is_empty() {
+            let inside = Rect {
+                x: area.x + 1,
+                width: area.width.saturating_sub(2),
+                ..area
+            };
+            if let Some(turning) = state.spinner(Work::ArchivedLinks) {
+                canvas.line(
+                    inside.x,
+                    inside.y,
+                    inside.width,
+                    Line::busy(turning, "reading the archive's links"),
+                );
+                return;
+            }
+            let said = if state.query.is_empty() {
                 "No item links to a design document yet. Once one does, this shows every section of it, and which items build \
                  it. Link to one from an item's ## Links, by its path from the item's file:"
                     .to_owned()
             } else {
                 "Nothing matching the search links to a design document.".to_owned()
             };
-            let inside = Rect {
-                x: area.x + 2,
-                y: area.y + 1,
-                width: area.width.saturating_sub(4),
-                height: area.height.saturating_sub(1),
-            };
-            let used = canvas.paragraph(inside, Line::dim(said), Default::default());
-            if state.query.is_empty() && !state.jobs.busy(Work::ArchivedLinks) {
+            let used = canvas.nothing(inside, &said);
+            if state.query.is_empty() {
                 let example = "- Design: [Storage](../../../docs/design.md#storage)";
                 canvas.line(
                     inside.x + 2,
@@ -189,7 +195,7 @@ impl View for Coverage {
             x: right.x + 1,
             ..right
         };
-        canvas.heading(over, "Linked from", false);
+        canvas.heading(over, "Linked from", self.on_linking);
         let list = Rect {
             x: right.x + 1,
             y: right.y + 1,
@@ -199,15 +205,7 @@ impl View for Coverage {
         self.linking
             .draw(canvas, list, LINKING, self.on_linking, |_, id, width| {
                 match plan.get(id) {
-                    Some(item) => render::fitted(
-                        plan,
-                        item,
-                        width,
-                        Beside {
-                            plain: true,
-                            ..Beside::default()
-                        },
-                    ),
+                    Some(item) => render::fitted(plan, item, width, Beside::default()),
                     None => Line::dim(format!(
                         "{id}  archived: {}",
                         plan.archived()
@@ -217,6 +215,13 @@ impl View for Coverage {
                     )),
                 }
             });
+        if self.linking.is_empty() {
+            canvas.nothing(list, "none");
+        }
+    }
+
+    fn has_lists(&self) -> bool {
+        true
     }
 
     fn key(&mut self, state: &mut State, key: Key) -> bool {

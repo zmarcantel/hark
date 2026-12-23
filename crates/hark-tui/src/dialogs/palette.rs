@@ -58,18 +58,20 @@ impl Layer for Palette {
     }
 
     fn draw(&mut self, _: &State, canvas: &mut Canvas<'_>) {
-        let rows = cells(2 * self.all.len()).min(canvas.area().height.saturating_sub(8));
-        let area = canvas.dialog(WIDE + 10, rows + 2, "Commands");
+        let rows = cells(2 * self.all.len()).min(canvas.area().height.saturating_sub(10));
+        let area = canvas.dialog(WIDE + 10, rows + 4, "Commands");
         self.typed
             .draw_line(canvas, Rect { height: 1, ..area }, 0, true, "Search for commands…");
         let body = Rect {
             y: area.y + 2,
-            height: area.height.saturating_sub(2),
+            height: area.height.saturating_sub(4),
             ..area
         };
         let theme = canvas.theme;
         let fit = usize::from(body.height / 2).max(1);
         let from = scrolled(0, self.list.cursor(), fit, self.list.len());
+        let more = self.list.len() > fit;
+        let wide = body.width.saturating_sub(if more { 2 } else { 0 });
         for ((row, n), y) in self
             .list
             .keys()
@@ -81,7 +83,12 @@ impl Layer for Palette {
             let Some(command) = self.all.get(*n) else {
                 continue;
             };
-            let here = Rect { y, height: 2, ..body };
+            let here = Rect {
+                y,
+                width: wide,
+                height: 2,
+                ..body
+            };
             if row == self.list.cursor() {
                 canvas.fill(here, Behind::Cursor);
             }
@@ -107,6 +114,12 @@ impl Layer for Palette {
                 },
             );
         }
+        let bar = Rect {
+            height: cells(2 * fit),
+            ..body
+        };
+        canvas.scroll_bar(bar, 2 * from, 2 * self.list.len());
+        canvas.keys(area, "↑↓ choose · enter runs it · escape closes");
         if self.list.is_empty() {
             let rows = Rect { x: body.x + 1, ..body };
             canvas.nothing(rows, "No command matches.");

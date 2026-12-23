@@ -559,7 +559,7 @@ pub(super) fn holds_up(n: usize) -> Line {
     if n == 0 {
         Line::default()
     } else {
-        Line::plain("  ").with(Style::DIM, format!("holds up {}", text::count(n, "item")))
+        Line::plain("  ").with(Style::WARNING, format!("holds up {}", text::count(n, "item")))
     }
 }
 

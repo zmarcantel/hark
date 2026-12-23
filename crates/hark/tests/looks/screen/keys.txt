@@ -30,8 +30,8 @@
        │  i               impact, from XS to XL                                          ▐  │
        │  p               estimate: 3d, 3d/1d, or /4h                                    ▐  │
        │                                                                                    │
-       │  ? or escape to close                                                              │
- ? Keys╰────────────────────────────────────────────────────────────────────────────────────╯mmands
+       │  ? or escape closes                                                                │
+ ? Keys╰────────────────────────────────────────────────────────────────────────────────────╯o
 
 ......abbccccccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaa
 deeeeeebffgggggffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbddddddd
@@ -65,7 +65,7 @@ iiiiiiibffcccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbiiiiiii
-iiiiiiibffhhhhhhhhhhhhhhhhhhhhffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbiiiiiii
+iiiiiiibffhhhhhhhhhhhhhhhhhhffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbiiiiiii
 a.aaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaa
 . Rgb(112, 78, 30) on Rgb(25, 30, 35) BOLD
 a Rgb(100, 101, 102) on Rgb(25, 30, 35) NONE

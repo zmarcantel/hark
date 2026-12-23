@@ -9,6 +9,16 @@ use super::{
 };
 use hark_core::show::style::Line;
 
+/// One of some choices that are side by side.
+pub struct Choice {
+    pub word: String,
+    pub chosen: bool,
+    /// It loses something.
+    pub danger: bool,
+    /// What a click on it does.
+    pub hit: Hit,
+}
+
 impl Canvas<'_> {
     /// The raised band over a screen, about the thing as a whole, in at most this many lines. Gives back the
     /// room under it.
@@ -37,44 +47,44 @@ impl Canvas<'_> {
         self.text(x, y, width, name, self.theme.label(focused));
     }
 
-    /// A field's choices, side by side: what each says, whether it's chosen, and what a click on it does.
-    /// Gives back where they end.
-    pub fn choices(
-        &mut self,
-        place: Rect,
-        focused: bool,
-        choices: impl IntoIterator<Item = (String, bool, Hit)>,
-    ) -> u16 {
-        let mut x = place.x + 1;
-        for (word, chosen, hit) in choices {
-            let style = self.theme.choice(chosen, focused);
-            x += self.pressed(x, place, &word, style, hit) + 1;
-        }
-        x
-    }
-
-    /// A dialog's buttons, side by side: what each says, whether enter presses it, whether it's dangerous, and
-    /// what a click on it does. Gives back where they end.
-    pub fn buttons(&mut self, place: Rect, buttons: impl IntoIterator<Item = (&'static str, bool, bool, Hit)>) -> u16 {
+    /// Some choices side by side, in a form's field or as a question's answers. Gives back where they end.
+    pub fn choices(&mut self, place: Rect, focused: bool, choices: impl IntoIterator<Item = Choice>) -> u16 {
         let mut x = place.x;
-        for (word, chosen, danger, hit) in buttons {
-            let style = self.theme.button(chosen, danger);
-            x += self.pressed(x, place, word, style, hit) + 2;
+        for Choice {
+            word,
+            chosen,
+            danger,
+            hit,
+        } in choices
+        {
+            let style = self.theme.choice(chosen, focused, danger);
+            let room = place.right().saturating_sub(x);
+            let width = self.text(x, place.y, room, &format!(" {word} "), style);
+            let spot = Rect {
+                x,
+                y: place.y,
+                width,
+                height: 1,
+            };
+            self.hit(spot, hit);
+            x += width + 1;
         }
         x
     }
 
-    fn pressed(&mut self, x: u16, place: Rect, word: &str, style: super::theme::Drawn, hit: Hit) -> u16 {
-        let room = place.right().saturating_sub(x);
-        let width = self.text(x, place.y, room, &format!(" {word} "), style);
-        let spot = Rect {
-            x,
-            y: place.y,
-            width,
-            height: 1,
-        };
-        self.hit(spot, hit);
-        width
+    /// What a dialog asks, at the top of it. Gives back how many lines it took, with a blank one after it.
+    pub fn question(&mut self, dialog: Rect, said: &str) -> u16 {
+        let mut used = 0;
+        for line in said.lines() {
+            let rest = Rect {
+                y: dialog.y + used,
+                height: dialog.height.saturating_sub(used),
+                ..dialog
+            };
+            let took = self.paragraph(rest, Line::plain(line), self.theme.bold());
+            used += took.max(u16::from(rest.height > 0));
+        }
+        used + 1
     }
 
     /// Which keys do what, on the last line of a dialog.
@@ -83,8 +93,8 @@ impl Canvas<'_> {
         self.text(dialog.x, y, dialog.width, said, self.theme.faint());
     }
 
-    /// A list with nothing in it says so, where its first row would be.
-    pub fn nothing(&mut self, area: Rect, said: &str) {
-        self.paragraph(area, Line::dim(said), self.theme.text());
+    /// A list with nothing in it says so, where its first row would be. Gives back how many lines it took.
+    pub fn nothing(&mut self, area: Rect, said: &str) -> u16 {
+        self.paragraph(area, Line::dim(said), self.theme.text())
     }
 }

@@ -26,7 +26,7 @@ use super::{
 use hark_core::{
     format::item::ItemId,
     plan::{Item, Plan},
-    show::style::Line,
+    show::style::{Line, Style},
 };
 
 pub trait View {
@@ -46,6 +46,16 @@ pub trait View {
     fn arrived(&mut self, _core: &mut State, _found: &Found) {}
 
     fn current(&self, state: &State) -> Option<ItemId>;
+
+    /// Whether tab goes from one list to another.
+    fn has_lists(&self) -> bool {
+        false
+    }
+}
+
+/// How many wait for a decision, if any do.
+fn holds_up(waiting: usize) -> Option<Line> {
+    (waiting > 0).then(|| Line::styled(Style::WARNING, format!("holds up {waiting}")))
 }
 
 /// Where an item sits, for the side of its row.

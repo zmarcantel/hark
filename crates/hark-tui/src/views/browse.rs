@@ -11,7 +11,6 @@ use crate::{
     keys::Key,
     list::List,
     state::{State, Wheel},
-    theme::Behind,
 };
 use hark_core::{
     format::item::{ItemId, Kind, Status},
@@ -19,7 +18,6 @@ use hark_core::{
     plan::query::Query,
     show::render::{self, Beside},
     show::style::{Line, Style},
-    text,
 };
 
 const FACETS: usize = 0;
@@ -140,7 +138,6 @@ impl View for Browse {
     }
 
     fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>, area: Rect) {
-        let theme = canvas.theme;
         let (left, at, right) = split(area, 34.min(area.width / 3));
         canvas.divider(at, area);
         self.divider = at;
@@ -158,32 +155,20 @@ impl View for Browse {
                         .with(Style::DIM, format!(" {count}"))
                 }
             });
-        let head = Rect { height: 1, ..right };
-        canvas.fill(head, Behind::Raised);
-        let said = Line::plain("").with(Style::BOLD, many.to_string()).and(if many == 1 {
-            " item matches "
+        let said =
+            Line::styled(Style::BOLD, many.to_string()).and(if many == 1 { " item matches " } else { " items match " });
+        let said = if state.query.is_empty() {
+            let key = state.key_for(Look::Search);
+            said.with(Style::DIM, format!("everything ({key} searches)"))
         } else {
-            " items match "
-        });
-        let used = canvas.line(head.x + 1, head.y, head.width.saturating_sub(1), said);
-        let (x, room) = (head.x + 1 + used, head.width.saturating_sub(used + 2));
-        let used = if state.query.is_empty() {
-            canvas.text(
-                x,
-                head.y,
-                room,
-                &format!("everything ({} searches)", state.key_for(Look::Search)),
-                theme.faint(),
-            )
-        } else {
-            canvas.text(x, head.y, room, &text::fit(&state.query, room.into()), theme.chosen())
+            said.with(Style::CHOSEN, &state.query)
         };
-        canvas.line(x + used, head.y, room.saturating_sub(used), self.archived.clone());
+        let room = usize::from(right.width.saturating_sub(2));
+        let under = canvas.band(right, [said.join(self.archived.clone()).fit(room)], 1);
         let body = Rect {
-            x: right.x + 1,
-            y: right.y + 1,
-            width: right.width.saturating_sub(1),
-            height: right.height.saturating_sub(1),
+            x: under.x + 1,
+            width: under.width.saturating_sub(1),
+            ..under
         };
         let plan = &state.plan();
         self.results
@@ -205,6 +190,10 @@ impl View for Browse {
         if self.results.is_empty() {
             canvas.nothing(body, &nothing(state));
         }
+    }
+
+    fn has_lists(&self) -> bool {
+        true
     }
 
     fn key(&mut self, state: &mut State, key: Key) -> bool {

@@ -6,7 +6,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use super::{
     canvas::{Canvas, Hit},
-    frame::{Tell, frame},
+    frame::{NEXT_LIST, Tell, frame},
     item::ItemScreen,
     jobs::{Found, Work},
     keys::Key,
@@ -169,7 +169,7 @@ impl Layer for CommitScreen {
             Tell::Do(Action::Global(Global::Keys)),
             Tell::Key(Key::ESCAPE, "Back"),
             Tell::Key(Key::ENTER, "Open"),
-            Tell::Key(Key::TAB, "Next list"),
+            NEXT_LIST,
         ];
         let short = self
             .shown
@@ -186,6 +186,10 @@ impl Layer for CommitScreen {
         let body = canvas.band(area, about.into_iter().flatten(), area.height / 2);
         let (words, side) = text_and_side(canvas, body);
         self.page.draw(canvas, words, &state.commits);
+        if let Some(turning) = state.spinner(Work::Commit).filter(|_| self.shown.is_none()) {
+            let reading = || Some(vec![Line::busy(turning, "reading the commit")]);
+            self.side.parts.iter_mut().for_each(|p| p.text = reading());
+        }
         let (plan, shown) = (state.plan(), self.shown.as_ref());
         self.side
             .draw(canvas, side, 0, self.on_side, |part, row, width| match row {

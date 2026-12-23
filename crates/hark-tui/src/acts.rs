@@ -258,7 +258,7 @@ fn ask_next(state: &mut State, request: Request<'static>, waiting: Vec<ItemId>, 
     } else {
         format!("{about}\n\n")
     };
-    let begun = !answers.is_empty();
+    let (begun, begun_with, many) = (!answers.is_empty(), answers.len(), waiting.len());
     let hint = format!("{about}{place}What was decided? It goes under ## Outcome.");
     let ask = Ask::new(format!("{next}  {}", decision.title), "", hint, move |state, typed| {
         let said = !typed.trim().is_empty();
@@ -268,7 +268,10 @@ fn ask_next(state: &mut State, request: Request<'static>, waiting: Vec<ItemId>, 
         }
         said
     });
-    let ask = ask.or_say("Nothing changed.");
+    let last = begun_with + 1 == many;
+    let ask = ask
+        .or_say("Nothing changed.")
+        .enter(if last { "saves" } else { "goes on" });
     state.open(if begun {
         ask.or_lose("Your answers so far will be lost.")
     } else {
@@ -337,26 +340,32 @@ fn move_under(state: &mut State, plan: &Plan, item: &Item) {
     });
     let found = ItemBox::new(plan, suggested, item.parent.as_ref());
     let (id, items) = (item.id.clone(), Items::from(item));
-    let hint = "↑↓ choose · enter moves it · empty takes it to the top";
-    let pick = PickItem::new(state, format!("Move {id} under"), hint, found, move |state, parent| {
-        state
-            .apply(
-                &ItemChange::Move {
-                    under: (parent.map(|p| p.to_string())).map(Into::into),
-                }
-                .to(items.clone()),
-            )
-            .is_some()
-    });
+    let hint = "↑↓ choose · enter moves it · empty takes it to the top · escape cancels";
+    let pick = PickItem::new(
+        state,
+        format!("Move {id} under which item?"),
+        hint,
+        found,
+        move |state, parent| {
+            state
+                .apply(
+                    &ItemChange::Move {
+                        under: (parent.map(|p| p.to_string())).map(Into::into),
+                    }
+                    .to(items.clone()),
+                )
+                .is_some()
+        },
+    );
     state.open(pick);
 }
 
 /// `:`, then an item's id, or words from it: open it. As in Vim, where `:` takes a line number.
 fn go(state: &mut State) {
-    let hint = "An item's id, or words from its title, labels, or text · ↑↓ choose · enter opens it";
+    let hint = "↑↓ choose · enter opens it · escape cancels";
     state.open(PickItem::new(
         state,
-        "Go to".to_owned(),
+        "Go to which item?".to_owned(),
         hint,
         ItemBox::of_all(),
         |state, typed| {
@@ -427,19 +436,22 @@ fn unrequire(state: &mut State, plan: &Plan, item: &Item) {
             .map_or_else(|| r.to_string(), |i| format!("{r}  {}", i.title))
     };
     let options = item.requires.iter().map(|r| (r.clone(), said(r))).collect();
-    state.open(Pick::new(
-        format!("Remove a requirement from {id}"),
-        options,
-        None,
-        move |state, target| {
-            state.apply(
-                &ItemChange::Unrequire {
-                    on: target.to_string().into(),
-                }
-                .to(items.clone()),
-            );
-        },
-    ));
+    state.open(
+        Pick::new(
+            format!("Remove a requirement from {id}"),
+            options,
+            None,
+            move |state, target| {
+                state.apply(
+                    &ItemChange::Unrequire {
+                        on: target.to_string().into(),
+                    }
+                    .to(items.clone()),
+                );
+            },
+        )
+        .enter("removes it"),
+    );
 }
 
 fn estimate(state: &mut State, item: &Item) {
@@ -496,15 +508,13 @@ fn people(state: &mut State, item: &Item) {
         (Role::Watcher, format!("Watchers: {}", some(&item.watchers))),
     ];
     let id = item.id.clone();
-    state.open(Pick::new(
-        format!("People on {id}"),
-        options,
-        None,
-        move |state, role| {
+    state.open(
+        Pick::new(format!("People on {id}"), options, None, move |state, role| {
             let plan = state.plan().clone();
             plan.get(&id).into_iter().for_each(|item| choose(state, item, role));
-        },
-    ));
+        })
+        .enter("goes on"),
+    );
 }
 
 fn choose(state: &mut State, item: &Item, role: Role) {

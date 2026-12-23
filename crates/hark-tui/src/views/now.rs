@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use ratatui::layout::Rect;
 
-use super::{View, inside};
+use super::{View, holds_up, inside};
 use crate::{
     canvas::{Canvas, Hit},
     item::ItemScreen,
@@ -149,17 +149,16 @@ impl View for Now {
             let Some(item) = plan.get(id) else {
                 return Line::default();
             };
-            let marks = if section == STARTED && stale.contains(id) {
-                vec![Line::styled(Style::WRONG, "stale")]
-            } else {
-                Vec::new()
-            };
+            let mut marks = Vec::new();
+            if section == STARTED && stale.contains(id) {
+                marks.push(Line::styled(Style::WRONG, "stale"));
+            }
+            if section == DECISIONS {
+                marks.extend(holds.get(id).and_then(|n| holds_up(*n)));
+            }
             let mut side = Line::default();
             if let Some(s) = turning.filter(|_| section == STARTED) {
                 side = Line::busy(s, "checking  ");
-            }
-            if let Some(n) = holds.get(id).filter(|n| section == DECISIONS && **n > 0) {
-                side = side.with(Style::DIM, format!("holds up {n}  "));
             }
             render::fitted(
                 plan,
@@ -173,6 +172,10 @@ impl View for Now {
                 },
             )
         });
+    }
+
+    fn has_lists(&self) -> bool {
+        true
     }
 
     fn key(&mut self, state: &mut State, key: Key) -> bool {
@@ -293,6 +296,10 @@ impl View for Mine {
                 },
             )
         });
+    }
+
+    fn has_lists(&self) -> bool {
+        true
     }
 
     fn key(&mut self, state: &mut State, key: Key) -> bool {

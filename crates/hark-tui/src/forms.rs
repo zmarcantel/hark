@@ -11,6 +11,7 @@ use super::{
     edit_text::Typed,
     keys::{Code, Key, Modifiers},
     list::List,
+    parts::Choice,
     state::{Layer, State, Step},
 };
 use hark_core::{
@@ -95,6 +96,15 @@ fn matching(plan: &Plan, typed: &str, of: Of) -> Vec<ItemId> {
         found.insert(at, item.id.clone());
     }
     found
+}
+
+/// Choices begin a column in, under what's typed in the fields around them.
+fn after_one(place: Rect) -> Rect {
+    Rect {
+        x: place.x + 1,
+        width: place.width.saturating_sub(1),
+        ..place
+    }
 }
 
 impl ItemBox {
@@ -281,13 +291,21 @@ impl Layer for PickItem {
     }
 
     fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>) {
-        let area = canvas.dialog(80, cells(ROWS) + 3, &self.prompt);
+        let area = canvas.dialog(80, cells(ROWS) + 5, "");
+        let used = canvas.question(area, &self.prompt);
         let room = Rect {
-            height: area.height.saturating_sub(2),
+            y: area.y + used,
+            height: area.height.saturating_sub(used + 2),
             ..area
         };
-        self.found
-            .draw(state.plan(), canvas, room, 0, true, "words from it, or an id");
+        self.found.draw(
+            state.plan(),
+            canvas,
+            room,
+            0,
+            true,
+            "an id, or words from the title, labels, or text",
+        );
         canvas.keys(area, self.hint);
     }
 
@@ -485,9 +503,14 @@ impl Picks {
         let chosen = self.chosen.get(group).copied().flatten();
         let choices = self.choices(group).into_iter().map(|choice| {
             let word = choice.and_then(|c| g.labels.get(c)).map_or("none", String::as_str);
-            (word.to_owned(), choice == chosen, Hit::Pick { group, choice })
+            Choice {
+                word: word.to_owned(),
+                chosen: choice == chosen,
+                danger: false,
+                hit: Hit::Pick { group, choice },
+            }
         });
-        let x = canvas.choices(place, focused, choices);
+        let x = canvas.choices(after_one(place), focused, choices);
         if g.required && chosen.is_none() {
             canvas.text(x, place.y, place.right().saturating_sub(x), "pick one", theme.faint());
         }
@@ -715,8 +738,13 @@ impl Layer for NewForm {
             match field {
                 Field::Kind => {
                     let kinds = [Kind::Task, Kind::Milestone, Kind::Decision];
-                    let kinds = kinds.map(|k| (k.word().to_owned(), k == self.kind, Hit::Kind(k)));
-                    canvas.choices(place, focused, kinds);
+                    let kinds = kinds.map(|k| Choice {
+                        word: k.word().to_owned(),
+                        chosen: k == self.kind,
+                        danger: false,
+                        hit: Hit::Kind(k),
+                    });
+                    canvas.choices(after_one(place), focused, kinds);
                 }
                 Field::Under => {
                     let room = Rect {

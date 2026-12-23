@@ -32,6 +32,12 @@ impl Problems {
     }
 }
 
+/// The name of what a row opens.
+fn all_linked(name: Line) -> Line {
+    let said = name.text();
+    name.linked(said)
+}
+
 impl Layer for Problems {
     fn refresh(&mut self, state: &mut State, _: bool) -> Step {
         self.look_up(state);
@@ -43,7 +49,7 @@ impl Layer for Problems {
     }
 
     fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>) {
-        let close = format!("{} or escape to close", state.key_for(Global::Problems));
+        let close = format!("{} or escape closes", state.key_for(Global::Problems));
         if self.list.is_empty() {
             let area = canvas.dialog(WIDE, 3, "Problems");
             let none = Line::styled(Style::GOOD, "None.").and(" check finds nothing wrong with the plan.");
@@ -66,12 +72,14 @@ impl Layer for Problems {
         };
         self.list.draw(canvas, rows, 0, true, |_, problem, _| {
             let name = problem.id().unwrap_or(&problem.place);
+            let opens = problem.id().is_some_and(|id| state.plan().get(id).is_some());
+            let name = Line::plain(text::fit(name, 12));
             let (style, word) = match problem.severity {
                 report::Severity::Error => (Style::WRONG, "error"),
                 report::Severity::Warning => (Style::WARNING, "warning"),
             };
             Line::styled(style, format!("{word:<9}"))
-                .and(text::fit(name, 12))
+                .join(if opens { all_linked(name) } else { name })
                 .pad(22)
                 .and(" ")
                 .and(&problem.message)

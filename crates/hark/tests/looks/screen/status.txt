@@ -5,17 +5,17 @@
  due 2026-12-15  started 2026-12-14
                                                            │ Requires
  Neatly, as @ben asked.                                    │ none
-                                                           │
- • ☑ Find a pen               ╭──────────────────────────────────────╮
- • ☐ Find paper               │                                      │ Check what was writ…  blocked
-                              │  Status of T00003                    │
- Notes                        │                                      │
-                              │   todo                               │
- None.                        │   in-progress                        │
-                              │   done                               │
-                              │                                      │
-                              ╰──────────────────────────────────────╯
-                                                           │ Commits
+                         ╭────────────────────────────────────────────────╮
+ • ☑ Find a pen          │                                                │
+ • ☐ Find paper          │  Status of T00003                              │k what was writ…  blocked
+                         │                                                │
+ Notes                   │   todo                                         │
+                         │   in-progress                                  │
+ None.                   │   done                                         │
+                         │                                                │
+                         │  ↑↓ choose · enter saves · escape cancels      │
+                         │                                                │
+                         ╰────────────────────────────────────────────────╯
                                                            │ none
                                                            │
                                                            │
@@ -23,7 +23,7 @@
                                                            │
                                                            │
                                                            │
- ? Keys  esc Back  [ Needs  ] Unblocks  s Status  n New  e Edit  E $EDITOR  : Go to     ^p commands
+ ? Keys  esc Back  tab Next list  [ Needs  ] Unblocks  s Status  n New  e/E Edit  : Go to  u Undo
 
 ......aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 cdddddddddddddddddddddddcceeeeeeecceeeeeeeeecccccccccccccccccccccccccccccccccccccccccccccccccccccccc
@@ -32,17 +32,17 @@ cgggggggggggggggggggggggggggggggggggggggggggcccccccccccccccccccccccccccccccccccc
 chhhhhhhhhhhhhhcceeeeeeeeeeeeeeeeeeccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijikkkkkkkkiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
 iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijilllliiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-immiiiiiiiiiiiiiiiiiiiiiiiiiiinnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnniiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-immiiiiiiiiiiiiiiiiiiiiiiiiiiinooooooooooooooooooooooooooooooooooooooniiiiiiiiiiiiiiiiiiiiiiippppppp
-iiiiiiiiiiiiiiiiiiiiiiiiiiiiiinooqqqqqqqqqqqqqqqqooooooooooooooooooooniiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-irrrrriiiiiiiiiiiiiiiiiiiiiiiinooooooooooooooooooooooooooooooooooooooniiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-iiiiiiiiiiiiiiiiiiiiiiiiiiiiiinooooooooooooooooooooooooooooooooooooooniiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-iiiiiiiiiiiiiiiiiiiiiiiiiiiiiinoossssssssssssssssssssssssssssssssssooniiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-iiiiiiiiiiiiiiiiiiiiiiiiiiiiiinooooooooooooooooooooooooooooooooooooooniiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-iiiiiiiiiiiiiiiiiiiiiiiiiiiiiinooooooooooooooooooooooooooooooooooooooniiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-iiiiiiiiiiiiiiiiiiiiiiiiiiiiiinnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnniiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijikkkkkkkiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
+iiiiiiiiiiiiiiiiiiiiiiiiimmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmiiiiiiiiiiiiiiiiiiiiiiiii
+inniiiiiiiiiiiiiiiiiiiiiimoooooooooooooooooooooooooooooooooooooooooooooooomiiiiiiiiiiiiiiiiiiiiiiiii
+inniiiiiiiiiiiiiiiiiiiiiimooppppppppppppppppoooooooooooooooooooooooooooooomiiiiiiiiiiiiiiiiiiqqqqqqq
+iiiiiiiiiiiiiiiiiiiiiiiiimoooooooooooooooooooooooooooooooooooooooooooooooomiiiiiiiiiiiiiiiiiiiiiiiii
+irrrrriiiiiiiiiiiiiiiiiiimoooooooooooooooooooooooooooooooooooooooooooooooomiiiiiiiiiiiiiiiiiiiiiiiii
+iiiiiiiiiiiiiiiiiiiiiiiiimoossssssssssssssssssssssssssssssssssssssssssssoomiiiiiiiiiiiiiiiiiiiiiiiii
+iiiiiiiiiiiiiiiiiiiiiiiiimoooooooooooooooooooooooooooooooooooooooooooooooomiiiiiiiiiiiiiiiiiiiiiiiii
+iiiiiiiiiiiiiiiiiiiiiiiiimoooooooooooooooooooooooooooooooooooooooooooooooomiiiiiiiiiiiiiiiiiiiiiiiii
+iiiiiiiiiiiiiiiiiiiiiiiiimoottttttttttttttttttttttttttttttttttttttttoooooomiiiiiiiiiiiiiiiiiiiiiiiii
+iiiiiiiiiiiiiiiiiiiiiiiiimoooooooooooooooooooooooooooooooooooooooooooooooomiiiiiiiiiiiiiiiiiiiiiiiii
+iiiiiiiiiiiiiiiiiiiiiiiiimmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmiiiiiiiiiiiiiiiiiiiiiiiii
 iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijilllliiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
 iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
 iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
@@ -50,7 +50,7 @@ iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijiiiiiiiiiiiiiiiiiiii
 iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
 iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
 iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-a.aaaaaaa...aaaaaaa.aaaaaaaa.aaaaaaaaaaa.aaaaaaaaa.aaaaaa.aaaaaaa.aaaaaaaaaa.aaaaaaaaaaa..aaaaaaaaaa
+a.aaaaaaa...aaaaaaa...aaaaaaaaaaaa.aaaaaaaa.aaaaaaaaaaa.aaaaaaaaa.aaaaaa...aaaaaaa.aaaaaaaa.aaaaaaaa
 . Rgb(112, 78, 30) on Rgb(25, 30, 35) BOLD
 a Rgb(100, 101, 102) on Rgb(25, 30, 35) NONE
 b Rgb(100, 101, 102) on Rgb(25, 30, 35) BOLD
@@ -64,10 +64,11 @@ i Rgb(100, 101, 102) on Rgb(18, 20, 22) NONE
 j Rgb(29, 35, 40) on Rgb(18, 20, 22) NONE
 k Rgb(100, 101, 102) on Rgb(18, 20, 22) BOLD
 l Rgb(74, 78, 82) on Rgb(18, 20, 22) NONE
-m Rgb(48, 83, 110) on Rgb(18, 20, 22) NONE
-n Rgb(255, 166, 43) on Rgb(28, 31, 35) NONE
+m Rgb(255, 166, 43) on Rgb(28, 31, 35) NONE
+n Rgb(48, 83, 110) on Rgb(18, 20, 22) NONE
 o Rgb(224, 224, 224) on Rgb(28, 31, 35) NONE
-p Rgb(112, 63, 73) on Rgb(18, 20, 22) NONE
-q Rgb(224, 224, 224) on Rgb(28, 31, 35) BOLD
+p Rgb(224, 224, 224) on Rgb(28, 31, 35) BOLD
+q Rgb(112, 63, 73) on Rgb(18, 20, 22) NONE
 r Rgb(112, 78, 30) on Rgb(18, 20, 22) BOLD
 s Rgb(224, 224, 224) on Rgb(70, 51, 15) NONE
+t Rgb(160, 167, 174) on Rgb(28, 31, 35) NONE

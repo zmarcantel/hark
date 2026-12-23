@@ -26,7 +26,7 @@ use hark_core::{
     format::item::{Handle, Status},
     plan::Plan,
 };
-use hark_tui::{App, DARK, LIGHT, MessageLevel};
+use hark_tui::{App, Behind, DARK, LIGHT, MessageLevel};
 use ratatui::{
     crossterm::event::{Event, MouseEventKind},
     style::Modifier,
@@ -1437,8 +1437,9 @@ fn a_dangerous_yes_is_red_and_has_to_be_chosen() {
     let mut s = open(&repo, "T00002");
     let before = repo.files();
     let asks = |s: &mut Screen, question: &str| {
-        let behind = |chosen, danger| DARK.button(chosen, danger).bg.unwrap();
-        let (red, chosen, unchosen) = (behind(true, true), behind(true, false), behind(false, false));
+        let behind = |chosen, danger| DARK.choice(chosen, true, danger).bg.unwrap();
+        let (red, chosen) = (behind(true, true), behind(true, false));
+        let unchosen = DARK.behind(Behind::Raised).bg.unwrap();
         s.sees(question);
         assert_eq!(button(s, "Yes").0, red, "{question}");
         assert_eq!(button(s, "No").1, chosen, "{question}");
@@ -3021,4 +3022,162 @@ fn a_whole_id_is_that_item_or_none() {
     assert!(s.said().contains("T00006's file has errors"), "{}", s.said());
     s.press("escape :").say("T00005").press("enter");
     assert_eq!(s.current(), "T00005");
+}
+
+// -- the same everywhere: docs/tui.md ---------------------------------------------------------------------
+
+fn style_of(s: &Screen, words: &str) -> ratatui::style::Style {
+    let at = s.find(words).unwrap_or_else(|| panic!("no {words}:\n{}", s.text()));
+    s.buffer[at].style()
+}
+
+fn is_link(s: &Screen, words: &str) -> bool {
+    let style = style_of(s, words);
+    style.fg == DARK.link().fg && style.add_modifier.contains(Modifier::UNDERLINED)
+}
+
+/// Over a list, blue says that the keyboard is in it; and what opens an item is marked as a link.
+#[test]
+fn a_heading_says_where_the_keyboard_is() {
+    let repo = plan();
+    let mut s = main(&repo);
+    let (there, elsewhere) = (DARK.heading(true).fg, DARK.heading(false).fg);
+    s.press("8 down down down").sees("Linked from");
+    assert_eq!(style_of(&s, "Linked from").fg, elsewhere);
+    assert!(is_link(&s, "T00002"), "{}", s.text());
+    s.press("tab");
+    assert_eq!(style_of(&s, "Linked from").fg, there);
+
+    s.press("tab enter").sees("docs/design.md");
+    assert_eq!(style_of(&s, "Linked from").fg, elsewhere);
+    assert!(is_link(&s, "T00002"), "{}", s.text());
+    s.press("tab");
+    assert_eq!(style_of(&s, "Linked from").fg, there);
+    s.press("c");
+    assert_eq!(style_of(&s, "Contents").fg, there);
+    assert_eq!(style_of(&s, "Linked from").fg, elsewhere);
+}
+
+/// One that can't be read has no page to open.
+#[test]
+fn a_problem_that_opens_an_item_is_a_link() {
+    let repo = plan();
+    swap(&repo, "T00002", "status: todo", "status: todo\ndue: 2020-13-45");
+    let mut s = main(&repo);
+    s.press("!").sees("Problems (2)");
+    let marked = |s: &Screen, id: &str| {
+        let start = format!("error    {id}");
+        let (x, y) = s.find(&start).unwrap_or_else(|| panic!("{}", s.text()));
+        s.buffer[(x + 9, y)].modifier.contains(Modifier::UNDERLINED)
+    };
+    assert!(marked(&s, "T00003") && !marked(&s, "T00002"), "{}", s.text());
+}
+
+#[test]
+fn what_a_decision_holds_up_is_a_warning_wherever_its_said() {
+    let repo = plan();
+    swap(&repo, "T00002", "status: todo", "status: todo\nrequires: [T00005]");
+    let mut s = main(&repo);
+    let warning = DARK.drawn(hark_core::show::style::Style::WARNING).fg;
+    for view in ["2", "7"] {
+        s.press(view).sees("holds up ");
+        assert_eq!(style_of(&s, "holds up ").fg, warning, "{}", s.text());
+    }
+}
+
+/// Whatever is open says how to leave it, and what enter does.
+#[test]
+fn every_dialog_says_its_keys() {
+    let repo = people();
+    swap(&repo, "T00003", "status: todo", "status: todo\nrequires: [T00002]");
+    let mut s = open(&repo, "T00003");
+    for key in [
+        "s", "m", "a", "d", "R", "r", "p", "t", "l", "i", "n", ":", "ctrl+p", "o",
+    ] {
+        let before = s.text();
+        s.press(key);
+        assert_ne!(s.text(), before, "{key} opens nothing");
+        let said = s.lines().iter().any(|l| {
+            let l = l.to_string();
+            l.contains("enter") && (l.contains("escape cancels") || l.contains("escape closes"))
+        });
+        assert!(said, "{key}:\n{}", s.text());
+        s.press("escape");
+        assert_eq!(s.text(), before, "{key} left something");
+    }
+    for key in ["?", "!"] {
+        s.press(key).sees("or escape closes").press("escape");
+    }
+    s.press("/").sees("enter applies · escape cancels").press("escape");
+    s.press("6 W").sees("enter applies · escape cancels").press("escape");
+}
+
+#[test]
+fn tab_has_one_name() {
+    let repo = plan();
+    let mut s = main(&repo);
+    for view in ["1", "2", "4", "8"] {
+        s.press(view).sees("tab Next list");
+    }
+    for view in ["3", "5", "6", "7"] {
+        s.press(view).misses("tab Next list");
+    }
+    s.press("8 enter").sees("docs/design.md").sees("tab Next list");
+    open(&repo, "T00002").sees("tab Next list");
+}
+
+/// Where its first row would be, in gray.
+#[test]
+fn an_empty_list_says_so_in_one_place() {
+    let repo = plan();
+    let mut s = main(&repo);
+    s.press("/").say("nosuchword").press("enter");
+    for (view, below) in [("3", 0), ("7", 0), ("5", 1), ("6", 3), ("4", 1)] {
+        s.press(view).sees("Nothing matches nosuchword.");
+        let (_, y) = s.find("Nothing matches").unwrap();
+        let line = s.lines().iter().position(|l| l.contains("━━")).unwrap();
+        assert_eq!(usize::from(y), line + 1 + below, "{view}:\n{}", s.text());
+        assert_eq!(style_of(&s, "Nothing matches").fg, DARK.faint().fg, "{view}");
+    }
+}
+
+#[test]
+fn whats_longer_than_its_room_says_so() {
+    let repo = plan();
+    let mut last = "T00005".to_owned();
+    for n in 6..14 {
+        let id = format!("T{n:05X}");
+        repo.item(
+            &id,
+            &format!("title: Next\nkind: task\nstatus: todo\nrequires: [{last}]"),
+            "",
+        );
+        last = id;
+    }
+    for n in 32..80 {
+        repo.item(&format!("T{n:05X}"), "title: Many\nkind: task\nstatus: todo", "");
+    }
+    let mut s = main(&repo);
+    s.press("5").sees("←→ 1–").sees("▐");
+    s.press("right right right right right right right right")
+        .sees("steps")
+        .misses("←→ 1–");
+    s.press("ctrl+p").sees("Commands").sees("▐");
+}
+
+/// The palette's key is on every screen, so it makes way for keys that aren't.
+#[test]
+fn the_palette_is_the_first_to_leave_the_bottom_bar() {
+    let repo = plan();
+    let at = |wide| Screen::with(&repo.plan(), &env(None), (wide, 40));
+    at(160).sees("e/E Edit").sees("q Quit").sees("^p commands");
+    at(120)
+        .sees("tab Next list")
+        .sees("u Undo")
+        .sees("q Quit")
+        .misses("^p commands");
+    let mut s = at(120);
+    s.press("?");
+    let told = s.lines().iter().any(|l| l.contains('│') && l.contains("ctrl+p"));
+    assert!(told, "{}", s.text());
 }

@@ -40,7 +40,7 @@ impl Reading {
     }
 
     fn new(title: String, lines: Vec<(Line, Line)>, first: usize, closes: Action, wide: u16, state: &State) -> Reading {
-        let hint = format!("{} or escape to close", state.key_for(closes));
+        let hint = format!("{} or escape closes", state.key_for(closes));
         Reading {
             title,
             hint,

@@ -182,21 +182,13 @@ impl Theme {
         if focused { self.chosen() } else { self.faint() }
     }
 
-    /// One of a dialog's buttons. The dangerous one is red.
-    pub fn button(&self, chosen: bool, danger: bool) -> Drawn {
-        match (chosen, danger) {
-            (true, true) => self.strong(self.raised).bg(self.red),
-            (true, false) => self.strong(self.raised).bg(self.accent),
-            (false, true) => self.strong(self.red).bg(self.lines),
-            (false, false) => self.text().bg(self.lines),
-        }
-    }
-
-    /// One of a field's choices.
-    pub fn choice(&self, chosen: bool, focused: bool) -> Drawn {
+    /// One of some choices, side by side: the one that's chosen is filled, and the rest are bare. One that loses
+    /// something is red.
+    pub fn choice(&self, chosen: bool, focused: bool, danger: bool) -> Drawn {
         match (chosen, focused) {
-            (true, true) => self.button(true, false),
+            (true, true) => self.strong(self.raised).bg(if danger { self.red } else { self.accent }),
             (true, false) => self.heading(false).bg(self.lines),
+            (false, _) if danger => self.strong(self.red),
             (false, _) => self.faint(),
         }
     }

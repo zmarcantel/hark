@@ -11,7 +11,7 @@
  You own (│                                                                              │
  ◐ T00001 │  None. check finds nothing wrong with the plan.                              │
           │                                                                              │
- Mentionin│  ! or escape to close                                                        │
+ Mentionin│  ! or escape closes                                                          │
  none     │                                                                              │
           ╰──────────────────────────────────────────────────────────────────────────────╯
  You watch (0)
@@ -23,7 +23,7 @@
 
 
 
- ? Keys  z Root here  . Hide done  / Search  s Status  n New  e Edit  E $EDITOR         ^p commands
+ ? Keys  tab Next list  z Root here  . Hide done  / Search  s Status  n New  e/E Edit  : Go to
 
 ......aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 cddddddddddccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecccccccccccccccccccccccccccccccccccccccccc
@@ -38,7 +38,7 @@ ffffffffffrrssssssssssrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
 ftttttttttruuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuurffffffffff
 fvvvvvvvvvruuwwwwwuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuurffffffffff
 ffffffffffruuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuurffffffffff
-ftttttttttruuxxxxxxxxxxxxxxxxxxxxuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuurffffffffff
+ftttttttttruuxxxxxxxxxxxxxxxxxxuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuurffffffffff
 fggggfffffruuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuurffffffffff
 ffffffffffrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrffffffffff
 ftttttttttttttffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
@@ -50,7 +50,7 @@ ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-a.aaaaaaa.aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaa.aaaaaaaaa.aaaaaa.aaaaaaa.aaaaaaaaaaaaaaaaa..aaaaaaaaaa
+a.aaaaaaa...aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaa.aaaaaaaaa.aaaaaa...aaaaaaa.aaaaaaaaaaaa
 . Rgb(112, 78, 30) on Rgb(25, 30, 35) BOLD
 a Rgb(100, 101, 102) on Rgb(25, 30, 35) NONE
 b Rgb(100, 101, 102) on Rgb(25, 30, 35) BOLD

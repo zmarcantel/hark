@@ -6,7 +6,7 @@ use ratatui::layout::Rect;
 
 use super::{
     canvas::{Canvas, Hit},
-    frame::{Tell, frame},
+    frame::{NEXT_LIST, Tell, frame},
     item::ItemScreen,
     keys::Key,
     links::follow,
@@ -108,14 +108,14 @@ impl Layer for DocScreen {
             Tell::Do(Action::Global(Global::Keys)),
             Tell::Key(Key::ESCAPE, "Back"),
             Tell::Do(Action::Detail(Detail::Contents)),
-            Tell::Key(Key::TAB, "Linked from"),
+            NEXT_LIST,
         ];
         let mut area = frame(state, canvas, &self.title, "", &keys);
         if self.shows_contents {
             let (left, at, right) = split(area, (area.width / 4).clamp(16, 40));
             canvas.divider(at, area);
             let over = Rect { x: left.x + 1, ..left };
-            canvas.heading(over, "Contents", false);
+            canvas.heading(over, "Contents", self.at == At::Contents);
             let rows = Rect {
                 y: left.y + 1,
                 height: left.height.saturating_sub(1),
@@ -145,7 +145,7 @@ impl Layer for DocScreen {
             x: right.x + 1,
             ..right
         };
-        canvas.heading(over, "Linked from", false);
+        canvas.heading(over, "Linked from", self.at == At::Linked);
         let rows = Rect {
             x: right.x + 1,
             y: right.y + 1,
@@ -163,8 +163,15 @@ impl Layer for DocScreen {
                     return Line::default();
                 };
                 let room = width.saturating_sub((width / 3).min(hark_core::text::width(&anchor)) + 2);
-                render::head(item).pad(room).and("  ").join(Line::dim(anchor))
+                render::head(item)
+                    .linked(item.id.as_str())
+                    .pad(room)
+                    .and("  ")
+                    .join(Line::dim(anchor))
             });
+        if self.linked.is_empty() {
+            canvas.nothing(rows, "none");
+        }
     }
 
     fn key(&mut self, state: &mut State, key: Key) -> Step {

@@ -10,7 +10,7 @@
  ○ T00009  Tidy the desk, the shelf behind it, the floor, and whatever else is found …  ready  paper
 
  Waiting on a decision (1)
- ○ T00005  Which ink?  decision  @ben
+ ○ T00005  Which ink?  holds up 1  decision  @ben
 
  Overdue or at risk (3)
  ◐ T00003  Write it down  1d4h/3d  overdue 2026-12-15  @ana  ink paper
@@ -23,7 +23,7 @@
 
 
 
- ? Keys  z Root here  . Hide done  / Search  s Status  n New  e Edit  E $EDITOR         ^p commands
+ ? Keys  tab Next list  z Root here  . Hide done  / Search  s Status  n New  e/E Edit  : Go to
 
 ......aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 cddddddddddccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecccccccccccccccccccccccccccccccccccccccccc
@@ -37,12 +37,12 @@ ffffffffffffffffffffffffffqqqqqffgggggffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffqqqqqffggggg
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 fpppppppppppppppppppppppppffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-fffffffffffffffffffffffrrrrrrrrffssssfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+fffffffffffffffffffffffrrrrrrrrrrffssssssssffttttfffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 fppppppppppppppppppppppfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-ftttttttttttttttttttttttffgggggggffuuuuuuuuuuuuuuuuuuffssssffgggggggggffffffffffffffffffffffffffffff
-fffffffffffffffffffffffffffffffffffvvvvvvvvvvvvvvvvvvvvvvvvvffgggggffsssssssssffgggfffffffffffffffff
-fttttttttttttttttffggggggggggggggggggggggffggggggggggggggffssssfffffffffffffffffffffffffffffffffffff
+fuuuuuuuuuuuuuuuuuuuuuuuffgggggggffvvvvvvvvvvvvvvvvvvffttttffgggggggggffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffffffffwwwwwwwwwwwwwwwwwwwwwwwwwffgggggfftttttttttffgggfffffffffffffffff
+fuuuuuuuuuuuuuuuuffggggggggggggggggggggggffggggggggggggggffttttfffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
@@ -50,7 +50,7 @@ ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-a.aaaaaaa.aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaa.aaaaaaaaa.aaaaaa.aaaaaaa.aaaaaaaaaaaaaaaaa..aaaaaaaaaa
+a.aaaaaaa...aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaa.aaaaaaaaa.aaaaaa...aaaaaaa.aaaaaaaaaaaa
 . Rgb(150, 80, 0) on Rgb(216, 226, 234) BOLD
 a Rgb(31, 35, 40) on Rgb(216, 226, 234) NONE
 b Rgb(31, 35, 40) on Rgb(216, 226, 234) BOLD
@@ -69,8 +69,9 @@ n Rgb(173, 15, 59) on Rgb(255, 226, 181) BOLD
 o Rgb(106, 63, 208) on Rgb(255, 226, 181) NONE
 p Rgb(31, 35, 40) on Rgb(251, 251, 250) BOLD
 q Rgb(0, 101, 124) on Rgb(251, 251, 250) NONE
-r Rgb(168, 44, 144) on Rgb(251, 251, 250) NONE
-s Rgb(106, 63, 208) on Rgb(251, 251, 250) NONE
-t Rgb(34, 106, 22) on Rgb(251, 251, 250) NONE
-u Rgb(173, 15, 59) on Rgb(251, 251, 250) BOLD
-v Rgb(173, 15, 59) on Rgb(251, 251, 250) NONE
+r Rgb(101, 90, 0) on Rgb(251, 251, 250) NONE
+s Rgb(168, 44, 144) on Rgb(251, 251, 250) NONE
+t Rgb(106, 63, 208) on Rgb(251, 251, 250) NONE
+u Rgb(34, 106, 22) on Rgb(251, 251, 250) NONE
+v Rgb(173, 15, 59) on Rgb(251, 251, 250) BOLD
+w Rgb(173, 15, 59) on Rgb(251, 251, 250) NONE

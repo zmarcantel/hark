@@ -31,32 +31,32 @@
                          │                                            │
                          │                                            │
                          │                                            │
- ? Keys  esc Back  c Contents  tab Linked from                                          ^p commands
+ ? Keys  esc Back  c Contents  tab Next list                                            ^p commands
 
 ......aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-cddddddddcccccccccccccccceccccccccccccccccccccccccccccccccccccccccccccecdddddddddddccccccccccccccccc
-fffffffffffffffffffffffffecggggggcccccccccccccccccccccccccccccccccccccechhhhhhhhhhhhhhhhccccciiiiiic
+cddddddddcccccccccccccccceccccccccccccccccccccccccccccccccccccccccccccecfffffffffffccccccccccccccccc
+gggggggggggggggggggggggggecddddddcccccccccccccccccccccccccccccccccccccechhiiiiiihhhhhhhhcccccjjjjjjc
 cccccccccccccccccccccccccecccccccccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
-cccccccccccccccccccccccccecccccjjjjjcccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccceccccckkkkkcccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
 cccccccccccccccccccccccccecccccccccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
-ccccccccccccccccccccccccceckkkkkcccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccceclllllcccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
 cccccccccccccccccccccccccecccccccccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
-ccccccccccccccccccccccccceclllcccccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
-ccccccccccccccccccccccccceclllcccccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
-ccccccccccccccccccccccccceccccllcccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccecmmmcccccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccecmmmcccccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccceccccmmcccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
 cccccccccccccccccccccccccecccccccccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
-ccccccccccccccccccccccccceclliiiiiiiimmmmmmmmicccccccccccccccccccccccceccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccecmmjjjjjjjjnnnnnnnnjcccccccccccccccccccccccceccccccccccccccccccccccccccccc
 cccccccccccccccccccccccccecccccccccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
-cccccccccccccccccccccccccecddddeeeeeeeeeeeeeeeeeeeeeeddddccccccccccccceccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccecffffeeeeeeeeeeeeeeeeeeeeeeffffccccccccccccceccccccccccccccccccccccccccccc
 ccccccccccccccccccccccccceceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeccccccccccccceccccccccccccccccccccccccccccc
 ccccccccccccccccccccccccceccccccccceeeeeeeeeeeeeeeeeeeeecccccccccccccceccccccccccccccccccccccccccccc
 cccccccccccccccccccccccccecccccccccccccccccccccccceeeeeccccccccccccccceccccccccccccccccccccccccccccc
 cccccccccccccccccccccccccecccccccccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
-cccccccccccccccccccccccccecnnnnnnnnooooooooooooooooooooooooooooooooocceccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccecoooooooopppppppppppppppppppppppppppppppppcceccccccccccccccccccccccccccccc
 cccccccccccccccccccccccccecccccccccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
-ccccccccccccccccccccccccceckkkkccccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccecllllccccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
 cccccccccccccccccccccccccecccccccccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
-ccccccccccccccccccccccccceccccppppcncccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccceccccqqqqcocccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
 cccccccccccccccccccccccccecccccccccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
 cccccccccccccccccccccccccecccccccccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
 cccccccccccccccccccccccccecccccccccccccccccccccccccccccccccccccccccccceccccccccccccccccccccccccccccc
@@ -71,16 +71,17 @@ a.aaaaaaa...aaaaaaa.aaaaaaaaaaa...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 a Rgb(224, 224, 224) on Rgb(36, 47, 56) NONE
 b Rgb(224, 224, 224) on Rgb(36, 47, 56) BOLD
 c Rgb(224, 224, 224) on Rgb(18, 20, 22) NONE
-d Rgb(224, 224, 224) on Rgb(18, 20, 22) BOLD
+d Rgb(95, 179, 244) on Rgb(18, 20, 22) BOLD
 e Rgb(46, 59, 69) on Rgb(18, 20, 22) NONE
-f Rgb(224, 224, 224) on Rgb(70, 51, 15) NONE
-g Rgb(95, 179, 244) on Rgb(18, 20, 22) BOLD
+f Rgb(224, 224, 224) on Rgb(18, 20, 22) BOLD
+g Rgb(224, 224, 224) on Rgb(70, 51, 15) NONE
 h Rgb(126, 203, 95) on Rgb(18, 20, 22) NONE
-i Rgb(160, 167, 174) on Rgb(18, 20, 22) NONE
-j Rgb(224, 224, 224) on Rgb(18, 20, 22) ITALIC
-k Rgb(255, 166, 43) on Rgb(18, 20, 22) BOLD
-l Rgb(95, 179, 244) on Rgb(18, 20, 22) NONE
-m Rgb(160, 167, 174) on Rgb(18, 20, 22) BOLD
-n Rgb(126, 203, 95) on Rgb(28, 31, 35) NONE
-o Rgb(224, 224, 224) on Rgb(28, 31, 35) NONE
-p Rgb(224, 224, 224) on Rgb(18, 20, 22) CROSSED_OUT
+i Rgb(95, 179, 244) on Rgb(18, 20, 22) UNDERLINED
+j Rgb(160, 167, 174) on Rgb(18, 20, 22) NONE
+k Rgb(224, 224, 224) on Rgb(18, 20, 22) ITALIC
+l Rgb(255, 166, 43) on Rgb(18, 20, 22) BOLD
+m Rgb(95, 179, 244) on Rgb(18, 20, 22) NONE
+n Rgb(160, 167, 174) on Rgb(18, 20, 22) BOLD
+o Rgb(126, 203, 95) on Rgb(28, 31, 35) NONE
+p Rgb(224, 224, 224) on Rgb(28, 31, 35) NONE
+q Rgb(224, 224, 224) on Rgb(18, 20, 22) CROSSED_OUT

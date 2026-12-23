@@ -261,12 +261,12 @@ impl View for Outline {
             ))
         });
         if self.list.is_empty() {
-            canvas.line(
-                area.x + 2,
-                area.y + 1,
-                area.width.saturating_sub(2),
-                Line::dim(nothing(state)),
-            );
+            let rows = Rect {
+                x: area.x + 1,
+                width: area.width.saturating_sub(2),
+                ..area
+            };
+            canvas.nothing(rows, &nothing(state));
         }
     }
 

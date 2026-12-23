@@ -8,7 +8,7 @@ use ratatui::layout::Rect;
 use super::{
     canvas::{Canvas, Hit},
     commit::{CommitScreen, Row},
-    frame::{EDITS, Tell, frame},
+    frame::{EDITS, NEXT_LIST, Tell, frame},
     jobs::{Found, Work},
     keys::Key,
     links::follow,
@@ -263,6 +263,7 @@ impl Layer for ItemScreen {
         let keys = [
             Tell::Do(Action::Global(Global::Keys)),
             Tell::Key(Key::ESCAPE, "Back"),
+            NEXT_LIST,
             Tell::Do(Action::Detail(Detail::Needs)),
             Tell::Do(Action::Detail(Detail::Unblocks)),
         ];
@@ -276,6 +277,13 @@ impl Layer for ItemScreen {
         let body = canvas.band(area, about(plan, item), area.height / 2);
         let (words, side) = text_and_side(canvas, body);
         self.page.draw(canvas, words, &state.commits);
+        if let Some(turning) = state.spinner(Work::Git).filter(|_| self.refs.is_none()) {
+            for part in [BRANCHES, COMMITS] {
+                let part = self.side.parts.get_mut(part);
+                part.into_iter()
+                    .for_each(|p| p.text = Some(vec![Line::busy(turning, "asking git")]));
+            }
+        }
         let commits = &self.commits;
         self.side
             .draw(canvas, side, 0, self.on_side, |_, row, width| match row {
@@ -450,7 +458,13 @@ impl Layer for Closure {
             } else {
                 "Nothing waits on it."
             };
-            canvas.line(area.x + 1, area.y + 1, wide, Line::dim(none));
+            let rows = Rect {
+                x: area.x + 1,
+                y: area.y + 1,
+                width: wide,
+                height: area.height.saturating_sub(1),
+            };
+            canvas.nothing(rows, none);
             return;
         }
         canvas.line(area.x + 1, area.y, wide, Line::styled(Style::COLUMN, "distance  item"));

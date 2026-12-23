@@ -3,54 +3,54 @@
  1 Fo│                                                                                        │
 ─━━━━│   Search for commands…                                                                 │─────
  You │                                                                                        │
-     │   Install git hooks                                                                    │
- Assi│   Commit trailers like Fixes: T00012 update the plan, and ids that collide after a …   │
- ◐ T0│   Uninstall git hooks                                                                  │
- ○ T0│   Take hark out of this repository's git hooks                                         │
-     │   Archive finished work                                                                │
- You │   Move finished trees nothing open needs into .plan/archive/, out of every view        │
- ◐ T0│   Unarchive an item                                                                    │
-     │   Bring an archived item back, with its whole tree                                     │
- Ment│   Renumber items                                                                       │
- none│   Give items new ids, fixing every reference: ids, a range like T00010..T00018, or …   │
-     │   Add a person                                                                         │
- You │   Add someone to .plan/people.yml                                                      │
- none│   Add yourself                                                                         │
-     │   Add yourself to people.yml, from git's name and email                                │
-     │   Edit a person                                                                        │
-     │   Change someone's handle, name, emails, or usernames                                  │
-     │   Remove a person                                                                      │
-     │   Take someone out of people.yml, once nothing names them                              │
+     │   Install git hooks                                                                 ▐  │
+ Assi│   Commit trailers like Fixes: T00012 update the plan, and ids that collide after …  ▐  │
+ ◐ T0│   Uninstall git hooks                                                               ▐  │
+ ○ T0│   Take hark out of this repository's git hooks                                      ▐  │
+     │   Archive finished work                                                             ▐  │
+ You │   Move finished trees nothing open needs into .plan/archive/, out of every view     ▐  │
+ ◐ T0│   Unarchive an item                                                                 ▐  │
+     │   Bring an archived item back, with its whole tree                                  ▐  │
+ Ment│   Renumber items                                                                    ▐  │
+ none│   Give items new ids, fixing every reference: ids, a range like T00010..T00018, o…  ▐  │
+     │   Add a person                                                                      ▐  │
+ You │   Add someone to .plan/people.yml                                                   ▐  │
+ none│   Add yourself                                                                      ▐  │
+     │   Add yourself to people.yml, from git's name and email                             ▐  │
+     │   Edit a person                                                                     ▐  │
+     │   Change someone's handle, name, emails, or usernames                               ▐  │
+     │                                                                                        │
+     │  ↑↓ choose · enter runs it · escape closes                                             │
      │                                                                                        │
      ╰────────────────────────────────────────────────────────────────────────────────────────╯
- ? Keys  z Root here  . Hide done  / Search  s Status  n New  e Edit  E $EDITOR         ^p commands
+ ? Keys  tab Next list  z Root here  . Hide done  / Search  s Status  n New  e/E Edit  : Go to
 
 ......aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 cddddeeffffffffffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeccccc
 ghhiiejjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
 kiiiiejjlmmmmmmmmmmmmmmmmmmmmllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllljjekkkkk
 ghhhhejjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
-gggggejjnooooooooooooooooonnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnjjeggggg
-gppppejjnqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqnjjeggggg
-rssssejjjtttttttttttttttttttjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjerrrrr
-gggggejjjuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
-gggggejjjtttttttttttttttttttttjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
-gvvvvejjjuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuujjjjjjjjeggggg
-gwwwwejjjtttttttttttttttttjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
-gggggejjjuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
-gvvvvejjjttttttttttttttjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
-ghhhhejjjuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuujjjeggggg
-gggggejjjttttttttttttjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
-gvvvvejjjuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
-ghhhhejjjttttttttttttjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
-gggggejjjuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
-gggggejjjtttttttttttttjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
-gggggejjjuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
-gggggejjjtttttttttttttttjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
-gggggejjjuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
+gggggejjnooooooooooooooooonnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnjpjjeggggg
+gqqqqejjnrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrnjpjjeggggg
+sttttejjjuuuuuuuuuuuuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjpjjesssss
+gggggejjjppppppppppppppppppppppppppppppppppppppppppppjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjpjjeggggg
+gggggejjjuuuuuuuuuuuuuuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjpjjeggggg
+gvvvvejjjpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppjjjjjpjjeggggg
+gwwwwejjjuuuuuuuuuuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjpjjeggggg
+gggggejjjppppppppppppppppppppppppppppppppppppppppppppppppjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjpjjeggggg
+gvvvvejjjuuuuuuuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjxjjeggggg
+ghhhhejjjppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppjjxjjeggggg
+gggggejjjuuuuuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjxjjeggggg
+gvvvvejjjpppppppppppppppppppppppppppppppjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjxjjeggggg
+ghhhhejjjuuuuuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjxjjeggggg
+gggggejjjpppppppppppppppppppppppppppppppppppppppppppppppppppppjjjjjjjjjjjjjjjjjjjjjjjjjjjjjxjjeggggg
+gggggejjjuuuuuuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjxjjeggggg
+gggggejjjpppppppppppppppppppppppppppppppppppppppppppppppppppjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjxjjeggggg
+gggggejjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
+gggggejjpppppppppppppppppppppppppppppppppppppppppjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
 gggggejjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
 gggggeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeggggg
-a.aaaaaaa.aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaa.aaaaaaaaa.aaaaaa.aaaaaaa.aaaaaaaaaaaaaaaaa..aaaaaaaaaa
+a.aaaaaaa...aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaa.aaaaaaaaa.aaaaaa...aaaaaaa.aaaaaaaaaaaa
 . Rgb(112, 78, 30) on Rgb(25, 30, 35) BOLD
 a Rgb(100, 101, 102) on Rgb(25, 30, 35) NONE
 b Rgb(100, 101, 102) on Rgb(25, 30, 35) BOLD
@@ -67,12 +67,13 @@ l Rgb(224, 224, 224) on Rgb(18, 20, 22) NONE
 m Rgb(160, 167, 174) on Rgb(18, 20, 22) NONE
 n Rgb(224, 224, 224) on Rgb(70, 51, 15) NONE
 o Rgb(224, 224, 224) on Rgb(70, 51, 15) BOLD
-p Rgb(48, 83, 110) on Rgb(18, 20, 22) BOLD
-q Rgb(160, 167, 174) on Rgb(70, 51, 15) NONE
-r Rgb(100, 101, 102) on Rgb(38, 32, 19) NONE
-s Rgb(61, 93, 51) on Rgb(38, 32, 19) NONE
-t Rgb(224, 224, 224) on Rgb(28, 31, 35) BOLD
-u Rgb(160, 167, 174) on Rgb(28, 31, 35) NONE
+p Rgb(160, 167, 174) on Rgb(28, 31, 35) NONE
+q Rgb(48, 83, 110) on Rgb(18, 20, 22) BOLD
+r Rgb(160, 167, 174) on Rgb(70, 51, 15) NONE
+s Rgb(100, 101, 102) on Rgb(38, 32, 19) NONE
+t Rgb(61, 93, 51) on Rgb(38, 32, 19) NONE
+u Rgb(224, 224, 224) on Rgb(28, 31, 35) BOLD
 v Rgb(100, 101, 102) on Rgb(18, 20, 22) BOLD
 w Rgb(61, 93, 51) on Rgb(18, 20, 22) NONE
+x Rgb(46, 59, 69) on Rgb(28, 31, 35) NONE
 typing at 9, 3

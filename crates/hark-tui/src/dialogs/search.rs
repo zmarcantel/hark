@@ -13,7 +13,7 @@ pub struct Search {
 
 const SEARCH_HELP: [&str; 2] = [
     "words match anywhere · label: status: kind: id: in: is: title: text:",
-    "and or not - ( ) · tab completes, ↑↓ choose · enter applies · empty clears",
+    "and or not - ( ) · empty clears",
 ];
 
 impl Search {
@@ -42,7 +42,7 @@ impl Search {
         self.feedback = match &counted {
             Ok(_) if text.trim().is_empty() => vec![Line::dim("no search: everything shows")],
             Ok(Some(n)) => vec![matching(*n)],
-            Ok(None) => vec![Line::dim("counting…")],
+            Ok(None) => Vec::new(),
             // In the middle of a word, with the choices listed: not a mistake yet.
             Err(_) if !entering && !self.choices.is_empty() && word.contains(':') => {
                 vec![Line::dim("tab picks the highlighted one")]
@@ -79,8 +79,8 @@ impl Layer for Search {
         true
     }
 
-    fn draw(&mut self, _: &State, canvas: &mut Canvas<'_>) {
-        let area = canvas.dialog(WIDE, 2 + self.choices.height() + 4 + 2, "Search");
+    fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>) {
+        let area = canvas.dialog(WIDE, 2 + self.choices.height() + 4 + 3, "Search");
         let theme = canvas.theme;
         let typed = Rect { height: 1, ..area };
         self.typed.draw_line(
@@ -101,17 +101,20 @@ impl Layer for Search {
             height: area.bottom().saturating_sub(list.bottom() + 1),
             ..area
         };
-        for (line, y) in self.feedback.iter().zip(rest.y..rest.bottom()) {
+        let counting = state.spinner(Work::Count).filter(|_| self.feedback.is_empty());
+        let counting = counting.map(|turning| Line::busy(turning, "counting"));
+        for (line, y) in self.feedback.iter().chain(&counting).zip(rest.y..rest.bottom()) {
             canvas.line(rest.x, y, rest.width, line.clone());
         }
         let help = Rect {
-            y: area.bottom().saturating_sub(2),
+            y: area.bottom().saturating_sub(3),
             height: 2,
             ..area
         };
         if help.y >= rest.y + cells(self.feedback.len()) {
             said(canvas, help, SEARCH_HELP.map(Line::plain), theme.faint());
         }
+        canvas.keys(area, "tab completes · ↑↓ choose · enter applies · escape cancels");
     }
 
     fn key(&mut self, state: &mut State, key: Key) -> Step {

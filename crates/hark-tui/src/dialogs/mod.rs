@@ -9,10 +9,11 @@ use super::{
     canvas::{Canvas, Hit, cells, scrolled},
     edit_text::Typed,
     item::ItemScreen,
-    jobs::Found,
+    jobs::{Found, Work},
     keys::{Code, EVERY_KEY, Key, Modifiers},
     list::List,
     markdown::Page,
+    parts::Choice,
     state::{Layer, Message, MessageLevel, State, Step, Wheel},
     theme::{Behind, Drawn},
 };

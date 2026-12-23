@@ -215,12 +215,17 @@ fn unarchive_item(state: &mut State) {
     if state.plan().archived().is_empty() {
         return state.tell("Nothing is archived.");
     }
-    state.open(Ask::new(
-        "Unarchive which item?",
-        "",
-        "An archived id; its whole tree comes back.",
-        |state, typed| typed.trim().is_empty() || relocate(state, "Brought back", &Request::Unarchive(typed.into())),
-    ));
+    state.open(
+        Ask::new(
+            "Unarchive which item?",
+            "",
+            "An archived id; its whole tree comes back.",
+            |state, typed| {
+                typed.trim().is_empty() || relocate(state, "Brought back", &Request::Unarchive(typed.into()))
+            },
+        )
+        .enter("brings it back"),
+    );
 }
 
 // -- new ids ---------------------------------------------------------------------------------------
@@ -248,36 +253,39 @@ fn moves(done: &Done) -> impl Iterator<Item = String> {
 /// Work out the moves, show them, and make them only on a yes: references change all over.
 fn renumber_items(state: &mut State) {
     let hint = "Ids, a range like T00010..T00018, or a file name. Add `to T00060` to choose the first new id.";
-    state.open(Ask::new("Renumber which items?", "", hint, |state, typed| {
-        if typed.trim().is_empty() {
-            return true;
-        }
-        let request = renumbering(&typed);
-        let would = match state.preview(&request) {
-            Ok(Reply::Done(would)) => would,
-            Ok(Reply::Question(_)) => return false,
-            Err(why) => {
-                state.error(why.to_string());
-                return false;
+    state.open(
+        Ask::new("Renumber which items?", "", hint, |state, typed| {
+            if typed.trim().is_empty() {
+                return true;
             }
-        };
-        let many = would.renumbered.len();
-        let mut shown: Vec<String> = moves(&would).take(10).collect();
-        if many > shown.len() {
-            shown.push(format!("and {} more", many - shown.len()));
-        }
-        let question = format!("Renumber {}?", text::count(many, "item"));
-        state.open(
-            Confirm::new(question, shown.join("\n"), move |state, yes| {
-                if let Some(done) = yes.then(|| for_good(state, &request)).flatten() {
-                    let said = moves(&done).chain(done.notes.iter().map(|n| format!("check: {n}")));
-                    state.tell(text::join(said, "\n"));
+            let request = renumbering(&typed);
+            let would = match state.preview(&request) {
+                Ok(Reply::Done(would)) => would,
+                Ok(Reply::Question(_)) => return false,
+                Err(why) => {
+                    state.error(why.to_string());
+                    return false;
                 }
-            })
-            .danger(),
-        );
-        true
-    }));
+            };
+            let many = would.renumbered.len();
+            let mut shown: Vec<String> = moves(&would).take(10).collect();
+            if many > shown.len() {
+                shown.push(format!("and {} more", many - shown.len()));
+            }
+            let question = format!("Renumber {}?", text::count(many, "item"));
+            state.open(
+                Confirm::new(question, shown.join("\n"), move |state, yes| {
+                    if let Some(done) = yes.then(|| for_good(state, &request)).flatten() {
+                        let said = moves(&done).chain(done.notes.iter().map(|n| format!("check: {n}")));
+                        state.tell(text::join(said, "\n"));
+                    }
+                })
+                .danger(),
+            );
+            true
+        })
+        .enter("goes on"),
+    );
 }
 
 // -- people ----------------------------------------------------------------------------------------

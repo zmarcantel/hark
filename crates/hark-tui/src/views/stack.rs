@@ -93,23 +93,21 @@ impl View for Stack {
             return;
         }
         if self.steps.is_empty() {
-            canvas.line(
-                area.x + 1,
-                area.y + 1,
-                area.width.saturating_sub(1),
-                Line::dim(nothing(state)),
-            );
+            let rows = Rect {
+                x: area.x + 1,
+                y: area.y + 1,
+                width: area.width.saturating_sub(2),
+                height: area.height.saturating_sub(1),
+            };
+            canvas.nothing(rows, &nothing(state));
             return;
         }
         self.height = usize::from(area.height.saturating_sub(1));
-        let across = (usize::from(area.width) / WIDE).max(1);
+        let longest = self.steps.iter().map(Vec::len).max().unwrap_or(0);
+        let right = area.right().saturating_sub(if longest > self.height { 2 } else { 0 });
+        let across = (usize::from(right - area.x) / WIDE).max(1);
         self.from = (
-            scrolled(
-                self.from.0,
-                self.row,
-                self.height,
-                self.steps.iter().map(Vec::len).max().unwrap_or(0),
-            ),
+            scrolled(self.from.0, self.row, self.height, longest),
             scrolled(self.from.1, self.column, across, self.steps.len()),
         );
         for (k, (column, step)) in self
@@ -121,10 +119,13 @@ impl View for Stack {
             .enumerate()
         {
             let x = area.x + cells(k * WIDE);
-            let room = area.right().saturating_sub(x).min(cells(WIDE));
+            let room = right.saturating_sub(x).min(cells(WIDE));
             let title = Line::styled(Style::COLUMN, format!(" Step {}", column + 1))
                 .with(Style::DIM, format!("  {}", step.len()));
-            canvas.line(x, area.y, room, title);
+            // Where the last one is cut off, what's said of the rest takes its title's place.
+            if k < across {
+                canvas.line(x, area.y, room, title);
+            }
             for ((row, id), y) in step.iter().enumerate().skip(self.from.0).zip(area.y + 1..area.bottom()) {
                 let Some(item) = state.plan().get(id) else {
                     continue;
@@ -141,6 +142,24 @@ impl View for Stack {
                 canvas.line(x + 1, y, room.saturating_sub(2), render::head(item));
                 canvas.hit(here, Hit::Row { list: 0, row, column });
             }
+        }
+        let rows = Rect {
+            y: area.y + 1,
+            height: area.height.saturating_sub(1),
+            ..area
+        };
+        canvas.scroll_bar(rows, self.from.0, longest);
+        let many = self.steps.len();
+        if many > across {
+            let (first, last) = (self.from.1 + 1, (self.from.1 + across).min(many));
+            let shown = if first == last {
+                first.to_string()
+            } else {
+                format!("{first}–{last}")
+            };
+            let said = Line::dim(format!("  ←→ {shown} of {many} steps "));
+            let wide = cells(said.width()).min(area.width);
+            canvas.line(area.right() - wide, area.y, wide, said);
         }
     }
 

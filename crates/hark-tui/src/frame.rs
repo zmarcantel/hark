@@ -19,6 +19,8 @@ use hark_core::{
 #[derive(Debug, Clone, Copy)]
 pub enum Tell {
     Do(Action),
+    /// Two that do nearly the same, by one name. A click does the first.
+    Either(Action, Action, &'static str),
     Key(Key, &'static str),
     /// What's typed for something, where that isn't one key.
     Typed(&'static str, &'static str),
@@ -33,14 +35,16 @@ pub struct Modes<'t> {
 }
 
 /// The keys for changing an item, that there's room to tell of.
-pub const EDITS: [Tell; 6] = [
+pub const EDITS: [Tell; 5] = [
     Tell::Do(Action::Edit(Edit::Status)),
     Tell::Do(Action::Edit(Edit::New)),
-    Tell::Do(Action::Edit(Edit::Body)),
-    Tell::Do(Action::Edit(Edit::InEditor)),
+    Tell::Either(Action::Edit(Edit::Body), Action::Edit(Edit::InEditor), "Edit"),
     Tell::Do(Action::Edit(Edit::Go)),
     Tell::Do(Action::Edit(Edit::Undo)),
 ];
+
+/// On any screen with more than one list, or a list beside a text.
+pub const NEXT_LIST: Tell = Tell::Key(Key::TAB, "Next list");
 
 /// Draw them, and give back the room between.
 pub fn frame(state: &State, canvas: &mut Canvas<'_>, title: &str, about: &str, tell: &[Tell]) -> Rect {
@@ -105,15 +109,33 @@ pub fn frame_in(
     if let Some(Modes { mode, half, .. }) = modes {
         let said = format!(" {} ", mode.word());
         let x = bottom.right().saturating_sub(cells(said.len()));
-        canvas.text(x, bottom.y, bottom.width, &said, theme.button(true, false));
+        canvas.text(x, bottom.y, bottom.width, &said, theme.choice(true, true, false));
         // The end of it, if it's long.
         let extra = half.chars().count().saturating_sub(palette.len());
         let half: String = half.chars().skip(extra).collect();
         let x = bottom.right().saturating_sub(corner + cells(width(&half)));
         canvas.text(x, bottom.y, corner, &half, theme.heading(false));
     }
+    let told: Vec<(String, &str, Option<Hit>)> = tell
+        .iter()
+        .map(|tell| match tell {
+            Tell::Do(action) => (state.key_for(*action), action.title(), Some(Hit::Do(*action))),
+            Tell::Either(one, other, what) => {
+                let keys = [one, other].map(|a| state.key_for(*a));
+                let keys = hark_core::text::join(keys.iter().filter(|k| !k.is_empty()), "/");
+                (keys, *what, Some(Hit::Do(*one)))
+            }
+            Tell::Key(key, what) => (shown(Some(*key)), *what, Some(Hit::Key(*key))),
+            Tell::Typed(typed, what) => ((*typed).to_owned(), *what, None),
+        })
+        .filter(|(key, ..)| !key.is_empty())
+        .collect();
+    let wide: usize = told.iter().map(|(key, what, _)| width(key) + width(what) + 3).sum();
+    // The palette is told of on every screen, and among the keys, so it's the first to go when there isn't room.
     let end = bottom.right().saturating_sub(cells(palette.len()) + 1 + corner);
-    if modes.is_none() {
+    let fits = wide <= usize::from(end.saturating_sub(bottom.x));
+    let end = if modes.is_some() || fits { end } else { bottom.right() };
+    if modes.is_none() && fits {
         one(
             canvas,
             end,
@@ -135,21 +157,13 @@ pub fn frame_in(
         canvas.text(x, bottom.y, wide, &said, style);
     }
     let mut x = bottom.x + 1;
-    let tell = if modes.is_some_and(|m| m.said.is_some()) {
-        &[]
+    let told = if modes.is_some_and(|m| m.said.is_some()) {
+        Vec::new()
     } else {
-        tell
+        told
     };
-    for tell in tell {
-        let (key, what, hit) = match tell {
-            Tell::Do(action) => (state.key_for(*action), action.title(), Some(Hit::Do(*action))),
-            Tell::Key(key, what) => (shown(Some(*key)), *what, Some(Hit::Key(*key))),
-            Tell::Typed(typed, what) => ((*typed).to_owned(), *what, None),
-        };
-        if key.is_empty() {
-            continue;
-        }
-        if usize::from(x) + width(&key) + 1 + width(what) + 1 >= usize::from(end) {
+    for (key, what, hit) in told {
+        if usize::from(x) + width(&key) + 1 + width(what) + 1 > usize::from(end) {
             break;
         }
         x += one(canvas, x, &key, what, hit) + 2;

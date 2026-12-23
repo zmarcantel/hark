@@ -17,13 +17,13 @@
  You watch│                                                                              │
  none     │                                                                              │
           │  words match anywhere · label: status: kind: id: in: is: title: text:        │
-          │  and or not - ( ) · tab completes, ↑↓ choose · enter applies · empty clears  │
+          │  and or not - ( ) · empty clears                                             │
+          │  tab completes · ↑↓ choose · enter applies · escape cancels                  │
           │                                                                              │
           ╰──────────────────────────────────────────────────────────────────────────────╯
 
 
-
- ? Keys  z Root here  . Hide done  / Search  s Status  n New  e Edit  E $EDITOR         ^p commands
+ ? Keys  tab Next list  z Root here  . Hide done  / Search  s Status  n New  e/E Edit  : Go to
 
 ......aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 cddddddddddccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecccccccccccccccccccccccccccccccccccccccccc
@@ -44,13 +44,13 @@ ffffffffffjlllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll
 frrrrrrrrrjlllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllljffffffffff
 fggggfffffjlllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllljffffffffff
 ffffffffffjllttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttlllllllljffffffffff
-ffffffffffjllttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttlljffffffffff
+ffffffffffjlltttttttttttttttttttttttttttttttllllllllllllllllllllllllllllllllllllllllllllljffffffffff
+ffffffffffjllttttttttttttttttttttttttttttttttttttttttttttttttttttttttttlllllllllllllllllljffffffffff
 ffffffffffjlllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllljffffffffff
 ffffffffffjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-a.aaaaaaa.aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaa.aaaaaaaaa.aaaaaa.aaaaaaa.aaaaaaaaaaaaaaaaa..aaaaaaaaaa
+a.aaaaaaa...aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaa.aaaaaaaaa.aaaaaa...aaaaaaa.aaaaaaaaaaaa
 . Rgb(112, 78, 30) on Rgb(25, 30, 35) BOLD
 a Rgb(100, 101, 102) on Rgb(25, 30, 35) NONE
 b Rgb(100, 101, 102) on Rgb(25, 30, 35) BOLD

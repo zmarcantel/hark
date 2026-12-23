@@ -128,19 +128,30 @@ impl Layer for Choose {
     }
 
     fn draw(&mut self, _: &State, canvas: &mut Canvas<'_>) {
-        let area = canvas.dialog(WIDE, 1 + self.choices.height() + 4, &self.prompt);
-        self.typed
-            .draw_line(canvas, Rect { height: 1, ..area }, 0, true, "a handle, or me");
+        let area = canvas.dialog(WIDE, self.choices.height() + 7, "");
+        let used = canvas.question(area, &self.prompt);
+        let typed = Rect {
+            y: area.y + used,
+            height: 1,
+            ..area
+        };
+        let hint = if self.single {
+            "a handle, or me"
+        } else {
+            "handles, like ana ben, or me"
+        };
+        self.typed.draw_line(canvas, typed, 0, true, hint);
         let list = Rect {
-            y: area.y + 1,
-            height: self.choices.height().min(area.height.saturating_sub(1)),
+            y: typed.y + 1,
+            height: self.choices.height().min(area.bottom().saturating_sub(typed.y + 1)),
             ..area
         };
         self.choices.draw(canvas, list, 1);
         canvas.line(area.x, list.bottom() + 1, area.width, self.feedback.clone());
-        let what = if self.single { "one handle" } else { "like ana ben" };
-        let hint = format!("{what} · tab completes, ↑↓ choose · enter sets · empty clears");
-        canvas.keys(area, &hint);
+        canvas.keys(
+            area,
+            "tab completes · ↑↓ choose · enter saves · empty clears · escape cancels",
+        );
     }
 
     fn key(&mut self, state: &mut State, key: Key) -> Step {

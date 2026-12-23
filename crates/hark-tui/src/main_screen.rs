@@ -5,7 +5,7 @@ use ratatui::layout::Rect;
 use super::{
     canvas::{Canvas, Hit},
     dialogs::{Ask, Search},
-    frame::{EDITS, Tell, frame},
+    frame::{EDITS, NEXT_LIST, Tell, frame},
     jobs::{Found, Work},
     keys::Key,
     state::{State, Wheel},
@@ -114,7 +114,7 @@ impl MainScreen {
     fn status(state: &State) -> Line {
         let mut parts = vec![Line::styled(Style::BOLD, state.root_label())];
         if let Some(turning) = state.spinner(Work::Reading) {
-            parts.push(Line::styled(Style::CHOSEN, format!("{turning} reloading…")));
+            parts.push(Line::busy(turning, "reloading"));
         }
         if !state.query.is_empty() {
             parts.push(Line::plain("search ").with(Style::CHOSEN, &state.query));
@@ -217,15 +217,17 @@ impl MainScreen {
     }
 
     pub fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>) {
+        let lists = self.views.get(self.tab).is_some_and(|t| t.view.has_lists());
         let keys = [
-            Action::Global(Global::Keys),
             Action::Look(Look::RootHere),
             Action::Look(Look::HideDone),
             Action::Look(Look::Search),
         ]
         .map(Tell::Do);
-        let keys: Vec<Tell> = keys
+        let keys: Vec<Tell> = [Tell::Do(Action::Global(Global::Keys))]
             .into_iter()
+            .chain(lists.then_some(NEXT_LIST))
+            .chain(keys)
             .chain(EDITS)
             .chain([Tell::Do(Action::Global(Global::Quit))])
             .collect();
@@ -307,17 +309,20 @@ fn ask_workers(state: &mut State) {
     };
     let hint = "A whole number, or all for as many as the work allows. For now only: gantt.workers in your config is what it \
                 starts from.";
-    state.open(Ask::new("How many people work at once?", &now, hint, |state, typed| {
-        let typed = typed.trim().to_lowercase();
-        state.told_workers = Some(match typed.parse::<usize>() {
-            _ if typed == "all" => Workers::All,
-            Ok(n) if n > 0 && typed.bytes().all(|b| b.is_ascii_digit()) => Workers::Limit(n),
-            _ => {
-                state.warn("Give a whole number above 0, or all.");
-                return false;
-            }
-        });
-        state.reshow();
-        true
-    }));
+    state.open(
+        Ask::new("How many people work at once?", &now, hint, |state, typed| {
+            let typed = typed.trim().to_lowercase();
+            state.told_workers = Some(match typed.parse::<usize>() {
+                _ if typed == "all" => Workers::All,
+                Ok(n) if n > 0 && typed.bytes().all(|b| b.is_ascii_digit()) => Workers::Limit(n),
+                _ => {
+                    state.warn("Give a whole number above 0, or all.");
+                    return false;
+                }
+            });
+            state.reshow();
+            true
+        })
+        .enter("applies"),
+    );
 }
