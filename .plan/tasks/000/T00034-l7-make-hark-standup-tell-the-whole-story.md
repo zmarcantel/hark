@@ -2,9 +2,11 @@
 id: T00034
 title: Make `hark standup` tell the whole story
 kind: task
-status: todo
+status: done
 parent: T00028
 labels: [cli, feature]
+started: 2026-12-22
+finished: 2026-12-22
 ---
 
 # T00034: Make `hark standup` tell the whole story

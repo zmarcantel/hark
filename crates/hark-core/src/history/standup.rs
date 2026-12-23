@@ -2,15 +2,18 @@
 //!
 //! ```text
 //! Changed        what `since` reports for the period
-//! In progress    with stale work marked, and the branch each is on
+//! In progress    with stale work marked, and the branch each is on; what a branch has started, though the
+//!                plan here doesn't say so yet, too
 //! Merged         work whose branch has merged, though it isn't done: a question to ask
-//! Blocked        work someone has taken on (assigned, or yours) that is waiting on something
+//! Blocked        work that is waiting on something, what someone has taken on first
 //! Decisions      owed, with how much each holds up
+//! Due            what has a date of its own, and whether it will be met
 //! Up next        the first few items ready to start, yours first
 //! ```
 //!
-//! With a person, each section keeps to the work that involves them, and Up next adds work nobody is
-//! assigned to, since that is what anyone might pick up.
+//! With a person, each section keeps to the work that involves them. In progress adds work that's nobody's,
+//! since someone started it, maybe them, and Up next work nobody is assigned to, since that is what anyone
+//! might pick up. Due is what holds work of theirs.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -22,7 +25,7 @@ use crate::{
     format::units::{WorkWeek, days_after, days_between},
     history::questions,
     history::since::{self, ChangesSince, since},
-    plan::{Item, Plan},
+    plan::{Item, Plan, schedule},
 };
 
 const UP_NEXT: usize = 5;
@@ -48,7 +51,50 @@ pub struct Standup<'p> {
     pub merged: Vec<(&'p Item, &'p str)>,
     pub blocked: Vec<(&'p Item, Vec<&'p Item>)>,
     pub decisions: Vec<(&'p Item, usize)>,
+    /// The soonest first.
+    pub due: Vec<Promise<'p>>,
     pub up_next: Vec<&'p Item>,
+}
+
+/// An item with a due date of its own, and whether it will be met.
+#[derive(Debug)]
+pub struct Promise<'p> {
+    pub item: &'p Item,
+    pub due: Date,
+    /// The day it would be done, by as many people as the config says, taking the plan in order.
+    pub done_by: Option<Date>,
+    pub at_risk: bool,
+}
+
+/// What has a date and holds work that's `mine`.
+fn promises<'p>(plan: &'p Plan, mine: &dyn Fn(&Item) -> bool) -> Vec<Promise<'p>> {
+    let holds_mine = |item: &Item| {
+        mine(item)
+            || plan
+                .descendants(item)
+                .into_iter()
+                .filter_map(|r| plan.at(r))
+                .any(|i| i.is_open() && mine(i))
+    };
+    let dated = plan
+        .in_order()
+        .filter(|i| i.is_open() && holds_mine(i))
+        .filter_map(|item| item.due.map(|due| (item, due)));
+    let mut dated: Vec<(&Item, Date)> = dated.collect();
+    if dated.is_empty() {
+        return Vec::new();
+    }
+    dated.sort_by_key(|(_, due)| *due);
+    let schedule = schedule::build(plan, plan.config.workers());
+    dated
+        .into_iter()
+        .map(|(item, due)| Promise {
+            item,
+            due,
+            done_by: schedule.extent(item.row).map(|(_, end)| schedule.ends_on(end)),
+            at_risk: schedule.at_risk.contains(&item.row),
+        })
+        .collect()
 }
 
 impl<'p> Standup<'p> {
@@ -56,10 +102,24 @@ impl<'p> Standup<'p> {
     pub fn new(plan: &'p Plan, start: Option<&str>, who: Option<&str>, wanted: &dyn Fn(&Item) -> bool) -> Standup<'p> {
         let start = start.map_or_else(|| default_start(&plan.week, plan.today), str::to_owned);
         let mine = |it: &Item| wanted(it) && who.is_none_or(|who| !it.involves(who).is_empty());
-        let in_progress: Vec<&Item> = plan
-            .in_order()
-            .filter(|i| i.status == Status::InProgress && !i.is_milestone() && mine(i))
+        // Work on a branch is under way, though the plan here hears of it only once that's merged.
+        let on_branches: BTreeSet<&ItemId> = plan
+            .branches()
+            .into_iter()
+            .flat_map(|b| &b.all)
+            .filter(|b| !b.merged && b.ahead > 0)
+            .flat_map(|b| b.items.keys().filter(|i| !b.mentioned.contains(*i)))
             .collect();
+        let under_way = |i: &Item| {
+            !i.is_milestone()
+                && (i.status == Status::InProgress || i.status == Status::Todo && on_branches.contains(&i.id))
+        };
+        let nobodys = |i: &Item| i.assignees.is_empty() && i.owner.is_none();
+        let (mut in_progress, others): (Vec<&Item>, Vec<&Item>) = plan
+            .in_order()
+            .filter(|i| under_way(i) && wanted(i))
+            .partition(|i| mine(i));
+        in_progress.extend(others.into_iter().filter(|i| nobodys(i)));
         let mut branches = BTreeMap::new();
         for item in &in_progress {
             let names = plan
@@ -72,17 +132,20 @@ impl<'p> Standup<'p> {
                 branches.insert(&item.id, names);
             }
         }
-        // Blocked work only matters here when someone is holding it; a young plan is mostly blocked.
-        let held = |it: &Item| wanted(it) && who.map_or(!it.assignees.is_empty(), |who| !it.involves(who).is_empty());
-        let blocked = plan
+        // A young plan is mostly blocked: what someone is holding comes first.
+        let mut blocked: Vec<(&Item, Vec<&Item>)> = plan
             .in_order()
-            .filter(|i| i.status == Status::Todo && i.kind == Kind::Task && held(i));
+            .filter(|i| i.status == Status::Todo && i.kind == Kind::Task && mine(i) && !under_way(i))
+            .map(|i| (i, plan.blockers(i)))
+            .filter(|(_, b)| !b.is_empty())
+            .collect();
+        blocked.sort_by_key(|(i, _)| i.assignees.is_empty());
         let decisions = plan
             .in_order()
             .filter(|i| i.is_decision() && i.status == Status::Todo && mine(i));
         let mut ready: Vec<&Item> = plan
             .in_order()
-            .filter(|i| wanted(i) && !i.is_decision() && plan.is_ready(i))
+            .filter(|i| wanted(i) && !i.is_decision() && plan.is_ready(i) && !under_way(i))
             .collect();
         ready.sort_by_key(|i| plan.worth(i));
         let up_next: Vec<&Item> = match who {
@@ -116,11 +179,9 @@ impl<'p> Standup<'p> {
                 .into_iter()
                 .filter(|(i, _)| mine(i))
                 .collect(),
-            blocked: blocked
-                .map(|i| (i, plan.blockers(i)))
-                .filter(|(_, b)| !b.is_empty())
-                .collect(),
+            blocked,
             decisions: decisions.map(|i| (i, plan.blocks(i).len())).collect(),
+            due: promises(plan, &mine),
             up_next: up_next.into_iter().take(UP_NEXT).collect(),
         }
     }
@@ -149,6 +210,7 @@ impl<'p> Standup<'p> {
         self.merged.truncate(most);
         self.blocked.truncate(most);
         self.decisions.truncate(most);
+        self.due.truncate(most);
         self.up_next.truncate(most);
     }
 
@@ -189,6 +251,17 @@ impl<'p> Standup<'p> {
                     holds_up: *n,
                 })
                 .collect(),
+            due: self
+                .due
+                .iter()
+                .map(|p| Dated {
+                    item: brief(p.item),
+                    due: p.due.to_string(),
+                    done_by: p.done_by.map(|d| d.to_string()),
+                    at_risk: p.at_risk,
+                    overdue: self.plan.is_overdue(p.item),
+                })
+                .collect(),
             up_next: self.up_next.iter().map(|i| brief(i)).collect(),
         }
     }
@@ -206,6 +279,7 @@ pub struct StandupData<'s> {
     merged_not_done: Vec<Merged<'s>>,
     blocked: Vec<Blocked<'s>>,
     decisions: Vec<Owed<'s>>,
+    due: Vec<Dated<'s>>,
     up_next: Vec<Brief<'s>>,
 }
 
@@ -255,6 +329,16 @@ struct Owed<'s> {
     #[serde(flatten)]
     item: Brief<'s>,
     holds_up: usize,
+}
+
+#[derive(Debug, Serialize)]
+struct Dated<'s> {
+    #[serde(flatten)]
+    item: Brief<'s>,
+    due: String,
+    done_by: Option<String>,
+    at_risk: bool,
+    overdue: bool,
 }
 
 #[cfg(test)]

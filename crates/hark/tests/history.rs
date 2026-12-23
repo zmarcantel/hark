@@ -473,8 +473,8 @@ fn a_standup_has_a_section_for_each_thing_to_talk_about() {
     );
     assert_eq!(
         (section("blocked"), &team["blocked"][0]["waiting_on"]),
-        ("T00001".into(), &json!(["T00007"])),
-        "8 is nobody's"
+        ("T00001 T00008".into(), &json!(["T00007"])),
+        "8 is nobody's, so it's after what's someone's"
     );
     assert_eq!(
         (section("decisions"), &team["decisions"][0]["holds_up"]),
@@ -511,6 +511,71 @@ fn a_standup_has_a_section_for_each_thing_to_talk_about() {
     );
 }
 
+/// The plan on main hears of work on a branch only once it's merged, and whoever asks shouldn't be told to start it.
+#[test]
+fn a_standup_tells_of_work_on_branches() {
+    let repo = busy();
+    repo.git(&["checkout", "-q", "-b", "T00006-anyones"]);
+    commit(&repo, "ben", 1, "Begin\n\nStarts: T00006");
+    repo.git(&["checkout", "-q", "main"]);
+    // One that a branch only mentions isn't under way.
+    repo.git(&["checkout", "-q", "-b", "other"]);
+    commit(&repo, "ben", 1, "Look\n\nRefs: T00005");
+    repo.git(&["checkout", "-q", "main"]);
+    let team = json(&repo, &["standup", "--team"]);
+    assert_eq!(ids(&team["in_progress"]), ["T00002", "T00003", "T00006"]);
+    assert_eq!(team["in_progress"][2]["branches"], json!(["T00006-anyones"]));
+    assert_eq!(ids(&team["up_next"]), ["T00004", "T00005"]);
+    // It's nobody's, so it's in each person's: someone started it.
+    let anas = json(&repo, &["standup", "--for", "ana"]);
+    assert_eq!(ids(&anas["in_progress"]), ["T00002", "T00006"]);
+    let text = repo.run(&["standup", "--for", "ana"]).fine().out;
+    assert!(text.contains("Anyones  started on T00006-anyones"), "{text}");
+}
+
+#[test]
+fn a_standup_says_whether_dates_will_be_met() {
+    let repo = Repo::with_git();
+    repo.write(".plan/people.yml", PEOPLE);
+    item(&repo, 1, "title: Soon\nkind: milestone\nstatus: todo\ndue: 2100-01-08");
+    item(
+        &repo,
+        2,
+        "title: Long\nkind: task\nstatus: todo\nparent: T00001\nassignees: [ana]\nestimate: {total: 5000w}",
+    );
+    item(&repo, 3, "title: Late\nkind: task\nstatus: todo\ndue: 2020-01-08");
+    item(
+        &repo,
+        4,
+        "title: Easy\nkind: task\nstatus: in-progress\nowner: ben\ndue: 2101-01-08",
+    );
+    item(&repo, 5, "title: Past\nkind: task\nstatus: done\ndue: 2020-01-08");
+    let due = |args: &[&str]| json(&repo, &[&["standup"], args].concat())["due"].clone();
+    let team = due(&["--team"]);
+    assert_eq!(ids(&team), ["T00003", "T00001", "T00004"]);
+    let said: Vec<(bool, bool)> = team
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| (d["overdue"] == true, d["at_risk"] == true))
+        .collect();
+    assert_eq!(said, [(true, true), (false, true), (false, false)]);
+    assert_eq!(ids(&due(&["--for", "ana"])), ["T00001"], "it holds work of Ana's");
+    let text = repo.run(&["standup", "--team"]).fine().out;
+    for said in [
+        "overdue 2020-01-08  likely done",
+        "at risk: likely done",
+        "on track: likely done",
+    ] {
+        assert!(text.contains(said), "{said}: {text}");
+    }
+    for n in [1, 3, 4] {
+        item(&repo, n, "title: Undated\nkind: task\nstatus: todo");
+    }
+    let text = repo.run(&["standup", "--team"]).fine().out;
+    assert!(!text.contains("\nDue\n"), "{text}");
+}
+
 #[test]
 fn a_standup_fits_a_screen() {
     let repo = busy();
@@ -527,7 +592,7 @@ fn a_standup_fits_a_screen() {
     assert_eq!(text.matches("and 2 more").count(), 1, "up next: {text}");
     let free = json(&repo, &["standup", "--team", "--where", "assignee:none"]);
     let all = ["in_progress", "blocked", "decisions", "up_next"].map(|s| ids(&free[s]).join(" "));
-    assert_eq!(all, ["T00003", "", "T00007", "T00006"]);
+    assert_eq!(all, ["T00003", "T00008", "T00007", "T00006"]);
     let wrong = repo.run(&["standup", "--team", "--where", "assignee:"]);
     assert!(
         wrong.code == 2 && wrong.err.contains("assignee: needs a value"),

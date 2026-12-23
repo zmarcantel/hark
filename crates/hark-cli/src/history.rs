@@ -15,14 +15,15 @@ use hark_core::{
     NAME,
     change::ops,
     config::Setting,
+    format::item::Status,
     git,
     history::review,
     history::since::{self, Amount},
-    history::standup::Standup,
+    history::standup::{Promise, Standup},
     hooks::{self, Event, Marks, Tone, Verdict},
     plan::Item,
     show::graph::{CROWDED, Choice, Direction, Graph, Options, Shade, Theme},
-    show::render::line,
+    show::render::{Badge, line, line_without},
     show::style::{Line, Style},
     storage::files,
     text,
@@ -124,6 +125,9 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
             Line::default()
         };
         match s.branches.get(&item.id) {
+            Some(on) if item.status == Status::Todo => stale
+                .and("  ")
+                .with(Style::DIM, format!("started on {}", on.join(", "))),
             Some(on) => stale.and("  ").with(Style::DIM, format!("on {}", on.join(", "))),
             None => stale,
         }
@@ -135,7 +139,8 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
         "In progress",
         s.in_progress
             .iter()
-            .map(|i| line(&plan, i, "    ").join(progress(i)))
+            // One that only a branch has started is ready by the plan here, which isn't to be said of it.
+            .map(|i| line_without(&plan, i, "    ", &[Badge::State]).join(progress(i)))
             .collect::<Vec<_>>(),
     )];
     if !s.merged.is_empty() {
@@ -155,6 +160,22 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
             .map(|(i, n)| line(&plan, i, "    ").join(holds_up(*n)))
             .collect(),
     ));
+    let met = |p: &Promise<'_>| match p.done_by {
+        // The line itself says so.
+        Some(day) if plan.is_overdue(p.item) => Line::plain("  ").with(Style::DIM, format!("likely done {day}")),
+        Some(day) if p.at_risk => Line::plain("  ").with(Style::WRONG, format!("at risk: likely done {day}")),
+        Some(day) => Line::plain("  ").with(Style::DIM, format!("on track: likely done {day}")),
+        None => Line::default(),
+    };
+    if !s.due.is_empty() {
+        sections.push((
+            "Due",
+            s.due
+                .iter()
+                .map(|p| line_without(&plan, p.item, "    ", &[Badge::State]).join(met(p)))
+                .collect(),
+        ));
+    }
     sections.push(("Up next", plain(&s.up_next)));
     for (heading, rows) in sections {
         c.out.heading(heading, "")?;
