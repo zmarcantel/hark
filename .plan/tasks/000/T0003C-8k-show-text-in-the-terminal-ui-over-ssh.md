@@ -1,0 +1,28 @@
+---
+id: T0003C
+title: Show text in the terminal UI over SSH
+kind: task
+status: todo
+parent: T00028
+labels: [cli, bug]
+---
+
+# T0003C: Show text in the terminal UI over SSH
+
+Over SSH, the UI looks endlessly long: the orange row moves up and down, and there's no text on the screen.
+
+Known so far:
+
+- What hark sends doesn't depend on `TERM`. In a terminal of 40 rows by 120 columns, with `TERM` as each of
+  `xterm-256color`, `xterm`, `xterm-ghostty`, and `screen`, and with `COLORTERM` set, the text is sent and stays within
+  the 40 rows. So it isn't SSH by itself.
+- The row the cursor is on is orange only in full color, which hark uses when `COLORTERM` says so. In 256 colors it's
+  gray.
+- Where the terminal says that it has no rows and no columns, nothing is drawn at all, which isn't what was seen.
+
+Not known: which terminal it was, what size and colors it reported, and which hark was on the other machine.
+
+## Done when
+
+- What caused it is known, and text shows there.
+- A test would have caught it.
