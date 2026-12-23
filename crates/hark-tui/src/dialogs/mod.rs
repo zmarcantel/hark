@@ -64,7 +64,7 @@ mod search;
 
 pub use ask::Ask;
 pub use choices::Choices;
-pub use confirm::Confirm;
+pub use confirm::{Confirm, Leaving};
 pub use palette::Palette;
 pub use people::{Choose, people_like};
 pub use pick::Pick;

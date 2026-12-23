@@ -29,6 +29,8 @@ work.
   again. Put those commands in the tables in `crates/hark-tui/src/edit_text/vim/tests.rs` with the fix.
 - A test doesn't wait on the clock if it can wait on what it's waiting for. If it has to, give it a long limit: CI
   machines are slower and busier than yours.
+- A change to the terminal UI keeps to [its guidelines](docs/tui.md), or changes them first. `just looks` redraws its
+  snapshots, and `cargo xtask media` the README's pictures.
 - Windows builds, and isn't tested. Keep what's only for Unix behind `#[cfg(unix)]`.
 
 ## Commit messages

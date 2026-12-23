@@ -7,5 +7,5 @@ exit 0
     people: assigned ana, ben
 
 ‹1›Requires‹0›
-    ‹33›◐ T00003  Write it down‹0›  ‹2›1d4h/3d‹0›  ‹1;31›overdue 2026-12-15‹0›  ‹34›@ana‹0›  ‹2›ink paper‹0›
+    ‹32›◐ T00003  Write it down‹0›  ‹2›1d4h/3d‹0›  ‹1;31›overdue 2026-12-15‹0›  ‹34›@ana‹0›  ‹2›ink paper‹0›
     ○ T00005  Which ink?  ‹35›decision‹0›  ‹1;31›overdue 2026-12-18 from T00001‹0›  ‹34›@ben‹0›

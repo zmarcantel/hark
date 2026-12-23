@@ -5,7 +5,7 @@ use ratatui::layout::Rect;
 
 use super::{
     canvas::{Canvas, Hit},
-    dialogs::{Choices, Confirm, Pick, people_like},
+    dialogs::{Choices, Leaving, Pick, people_like},
     edit_text::{Ask, Mode, Typed, markdown},
     frame::{Modes, Tell, frame_in, prompt},
     keys::{Code, Key, Modifiers},
@@ -40,7 +40,8 @@ pub struct BodyEditor {
     /// Ways to finish the handle or the emoji being typed.
     choices: Choices,
     /// What someone chose to do about a change made on disk meanwhile.
-    answer: std::rc::Rc<std::cell::RefCell<Option<Answer>>>,
+    answer: std::rc::Rc<std::cell::RefCell<Option<Merge>>>,
+    leaving: Leaving,
 }
 
 /// How many emoji are listed for a name, and the newest that most terminals have a picture of.
@@ -92,9 +93,11 @@ enum Keep {
     Theirs,
 }
 
-enum Answer {
-    Leave,
-    Merge { keep: Keep, both: String, theirs: String },
+/// What to do about a body that was changed elsewhere meanwhile.
+struct Merge {
+    keep: Keep,
+    both: String,
+    theirs: String,
 }
 
 fn editing(item: &Item) -> String {
@@ -127,6 +130,7 @@ impl BodyEditor {
             was,
             choices: Choices::default(),
             answer: std::rc::Rc::default(),
+            leaving: Leaving::default(),
         };
         state.open(editor);
     }
@@ -231,7 +235,7 @@ impl BodyEditor {
             options,
             None,
             move |_, keep| {
-                *answer.borrow_mut() = Some(Answer::Merge {
+                *answer.borrow_mut() = Some(Merge {
                     keep,
                     both: both.clone(),
                     theirs: theirs.clone(),
@@ -333,10 +337,12 @@ impl Layer for BodyEditor {
             }
             (self.opened, self.title) = (Opened::new(item), editing(item));
         }
+        if top && self.leaving.agreed() {
+            return self.close(state);
+        }
         let answer = if top { self.answer.borrow_mut().take() } else { None };
         match answer {
-            Some(Answer::Leave) => return self.close(state),
-            Some(Answer::Merge {
+            Some(Merge {
                 keep: Keep::Mine,
                 theirs,
                 ..
@@ -344,7 +350,7 @@ impl Layer for BodyEditor {
                 self.was = theirs;
                 self.save(state);
             }
-            Some(Answer::Merge { keep, both, theirs }) => {
+            Some(Merge { keep, both, theirs }) => {
                 self.show(if keep == Keep::Both { &both } else { &theirs });
                 self.was = theirs;
             }
@@ -412,19 +418,8 @@ impl Layer for BodyEditor {
             Key(Modifiers::CTRL, Code::Char('s')) => self.save(state),
             Key::ESCAPE if self.area.mode().is_none() && !self.changed() => return self.close(state),
             Key::ESCAPE if self.area.mode().is_none() => {
-                let answer = self.answer.clone();
-                state.open(
-                    Confirm::new(
-                        "Close without saving?",
-                        "Your changes to the body will be lost.",
-                        move |_, yes| {
-                            if yes {
-                                *answer.borrow_mut() = Some(Answer::Leave);
-                            }
-                        },
-                    )
-                    .danger(),
-                );
+                self.leaving
+                    .ask(state, "Close without saving?", "Your changes to the body will be lost.");
             }
             Key::TAB if !self.choices.is_empty() => {
                 let chosen = self.choices.chosen().unwrap_or_default().to_owned();

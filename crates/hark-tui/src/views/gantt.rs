@@ -108,7 +108,7 @@ impl Chart<'_> {
                 Some(_) => ("█", Drawn::new().fg(theme.text)),
             };
             if bar.is_some() && item.status == Status::InProgress {
-                style = Drawn::new().fg(theme.yellow);
+                style = Drawn::new().fg(theme.green);
             }
             if bar.is_some_and(|b| b.critical) {
                 style = theme.strong(theme.chain);

@@ -55,4 +55,4 @@ a...aaaaaaa.....aaaaaaa.aaaaaaaaa.aaaaaa.aaaaaaa.aaaaaaaaaa.aaaaaaaa.aaaaaaaaaaa
 a Rgb(224, 224, 224) on Rgb(36, 47, 56) NONE
 b Rgb(224, 224, 224) on Rgb(36, 47, 56) BOLD
 c Rgb(224, 224, 224) on Rgb(18, 20, 22) NONE
-d Rgb(142, 149, 156) on Rgb(18, 20, 22) NONE
+d Rgb(160, 167, 174) on Rgb(18, 20, 22) NONE

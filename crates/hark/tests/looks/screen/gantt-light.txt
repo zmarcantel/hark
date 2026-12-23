@@ -51,22 +51,22 @@ ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 a.aaaaaaa.aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaa.aaaaaaaaa.aaaaaa.aaaaaaa.aaaaaaaaaaaaaaaaa..aaaaaaaaaa
-. Rgb(179, 95, 0) on Rgb(216, 226, 234) BOLD
+. Rgb(150, 80, 0) on Rgb(216, 226, 234) BOLD
 a Rgb(31, 35, 40) on Rgb(216, 226, 234) NONE
 b Rgb(31, 35, 40) on Rgb(216, 226, 234) BOLD
 c Rgb(31, 35, 40) on Rgb(238, 240, 242) NONE
 d Rgb(31, 35, 40) on Rgb(238, 240, 242) BOLD
-e Rgb(104, 112, 120) on Rgb(238, 240, 242) NONE
+e Rgb(86, 94, 102) on Rgb(238, 240, 242) NONE
 f Rgb(31, 35, 40) on Rgb(251, 251, 250) NONE
-g Rgb(104, 112, 120) on Rgb(251, 251, 250) NONE
-h Rgb(179, 95, 0) on Rgb(251, 251, 250) BOLD
-i Rgb(194, 204, 212) on Rgb(251, 251, 250) NONE
-j Rgb(0, 118, 144) on Rgb(238, 240, 242) NONE
-k Rgb(192, 24, 70) on Rgb(238, 240, 242) BOLD
-l Rgb(104, 112, 120) on Rgb(251, 251, 250) BOLD
-m Rgb(31, 35, 40) on Rgb(255, 220, 168) NONE
-n Rgb(163, 88, 0) on Rgb(255, 220, 168) NONE
-o Rgb(192, 24, 70) on Rgb(255, 220, 168) BOLD
-p Rgb(163, 88, 0) on Rgb(251, 251, 250) NONE
-q Rgb(192, 24, 70) on Rgb(251, 251, 250) BOLD
+g Rgb(86, 94, 102) on Rgb(251, 251, 250) NONE
+h Rgb(150, 80, 0) on Rgb(251, 251, 250) BOLD
+i Rgb(200, 210, 218) on Rgb(251, 251, 250) NONE
+j Rgb(0, 101, 124) on Rgb(238, 240, 242) NONE
+k Rgb(173, 15, 59) on Rgb(238, 240, 242) BOLD
+l Rgb(86, 94, 102) on Rgb(251, 251, 250) BOLD
+m Rgb(31, 35, 40) on Rgb(255, 226, 181) NONE
+n Rgb(34, 106, 22) on Rgb(255, 226, 181) NONE
+o Rgb(173, 15, 59) on Rgb(255, 226, 181) BOLD
+p Rgb(34, 106, 22) on Rgb(251, 251, 250) NONE
+q Rgb(173, 15, 59) on Rgb(251, 251, 250) BOLD
 r Rgb(31, 35, 40) on Rgb(251, 251, 250) BOLD

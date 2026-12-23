@@ -250,7 +250,7 @@ impl App {
             Some(n) if n + 1 == self.over.len() => self.state.open(
                 Confirm::new(
                     "Quit without saving?",
-                    "Your changes to the body will be lost.",
+                    "What you've typed will be lost.",
                     |state, yes| state.quit = yes,
                 )
                 .danger(),

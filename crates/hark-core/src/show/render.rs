@@ -13,11 +13,12 @@ use crate::{
     text,
 };
 
+/// Green is under way, and what's over is gray. Neither is yellow, which is for warnings.
 pub(crate) fn status_mark(status: Status) -> (&'static str, Style) {
     match status {
         Status::Todo => ("○", Style::PLAIN),
-        Status::InProgress => ("◐", Style::color(Color::Yellow)),
-        Status::Done => ("●", Style::color(Color::Green)),
+        Status::InProgress => ("◐", Style::color(Color::Green)),
+        Status::Done => ("●", Style::DIM),
         Status::Dropped => (
             "✕",
             Style {

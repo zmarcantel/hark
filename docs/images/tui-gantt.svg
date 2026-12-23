@@ -26,21 +26,21 @@
 <rect x="411.6" y="90" width="50.4" height="18" fill="#1c1f23"/>
 <rect x="462.0" y="90" width="168.0" height="18" fill="#1c1f23"/>
 <rect x="630.0" y="90" width="378.0" height="18" fill="#1c1f23"/>
-<rect x="0.0" y="126" width="8.4" height="18" fill="#6b4a1a"/>
-<rect x="8.4" y="126" width="201.6" height="18" fill="#6b4a1a"/>
-<rect x="210.0" y="126" width="210.0" height="18" fill="#6b4a1a"/>
-<rect x="420.0" y="126" width="16.8" height="18" fill="#6b4a1a"/>
-<rect x="436.8" y="126" width="16.8" height="18" fill="#6b4a1a"/>
-<rect x="453.6" y="126" width="16.8" height="18" fill="#6b4a1a"/>
-<rect x="470.4" y="126" width="16.8" height="18" fill="#6b4a1a"/>
-<rect x="487.2" y="126" width="16.8" height="18" fill="#6b4a1a"/>
-<rect x="504.0" y="126" width="16.8" height="18" fill="#6b4a1a"/>
-<rect x="520.8" y="126" width="16.8" height="18" fill="#6b4a1a"/>
-<rect x="537.6" y="126" width="16.8" height="18" fill="#6b4a1a"/>
-<rect x="554.4" y="126" width="16.8" height="18" fill="#6b4a1a"/>
-<rect x="571.2" y="126" width="92.4" height="18" fill="#6b4a1a"/>
-<rect x="663.6" y="126" width="8.4" height="18" fill="#6b4a1a"/>
-<rect x="672.0" y="126" width="336.0" height="18" fill="#6b4a1a"/>
+<rect x="0.0" y="126" width="8.4" height="18" fill="#46330f"/>
+<rect x="8.4" y="126" width="201.6" height="18" fill="#46330f"/>
+<rect x="210.0" y="126" width="210.0" height="18" fill="#46330f"/>
+<rect x="420.0" y="126" width="16.8" height="18" fill="#46330f"/>
+<rect x="436.8" y="126" width="16.8" height="18" fill="#46330f"/>
+<rect x="453.6" y="126" width="16.8" height="18" fill="#46330f"/>
+<rect x="470.4" y="126" width="16.8" height="18" fill="#46330f"/>
+<rect x="487.2" y="126" width="16.8" height="18" fill="#46330f"/>
+<rect x="504.0" y="126" width="16.8" height="18" fill="#46330f"/>
+<rect x="520.8" y="126" width="16.8" height="18" fill="#46330f"/>
+<rect x="537.6" y="126" width="16.8" height="18" fill="#46330f"/>
+<rect x="554.4" y="126" width="16.8" height="18" fill="#46330f"/>
+<rect x="571.2" y="126" width="75.6" height="18" fill="#46330f"/>
+<rect x="646.8" y="126" width="8.4" height="18" fill="#46330f"/>
+<rect x="655.2" y="126" width="352.8" height="18" fill="#46330f"/>
 <rect x="0.0" y="558" width="8.4" height="18" fill="#242f38"/>
 <rect x="8.4" y="558" width="8.4" height="18" fill="#242f38"/>
 <rect x="16.8" y="558" width="58.8" height="18" fill="#242f38"/>
@@ -69,23 +69,23 @@
 <text x="0.0" y="14" fill="#ffa62b" font-weight="bold" textLength="50.4" xml:space="preserve"> hark </text>
 <text x="462.0" y="14" fill="#e0e0e0" font-weight="bold" textLength="84.0" xml:space="preserve">Whole plan</text>
 <text x="8.4" y="32" fill="#e0e0e0" font-weight="bold" textLength="84.0" xml:space="preserve">Whole plan</text>
-<text x="117.6" y="32" fill="#ffa62b" textLength="100.8" xml:space="preserve">1 warning: !</text>
-<text x="243.6" y="32" fill="#8e959c" textLength="369.6" xml:space="preserve">1-8 views, / search, ctrl+p commands, ? keys</text>
-<text x="8.4" y="50" fill="#8e959c" textLength="16.8" xml:space="preserve">1 </text>
+<text x="117.6" y="32" fill="#f2dc4e" textLength="100.8" xml:space="preserve">1 warning: !</text>
+<text x="243.6" y="32" fill="#a0a7ae" textLength="369.6" xml:space="preserve">1-8 views, / search, ctrl+p commands, ? keys</text>
+<text x="8.4" y="50" fill="#a0a7ae" textLength="16.8" xml:space="preserve">1 </text>
 <text x="25.2" y="50" fill="#e0e0e0" textLength="75.6" xml:space="preserve">For me   </text>
-<text x="100.8" y="50" fill="#8e959c" textLength="16.8" xml:space="preserve">2 </text>
+<text x="100.8" y="50" fill="#a0a7ae" textLength="16.8" xml:space="preserve">2 </text>
 <text x="117.6" y="50" fill="#e0e0e0" textLength="50.4" xml:space="preserve">Now   </text>
-<text x="168.0" y="50" fill="#8e959c" textLength="16.8" xml:space="preserve">3 </text>
+<text x="168.0" y="50" fill="#a0a7ae" textLength="16.8" xml:space="preserve">3 </text>
 <text x="184.8" y="50" fill="#e0e0e0" textLength="84.0" xml:space="preserve">Outline   </text>
-<text x="268.8" y="50" fill="#8e959c" textLength="16.8" xml:space="preserve">4 </text>
+<text x="268.8" y="50" fill="#a0a7ae" textLength="16.8" xml:space="preserve">4 </text>
 <text x="285.6" y="50" fill="#e0e0e0" textLength="75.6" xml:space="preserve">Browse   </text>
-<text x="361.2" y="50" fill="#8e959c" textLength="16.8" xml:space="preserve">5 </text>
+<text x="361.2" y="50" fill="#a0a7ae" textLength="16.8" xml:space="preserve">5 </text>
 <text x="378.0" y="50" fill="#e0e0e0" textLength="67.2" xml:space="preserve">Stack   </text>
-<text x="445.2" y="50" fill="#8e959c" textLength="16.8" xml:space="preserve">6 </text>
+<text x="445.2" y="50" fill="#a0a7ae" textLength="16.8" xml:space="preserve">6 </text>
 <text x="462.0" y="50" fill="#ffa62b" font-weight="bold" textLength="42.0" xml:space="preserve">Gantt</text>
-<text x="529.2" y="50" fill="#8e959c" textLength="16.8" xml:space="preserve">7 </text>
+<text x="529.2" y="50" fill="#a0a7ae" textLength="16.8" xml:space="preserve">7 </text>
 <text x="546.0" y="50" fill="#e0e0e0" textLength="100.8" xml:space="preserve">Decisions   </text>
-<text x="646.8" y="50" fill="#8e959c" textLength="16.8" xml:space="preserve">8 </text>
+<text x="646.8" y="50" fill="#a0a7ae" textLength="16.8" xml:space="preserve">8 </text>
 <text x="663.6" y="50" fill="#e0e0e0" textLength="344.4" xml:space="preserve">Coverage                                 </text>
 <text x="0.0" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
 <text x="16.8" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
@@ -149,26 +149,26 @@
 <text x="974.4" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
 <text x="991.2" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
 <text x="0.0" y="86" fill="#e0e0e0" textLength="168.0" xml:space="preserve"> 1 worker: finishes </text>
-<text x="168.0" y="86" fill="#e0e0e0" font-weight="bold" textLength="84.0" xml:space="preserve">2027-01-20</text>
+<text x="168.0" y="86" fill="#e0e0e0" font-weight="bold" textLength="84.0" xml:space="preserve">2027-01-21</text>
 <text x="252.0" y="86" fill="#e0e0e0" textLength="277.2" xml:space="preserve">, 4w3d from now, for 4w3d of work</text>
-<text x="529.2" y="86" fill="#8e959c" textLength="210.0" xml:space="preserve">   W workers, +/- zoom, ←</text>
-<text x="739.2" y="86" fill="#8e959c" textLength="67.2" xml:space="preserve">→ scroll</text>
+<text x="529.2" y="86" fill="#a0a7ae" textLength="210.0" xml:space="preserve">   W workers, +/- zoom, ←</text>
+<text x="739.2" y="86" fill="#a0a7ae" textLength="67.2" xml:space="preserve">→ scroll</text>
 <text x="0.0" y="104" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> █</text>
 <text x="16.8" y="104" fill="#e0e0e0" textLength="100.8" xml:space="preserve"> estimated  </text>
-<text x="117.6" y="104" fill="#8e959c" textLength="193.2" xml:space="preserve">░ not estimated (1 day)</text>
+<text x="117.6" y="104" fill="#a0a7ae" textLength="193.2" xml:space="preserve">░ not estimated (1 day)</text>
 <text x="310.8" y="104" fill="#e0e0e0" textLength="25.2" xml:space="preserve">  ━</text>
 <text x="336.0" y="104" fill="#e0e0e0" textLength="67.2" xml:space="preserve"> group  </text>
 <text x="403.2" y="104" fill="#58d1eb" textLength="8.4" xml:space="preserve">◆</text>
 <text x="411.6" y="104" fill="#e0e0e0" textLength="50.4" xml:space="preserve"> due  </text>
-<text x="462.0" y="104" fill="#ff5c7a" font-weight="bold" textLength="168.0" xml:space="preserve">red: over or at risk</text>
-<text x="420.0" y="122" fill="#8e959c" font-weight="bold" textLength="42.0" xml:space="preserve">today</text>
-<text x="504.0" y="122" fill="#8e959c" font-weight="bold" textLength="50.4" xml:space="preserve">Dec 28</text>
-<text x="588.0" y="122" fill="#8e959c" font-weight="bold" textLength="50.4" xml:space="preserve">Jan 04</text>
-<text x="672.0" y="122" fill="#8e959c" font-weight="bold" textLength="50.4" xml:space="preserve">Jan 11</text>
-<text x="756.0" y="122" fill="#8e959c" font-weight="bold" textLength="50.4" xml:space="preserve">Jan 18</text>
-<text x="840.0" y="122" fill="#8e959c" font-weight="bold" textLength="50.4" xml:space="preserve">Jan 25</text>
-<text x="924.0" y="122" fill="#8e959c" font-weight="bold" textLength="50.4" xml:space="preserve">Feb 01</text>
-<text x="8.4" y="140" fill="#ffa62b" textLength="201.6" xml:space="preserve">◐ T00005  Listen offline</text>
+<text x="462.0" y="104" fill="#ff8096" font-weight="bold" textLength="168.0" xml:space="preserve">red: over or at risk</text>
+<text x="420.0" y="122" fill="#a0a7ae" font-weight="bold" textLength="42.0" xml:space="preserve">today</text>
+<text x="487.2" y="122" fill="#a0a7ae" font-weight="bold" textLength="50.4" xml:space="preserve">Dec 28</text>
+<text x="571.2" y="122" fill="#a0a7ae" font-weight="bold" textLength="50.4" xml:space="preserve">Jan 04</text>
+<text x="655.2" y="122" fill="#a0a7ae" font-weight="bold" textLength="50.4" xml:space="preserve">Jan 11</text>
+<text x="739.2" y="122" fill="#a0a7ae" font-weight="bold" textLength="50.4" xml:space="preserve">Jan 18</text>
+<text x="823.2" y="122" fill="#a0a7ae" font-weight="bold" textLength="50.4" xml:space="preserve">Jan 25</text>
+<text x="907.2" y="122" fill="#a0a7ae" font-weight="bold" textLength="50.4" xml:space="preserve">Feb 01</text>
+<text x="8.4" y="140" fill="#7ecb5f" textLength="201.6" xml:space="preserve">◐ T00005  Listen offline</text>
 <text x="420.0" y="140" fill="#e0e0e0" font-weight="bold" textLength="16.8" xml:space="preserve">━━</text>
 <text x="436.8" y="140" fill="#e0e0e0" font-weight="bold" textLength="16.8" xml:space="preserve">━━</text>
 <text x="453.6" y="140" fill="#e0e0e0" font-weight="bold" textLength="16.8" xml:space="preserve">━━</text>
@@ -178,27 +178,27 @@
 <text x="520.8" y="140" fill="#e0e0e0" font-weight="bold" textLength="16.8" xml:space="preserve">━━</text>
 <text x="537.6" y="140" fill="#e0e0e0" font-weight="bold" textLength="16.8" xml:space="preserve">━━</text>
 <text x="554.4" y="140" fill="#e0e0e0" font-weight="bold" textLength="16.8" xml:space="preserve">━━</text>
-<text x="663.6" y="140" fill="#58d1eb" textLength="8.4" xml:space="preserve">◆</text>
-<text x="25.2" y="158" fill="#ffa62b" textLength="310.8" xml:space="preserve">◐ T00006  Download queue with retries</text>
-<text x="420.0" y="158" fill="#ffa62b" textLength="16.8" xml:space="preserve">██</text>
+<text x="646.8" y="140" fill="#58d1eb" textLength="8.4" xml:space="preserve">◆</text>
+<text x="25.2" y="158" fill="#7ecb5f" textLength="310.8" xml:space="preserve">◐ T00006  Download queue with retries</text>
+<text x="420.0" y="158" fill="#7ecb5f" textLength="16.8" xml:space="preserve">██</text>
 <text x="0.0" y="176" fill="#e0e0e0" textLength="33.6" xml:space="preserve">   ○</text>
 <text x="33.6" y="176" fill="#e0e0e0" textLength="462.0" xml:space="preserve"> T00007  Resume partial downloads                     █</text>
 <text x="495.6" y="176" fill="#e0e0e0" textLength="16.8" xml:space="preserve">██</text>
 <text x="512.4" y="176" fill="#e0e0e0" textLength="495.6" xml:space="preserve">█                                                          </text>
 <text x="0.0" y="194" fill="#e0e0e0" textLength="33.6" xml:space="preserve">   ○</text>
 <text x="33.6" y="194" fill="#e0e0e0" textLength="487.2" xml:space="preserve"> T00009  Where do downloads live on mobile?               </text>
-<text x="520.8" y="194" fill="#8e959c" textLength="16.8" xml:space="preserve">░░</text>
+<text x="520.8" y="194" fill="#a0a7ae" textLength="16.8" xml:space="preserve">░░</text>
 <text x="0.0" y="212" fill="#e0e0e0" textLength="33.6" xml:space="preserve">   ○</text>
 <text x="33.6" y="212" fill="#e0e0e0" textLength="512.4" xml:space="preserve"> T00008  Storage quota and cleanup                          █</text>
 <text x="546.0" y="212" fill="#e0e0e0" textLength="16.8" xml:space="preserve">██</text>
-<text x="25.2" y="230" fill="#ffa62b" textLength="336.0" xml:space="preserve">◐ T0000A  Sync playback position offline</text>
-<text x="436.8" y="230" fill="#ffa62b" textLength="16.8" xml:space="preserve">██</text>
-<text x="453.6" y="230" fill="#ffa62b" textLength="16.8" xml:space="preserve">██</text>
-<text x="470.4" y="230" fill="#ffa62b" textLength="16.8" xml:space="preserve">██</text>
+<text x="25.2" y="230" fill="#7ecb5f" textLength="336.0" xml:space="preserve">◐ T0000A  Sync playback position offline</text>
+<text x="436.8" y="230" fill="#7ecb5f" textLength="16.8" xml:space="preserve">██</text>
+<text x="453.6" y="230" fill="#7ecb5f" textLength="16.8" xml:space="preserve">██</text>
+<text x="470.4" y="230" fill="#7ecb5f" textLength="16.8" xml:space="preserve">██</text>
 <text x="0.0" y="248" fill="#e0e0e0" textLength="33.6" xml:space="preserve">   ○</text>
 <text x="33.6" y="248" fill="#e0e0e0" textLength="394.8" xml:space="preserve"> T0000B  Feed fetches time out on slow hosts   </text>
-<text x="428.4" y="248" fill="#ff5c7a" font-weight="bold" textLength="8.4" xml:space="preserve">◆</text>
-<text x="562.8" y="248" fill="#ff5c7a" font-weight="bold" textLength="8.4" xml:space="preserve">█</text>
+<text x="428.4" y="248" fill="#ff8096" font-weight="bold" textLength="8.4" xml:space="preserve">◆</text>
+<text x="562.8" y="248" fill="#ff8096" font-weight="bold" textLength="8.4" xml:space="preserve">█</text>
 <text x="0.0" y="266" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
 <text x="16.8" y="266" fill="#e0e0e0" textLength="554.4" xml:space="preserve"> T0000C  Phone app                                                </text>
 <text x="571.2" y="266" fill="#e0e0e0" font-weight="bold" textLength="16.8" xml:space="preserve">━━</text>
@@ -246,7 +246,7 @@
 <text x="714.0" y="392" fill="#e0e0e0" textLength="294.0" xml:space="preserve">█                                  </text>
 <text x="0.0" y="410" fill="#e0e0e0" textLength="33.6" xml:space="preserve">   ○</text>
 <text x="33.6" y="410" fill="#e0e0e0" textLength="688.8" xml:space="preserve"> T00012  Do we need an account to sync?                                           </text>
-<text x="722.4" y="410" fill="#8e959c" textLength="16.8" xml:space="preserve">░░</text>
+<text x="722.4" y="410" fill="#a0a7ae" textLength="16.8" xml:space="preserve">░░</text>
 <text x="0.0" y="428" fill="#e0e0e0" textLength="33.6" xml:space="preserve">   ○</text>
 <text x="33.6" y="428" fill="#e0e0e0" textLength="714.0" xml:space="preserve"> T00011  Ship to the app stores                                                     █</text>
 <text x="747.6" y="428" fill="#e0e0e0" textLength="16.8" xml:space="preserve">██</text>
@@ -256,10 +256,10 @@
 <text x="772.8" y="446" fill="#e0e0e0" font-weight="bold" textLength="16.8" xml:space="preserve">━━</text>
 <text x="0.0" y="464" fill="#e0e0e0" textLength="33.6" xml:space="preserve">   ○</text>
 <text x="33.6" y="464" fill="#e0e0e0" textLength="739.2" xml:space="preserve"> T00014  Which rules ship first?                                                        </text>
-<text x="772.8" y="464" fill="#8e959c" textLength="16.8" xml:space="preserve">░░</text>
+<text x="772.8" y="464" fill="#a0a7ae" textLength="16.8" xml:space="preserve">░░</text>
 <text x="0.0" y="482" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
 <text x="16.8" y="482" fill="#e0e0e0" textLength="772.8" xml:space="preserve"> T00015  Transcripts and search                                                             </text>
-<text x="789.6" y="482" fill="#8e959c" textLength="16.8" xml:space="preserve">░░</text>
+<text x="789.6" y="482" fill="#a0a7ae" textLength="16.8" xml:space="preserve">░░</text>
 <text x="8.4" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">?</text>
 <text x="16.8" y="572" fill="#e0e0e0" textLength="58.8" xml:space="preserve"> Keys  </text>
 <text x="75.6" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">z</text>

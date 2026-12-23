@@ -258,6 +258,7 @@ fn ask_next(state: &mut State, request: Request<'static>, waiting: Vec<ItemId>, 
     } else {
         format!("{about}\n\n")
     };
+    let begun = !answers.is_empty();
     let hint = format!("{about}{place}What was decided? It goes under ## Outcome.");
     let ask = Ask::new(format!("{next}  {}", decision.title), "", hint, move |state, typed| {
         let said = !typed.trim().is_empty();
@@ -267,7 +268,12 @@ fn ask_next(state: &mut State, request: Request<'static>, waiting: Vec<ItemId>, 
         }
         said
     });
-    state.open(ask.or_say("Nothing changed."));
+    let ask = ask.or_say("Nothing changed.");
+    state.open(if begun {
+        ask.or_lose("Your answers so far will be lost.")
+    } else {
+        ask
+    });
 }
 
 // -- where it is, and what it's called ----------------------------------------------------------------
@@ -295,12 +301,13 @@ fn retitle(state: &mut State, item: &Item) {
                 let question = format!("Update the links in {} too?", text::join(linking, ", "));
                 let detail = format!("They show it as [{id}: {had}]. The files they point to stay the same.");
                 let either = [request(Some(false)), request(Some(true))];
-                state.open(Confirm::new(question, detail, move |state, yes| {
+                let ask = Confirm::new(question, detail, move |state, yes| {
                     either
                         .get(usize::from(yes))
                         .into_iter()
                         .for_each(|r| drop(state.apply(r)));
-                }));
+                });
+                state.open(ask.or_say("Nothing changed."));
             }
             true
         },

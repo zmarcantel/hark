@@ -48,17 +48,17 @@ pub const DARK: Theme = Theme {
     bar: rgb(0x24_2f38),
     lines: rgb(0x2e_3b45),
     text: rgb(0xe0_e0e0),
-    dim: rgb(0x8e_959c),
+    dim: rgb(0xa0_a7ae),
     accent: rgb(0xff_a62b),
-    cursor: rgb(0x6b_4a1a),
-    title: rgb(0x4a_a8f0),
-    red: rgb(0xff_5c7a),
+    cursor: rgb(0x46_330f),
+    title: rgb(0x5f_b3f4),
+    red: rgb(0xff_8096),
     green: rgb(0x7e_cb5f),
-    yellow: rgb(0xff_a62b),
-    blue: rgb(0xa8_85ff),
-    magenta: rgb(0xe5_7ad0),
+    yellow: rgb(0xf2_dc4e),
+    blue: rgb(0xb4_9aff),
+    magenta: rgb(0xe9_8bd7),
     cyan: rgb(0x58_d1eb),
-    chain: rgb(0xb4_8ead),
+    chain: rgb(0xc4_a2be),
 };
 
 pub const LIGHT: Theme = Theme {
@@ -66,18 +66,18 @@ pub const LIGHT: Theme = Theme {
     background: rgb(0xfb_fbfa),
     raised: rgb(0xee_f0f2),
     bar: rgb(0xd8_e2ea),
-    lines: rgb(0xc2_ccd4),
+    lines: rgb(0xc8_d2da),
     text: rgb(0x1f_2328),
-    dim: rgb(0x68_7078),
-    accent: rgb(0xb3_5f00),
-    cursor: rgb(0xff_dca8),
+    dim: rgb(0x56_5e66),
+    accent: rgb(0x96_5000),
+    cursor: rgb(0xff_e2b5),
     title: rgb(0x00_5ea8),
-    red: rgb(0xc0_1846),
-    green: rgb(0x2a_7a1c),
-    yellow: rgb(0xa3_5800),
+    red: rgb(0xad_0f3b),
+    green: rgb(0x22_6a16),
+    yellow: rgb(0x65_5a00),
     blue: rgb(0x6a_3fd0),
     magenta: rgb(0xa8_2c90),
-    cyan: rgb(0x00_7690),
+    cyan: rgb(0x00_657c),
     chain: rgb(0x8a_4f86),
 };
 
@@ -181,7 +181,7 @@ impl Depth {
                 (cell.fg, cell.bg) = (indexed(cell.fg), indexed(cell.bg));
             }),
             Depth::None => buffer.content.iter_mut().for_each(|cell| {
-                if cell.bg == theme.cursor || cell.bg == theme.accent {
+                if [theme.cursor, theme.accent, theme.red].contains(&cell.bg) {
                     cell.modifier.insert(Modifier::REVERSED);
                 }
                 (cell.fg, cell.bg) = (Color::Reset, Color::Reset);
@@ -250,6 +250,84 @@ mod tests {
             assert_eq!(indexed(rgb(color)), Color::Indexed(index), "{color:x}");
         }
         assert_eq!(indexed(Color::Reset), Color::Reset);
+    }
+
+    /// How much two colours differ, from 1 to 21, as WCAG measures it.
+    fn contrast(one: Color, other: Color) -> f64 {
+        let light = |color| {
+            let Color::Rgb(r, g, b) = color else {
+                return f64::NAN; // which no contrast is as much as
+            };
+            let [r, g, b] = [r, g, b].map(|v| {
+                let v = f64::from(v) / 255.0;
+                if v <= 0.040_45 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            });
+            0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05
+        };
+        let (one, other) = (light(one), light(other));
+        one.max(other) / one.min(other)
+    }
+
+    /// The cursor's row included, which is the one that's being read.
+    #[test]
+    fn everything_can_be_read_on_whatever_is_behind_it() {
+        for t in [DARK, LIGHT] {
+            let written = [
+                ("text", t.text),
+                ("dim", t.dim),
+                ("accent", t.accent),
+                ("title", t.title),
+                ("red", t.red),
+                ("green", t.green),
+                ("yellow", t.yellow),
+                ("blue", t.blue),
+                ("magenta", t.magenta),
+                ("cyan", t.cyan),
+                ("chain", t.chain),
+            ];
+            let behind = [
+                ("background", t.background),
+                ("raised", t.raised),
+                ("bar", t.bar),
+                ("cursor", t.cursor),
+            ];
+            let everywhere = behind.iter().flat_map(|b| written.iter().map(move |w| (*w, *b)));
+            // Buttons: the one that isn't chosen, and the one that is.
+            let buttons = [
+                (("text", t.text), ("lines", t.lines)),
+                (("red", t.red), ("lines", t.lines)),
+                (("raised", t.raised), ("accent", t.accent)),
+                (("raised", t.raised), ("red", t.red)),
+            ];
+            for ((word, over), (place, under)) in everywhere.chain(buttons) {
+                let is = contrast(over, under);
+                assert!(is >= 4.5, "{}: {word} on {place} is only {is:.2}", t.name);
+            }
+        }
+    }
+
+    /// Where you are is one thing, and a warning another.
+    #[test]
+    fn no_two_meanings_share_a_colour() {
+        for t in [DARK, LIGHT] {
+            assert_ne!(t.accent, t.yellow, "{}", t.name);
+            assert_ne!(indexed(t.accent), indexed(t.yellow), "{} in 256", t.name);
+        }
+    }
+
+    #[test]
+    fn without_colour_whats_chosen_is_reversed() {
+        let mut buffer = Buffer::empty(Rect::new(0, 0, 4, 1));
+        for (x, behind) in (0..).zip([DARK.cursor, DARK.accent, DARK.red, DARK.lines]) {
+            buffer[(x, 0)].bg = behind;
+        }
+        Depth::None.show(&mut buffer, &DARK);
+        let reversed = [0, 1, 2, 3].map(|x| buffer[(x, 0)].modifier.contains(Modifier::REVERSED));
+        assert_eq!(reversed, [true, true, true, false]);
     }
 
     #[test]

@@ -10,6 +10,9 @@ pub struct Ask {
     accept: Accept<String>,
     /// Said if it's left without an answer.
     left: Option<&'static str>,
+    /// What leaving it would lose besides this line, if anything: it asks first.
+    lost: Option<&'static str>,
+    leaving: Leaving,
 }
 
 impl Ask {
@@ -25,6 +28,8 @@ impl Ask {
             typed: Typed::line(value),
             accept: Box::new(accept),
             left: None,
+            lost: None,
+            leaving: Leaving::default(),
         }
     }
 
@@ -34,11 +39,36 @@ impl Ask {
             ..self
         }
     }
+
+    /// For a later step of something longer.
+    pub fn or_lose(self, lost: &'static str) -> Ask {
+        Ask {
+            lost: Some(lost),
+            ..self
+        }
+    }
+
+    fn leave(&self, state: &mut State) -> Step {
+        self.left.into_iter().for_each(|said| state.tell(said));
+        Step::Close
+    }
 }
 
 impl Layer for Ask {
     fn typing(&self) -> bool {
         true
+    }
+
+    fn unsaved(&self) -> bool {
+        self.lost.is_some()
+    }
+
+    fn refresh(&mut self, state: &mut State, top: bool) -> Step {
+        if top && self.leaving.agreed() {
+            self.leave(state)
+        } else {
+            Step::Stay
+        }
     }
 
     fn draw(&mut self, _: &State, canvas: &mut Canvas<'_>) {
@@ -64,10 +94,10 @@ impl Layer for Ask {
 
     fn key(&mut self, state: &mut State, key: Key) -> Step {
         match key {
-            Key::ESCAPE => {
-                self.left.into_iter().for_each(|said| state.tell(said));
-                return Step::Close;
-            }
+            Key::ESCAPE => match self.lost {
+                Some(lost) => self.leaving.ask(state, "Leave this unfinished?", lost),
+                None => return self.leave(state),
+            },
             Key::ENTER if (self.accept)(state, self.typed.text()) => return Step::Close,
             Key::ENTER => {}
             _ => {

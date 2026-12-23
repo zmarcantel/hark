@@ -52,51 +52,51 @@
 <text x="512.4" y="14" fill="#e0e0e0" font-weight="bold" textLength="42.0" xml:space="preserve"> task</text>
 <text x="0.0" y="32" fill="#e0e0e0" textLength="16.8" xml:space="preserve"> ○</text>
 <text x="16.8" y="32" fill="#e0e0e0" textLength="294.0" xml:space="preserve"> T00007  Resume partial downloads  </text>
-<text x="310.8" y="32" fill="#ff5c7a" textLength="142.8" xml:space="preserve">blocked by T00006</text>
-<text x="470.4" y="32" fill="#8e959c" textLength="42.0" xml:space="preserve">2d/2d</text>
-<text x="529.2" y="32" fill="#8e959c" textLength="58.8" xml:space="preserve">offline</text>
+<text x="310.8" y="32" fill="#ff8096" textLength="142.8" xml:space="preserve">blocked by T00006</text>
+<text x="470.4" y="32" fill="#a0a7ae" textLength="42.0" xml:space="preserve">2d/2d</text>
+<text x="529.2" y="32" fill="#a0a7ae" textLength="58.8" xml:space="preserve">offline</text>
 <text x="0.0" y="50" fill="#e0e0e0" textLength="42.0" xml:space="preserve"> in: </text>
-<text x="42.0" y="50" fill="#4aa8f0" text-decoration="underline" textLength="50.4" xml:space="preserve">T00005</text>
+<text x="42.0" y="50" fill="#5fb3f4" text-decoration="underline" textLength="50.4" xml:space="preserve">T00005</text>
 <text x="92.4" y="50" fill="#e0e0e0" textLength="915.6" xml:space="preserve"> Listen offline                                                                                              </text>
-<text x="8.4" y="68" fill="#a885ff" textLength="193.2" xml:space="preserve">owner ben; assigned ben</text>
-<text x="8.4" y="86" fill="#8e959c" textLength="176.4" xml:space="preserve">due 2027-01-09 (from </text>
-<text x="184.8" y="86" fill="#4aa8f0" text-decoration="underline" textLength="50.4" xml:space="preserve">T00005</text>
-<text x="235.2" y="86" fill="#8e959c" textLength="8.4" xml:space="preserve">)</text>
+<text x="8.4" y="68" fill="#b49aff" textLength="193.2" xml:space="preserve">owner ben; assigned ben</text>
+<text x="8.4" y="86" fill="#a0a7ae" textLength="176.4" xml:space="preserve">due 2027-01-09 (from </text>
+<text x="184.8" y="86" fill="#5fb3f4" text-decoration="underline" textLength="50.4" xml:space="preserve">T00005</text>
+<text x="235.2" y="86" fill="#a0a7ae" textLength="8.4" xml:space="preserve">)</text>
 <text x="663.6" y="104" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
 <text x="680.4" y="104" fill="#e0e0e0" font-weight="bold" textLength="67.2" xml:space="preserve">Requires</text>
 <text x="0.0" y="122" fill="#e0e0e0" textLength="663.6" xml:space="preserve"> Use HTTP range requests to pick up where a download stopped; fall back to     </text>
 <text x="663.6" y="122" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
-<text x="680.4" y="122" fill="#ffa62b" textLength="16.8" xml:space="preserve">◐ </text>
-<text x="697.2" y="122" fill="#4aa8f0" text-decoration="underline" textLength="50.4" xml:space="preserve">T00006</text>
-<text x="747.6" y="122" fill="#ffa62b" textLength="243.6" xml:space="preserve">  Download queue with retries</text>
+<text x="680.4" y="122" fill="#7ecb5f" textLength="16.8" xml:space="preserve">◐ </text>
+<text x="697.2" y="122" fill="#5fb3f4" text-decoration="underline" textLength="50.4" xml:space="preserve">T00006</text>
+<text x="747.6" y="122" fill="#7ecb5f" textLength="243.6" xml:space="preserve">  Download queue with retries</text>
 <text x="0.0" y="140" fill="#e0e0e0" textLength="663.6" xml:space="preserve"> starting over when a host ignores them.                                       </text>
 <text x="663.6" y="140" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
 <text x="663.6" y="158" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
 <text x="680.4" y="158" fill="#e0e0e0" font-weight="bold" textLength="67.2" xml:space="preserve">Unblocks</text>
 <text x="8.4" y="176" fill="#ffa62b" font-weight="bold" textLength="42.0" xml:space="preserve">Links</text>
 <text x="663.6" y="176" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
-<text x="680.4" y="176" fill="#8e959c" textLength="33.6" xml:space="preserve">none</text>
+<text x="680.4" y="176" fill="#a0a7ae" textLength="33.6" xml:space="preserve">none</text>
 <text x="663.6" y="194" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
-<text x="8.4" y="212" fill="#4aa8f0" textLength="16.8" xml:space="preserve">• </text>
+<text x="8.4" y="212" fill="#5fb3f4" textLength="16.8" xml:space="preserve">• </text>
 <text x="25.2" y="212" fill="#e0e0e0" textLength="84.0" xml:space="preserve">Requires: </text>
-<text x="109.2" y="212" fill="#4aa8f0" text-decoration="underline" textLength="294.0" xml:space="preserve">T00006: Download queue with retries</text>
+<text x="109.2" y="212" fill="#5fb3f4" text-decoration="underline" textLength="294.0" xml:space="preserve">T00006: Download queue with retries</text>
 <text x="663.6" y="212" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
 <text x="680.4" y="212" fill="#e0e0e0" font-weight="bold" textLength="67.2" xml:space="preserve">Children</text>
-<text x="8.4" y="230" fill="#4aa8f0" textLength="16.8" xml:space="preserve">• </text>
+<text x="8.4" y="230" fill="#5fb3f4" textLength="16.8" xml:space="preserve">• </text>
 <text x="25.2" y="230" fill="#e0e0e0" textLength="67.2" xml:space="preserve">Design: </text>
-<text x="92.4" y="230" fill="#4aa8f0" text-decoration="underline" textLength="75.6" xml:space="preserve">Downloads</text>
+<text x="92.4" y="230" fill="#5fb3f4" text-decoration="underline" textLength="75.6" xml:space="preserve">Downloads</text>
 <text x="663.6" y="230" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
-<text x="680.4" y="230" fill="#8e959c" textLength="33.6" xml:space="preserve">none</text>
+<text x="680.4" y="230" fill="#a0a7ae" textLength="33.6" xml:space="preserve">none</text>
 <text x="663.6" y="248" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
 <text x="663.6" y="266" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
 <text x="680.4" y="266" fill="#e0e0e0" font-weight="bold" textLength="67.2" xml:space="preserve">Branches</text>
 <text x="663.6" y="284" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
-<text x="680.4" y="284" fill="#8e959c" textLength="33.6" xml:space="preserve">none</text>
+<text x="680.4" y="284" fill="#a0a7ae" textLength="33.6" xml:space="preserve">none</text>
 <text x="663.6" y="302" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
 <text x="663.6" y="320" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
 <text x="680.4" y="320" fill="#e0e0e0" font-weight="bold" textLength="58.8" xml:space="preserve">Commits</text>
 <text x="663.6" y="338" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
-<text x="680.4" y="338" fill="#8e959c" textLength="33.6" xml:space="preserve">none</text>
+<text x="680.4" y="338" fill="#a0a7ae" textLength="33.6" xml:space="preserve">none</text>
 <text x="663.6" y="356" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
 <text x="663.6" y="374" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>
 <text x="663.6" y="392" fill="#2e3b45" textLength="8.4" xml:space="preserve">│</text>

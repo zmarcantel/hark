@@ -918,6 +918,87 @@ fn a_new_title_offers_to_change_links() {
     );
 }
 
+/// The two questions are one form: leaving the second leaves everything as it was.
+#[test]
+fn escape_at_a_new_titles_links_changes_nothing() {
+    let repo = plan();
+    swap(&repo, "T00003", "[the first]", "[T00002: First]");
+    let before = repo.files();
+    let mut s = open(&repo, "T00002");
+    s.press("t")
+        .answer("Primary")
+        .sees("Update the links in T00003 too?")
+        .sees("escape cancels")
+        .press("escape")
+        .misses("Update the links")
+        .sees("Nothing changed.");
+    assert_eq!(repo.files(), before);
+
+    s.press("t").answer("Primary").press("n");
+    assert_eq!(s.app.plan().get("T00002").unwrap().title, "Primary");
+    assert!(repo.read(&place("T00003")).contains("[T00002: First]"));
+}
+
+#[test]
+fn leaving_a_form_asks_before_losing_whats_typed() {
+    let repo = people();
+    let before = repo.files();
+    let mut s = open(&repo, "T00002");
+    s.press("n").sees("New item").press("escape").misses("New item"); // nothing to lose
+    s.press("n")
+        .say("Half a title")
+        .press("escape")
+        .sees("Close without creating it?")
+        .press("enter")
+        .sees("Half a title")
+        .press("ctrl+q")
+        .sees("Quit without saving?")
+        .press("n")
+        .press("escape y")
+        .misses("New item");
+    assert!(!s.app.is_over());
+
+    s.press("ctrl+p")
+        .say("add a person")
+        .press("enter")
+        .sees("Add a person");
+    s.press("escape").misses("Add a person");
+    s.press("ctrl+p")
+        .say("add a person")
+        .press("enter")
+        .say("zoe")
+        .press("escape")
+        .sees("Close without saving?")
+        .press("escape")
+        .sees("zoe")
+        .press("escape y")
+        .misses("Add a person");
+    assert_eq!(repo.files(), before);
+}
+
+/// Several decisions to answer are one form too.
+#[test]
+fn leaving_the_second_decision_asks_before_losing_the_first() {
+    let repo = plan();
+    repo.run(&["new", "Which color?", "--decision", "--parent", "T00001"])
+        .fine();
+    let before = repo.files();
+    let mut s = open(&repo, "T00001");
+    s.press("s end enter")
+        .sees("Decision 1 of 2")
+        .say("Left")
+        .press("enter")
+        .sees("Decision 2 of 2")
+        .press("escape")
+        .sees("Your answers so far will be lost")
+        .press("enter")
+        .sees("Decision 2 of 2")
+        .press("escape y")
+        .misses("Decision 2 of 2")
+        .sees("Nothing changed.");
+    assert_eq!(repo.files(), before);
+}
+
 #[test]
 fn a_title_changed_elsewhere_meanwhile_is_kept() {
     let repo = plan();

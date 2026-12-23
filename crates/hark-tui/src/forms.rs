@@ -7,7 +7,7 @@ use strum::VariantArray;
 
 use super::{
     canvas::{Canvas, Hit, cells},
-    dialogs::people_like,
+    dialogs::{Leaving, people_like},
     edit_text::Typed,
     keys::{Code, Key, Modifiers},
     list::List,
@@ -26,6 +26,10 @@ use hark_core::{
 
 /// Uses what a form holds. Whether it was taken; if not, the form stays.
 type Taken<T> = Box<dyn FnMut(&mut State, T) -> bool>;
+
+fn closes(yes: bool) -> Step {
+    if yes { Step::Close } else { Step::Stay }
+}
 
 // -- choosing an item ------------------------------------------------------------------------------
 
@@ -537,6 +541,7 @@ pub struct NewForm {
     under: ItemBox,
     picks: Picks,
     at: At,
+    leaving: Leaving,
     accept: Taken<NewItem>,
 }
 
@@ -548,6 +553,7 @@ impl NewForm {
             under,
             picks: Picks::new(plan, &[]),
             at: At::Field(Field::Title),
+            leaving: Leaving::default(),
             accept: Box::new(accept),
         }
     }
@@ -659,6 +665,14 @@ impl NewForm {
 impl Layer for NewForm {
     fn typing(&self) -> bool {
         true
+    }
+
+    fn unsaved(&self) -> bool {
+        self.fields.iter().any(|f| !f.text().trim().is_empty())
+    }
+
+    fn refresh(&mut self, _: &mut State, top: bool) -> Step {
+        closes(top && self.leaving.agreed())
     }
 
     fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>) {
@@ -797,6 +811,10 @@ impl Layer for NewForm {
         let plan = state.plan().clone();
         let under = At::Field(Field::Under);
         match (key, self.at) {
+            (Key::ESCAPE, _) if self.unsaved() => {
+                self.leaving
+                    .ask(state, "Close without creating it?", "What you've typed will be lost.");
+            }
             (Key::ESCAPE, _) => return Step::Close,
             (Key(Modifiers::CTRL, Code::Char('s')), _) => return self.make(state),
             (Key::TAB, _) => self.go(state, self.after(1)),
@@ -1025,6 +1043,9 @@ pub struct PersonForm {
     feedback: String,
     /// Their usernames when it opened, and as they were put in the form.
     usernames: (Vec<Username>, String),
+    /// Every field, as it was when it opened.
+    was: Vec<String>,
+    leaving: Leaving,
     accept: Taken<Person>,
 }
 
@@ -1038,6 +1059,8 @@ impl PersonForm {
             title,
             at: usize::from(!person.handle.is_empty()),
             fields: values.map(Typed::line).into(),
+            was: values.map(str::to_owned).into(),
+            leaving: Leaving::default(),
             feedback: String::new(),
             usernames: (person.usernames.clone(), usernames),
             accept: Box::new(accept),
@@ -1091,6 +1114,14 @@ impl Layer for PersonForm {
         true
     }
 
+    fn unsaved(&self) -> bool {
+        self.fields.iter().zip(&self.was).any(|(f, was)| f.text() != *was)
+    }
+
+    fn refresh(&mut self, _: &mut State, top: bool) -> Step {
+        closes(top && self.leaving.agreed())
+    }
+
     fn draw(&mut self, _: &State, canvas: &mut Canvas<'_>) {
         let area = canvas.dialog(80, 8, &self.title);
         let theme = canvas.theme;
@@ -1131,6 +1162,10 @@ impl Layer for PersonForm {
     fn key(&mut self, state: &mut State, key: Key) -> Step {
         let many = PERSON.len();
         match key {
+            Key::ESCAPE if self.unsaved() => {
+                self.leaving
+                    .ask(state, "Close without saving?", "What you've typed will be lost.");
+            }
             Key::ESCAPE => return Step::Close,
             Key::ENTER | Key(Modifiers::CTRL, Code::Char('s')) => return self.save(state),
             Key::TAB | Key::DOWN => self.at = (self.at + 1) % many,

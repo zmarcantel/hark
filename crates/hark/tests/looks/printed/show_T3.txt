@@ -1,5 +1,5 @@
 exit 0
-‹33›◐ T00003  Write it down‹0›  ‹2›1d4h/3d‹0›  ‹1;31›overdue 2026-12-15‹0›  ‹34›@ana‹0›  ‹2›ink paper‹0›
+‹32›◐ T00003  Write it down‹0›  ‹2›1d4h/3d‹0›  ‹1;31›overdue 2026-12-15‹0›  ‹34›@ana‹0›  ‹2›ink paper‹0›
     ‹2›task, in-progress, .plan/tasks/000/T00003-x.md‹0›
     in: T00001 Record
     estimate: 1d4h left of 3d
