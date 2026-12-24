@@ -43,6 +43,24 @@ work. Every task has a type, one of these labels, as in `hark new "Title" --labe
   snapshots, and `cargo xtask media` the README's pictures.
 - Windows builds, and isn't tested. Keep what's only for Unix behind `#[cfg(unix)]`.
 
+## How the format grows
+
+People who share a plan don't all upgrade at once, so what a new version writes must never stop an older one, from 0.3.1
+on, or be lost by it. hark warns of a field or a setting that it doesn't know, leaves it out of what it shows, and keeps
+it through every change. That holds only if what's added keeps to this:
+
+- **Add a field, not a value.** A new `kind` or `status` stops every older hark, which can't guess whether such an item
+  is open. An older hark takes a new value of a setting for an error: its `check` fails, and it goes by the default.
+- **A field is safe to leave out.** An older hark may show less, or work out another date, but nothing it does without
+  the field may harm the plan. If it could, the field is the wrong way to say it.
+- **Its name is more than a slip from any other's:** not one letter added, missing, or changed, nor two swapped. Older
+  versions take that for a mistyped name, and `check` fails. A test compares the names there are.
+- **What a field holds doesn't grow.** `estimate` has `total` and `remaining`, and a third part would be an error.
+- **What can't keep to this** is read by one release and written only by a later one, and the notes of both say so.
+
+A new field goes in the [format](skills/hark/references/format.md), and a test in `crates/hark/tests/newer.rs` has what
+older versions are held to.
+
 ## Commit messages
 
 ```text

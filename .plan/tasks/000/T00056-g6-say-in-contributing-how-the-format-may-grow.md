@@ -2,10 +2,11 @@
 id: T00056
 title: Say in CONTRIBUTING how the format may grow
 kind: task
-status: todo
+status: done
 parent: T00053
 labels: [docs]
 requires: [T00054, T00055]
+finished: 2026-12-23
 ---
 
 # T00056: Say in CONTRIBUTING how the format may grow
