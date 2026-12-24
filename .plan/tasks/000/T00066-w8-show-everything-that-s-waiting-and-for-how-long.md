@@ -2,11 +2,12 @@
 id: T00066
 title: Show everything that's waiting, and for how long
 kind: task
-status: todo
+status: done
 parent: T00035
 labels: [feature, cli]
 requires:
   - T0004B
+finished: 2026-12-24
 ---
 
 # T00066: Show everything that's waiting, and for how long

@@ -14,6 +14,7 @@ pub mod review;
 pub mod shown;
 pub mod since;
 pub mod standup;
+pub mod waits;
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -148,12 +149,25 @@ pub trait History: fmt::Debug + Send + Sync {
     /// 0. One that's far beyond `here`, the highest in the plan, is nobody's next.
     fn highest(&self, ids: &Ids, here: u64) -> u64;
 
+    /// The changes to each of these files, by place, newest first, back through any names they had before. Merges aren't
+    /// among them.
+    fn changes_to(&self, places: &[&str]) -> Result<Vec<Vec<FileChange>>>;
+
     /// What files held, by those names.
     fn contents(&self, names: &[&str]) -> Result<Vec<Option<Vec<u8>>>>;
 
     /// All that was done from one point, or the very start, to another, newest first. `names`: the files
     /// there, whose ids these are told by.
     fn between(&self, start: Option<&str>, end: &str, names: &Names, known: Known<'_>) -> Result<Vec<Commit>>;
+}
+
+/// What one commit did to a file, with names for what it held, as `contents` takes them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileChange {
+    pub at: Timestamp,
+    /// None if it wasn't there.
+    pub was: Option<String>,
+    pub now: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -442,6 +456,10 @@ impl History for Nothing {
     }
 
     fn files_at(&self, _point: &str) -> Result<BTreeMap<String, String>> {
+        none()
+    }
+
+    fn changes_to(&self, _places: &[&str]) -> Result<Vec<Vec<FileChange>>> {
         none()
     }
 

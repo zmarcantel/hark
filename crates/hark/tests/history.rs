@@ -729,6 +729,79 @@ fn work_is_stale_when_nothing_has_touched_it() {
     assert_eq!(stale(&[]), "T00003");
 }
 
+/// The wait's text, how many days, how many it holds, and who to ask.
+fn waiting(repo: &Repo, args: &[&str]) -> Vec<String> {
+    let all = json(repo, &[&["waiting"], args].concat());
+    let one = |w: &Value| {
+        let text = w["what"].as_str().or(w["why"].as_str()).unwrap();
+        let ask: Vec<&str> = w["ask"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a.as_str().unwrap())
+            .collect();
+        format!("{text} {} {} {}", w["days"], w["holds"], ask.join(","))
+    };
+    all.as_array().unwrap().iter().map(one).collect()
+}
+
+#[test]
+fn waiting_says_for_how_long_how_much_it_holds_and_who_to_ask() {
+    let repo = Repo::with_git();
+    repo.write(".plan/people.yml", PEOPLE);
+    item(&repo, 1, "title: Launch\nkind: milestone\nstatus: todo\nowner: ana");
+    item(&repo, 2, "title: Print\nkind: task\nstatus: todo\nparent: T00001");
+    item(
+        &repo,
+        3,
+        "title: Pack\nkind: task\nstatus: todo\nparent: T00001\nassignees: [ben]",
+    );
+    item(&repo, 4, "title: Alone\nkind: task\nstatus: todo");
+    commit(&repo, "ana", 30, "Start");
+    assert!(repo.run(&["waiting"]).fine().out.contains("nothing waits for an event"));
+
+    repo.run(&["require", "T2", "--event", "paper", "--expected", "2099-01-01"])
+        .fine();
+    commit(&repo, "ana", 20, "Paper");
+    // On a branch from before, which changes the same item, and is merged after.
+    repo.run(&["require", "T1", "--hold", "budget"]).fine();
+    commit(&repo, "ana", 9, "Hold");
+    repo.git(&["checkout", "-q", "-b", "side", "HEAD~2"]).fine();
+    repo.given(&["edit", "T2", "--append", "Notes", "--create"], "Glossy.")
+        .fine();
+    commit(&repo, "ben", 5, "Notes");
+    repo.git(&["checkout", "-q", "main"]).fine();
+    repo.git(&["merge", "-q", "--no-ff", "side"]).fine();
+    // Another day is the same wait; a new id is the same item; one taken away and put back is a new wait.
+    repo.run(&["require", "T2", "--event", "paper", "--expected", "2020-01-01"])
+        .fine();
+    repo.run(&["require", "T3", "--event", "boxes"]).fine();
+    commit(&repo, "ana", 4, "Late, and boxes");
+    repo.run(&["unrequire", "T3", "--event"]).fine();
+    commit(&repo, "ana", 3, "Came");
+    repo.run(&["require", "T3", "--event", "boxes"]).fine();
+    commit(&repo, "ana", 2, "Sent back");
+    repo.run(&["renumber", "T2", "--to", "T9"]).fine();
+    commit(&repo, "ana", 1, "Renumber");
+    repo.run(&["require", "T4", "--event", "sun"]).fine();
+
+    assert_eq!(
+        waiting(&repo, &[]),
+        ["paper 20 0 ana", "budget 9 2 ana", "boxes 2 0 ben", "sun null 0 "]
+    );
+    assert_eq!(waiting(&repo, &["--for", "ben"]), ["boxes 2 0 ben"]);
+    assert_eq!(waiting(&repo, &["--where", "in:T9"]), ["paper 20 0 ana"]);
+    assert_eq!(waiting(&repo, &["-n", "1"]), ["paper 20 0 ana"]);
+    let said = repo.run(&["waiting"]).fine().out;
+    for line in [
+        "20 days  late event \"paper\" expected 2020-01-01  T00009 Print  ask @ana",
+        " 9 days  hold \"budget\"  holds up 2 items  T00001 Launch  ask @ana",
+        "    new  event \"sun\"  T00004 Alone  nobody to ask",
+    ] {
+        assert!(said.contains(line), "{said}");
+    }
+}
+
 #[test]
 fn next_puts_yours_first_then_whats_due() {
     let repo = Repo::new();

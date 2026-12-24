@@ -7,6 +7,7 @@ use crate::{
     format::ids::Ids,
     format::item::{ItemId, Status},
     format::units::WorkWeek,
+    format::wait::Wait,
     history::Mention,
     plan::waiting::Waiting,
     plan::work::Ready,
@@ -393,6 +394,17 @@ pub fn id_ranges<'i>(ids: &Ids, these: impl IntoIterator<Item = &'i ItemId>) -> 
 /// What says that something is waited for, which is a warning once it's late.
 fn held(is_late: bool, said: String) -> Line {
     Line::styled(if is_late { Style::WRONG } else { Style::STOPPED }, said)
+}
+
+/// A wait where the item it's on is said apart: a warning when someone should look at it again.
+pub fn waited(plan: &Plan, wait: &Wait) -> Line {
+    let late = if plan.is_late(wait) { "late " } else { "" };
+    let style = match wait {
+        _ if plan.is_late(wait) => Style::WRONG,
+        _ if plan.wants_a_look(wait) => Style::WARNING,
+        _ => Style::PLAIN,
+    };
+    Line::styled(style, format!("{late}{wait}"))
 }
 
 /// One thing that an item waits for, which isn't an item.

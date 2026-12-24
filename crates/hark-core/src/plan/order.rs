@@ -339,7 +339,7 @@ impl Plan {
                         .filter(|c| c.is_live())
                         .map(added)
                         .reduce(|a, b| a + b);
-                    let effort = match (&item.estimate, rollup) {
+                    let mut effort = match (&item.estimate, rollup) {
                         (_, Some(sum)) if sum.estimated > 0 => sum,
                         (Some(e), _) => Rollup {
                             total: e.total(&self.week),
@@ -350,6 +350,15 @@ impl Plan {
                         (None, Some(sum)) => sum,
                         (None, None) => unsized_effort(item.kind, item.status),
                     };
+                    // An event on what has work under it isn't on that work; a hold is.
+                    let is_held = if rollup.is_some() {
+                        self.is_on_hold(item)
+                    } else {
+                        self.is_waiting(item)
+                    };
+                    if is_held {
+                        effort.waiting = effort.left;
+                    }
                     if let Some(slot) = out.get_mut(item.row.index()) {
                         *slot = Some((rollup, effort));
                     }

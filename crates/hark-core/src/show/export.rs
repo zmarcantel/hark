@@ -23,6 +23,7 @@ pub(crate) struct EstimateData<'p> {
 pub(crate) struct RollupData {
     total_hours: f64,
     left_hours: f64,
+    waiting_hours: f64,
     unestimated: usize,
     decisions: usize,
 }
@@ -32,6 +33,7 @@ impl From<Rollup> for RollupData {
         RollupData {
             total_hours: r.total.0,
             left_hours: r.left.0,
+            waiting_hours: r.waiting.0,
             unestimated: r.unestimated,
             decisions: r.decisions,
         }
@@ -89,7 +91,7 @@ pub(crate) fn waited<'p>(plan: &'p Plan, it: &'p Item) -> Vec<Waited<'p>> {
 /// What's waited for, by its kind.
 #[derive(Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
-enum WaitData<'p> {
+pub(crate) enum WaitData<'p> {
     Event {
         what: &'p str,
         expected: Option<String>,

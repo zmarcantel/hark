@@ -353,6 +353,8 @@ pub fn weekday(date: Date) -> i64 {
 pub struct Rollup {
     pub total: Hours,
     pub left: Hours,
+    /// How much of what's left is held by an event or a hold.
+    pub waiting: Hours,
     /// Items whose estimates were counted.
     pub estimated: usize,
     /// Open work with no estimate, counted but not sized.
@@ -368,6 +370,9 @@ impl Rollup {
         let mut parts = Vec::new();
         if self.estimated > 0 {
             parts.push(format!("{} left of {}", week.show(self.left), week.show(self.total)));
+            if self.waiting.0 > 0.0 {
+                parts.push(format!("{} of it waiting", week.show(self.waiting)));
+            }
         }
         if self.unestimated > 0 {
             parts.push(format!("{} not estimated", text::count(self.unestimated, "item")));
@@ -386,6 +391,7 @@ impl Add for Rollup {
         Rollup {
             total: self.total + other.total,
             left: self.left + other.left,
+            waiting: self.waiting + other.waiting,
             estimated: self.estimated + other.estimated,
             unestimated: self.unestimated + other.unestimated,
             decisions: self.decisions + other.decisions,

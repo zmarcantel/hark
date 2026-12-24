@@ -190,7 +190,8 @@ ignores them.
   the other way, the required item *blocks* it. Nothing passes down the tree.
 - **Events and holds** go in `requires` too. `hark require T00007 --event "supplier delivers" --expected 2027-03-03` waits
   for something outside the plan. `hark require T00001 --hold "waiting on budget"` pauses an item and all that's under
-  it, until `hark unrequire T00001 --hold`. Likely dates count both.
+  it, until `hark unrequire T00001 --hold`. Likely dates count both, and `hark waiting` lists them, with
+  for how long and who to ask.
 - **Statuses** are `todo`, `in-progress`, `done`, and `dropped`. "Ready" and "blocked" are never written down: hark
   works them out.
 - **Ids** are a prefix and five hex digits, in buckets of 256 (`tasks/000/`, `tasks/001/`, and so on). When two branches

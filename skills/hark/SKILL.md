@@ -53,6 +53,7 @@ for a status change or a question, this page is enough.
 | `hark next [--for HANDLE] [--label L] [--where Q] [-n N \| --all]` | What's in progress, what's ready to start, and which decisions work is waiting on (JSON: `decisions`, each with `holds_up`, how many items it holds up). Each section has its 50 most urgent: yours first, then the soonest due, then plan order. What's ready goes by what it matters and unlocks: yours, then what isn't early (its milestone waits for another: `early_before`), pieces of something in progress, the greatest impact it has or `unlocks`, the soonest due, the least work left. When it says "and N more", narrow it with `--where` rather than list it all. |
 | `hark mine [HANDLE] [-n N] [--all] [--days N]` | Open work that involves you or someone else: assigned, owned, mentioning, watched; and their commits of the last 14 days. `--all` adds finished work. |
 | `hark standup [--since FROM] [--for HANDLE \| --team] [--where Q] [-n N \| --all]` | What changed since the last working day, what's in progress (stale marked, and what a branch has started), what's blocked, decisions owed (theirs, then those with no owner), what's due and whether it will be met, and the next five ready. Ten of each otherwise, unless `-n` or `--all` says. |
+| `hark waiting [--for HANDLE] [--where Q] [-n N \| --all]` | What the plan waits for outside of it, and what's on hold, the oldest first: for how many days, how many items it holds up, and who to ask. |
 | `hark list [T00001] [--depth N] [--open] [--label L] [--where Q] [-n N \| --all] [--parents]` | The tree in order, from the top or from one item, with what blocks each, estimates, and due dates. The first 200 items; `--depth 1` for an overview of a big plan. A match is shown under its parents; JSON holds only matches unless `--parents`. |
 | `hark show T00004 [T00005 …]` | Each item: where it sits, estimate, due, started and finished, what it requires and blocks, its children, its branches, the commits that name it, and its text, each line after a `│`. Archived items too, but only what they are and where the file is. |
 | `hark search WORDS [--open] [--where Q] [-n N \| --all]` | Items by words you remember, the likeliest first, allowing other endings and near spellings. `--where` is exact; this isn't. |
@@ -64,7 +65,7 @@ for a status change or a question, this page is enough.
 | `hark people` | Everyone in `.plan/people.yml`, what involves each, and which is you. |
 | `hark config [--keys]` | Every setting, its value, and where it comes from; `--keys`, the TUI's keys. |
 
-**For a script, or to read many items at once**, `list`, `next`, `show`, `search`, `since`, `standup`, `check`,
+**For a script, or to read many items at once**, `list`, `next`, `show`, `search`, `since`, `standup`, `waiting`, `check`,
 `review`, and `new` take `--format json`. `list`, `next`, and `show` give each item's fields with what the views work
 out (`blocked_by`, `ready`, `overdue`, its effective `due` and `due_from`, and `children_estimate`, its children's roll-up in hours). `--fields id,title,status`
 on `list`, `search`, `next`, or `show` keeps only those fields, and implies `--format json`: ask for what you need.
@@ -161,7 +162,7 @@ allow. Nothing under a decision is made to require it.
 **Waiting and pausing.** For something outside the plan, a delivery or someone's approval, use `--event`; to pause
 work, put a hold on the item above it all, and lift it to go on: nothing under it needs changing. Holding, lifting, and
 the days are the user's to decide. Never say that an event has happened because its day has passed: ask. In JSON, `waits`
-has each, with the item it's `from` and whether it's `late`.
+has each, with the item it's `from` and whether it's `late`. "What are we waiting for?" is `hark waiting`.
 
 **A question.** When work turns up a question someone else has to answer, make a decision (`new --decision`) with the
 question, the options, and a recommendation, rather than burying it in a task. Make an item require it only if the item

@@ -273,6 +273,10 @@ pub enum Command {
     New(NewArgs),
     /// What changed since the last working day, and where things stand
     Standup(StandupArgs),
+    /// What the plan waits for outside of it, and what's on hold: for how long, how much that holds, and who to ask
+    ///
+    /// The oldest first, by when git first had it. What an item waits for from other items isn't here: list says that.
+    Waiting(WaitingArgs),
     /// The settings in effect, and where each comes from
     Config {
         /// The TUI actions you can bind, and their keys
@@ -504,6 +508,21 @@ pub struct NextArgs {
     /// Only these fields of each item, like id,title,status; implies --format json
     #[arg(long, value_name = "FIELDS", value_delimiter = ',')]
     pub fields: Vec<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct WaitingArgs {
+    #[command(flatten)]
+    pub cap: Cap,
+    /// Only on items matching a query, like 'in:T00001'
+    #[arg(long = "where", value_name = "QUERY")]
+    pub query: Option<String>,
+    /// Only what someone, or me, would be asked about, or that's on an item of theirs
+    #[arg(long = "for", value_name = "HANDLE")]
+    pub who: Option<String>,
+    /// json is for scripts, and holds everything unless -n says
+    #[arg(long, value_enum, default_value_t)]
+    pub format: Format,
 }
 
 #[derive(Debug, Args)]

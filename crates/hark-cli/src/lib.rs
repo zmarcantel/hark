@@ -420,6 +420,7 @@ fn run(c: &mut Context, command: Option<Command>) -> Result<Outcome> {
         Command::Show { ids, format, fields } => show::show(c, &ids, format, &fields),
         Command::New(args) => edit::new(c, args),
         Command::Standup(args) => history::standup(c, &args),
+        Command::Waiting(args) => show::waiting(c, &args),
         Command::Config { keys } => about::config(c, keys),
         Command::Mine(args) => show::mine(c, &args),
         Command::People(args) => about::people(c, args),

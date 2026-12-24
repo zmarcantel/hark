@@ -6,7 +6,9 @@ use serde::Serialize;
 
 use super::{
     CliError, Context, Outcome, Result,
-    args::{CheckArgs, FOUND_SHOWN, Format, LIST_SHOWN, ListArgs, MineArgs, NEXT_SHOWN, NextArgs, SearchArgs},
+    args::{
+        CheckArgs, FOUND_SHOWN, Format, LIST_SHOWN, ListArgs, MineArgs, NEXT_SHOWN, NextArgs, SearchArgs, WaitingArgs,
+    },
     item_named,
 };
 use hark_core::{
@@ -19,6 +21,7 @@ use hark_core::{
     history::Mention,
     history::questions,
     history::review,
+    history::waits::{self, Waited},
     plan::query::{Query, QueryError, check_label},
     plan::report::{Part, Report},
     plan::search::{In, Words},
@@ -604,6 +607,58 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
             )?;
         }
         more(c, lists.decisions.len())?;
+    }
+    Ok(Outcome::Fine)
+}
+
+pub(super) fn waiting(c: &mut Context, args: &WaitingArgs) -> Result<Outcome> {
+    let plan = c.valid_plan()?;
+    let who = args.who.as_deref().map(|w| ops::person(&plan, w)).transpose()?;
+    let query = read_query(&plan, args.query.as_deref())?;
+    let wanted = matching(&plan, &query, None, |_| true)?;
+    let mut all = waits::waited(&plan, &|i| wanted.contains(&i.row));
+    all.retain(|w| who.as_ref().is_none_or(|who| waits::concerns(w, who)));
+    let cap = args.cap.limit(NEXT_SHOWN, args.format);
+    if args.format == Format::Json {
+        let all: Vec<_> = all.iter().take(cap).map(|w| w.data(&plan)).collect();
+        c.out.json(&all)?;
+        return Ok(Outcome::Fine);
+    }
+    if all.is_empty() {
+        c.out.dim("nothing waits for an event, and nothing is on hold")?;
+        return Ok(Outcome::Fine);
+    }
+    let age = |w: &Waited<'_>| match w.days(&plan) {
+        None => "new".to_owned(),
+        Some(0) => "today".to_owned(),
+        Some(days) => text::count(usize::try_from(days).unwrap_or_default(), "day"),
+    };
+    let widest = all.iter().take(cap).map(|w| text::width(&age(w))).max().unwrap_or(0);
+    for w in all.iter().take(cap) {
+        let age = age(w);
+        let indent = " ".repeat(widest - text::width(&age));
+        let mut row = Line::plain(indent).with(Style::DIM, age).and("  ");
+        row = row.join(render::waited(&plan, w.wait));
+        row = row
+            .join(holds_up(w.holds))
+            .and(format!("  {} {}", w.on.id, w.on.shown()));
+        let ask = text::join(w.ask.iter().map(|h| format!("@{h}")), " ");
+        row = if ask.is_empty() {
+            row.with(Style::DIM, "  nobody to ask")
+        } else {
+            row.and("  ask ").with(Style::PERSON, ask)
+        };
+        c.out.line(row)?;
+    }
+    if all.len() > cap {
+        c.out.dim(format!(
+            "and {} more: {NAME} waiting --all, -n N for more, or narrow it with --where",
+            all.len() - cap
+        ))?;
+    }
+    if plan.history.is_cut_short() {
+        c.out
+            .dim("this clone's history is cut short, so some may have waited for longer")?;
     }
     Ok(Outcome::Fine)
 }

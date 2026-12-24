@@ -224,6 +224,41 @@ fn a_decision_isnt_held_by_whats_under_it() {
     assert_eq!(likely(&plan, "T00004"), None);
 }
 
+/// Pausing work never looks like progress: what's left stays, and what of it waits is said apart.
+#[test]
+fn a_milestones_size_says_how_much_waits() {
+    for (wait, hours, many) in [("event: {what: x}", 0.0, 0), ("hold: {why: x}", 24.0, 3)] {
+        let (_repo, plan) = plan(&[
+            (
+                "T00001",
+                &format!("kind: milestone\nparent: T00005\nrequires: [{wait}]"),
+            ),
+            ("T00002", "parent: T00001"),
+            ("T00003", "parent: T00001"),
+            ("T00004", "parent: T00001"),
+            ("T00005", "kind: milestone"),
+        ]);
+        let over = plan.rollup(plan.get("T00005").unwrap()).unwrap();
+        assert_eq!((over.left.0, over.waiting.0), (24.0, hours), "{wait}");
+        let top = plan.get("T00001").unwrap();
+        let sum = plan.rollup(top).unwrap();
+        assert_eq!(
+            (sum.left.0, sum.waiting.0, plan.progress(top).waiting),
+            (24.0, hours, many),
+            "{wait}"
+        );
+    }
+    let (_repo, plan) = plan(&[
+        ("T00001", "kind: milestone"),
+        ("T00002", "parent: T00001\nrequires: [event: {what: x}]"),
+        ("T00003", "parent: T00001"),
+    ]);
+    let top = plan.get("T00001").unwrap();
+    let said = plan.rollup(top).unwrap().describe(&plan.week).unwrap();
+    assert_eq!(said, "2d left of 2d, 1d of it waiting");
+    assert_eq!(plan.progress(top).to_string(), "0/2 done · 1 waiting");
+}
+
 #[test]
 fn whats_on_hold_takes_nobodys_time() {
     let (_repo, plan) = plan(&[

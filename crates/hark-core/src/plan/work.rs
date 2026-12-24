@@ -193,7 +193,7 @@ impl Plan {
     }
 
     /// The open items that wait for this one, nearest first: those requiring it, those requiring them, and so on.
-    fn waiting_for(&self, item: &Item) -> Vec<&Item> {
+    pub(crate) fn waiting_for(&self, item: &Item) -> Vec<&Item> {
         let mut out: Vec<&Item> = Vec::new();
         let mut seen = HashSet::from([item.row]);
         let mut at = Some(item);

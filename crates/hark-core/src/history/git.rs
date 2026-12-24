@@ -1,7 +1,7 @@
 //! A plan's history, as the repository that it's in has it.
 
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     ffi::OsStr,
     fs,
     path::{Path, PathBuf},
@@ -12,7 +12,8 @@ use std::{
 use jiff::{Timestamp, tz::TimeZone};
 
 use super::{
-    Branches, Commit, History, HistoryError, Identity, Known, MainLine, Mention, Result, Revert, Strayed, Trailer,
+    Branches, Commit, FileChange, History, HistoryError, Identity, Known, MainLine, Mention, Result, Revert, Strayed,
+    Trailer,
 };
 use crate::{
     config::Env,
@@ -403,6 +404,71 @@ impl History for Git {
     fn main_line(&self, known: Known<'_>) -> Option<MainLine> {
         let (name, last) = branches::main_line(&self.root, known.config.text(crate::config::Setting::BranchesMain))?;
         Some(MainLine { name, last })
+    }
+
+    fn changes_to(&self, places: &[&str]) -> Result<Vec<Vec<FileChange>>> {
+        let Within { top, plan } = self.within()?;
+        let mut at: Vec<String> = places.iter().map(|place| format!("{plan}/{place}")).collect();
+        let mut out = vec![Vec::new(); places.len()];
+        if places.is_empty() {
+            return Ok(out);
+        }
+        // A new id changes only the start of a file's name, so what ends as it does may be the same one, earlier.
+        let earlier = |path: &String| {
+            let name = path.rsplit('/').next().unwrap_or_default();
+            let end = name.find('-').and_then(|n| name.get(n..));
+            let is_plain = |s: &&str| s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b));
+            end.filter(is_plain).map(|end| format!(":(top,glob){plan}/**/*{end}"))
+        };
+        let specs: BTreeSet<String> = at
+            .iter()
+            .flat_map(|p| [Some(format!(":(top,literal){p}")), earlier(p)])
+            .flatten()
+            .collect();
+        let mut args = vec![
+            "-c",
+            "log.showRoot=true",
+            "log",
+            "--no-merges",
+            "--raw",
+            "--no-abbrev",
+            "-M",
+            "-z",
+            "--format=%x00%at",
+            "HEAD",
+            "--",
+        ];
+        args.extend(specs.iter().map(String::as_str));
+        let said = git::output(Some(top), &args)?;
+        let mut words = said.split('\0').map(|w| w.trim_start_matches('\n'));
+        let mut when = Timestamp::UNIX_EPOCH;
+        while let Some(word) = words.next() {
+            let Some(change) = word.strip_prefix(':') else {
+                if let Some(time) = word.parse().ok().and_then(|s| Timestamp::from_second(s).ok()) {
+                    when = time;
+                }
+                continue;
+            };
+            let [_, _, was, now, how] = change.split(' ').collect::<Vec<_>>()[..] else {
+                continue;
+            };
+            let old = words.next().unwrap_or_default();
+            let new = if how.starts_with(['R', 'C']) {
+                words.next().unwrap_or_default()
+            } else {
+                old
+            };
+            let there = |blob: &str| (!blob.bytes().all(|b| b == b'0')).then(|| blob.to_owned());
+            for (at, out) in at.iter_mut().zip(&mut out).filter(|(at, _)| *at == new) {
+                out.push(FileChange {
+                    at: when,
+                    was: there(was),
+                    now: there(now),
+                });
+                old.clone_into(at);
+            }
+        }
+        Ok(out)
     }
 
     fn contents(&self, names: &[&str]) -> Result<Vec<Option<Vec<u8>>>> {

@@ -530,6 +530,11 @@ pub(crate) fn day_of(seconds: &str, zone: &TimeZone) -> String {
     time.to_zoned_datetime(zone.clone()).date().to_string()
 }
 
+/// The day that a time falls on in a zone.
+pub(crate) fn date_of(time: Timestamp, zone: &TimeZone) -> Date {
+    time.to_zoned_datetime(zone.clone()).date()
+}
+
 /// A time as git reads one. It reads none before 1970.
 pub(crate) fn for_git(time: Timestamp) -> String {
     time.max(Timestamp::UNIX_EPOCH)
