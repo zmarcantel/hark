@@ -5,7 +5,7 @@ kind: task
 status: todo
 parent: T00035
 labels: [feature, cli, tui]
-requires: [T0004F]
+requires: [T0004F, T00057]
 ---
 
 # T00049: Show how much work each person and team has
@@ -16,4 +16,5 @@ It goes with [T00036: Schedule work by who does it](T00036-w4-schedule-work-by-w
 
 ## Links
 
-- Requires: [T0004F: Design teams and projects](T0004F-40-design-teams-and-projects.md)
+- Requires: [T0004F: Design teams and projects](T0004F-40-design-teams-and-projects.md),
+  [T00057: Add teams: their file, and a field on items](T00057-e0-add-teams-their-file-and-a-field-on-items.md)

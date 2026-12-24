@@ -3,7 +3,7 @@ id: T00036
 title: Schedule work by who does it
 kind: task
 status: done
-parent: T00035
+parent: T00053
 labels: [core, tui, feature]
 finished: 2026-12-23
 ---

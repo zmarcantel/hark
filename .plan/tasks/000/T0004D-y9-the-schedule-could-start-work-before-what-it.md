@@ -3,7 +3,7 @@ id: T0004D
 title: The schedule could start work before what it requires was done
 kind: task
 status: done
-parent: T00035
+parent: T00053
 labels: [bug, core]
 impact: L
 finished: 2026-12-23

@@ -1,0 +1,16 @@
+---
+id: T0005A
+title: Show teams in the terminal UI
+kind: task
+status: todo
+labels: [feature, tui]
+requires: [T00057]
+---
+
+# T0005A: Show teams in the terminal UI
+
+A team to look at, chosen from the tree of them and kept from tab to tab, and an item's teams shown and set.
+
+## Links
+
+- Requires: [T00057: Add teams: their file, and a field on items](T00057-e0-add-teams-their-file-and-a-field-on-items.md)
