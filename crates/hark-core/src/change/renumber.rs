@@ -29,7 +29,7 @@ use crate::{
     NAME,
     change::Change,
     change::bulk::{self, BulkError},
-    change::edit::{FieldValue, Text, field_of},
+    change::edit::{FieldValue, Text, comment_of, end_of, field_of, is_comment},
     format::front::{self, Field},
     format::ids::{Ids, link_targets, split_any_name},
     format::item::ItemId,
@@ -715,7 +715,9 @@ impl Renumbering<'_> {
             own: split_any_name(name_of(place)).map(|(_, id, _)| id),
             was: OnceCell::new(),
         };
-        let front_lines = parse::parts(file).map_or(0, |(front, _)| front.matches('\n').count() + 1);
+        let front: Vec<&str> = parse::parts(file).map_or(Vec::new(), |(front, _)| front.split('\n').collect());
+        // The field that a line is in, and the line after its last.
+        let mut within = (None, 0);
         let mut ambiguous = Vec::new();
         let mut out = String::with_capacity(file.len());
         for (n, line) in file.split('\n').enumerate() {
@@ -731,11 +733,15 @@ impl Renumbering<'_> {
                     None
                 }
             };
-            let field = if 0 < n && n <= front_lines {
+            let field = if 0 < n && n <= front.len() {
                 field_of(line)
             } else {
                 None
             };
+            if let Some(name) = field {
+                within = (Field::named(name), end_of(&front, n - 1) + 1);
+            }
+            let key = within.0.filter(|_| n < within.1);
             // A value that goes on over more lines has its ids replaced where they stand.
             let value = field.and_then(|_| yaml::load(line.split_once(':')?.1).ok());
             let new = match (field, value.as_ref().map(|v| (v.as_str(), v.as_strings()))) {
@@ -760,14 +766,34 @@ impl Renumbering<'_> {
                     };
                     settled(id, reading.means(id, |was| was.names(field, id))).map(|new| Remade::Field(field, new))
                 }
-                _ => Some(Remade::Line(self.line(line, |id| {
-                    settled(id, reading.means(id, |was| was.lines.contains(line)))
-                }))),
+                // What the field says is told by the field, and its comment, like the body, by the line.
+                _ => {
+                    let refers = matches!(key, Some(Field::Requires | Field::Parent | Field::Duplicate));
+                    let (said, after) = match key {
+                        Some(_) if refers && !is_comment(line) => line.split_at(line.len() - comment_of(line).len()),
+                        _ => ("", line),
+                    };
+                    let mut new = replaced(said, |id| {
+                        let means = match key {
+                            Some(Field::Requires) => match reading.means(id, |was| was.requires(id)) {
+                                Means::Either => self.linked(file, id),
+                                means => means,
+                            },
+                            Some(key) => reading.means(id, |was| was.names(key, id)),
+                            None => Means::Kept,
+                        };
+                        settled(id, means)
+                    });
+                    new.push_str(&self.line(after, |id| {
+                        settled(id, reading.means(id, |was| was.lines.contains(line)))
+                    }));
+                    Some(Remade::Line(new))
+                }
             };
             match new {
                 // These are written again: what followed the value, a comment or a carriage return, stays.
                 Some(Remade::Field(key, value)) => {
-                    let after = crate::change::edit::comment_of(line);
+                    let after = comment_of(line);
                     let after = if after.is_empty() && line.ends_with('\r') {
                         "\r"
                     } else {
@@ -1043,5 +1069,50 @@ mod tests {
             text(&after, "tasks/000/T00003-c.md"),
             front("T00004") + "see T00001\nnew T00001\n[T00004](T00004-b.md)\n"
         );
+    }
+
+    /// However a reference is written now, it means what the same field meant by the same id.
+    #[test]
+    fn a_reference_in_a_field_is_told_by_the_field() {
+        let ids = Ids::new("T");
+        let file = |front: &str| format!("---\n{front}\n---\n");
+        let branch = plan(&[("tasks/000/T00001-b.md", "---\n---\nx")]);
+        for (was, now) in [
+            ("requires:\n- T00001", "requires:\n- T00001  # said since"),
+            ("requires:\n- T00001", "requires:\n# said since\n- \"T00001\""),
+            ("requires: [T00001]", "requires:\n  - T00001"),
+            ("requires: [T00001]", "requires: [\n  T00001,\n]"),
+            ("parent: T00001", "parent:\n  T00001"),
+        ] {
+            let had = file(was);
+            let base = plan(&[
+                ("tasks/000/T00001-a.md", "---\n---\nx"),
+                ("tasks/000/T00003-c.md", &had),
+            ]);
+            let has = file(now);
+            let here = plan(&[
+                ("tasks/000/T00001-a.md", "---\n---\nx"),
+                ("tasks/000/T00001-b.md", "---\n---\nx"),
+                ("tasks/000/T00003-c.md", &has),
+            ]);
+            let moves = moves_for(&here, &["T00001-b.md".into()], &ids, None, 4).unwrap();
+            let sides = Sides::onto(base, [branch.clone()]);
+            let (after, notes) = Renumbering::new(&here, &moves, Some(&sides)).made_in(&here).unwrap();
+            assert_eq!(
+                (text(&after, "tasks/000/T00003-c.md"), notes),
+                (has.as_str(), Vec::new())
+            );
+
+            // One that was added on the branch, beside the other item with that id, is to that one.
+            let sides = Sides::onto(
+                plan(&[("tasks/000/T00001-a.md", "---\n---\nx")]),
+                [plan(&[
+                    ("tasks/000/T00001-b.md", "---\n---\nx"),
+                    ("tasks/000/T00003-c.md", &had),
+                ])],
+            );
+            let (after, _) = Renumbering::new(&here, &moves, Some(&sides)).made_in(&here).unwrap();
+            assert_eq!(text(&after, "tasks/000/T00003-c.md"), has.replace("T00001", "T00004"));
+        }
     }
 }

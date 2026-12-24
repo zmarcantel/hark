@@ -2,9 +2,10 @@
 id: T0006A
 title: Tell which item a requirement means by its id, not its line
 kind: task
-status: todo
+status: done
 parent: T00060
 labels: [bug, core]
+finished: 2026-12-24
 ---
 
 # T0006A: Tell which item a requirement means by its id, not its line
