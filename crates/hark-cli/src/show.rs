@@ -773,9 +773,11 @@ fn show_item(c: &mut Context, plan: &Plan, item: &Item) -> Result<()> {
         c.out.line(row)?;
     }
     let requires = plan.requires(item);
-    if !requires.is_empty() {
+    if !requires.is_empty() || !item.waits.is_empty() {
         c.out.heading("Requires", "")?;
         requires.iter().try_for_each(|r| c.out.line(line(plan, r, "    ")))?;
+        let waits = item.waits.iter().map(|w| Line::plain(format!("    {w}")));
+        waits.into_iter().try_for_each(|w| c.out.line(w))?;
     }
     let blocks = plan.blocks(item);
     if !blocks.is_empty() {

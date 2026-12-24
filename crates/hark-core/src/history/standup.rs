@@ -136,8 +136,8 @@ impl<'p> Standup<'p> {
         let mut blocked: Vec<(&Item, Vec<&Item>)> = plan
             .in_order()
             .filter(|i| i.status == Status::Todo && i.kind == Kind::Task && mine(i) && !under_way(i))
+            .filter(|i| plan.is_blocked(i))
             .map(|i| (i, plan.blockers(i)))
-            .filter(|(_, b)| !b.is_empty())
             .collect();
         blocked.sort_by_key(|(i, _)| i.assignees.is_empty());
         // One that nobody has is owed by whoever could settle it.

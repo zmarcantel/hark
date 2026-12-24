@@ -9,12 +9,15 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    change::edit::{end_of, field_of},
+    change::list::in_shape,
     format::characters::{emoji_in, harmless, is_control, is_line_end, line_problem},
     format::docs::{DocRef, doc_refs, mask_fences, other_refs},
     format::front::Field,
     format::ids::Ids,
     format::item::{Handle, Impact, ItemId, Kind, Record, Status},
     format::units::{Estimate, parse_date_field},
+    format::wait::Wait,
     format::yaml::{self, Map, Value},
     people,
     plan::report::{self, Severity},
@@ -34,6 +37,8 @@ pub(crate) struct Facts {
     pub problems: Vec<(Severity, String)>,
     /// Why its file can't be taken for what anyone wrote: a merge stopped in it. What's here is your side's.
     pub conflict: Option<String>,
+    /// Whether its `requires` isn't written as hark writes it: see `change::tidy`.
+    pub to_tidy: bool,
     /// (path as written, id).
     pub task_links: Vec<(String, ItemId)>,
     /// Links to a section of an item: (id, the section's anchor).
@@ -214,8 +219,19 @@ pub(crate) fn read_facts(data: &[u8], name: &str, ids: &Ids) -> Facts {
     );
     Facts {
         conflict: Some(why),
+        to_tidy: false,
         ..facts_of(&ours, name, ids)
     }
+}
+
+fn is_to_tidy(file: &str) -> bool {
+    let front: Vec<&str> = parts(file).map_or_else(Vec::new, |(front, _)| front.split('\n').collect());
+    let Some(start) = front.iter().rposition(|l| field_of(l) == Some(Field::Requires.name())) else {
+        return false;
+    };
+    let lines = front.get(start..end_of(&front, start)).unwrap_or_default();
+    let lines: Vec<String> = lines.iter().map(|l| (*l).to_owned()).collect();
+    in_shape(&lines).is_some()
 }
 
 fn facts_of(file: &str, name: &str, ids: &Ids) -> Facts {
@@ -239,6 +255,7 @@ fn facts_of(file: &str, name: &str, ids: &Ids) -> Facts {
         item: Some(Arc::new(item)),
         problems: problems.0,
         conflict: None,
+        to_tidy: is_to_tidy(file),
         task_links: ids.links(body),
         sections: ids.sections(body),
         doc_refs: doc_refs(body),
@@ -293,12 +310,26 @@ fn read_record(meta: &Map, name: &str, body: &str, ids: &Ids, problems: &mut Pro
             }
         }
     };
-    let (labels, requires, assignees, watchers) = (
-        strings("labels"),
-        strings("requires"),
-        strings("assignees"),
-        strings("watchers"),
-    );
+    let (labels, assignees, watchers) = (strings("labels"), strings("assignees"), strings("watchers"));
+    let (mut requires, mut waits) = (Vec::new(), Vec::new());
+    match given("requires") {
+        None => {}
+        Some(Value::List(entries)) => {
+            for entry in entries {
+                if let Some(id) = entry.as_str() {
+                    requires.push(ItemId::new(id.to_owned()));
+                    continue;
+                }
+                let (wait, wrong) = Wait::read(entry);
+                if waits.contains(&wait) && wrong.is_empty() {
+                    problems.0.push((Severity::Slip, format!("requires has {wait} twice")));
+                }
+                waits.push(wait);
+                problems.0.extend(wrong);
+            }
+        }
+        Some(_) => problems.error("'requires' must be a list, with a line for each entry, like '- T00001'"),
+    }
     if let (Some(id), Some((file_id, _))) = (&id, ids.split_name(name))
         && id != file_id
     {
@@ -344,7 +375,8 @@ fn read_record(meta: &Map, name: &str, body: &str, ids: &Ids, problems: &mut Pro
         status: Status::parse(&status?)?,
         parent: parent.map(ItemId::new),
         labels,
-        requires: requires.into_iter().map(ItemId::new).collect(),
+        requires,
+        waits,
         duplicate: duplicate.map(ItemId::new),
         impact: impact.as_deref().and_then(Impact::parse),
         estimate,

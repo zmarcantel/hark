@@ -1,11 +1,13 @@
 //! Items as plain data, for `--format json`: what a script or an agent reads instead of the lines a
 //! person does. Field names are the files' own where there is one.
 
+use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::{
     format::item::{Handle, Impact, ItemId, Kind, Status},
     format::units::Rollup,
+    format::wait::Wait,
     plan::{Item, Plan},
 };
 
@@ -50,6 +52,7 @@ pub struct ItemData<'p> {
     watchers: &'p [Handle],
     requires: Vec<&'p ItemId>,
     duplicate: Option<&'p ItemId>,
+    waits: Vec<WaitData<'p>>,
     blocked_by: Vec<&'p ItemId>,
     ready: bool,
     impact: Option<Impact>,
@@ -62,6 +65,42 @@ pub struct ItemData<'p> {
     finished: Option<String>,
     children: Vec<&'p ItemId>,
     path: String,
+}
+
+/// What an item waits for that isn't an item, by its kind.
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+enum WaitData<'p> {
+    Event {
+        what: &'p str,
+        expected: Option<String>,
+    },
+    Hold {
+        why: &'p str,
+        until: Option<String>,
+        review: Option<String>,
+    },
+    Unread {
+        text: &'p str,
+    },
+}
+
+impl<'p> From<&'p Wait> for WaitData<'p> {
+    fn from(wait: &'p Wait) -> Self {
+        let day = |d: &Option<Date>| d.map(|d| d.to_string());
+        match wait {
+            Wait::Event { what, expected } => WaitData::Event {
+                what,
+                expected: day(expected),
+            },
+            Wait::Hold { why, until, review } => WaitData::Hold {
+                why,
+                until: day(until),
+                review: day(review),
+            },
+            Wait::Unread(text) => WaitData::Unread { text },
+        }
+    }
 }
 
 /// The name of the plan's directory and a place in it, as the repository's other files would say it.
@@ -88,6 +127,7 @@ pub fn item<'p>(plan: &'p Plan, it: &'p Item) -> ItemData<'p> {
         assignees: &it.assignees,
         watchers: &it.watchers,
         requires: plan.requires(it).into_iter().map(|r| &r.id).collect(),
+        waits: it.waits.iter().map(WaitData::from).collect(),
         duplicate: it.duplicate.as_ref(),
         blocked_by: if it.status == Status::Todo {
             ids(plan.blockers(it))

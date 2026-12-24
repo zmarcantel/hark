@@ -441,7 +441,7 @@ fn followed(repo: &Repo, did: &Did) {
     assert!(part.contains("parent: T00005"), "{did:?}\n{part}");
     let two = repo.read(".plan/tasks/000/T00002-x.md");
     assert!(
-        two.contains("requires: [T00005]") && two.contains("See T00005."),
+        two.contains("requires:\n  - T00005\n") && two.contains("See T00005."),
         "{two}"
     );
     assert_eq!(repo.git(&["status", "--porcelain"]).out, "");

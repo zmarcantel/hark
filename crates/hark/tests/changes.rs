@@ -28,7 +28,7 @@ fn plan() -> Repo {
     item(1, "title: Top\nkind: task\nstatus: todo", "");
     item(
         2,
-        "title: Second\nkind: task\nstatus: todo\nparent: T00001\nrequires: [T00003]\nlabels: [io]",
+        "title: Second\nkind: task\nstatus: todo\nparent: T00001\nrequires:\n  - T00003\nlabels: [io]",
         "\n## Links\n\n- Requires: [T00003: Third](T00003-x.md)\n",
     );
     item(
@@ -64,11 +64,14 @@ fn read(repo: &Repo, n: u32) -> String {
 /// The line of an item's file that sets a field.
 fn field(repo: &Repo, n: u32, name: &str) -> String {
     let text = read(repo, n);
-    text.lines()
-        .take_while(|l| !l.starts_with("# "))
-        .find_map(|l| l.strip_prefix(&format!("{name}: ")))
-        .unwrap_or("-")
-        .to_owned()
+    let front: Vec<&str> = text.lines().take_while(|l| !l.starts_with("# ")).collect();
+    // A list on lines of their own is told as one in brackets.
+    if let Some(at) = front.iter().position(|l| *l == format!("{name}:")) {
+        let entries: Vec<&str> = front[at + 1..].iter().map_while(|l| l.strip_prefix("  - ")).collect();
+        return format!("[{}]", entries.join(", "));
+    }
+    let one = front.iter().find_map(|l| l.strip_prefix(&format!("{name}: ")));
+    one.unwrap_or("-").to_owned()
 }
 
 fn refused(repo: &Repo, args: &[&str], said: &str) {
@@ -249,7 +252,10 @@ fn a_drop_says_why_and_leaves_nothing_hanging() {
 fn a_duplicate_is_left_to_the_original() {
     let repo = Repo::with_git();
     let of = |id: &str, requires: &str, links: &str| {
-        let front = format!("title: Item {id}\nkind: task\nstatus: todo\nrequires: [{requires}]");
+        let front = format!(
+            "title: Item {id}\nkind: task\nstatus: todo\nrequires:\n  - {}",
+            requires.replace(", ", "\n  - ")
+        );
         repo.item(id, &front, &format!("\n## Links\n\n- Requires: {links}\n"));
     };
     let link = |id: &str| format!("[{id}: Item {id}]({id}-x.md)");
@@ -617,7 +623,7 @@ fn a_new_item_is_made_from_what_is_given() {
         "{did:?}"
     );
     let want = "---\nid: T00009\ntitle: \"Made: so\"\nkind: task\nstatus: todo\nparent: T00001\nlabels: [a, b]\nowner: ana\n\
-                assignees: [ben, cat]\nrequires: [T00008]\nestimate: {total: 1d4h}\ndue: 2099-02-26\n---\n\n# T00009: Made: so\n";
+                assignees: [ben, cat]\nrequires:\n  - T00008\nestimate: {total: 1d4h}\ndue: 2099-02-26\n---\n\n# T00009: Made: so\n";
     let held = std::fs::read_to_string(place).unwrap();
     let sorted = |text: &str| {
         let mut lines: Vec<String> = text
@@ -883,16 +889,16 @@ fn a_decision_groups_what_is_under_it() {
     };
     let links = |id: u32| format!("\n## Links\n\n- Requires: [T{id:05X}: T{id}](T{id:05X}-x.md)\n");
     item(1, "kind: task\nstatus: todo", "");
-    item(2, "kind: milestone\nstatus: todo\nrequires: [T00001]", &links(1));
+    item(2, "kind: milestone\nstatus: todo\nrequires:\n  - T00001", &links(1));
     item(3, "kind: decision\nstatus: todo\nparent: T00002", "");
     item(
         4,
-        "kind: task\nstatus: todo\nparent: T00003\nrequires: [T00003]",
+        "kind: task\nstatus: todo\nparent: T00003\nrequires:\n  - T00003",
         &links(3),
     );
     drop(repo.item(
         "T00005",
-        "title: T5\nkind: decision\nstatus: todo\nrequires: [T00006]",
+        "title: T5\nkind: decision\nstatus: todo\nrequires:\n  - T00006",
         &links(6),
     ));
     item(6, "kind: task\nstatus: todo\nparent: T00005", "");
@@ -1051,6 +1057,9 @@ fn a_list_with_comments_in_it_is_changed_whole() {
         links,
     );
     repo.run(&["require", "T3", "--on", "T4"]).fine();
-    assert_eq!(read(&place), "# the first\nrequires: [T00001, T00002, T00004]");
+    assert_eq!(
+        read(&place),
+        "requires:\n  - T00001  # the first\n  - T00002\n  - T00004"
+    );
     repo.run(&["check"]).fine();
 }

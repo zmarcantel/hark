@@ -214,7 +214,7 @@ def frontmatter(item: Item, day: dt.date) -> str:
     if item.parent:
         lines.append(f"parent: {item.parent}")
     if item.requires:
-        lines.append(f"requires: [{', '.join(item.requires)}]")
+        lines += ["requires:", *(f"  - {id}" for id in item.requires)]
     if item.labels:
         lines.append(f"labels: [{', '.join(item.labels)}]")
     if item.estimate:

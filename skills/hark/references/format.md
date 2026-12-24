@@ -111,7 +111,8 @@ kind: task
 status: todo
 parent: T00001
 labels: [offline, net]
-requires: [T00003]
+requires:
+  - T00003
 estimate: {total: 3d, remaining: 1d4h}
 due: 2027-02-26
 ---
@@ -144,7 +145,7 @@ What the task is, in a paragraph or two.
 | `owner`    | No       | The handle of who answers for it. See [People](#people).                    |
 | `assignees`| No       | Handles of who is doing it: `[zach, ana]`.                                  |
 | `watchers` | No       | Handles of who wants to hear about it.                                      |
-| `requires` | No       | Ids that must be finished (or dropped) before this one can be done.         |
+| `requires` | No       | What must be over before this one can be done: ids, events, and holds. See [What an item waits for](#what-an-item-waits-for). |
 | `duplicate`| No       | The id of the item this one says again. See below.                          |
 | `impact`   | No       | How much it matters: `XS`, `S`, `M`, `L`, or `XL`. See [Blocked, ready, and order](#blocked-ready-and-order). |
 | `estimate` | No       | `{total: <duration>, remaining: <duration>}`. See [Estimates](#estimates).  |
@@ -158,7 +159,11 @@ nothing. `estimate` is a mapping written on one line, and `due`, `started`, and 
 Quote a title that contains `: ` or ` #`, or starts with a character YAML treats specially. hark quotes what needs
 it, and what another program that reads YAML would take for a number, a date, or a switch.
 
-Every field fits on one line, so a change to one field is a one-line diff.
+Every field but `requires` fits on one line, so a change to one is a one-line diff. `requires` has a line for each entry,
+and for each part of an event or a hold, so that branches that change different ones can be merged. `[a, b]` and
+`{a: b}` are read there too, and hark writes them out over lines, comments and all, in any file it reads: it says so, and
+the files are yours to commit. It leaves them for a later read in a dry run, while something else is changing the plan,
+and while git is in the middle of a merge, a rebase, or the like.
 
 `started` and `finished` record what happened, so that estimates can be compared with it. `hark status` keeps them:
 `in-progress` sets `started` unless it is already set, `done` sets `finished`, going back to `in-progress` clears
@@ -265,10 +270,40 @@ Requiring a `dropped` item is an error. Remove the requirement, or point it at w
 your own ancestor is an error too, since a parent can't be done before its children, and so is requiring your own
 descendant, which says nothing more. A decision is the exception both ways, since it only groups what's under it.
 
+### What an item waits for
+
+An entry of `requires` is an id, or a mapping with one key, its kind. Both can be in one list:
+
+```yaml
+requires:
+  - T00005
+  - event:
+      what: "supplier delivers"
+      expected: 2027-03-03
+  - hold:
+      why: "embargo"
+      until: 2027-03-03
+  - hold:
+      why: "waiting on budget"
+      review: 2027-02-01
+```
+
+| Entry   | For                              | Must have | May have          |
+|---------|----------------------------------|-----------|-------------------|
+| an id   | something in the plan            |           |                   |
+| `event` | something outside the plan       | `what`    | `expected`        |
+| `hold`  | we're choosing not to do it yet  | `why`     | `until`, `review` |
+
+`what` and `why` are one line of text: quote it, since a colon in it could otherwise end it. The rest are
+dates. An item is always written as its id alone. The item isn't ready, and can't be done, while it has an event or a
+hold. Only ids are in the body's `- Requires:` line.
+
+An entry that can't be read is kept as it's written, `check` fails and names it, and its item waits.
+
 ### Blocked, ready, and order
 
-- **Blocked:** a `todo` item that requires something not finished. An item already in progress isn't listed as
-  blocked, but still can't be done until what it requires is.
+- **Blocked:** a `todo` item that requires something not finished, or waits for an event or a hold. An item already in
+  progress isn't listed as blocked, but still can't be done until what it requires is.
 - **Ready:** a `todo` task that is not blocked and has no open children. A task with open children is never ready
   itself; its children are. Milestones and decisions are never "ready". `next` lists open decisions in a section of
   their own, with how many items each one holds up.
@@ -364,10 +399,13 @@ A date may be quoted or not, and has to be in that form.
   parents.
 - A `requires` entry that does not exist, names the file itself, names an ancestor or a descendant, or names a
   `dropped` item.
+- A `requires` entry that isn't an id or a wait: a kind that isn't `event` or `hold`, no kind or two, no `what` or `why`, a
+  date that isn't real, a key with no value, or the same wait twice. The rest of the plan can still be read.
 - A `duplicate` that does not exist, or names the file itself.
 - A cycle in the requirements.
 - A parent marked `done` while one of its children is still open.
-- An item marked `done` while something it requires is still open.
+- An item marked `done` while something it requires is still open, or with an event or a hold left on it. A hold with
+  `until` is only a warning.
 - A decision marked `done` with an empty `## Outcome`.
 - An `estimate` that is not a mapping, has keys other than `total` and `remaining`, lacks `total`, has a duration that
   does not parse or is longer than a hundred years of work, or has a `total` of zero.
@@ -379,8 +417,8 @@ A date may be quoted or not, and has to be in that form.
 - In `people.yml`: a handle that isn't one, `me` as a handle, or an email or a username that belongs to two people.
 - A setting in `config.yml` with a value it can't have, or that belongs in a personal file.
 
-An error stops every command but `check` and those that change the plan, with two exceptions, which `check` fails for
-while the rest goes on without what's wrong: a slip in a name, and a setting that's wrong. A wrong `id_prefix` does stop
+An error stops every command but `check` and those that change the plan, with three exceptions, which `check` fails for
+while the rest goes on: a slip in a name, a setting that's wrong, and what's wrong with an event or a hold. A wrong `id_prefix` does stop
 it, since no id can be read without the right one. A `format` it doesn't know stops every command, and settings that
 can't be read stop every change, since they could say so.
 

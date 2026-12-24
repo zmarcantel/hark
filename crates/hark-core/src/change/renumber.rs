@@ -19,6 +19,7 @@ use std::{
     cell::OnceCell,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fmt,
+    ops::Range,
     sync::Mutex,
 };
 
@@ -231,8 +232,7 @@ impl Was {
     fn requires(&self, id: &str) -> bool {
         self.front
             .get(Field::Requires)
-            .and_then(Value::as_strings)
-            .is_some_and(|all| all.contains(&id))
+            .is_some_and(|all| all.strings().contains(&id))
     }
 
     /// Whether this field, which names one item, names this one.
@@ -498,7 +498,7 @@ impl<'m> Renumbering<'m> {
                 .collect();
             let requires = front
                 .get(Field::Requires)
-                .and_then(Value::as_strings)
+                .map(Value::strings)
                 .unwrap_or_default()
                 .into_iter()
                 .map(str::to_owned)
@@ -716,6 +716,7 @@ impl Renumbering<'_> {
             was: OnceCell::new(),
         };
         let front: Vec<&str> = parse::parts(file).map_or(Vec::new(), |(front, _)| front.split('\n').collect());
+        let ids_at = ids_in_requires(&front);
         // The field that a line is in, and the line after its last.
         let mut within = (None, 0);
         let mut ambiguous = Vec::new();
@@ -773,7 +774,7 @@ impl Renumbering<'_> {
                         Some(_) if refers && !is_comment(line) => line.split_at(line.len() - comment_of(line).len()),
                         _ => ("", line),
                     };
-                    let mut new = replaced(said, |id| {
+                    let mut told = |id: &str| {
                         let means = match key {
                             Some(Field::Requires) => match reading.means(id, |was| was.requires(id)) {
                                 Means::Either => self.linked(file, id),
@@ -783,7 +784,14 @@ impl Renumbering<'_> {
                             None => Means::Kept,
                         };
                         settled(id, means)
-                    });
+                    };
+                    let mut new = match &ids_at {
+                        // A wait's text isn't a reference, whatever it says.
+                        Some(ids_at) if key == Some(Field::Requires) => {
+                            replaced_at(said, ids_at.get(&(n - 1)).into_iter().flatten(), told)
+                        }
+                        _ => replaced(said, &mut told),
+                    };
                     new.push_str(&self.line(after, |id| {
                         settled(id, reading.means(id, |was| was.lines.contains(line)))
                     }));
@@ -888,6 +896,41 @@ enum Remade {
     Field(Field, String),
     /// The line with its ids replaced where they stand.
     Line(String),
+}
+
+/// Where the ids are in a `requires` that has more than ids in it, by the line of the front matter.
+fn ids_in_requires(front: &[&str]) -> Option<HashMap<usize, Vec<Range<usize>>>> {
+    let start = front.iter().position(|l| field_of(l) == Some(Field::Requires.name()))?;
+    let lines = front.get(start..end_of(front, start))?;
+    let whole = lines.join("\n");
+    let entries = yaml::entries(&whole)?;
+    if entries.iter().all(|(value, _)| value.as_str().is_some()) {
+        return None;
+    }
+    let mut out: HashMap<usize, Vec<Range<usize>>> = HashMap::new();
+    for (_, at) in entries.into_iter().filter(|(value, _)| value.as_str().is_some()) {
+        let before = text::slice_to(&whole, at.start);
+        let line = before.rfind('\n').map_or(0, |end| end + 1);
+        let n = start + before.matches('\n').count();
+        out.entry(n).or_default().push(at.start - line..at.end - line);
+    }
+    Some(out)
+}
+
+/// A line with its ids replaced, but only in these places.
+fn replaced_at<'r>(
+    line: &str,
+    places: impl Iterator<Item = &'r Range<usize>>,
+    mut new: impl FnMut(&str) -> Option<String>,
+) -> String {
+    let (mut out, mut at) = (String::with_capacity(line.len()), 0);
+    for place in places {
+        out.push_str(text::slice(line, at, place.start));
+        out.push_str(&replaced(text::slice(line, place.start, place.end), &mut new));
+        at = place.end;
+    }
+    out.push_str(text::slice_from(line, at));
+    out
 }
 
 /// A `requires` value with each id that `new` knows replaced; None if none is.

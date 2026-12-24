@@ -9,7 +9,7 @@ pub(crate) fn require(plan: &Plan, item: &Item, targets: &[&Item]) -> Result<Cha
             .into_iter()
             .chain(targets.iter().map(|t| t.id.to_string())),
     );
-    let summary = format!("{}: now requires {}", item.id, all.join(", "));
+    let summary = requires_now(item, &all);
     set_requires(plan, &mut doc, all);
     Ok(Change::from_docs([doc], summary))
 }
@@ -29,13 +29,9 @@ pub(crate) fn unrequire(plan: &Plan, item: &Item, targets: &[String]) -> Result<
         });
     }
     let kept: Vec<String> = current.into_iter().filter(|r| !targets.contains(r)).collect();
-    let now = if kept.is_empty() {
-        "requires nothing".to_owned()
-    } else {
-        format!("now requires {}", kept.join(", "))
-    };
+    let summary = requires_now(item, &kept);
     set_requires(plan, &mut doc, kept);
-    Ok(Change::from_docs([doc], format!("{}: {now}", item.id)))
+    Ok(Change::from_docs([doc], summary))
 }
 
 /// Put an item under another, or at the top.

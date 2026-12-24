@@ -43,6 +43,7 @@ fn open(c: &Context, dry_run: bool) -> Result<Workspace> {
     } else {
         Workspace::hold(&root, &c.env, WAIT)?
     };
+    c.say_tidied(space.tidied)?;
     say_undone(&mut space)?;
     Ok(space)
 }

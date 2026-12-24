@@ -8,4 +8,5 @@ pub mod item;
 pub mod parse;
 pub mod place;
 pub mod units;
+pub mod wait;
 pub mod yaml;

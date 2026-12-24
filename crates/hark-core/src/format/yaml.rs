@@ -4,7 +4,7 @@
 //! false, `007` seven, and `1:30` ninety. A value is the text that was written, and what asks for a date, a number
 //! or a switch reads it as one. Only `null`, `~` and nothing at all are nothing.
 
-use std::{borrow::Cow, collections::HashSet, fmt};
+use std::{borrow::Cow, collections::HashSet, fmt, ops::Range};
 
 use saphyr_parser::{Event, Parser, ScalarStyle, Span, Tag};
 use thiserror::Error;
@@ -58,6 +58,19 @@ impl Value {
             Value::List(items) => items.iter().map(Value::as_str).collect(),
             _ => None,
         }
+    }
+
+    /// The strings in a list, whatever else is in it.
+    pub(crate) fn strings(&self) -> Vec<&str> {
+        match self {
+            Value::List(items) => items.iter().filter_map(Value::as_str).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Whether it's a list with something in it that isn't a string.
+    pub(crate) fn has_others(&self) -> bool {
+        matches!(self, Value::List(items) if items.iter().any(|i| i.as_str().is_none()))
     }
 
     /// A mapping, where nothing at all is one with nothing in it.
@@ -147,13 +160,184 @@ pub fn load(text: &str) -> Result<Value, YamlError> {
     Loader {
         parser: Parser::new_from_str(text),
         nodes: 0,
+        end: 0,
     }
     .document()
+}
+
+/// Each entry of the list that's in the one field of `text`, and where it's written, less the space after it. None
+/// if there's no such list; a field with nothing in it is an empty one.
+pub(crate) fn entries(text: &str) -> Option<Vec<(Value, Range<usize>)>> {
+    let mut loader = Loader {
+        parser: Parser::new_from_str(text),
+        nodes: 0,
+        end: 0,
+    };
+    while !matches!(loader.next().ok()?.0, Event::MappingStart(..)) {}
+    loader.next().ok()?;
+    match loader.next().ok()? {
+        (Event::SequenceStart(..), _) => {}
+        (event, span) => return (loader.node(event, &span, 0).ok()? == Value::Null).then(Vec::new),
+    }
+    // The parser counts characters.
+    let bytes: Vec<usize> = text.char_indices().map(|(at, _)| at).chain([text.len()]).collect();
+    let mut out = Vec::new();
+    loop {
+        let (event, span) = loader.next().ok()?;
+        if event == Event::SequenceEnd {
+            return Some(out);
+        }
+        let value = loader.node(event, &span, 0).ok()?;
+        let (start, end) = (*bytes.get(span.start.index())?, *bytes.get(loader.end)?);
+        let written = crate::text::slice(text, start, end).trim_end();
+        out.push((value, start..start + written.len()));
+    }
+}
+
+/// `- entry` with every collection in it that's written in brackets or braces given lines, `indent` before the dash.
+/// Each value stays as it was typed, in its quotes or without. None if none is, or it can't be read; an empty one has
+/// no other way to be written.
+pub(crate) fn spread(entry: &str, indent: &str) -> Option<Vec<String>> {
+    let bytes: Vec<usize> = entry.char_indices().map(|(at, _)| at).chain([entry.len()]).collect();
+    let mut found = Spread {
+        loader: Loader {
+            parser: Parser::new_from_str(entry),
+            nodes: 0,
+            end: 0,
+        },
+        text: entry,
+        bytes,
+        any: false,
+    };
+    let node = loop {
+        match found.loader.next().ok()? {
+            (Event::StreamStart | Event::DocumentStart(_), _) => {}
+            (event, span) => break found.node(event, &span, 0)?,
+        }
+    };
+    let Written::List(entries) = node else { return None };
+    let mut out = Vec::new();
+    entries.iter().for_each(|e| e.under_dash(indent, &mut out));
+    found.any.then_some(out)
+}
+
+/// A value as it was typed.
+enum Written {
+    Text(String),
+    List(Vec<Written>),
+    Map(Vec<(String, Written)>),
+}
+
+impl Written {
+    fn under_dash(&self, indent: &str, out: &mut Vec<String>) {
+        let inner = format!("{indent}  ");
+        let from = out.len();
+        match self {
+            Written::Text(text) => out.push(format!("{indent}- {text}").trim_end().to_owned()),
+            Written::Map(fields) => {
+                fields.iter().for_each(|(key, value)| value.under_key(key, &inner, out));
+                if let Some(first) = out.get_mut(from) {
+                    *first = format!("{indent}- {}", first.trim_start());
+                }
+            }
+            Written::List(entries) => {
+                out.push(format!("{indent}-"));
+                entries.iter().for_each(|e| e.under_dash(&inner, out));
+            }
+        }
+    }
+
+    fn under_key(&self, key: &str, indent: &str, out: &mut Vec<String>) {
+        let inner = format!("{indent}  ");
+        match self {
+            Written::Text(text) => out.push(format!("{indent}{key}: {text}").trim_end().to_owned()),
+            Written::Map(fields) => {
+                out.push(format!("{indent}{key}:"));
+                fields.iter().for_each(|(key, value)| value.under_key(key, &inner, out));
+            }
+            Written::List(entries) => {
+                out.push(format!("{indent}{key}:"));
+                entries.iter().for_each(|e| e.under_dash(&inner, out));
+            }
+        }
+    }
+}
+
+struct Spread<'t> {
+    loader: Loader<'t>,
+    text: &'t str,
+    /// Where each character starts: the parser counts those.
+    bytes: Vec<usize>,
+    /// Whether anything was in brackets or braces.
+    any: bool,
+}
+
+impl<'t> Spread<'t> {
+    fn node(&mut self, event: Event<'t>, span: &Span, depth: usize) -> Option<Written> {
+        if depth > DEEPEST {
+            return None;
+        }
+        let (start, end) = (*self.bytes.get(span.start.index())?, *self.bytes.get(span.end.index())?);
+        let in_brackets = crate::text::slice_from(self.text, start).starts_with(['[', '{']);
+        let made = match event {
+            Event::Scalar(text, style, _, tag) => {
+                let typed = crate::text::slice(self.text, start, end).trim();
+                let as_typed = tag.is_none()
+                    && !typed.contains('\n')
+                    && matches!(
+                        style,
+                        ScalarStyle::Plain | ScalarStyle::SingleQuoted | ScalarStyle::DoubleQuoted
+                    );
+                return Some(Written::Text(if as_typed {
+                    typed.to_owned()
+                } else {
+                    render_str(&text, false)
+                }));
+            }
+            Event::SequenceStart(..) => {
+                let mut entries = Vec::new();
+                loop {
+                    let (event, span) = self.loader.next().ok()?;
+                    if event == Event::SequenceEnd {
+                        break;
+                    }
+                    entries.push(self.node(event, &span, depth + 1)?);
+                }
+                if entries.is_empty() {
+                    return Some(Written::Text("[]".to_owned()));
+                }
+                Written::List(entries)
+            }
+            Event::MappingStart(..) => {
+                let mut fields = Vec::new();
+                loop {
+                    let (event, span) = self.loader.next().ok()?;
+                    if event == Event::MappingEnd {
+                        break;
+                    }
+                    let Written::Text(key) = self.node(event, &span, depth + 1)? else {
+                        return None;
+                    };
+                    let (event, span) = self.loader.next().ok()?;
+                    fields.push((key, self.node(event, &span, depth + 1)?));
+                }
+                if fields.is_empty() {
+                    return Some(Written::Text("{}".to_owned()));
+                }
+                Written::Map(fields)
+            }
+            _ => return None,
+        };
+        self.any |= in_brackets;
+        Some(made)
+    }
 }
 
 struct Loader<'t> {
     parser: Parser<'t, saphyr_parser::StrInput<'t>>,
     nodes: usize,
+    /// Where the last thing read ended, in characters.
+    end: usize,
 }
 
 fn at<T>(span: &Span, problem: impl Into<String>) -> Result<T, YamlError> {
@@ -167,7 +351,10 @@ fn at<T>(span: &Span, problem: impl Into<String>) -> Result<T, YamlError> {
 impl<'t> Loader<'t> {
     fn next(&mut self) -> Result<(Event<'t>, Span), YamlError> {
         match self.parser.next_event() {
-            Some(Ok(found)) => Ok(found),
+            Some(Ok(found)) => {
+                self.end = self.end.max(found.1.end.index());
+                Ok(found)
+            }
             Some(Err(e)) => Err(YamlError {
                 problem: e.info().to_owned(),
                 line: e.marker().line(),
@@ -375,6 +562,29 @@ mod tests {
             assert_eq!(one(text), Value::Null);
             assert_eq!(one(&format!("'{text}'")), Value::Str(text.into()));
         }
+    }
+
+    #[test]
+    fn each_entry_of_a_list_is_where_it_is_written() {
+        let text = "requires: [T1 , 'é', event: {what: \"a, b\"} ,\n {hold: {why: c,\n  until: 2027-01-01}}, [x] ] # d";
+        let found = entries(text).unwrap();
+        let written: Vec<&str> = found
+            .iter()
+            .map(|(_, at)| crate::text::slice(text, at.start, at.end))
+            .collect();
+        let want = [
+            "T1",
+            "'é'",
+            "event: {what: \"a, b\"}",
+            "{hold: {why: c,\n  until: 2027-01-01}}",
+            "[x]",
+        ];
+        assert_eq!(written, want);
+        for (value, at) in &found {
+            assert_eq!(one(crate::text::slice(text, at.start, at.end)), *value);
+        }
+        assert_eq!(entries("requires:"), Some(vec![]));
+        assert_eq!(entries("requires: a"), None);
     }
 
     #[test]

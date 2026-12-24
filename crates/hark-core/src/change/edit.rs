@@ -13,6 +13,7 @@ use thiserror::Error;
 
 use crate::{
     NAME,
+    change::list::{self, List},
     change::three_way::{self, Marks},
     format::docs::mask_fences,
     format::front::{self, Entry, Field},
@@ -76,6 +77,14 @@ pub(crate) fn end_of(front: &[impl AsRef<str>], start: usize) -> usize {
         }
     }
     end
+}
+
+/// Whether a field's list has its entries on lines of their own, not in brackets.
+fn is_in_lines(lines: &[String]) -> bool {
+    let rest = lines.iter().skip(1).filter(|l| !is_comment(l) && !l.trim().is_empty());
+    rest.map(|l| l.trim_start())
+        .next()
+        .is_some_and(|l| l == "-" || l.starts_with("- "))
 }
 
 /// Whether a line of frontmatter is only a comment.
@@ -435,17 +444,39 @@ impl Doc {
         self.front.splice(at, lines);
     }
 
-    /// Set a field, or remove it. A comment after it stays, and so do those between a list's entries.
+    /// Set a field, or remove it. A comment after it stays, and so do those between a list's entries. What `requires`
+    /// has that isn't an id isn't told here, and is kept.
     pub(crate) fn set(&mut self, entry: Entry) {
         let key = entry.key();
-        let value = entry.value();
         let lines = self.lines_of(key.name());
+        if let Entry::Requires(ids) = &entry {
+            let changed = List::read(key.name(), &lines).and_then(|mut list| {
+                list.set_texts(ids);
+                list.spread();
+                list.write()
+            });
+            if let Some(lines) = changed {
+                self.put_lines(key.name(), lines);
+                return;
+            }
+            // One written so that it can't be put back is left as it is, and then doesn't match the body's links,
+            // so the change is refused.
+            if self.get(key).is_some_and(|v| v.has_others()) {
+                return;
+            }
+        }
+        let value = entry.value();
         let more = lines.get(1..).unwrap_or_default();
         let mut above = Vec::new();
         if let Some(FieldValue::List(values)) = &value
             && !comments_in(more).is_empty()
         {
-            if let Some(lines) = list_with(&lines, values) {
+            let written = List::read(key.name(), &lines).filter(|_| is_in_lines(&lines));
+            let changed = written.and_then(|mut list| {
+                list.set_texts(values);
+                list.write()
+            });
+            if let Some(lines) = changed {
                 self.put_lines(key.name(), lines);
                 return;
             }
@@ -459,17 +490,24 @@ impl Doc {
         self.put_lines(key.name(), above.into_iter().chain(new).collect());
     }
 
+    /// Write `requires` as hark does, if it isn't: an entry on each line. Whether it was changed.
+    pub(crate) fn put_in_shape(&mut self) -> bool {
+        let name = Field::Requires.name();
+        let new = list::in_shape(&self.lines_of(name));
+        let changed = new.is_some();
+        new.into_iter().for_each(|lines| self.put_lines(name, lines));
+        changed
+    }
+
     /// A field's value, by its key or, for one that isn't hark's, its name.
     pub fn get(&self, key: impl AsRef<str>) -> Option<Value> {
         yaml::load(&self.front.join("\n")).ok()?.as_map()?.get(key).cloned()
     }
 
-    /// A list in the file as it is now, which may be newer than the plan it's being changed in.
+    /// The text in a list in the file as it is now, which may be newer than the plan it's being changed in.
     pub fn list(&self, key: impl AsRef<str>) -> Vec<String> {
-        match self.get(key) {
-            Some(Value::List(values)) => values.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
-            _ => Vec::new(),
-        }
+        let value = self.get(key).unwrap_or(Value::Null);
+        value.strings().into_iter().map(str::to_owned).collect()
     }
 
     // -- body ------------------------------------------------------------------------------------
@@ -687,39 +725,6 @@ fn framed(lines: Vec<String>) -> Vec<String> {
     blank().chain(lines).chain(blank()).collect()
 }
 
-/// The lines of a list that has an entry on each, made to hold these values: the entries that stay keep their
-/// lines, and a comment goes with the entry that it's on or above. None if it isn't written so.
-fn list_with(lines: &[String], values: &[String]) -> Option<Vec<String>> {
-    let (head, rest) = lines.split_first()?;
-    let bare = |l: &str| text::slice_to(l, l.len() - comment_of(l).len()).trim().to_owned();
-    if !bare(head).ends_with(':') {
-        return None;
-    }
-    let mut out = vec![head.clone()];
-    let (mut above, mut had, mut indent) = (Vec::new(), Vec::new(), None);
-    for line in rest {
-        if line.trim().is_empty() || is_comment(line) {
-            above.push(line.clone());
-            continue;
-        }
-        let said = bare(line);
-        let entry = said.strip_prefix('-').filter(|e| e.starts_with([' ', '\t']))?;
-        let value = yaml::load(entry.trim()).ok()?.as_str()?.to_owned();
-        indent.get_or_insert_with(|| text::slice_to(line, line.len() - line.trim_start().len()).to_owned());
-        if values.contains(&value) {
-            out.append(&mut above);
-            out.push(line.clone());
-        }
-        above.clear();
-        had.push(value);
-    }
-    let indent = indent?;
-    let new = values.iter().filter(|v| !had.contains(v));
-    out.extend(new.map(|v| format!("{indent}- {}", FieldValue::Text(v.clone()))));
-    out.append(&mut above);
-    Some(out)
-}
-
 fn trim_end(lines: &mut Vec<String>) {
     while lines.last().is_some_and(|l| l.trim().is_empty()) {
         lines.pop();
@@ -754,7 +759,7 @@ mod tests {
         d.set(Entry::Estimate(None));
         d.set(Entry::Labels(Vec::new()));
         d.set(Entry::Finished(Some(jiff::civil::date(2026, 1, 2))));
-        let want = "id: T00001\ntitle: A\n# a comment\nstatus: todo\nparent: T00009\nrequires: [T00002, \"a, b\"]\nfinished: 2026-01-02";
+        let want = "id: T00001\ntitle: A\n# a comment\nstatus: todo\nparent: T00009\nrequires:\n- T00002\n- a, b\nfinished: 2026-01-02";
         assert_eq!(d.front.join("\n"), want);
     }
 

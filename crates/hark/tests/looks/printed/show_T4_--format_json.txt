@@ -19,6 +19,7 @@ exit 0
     "T00005"
   ],
   "duplicate": null,
+  "waits": [],
   "blocked_by": [
     "T00003",
     "T00005"

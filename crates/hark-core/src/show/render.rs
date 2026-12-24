@@ -161,9 +161,10 @@ fn badges(plan: &Plan, item: &Item, skip: &[Badge]) -> Vec<(Badge, Line)> {
         if item.status != Status::Todo {
             return None;
         }
-        let blockers = plan.blockers(item);
-        if !blockers.is_empty() {
-            let text = format!("blocked by {}", text::join(blockers.iter().map(|b| &b.id), ", "));
+        if plan.is_blocked(item) {
+            let blockers = plan.blockers(item).into_iter().map(|b| b.id.to_string());
+            let all = blockers.chain(item.waits.iter().map(ToString::to_string));
+            let text = format!("blocked by {}", text::join(all, ", "));
             return Some(Line::styled(Style::STOPPED, text));
         }
         plan.is_ready(item).then(|| Line::styled(Style::READY, "ready"))

@@ -174,6 +174,9 @@ impl Hook<'_> {
                 Doc::of_bytes(&was)?,
                 Doc::of_bytes(&fs::read(self.top.join(path)).ok()?)?,
             );
+            let mut now = now;
+            was.put_in_shape();
+            now.put_in_shape();
             for field in [Field::Status, Field::Started, Field::Finished].map(Field::name) {
                 was.put_lines(field, now.lines_of(field));
             }

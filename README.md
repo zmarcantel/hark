@@ -164,7 +164,8 @@ title: Resume partial downloads
 kind: task
 status: todo
 parent: T00005
-requires: [T00006]
+requires:
+  - T00006
 labels: [offline]
 estimate: 2d
 owner: ben

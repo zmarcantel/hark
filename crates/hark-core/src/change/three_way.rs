@@ -13,6 +13,7 @@ use similar::{Algorithm, DiffTag, capture_diff_slices_deadline};
 
 use crate::{
     change::edit::{Doc, comments_in, field_of, wrapped_requires},
+    change::list::List,
     format::front::{Entry, Field, Planned},
     format::ids::{Ids, split_any_name},
     format::yaml::{self, Value},
@@ -79,6 +80,7 @@ pub fn merge(base: &[u8], ours: &[u8], theirs: &[u8], marks: &Marks<'_>) -> Opti
             Took::Ours => {}
             Took::Theirs => out.put_lines(&field, theirs.lines_of(&field)),
             Took::Made(entry) => out.set(entry),
+            Took::Lines(lines) => out.put_lines(&field, lines),
             Took::Neither => conflicts.push(field),
         }
     }
@@ -155,6 +157,9 @@ pub fn merge(base: &[u8], ours: &[u8], theirs: &[u8], marks: &Marks<'_>) -> Opti
     for (field, marked) in conflicts {
         out.put_lines(&field, marked);
     }
+    if clean {
+        out.put_in_shape();
+    }
     if clean && yaml::load(&out.front().join("\n")).ok()?.as_map().is_none() {
         return None;
     }
@@ -175,6 +180,8 @@ enum Took {
     Ours,
     Theirs,
     Made(Entry),
+    /// The field written so.
+    Lines(Vec<String>),
     Neither,
 }
 
@@ -190,6 +197,7 @@ fn settle_field(field: &str, base: &Doc, ours: &Doc, theirs: &Doc) -> Took {
             made.set(entry.clone());
             made.front().to_vec()
         }
+        Took::Lines(lines) => lines.clone(),
         Took::Neither => return took,
     };
     let (was, after) = (comments_in(&was), comments_in(&after));
@@ -221,6 +229,9 @@ fn by_value(field: &str, base: &Doc, ours: &Doc, theirs: &Doc) -> Took {
     let Some(key) = Field::named(field) else {
         return Took::Neither;
     };
+    if key == Field::Requires && values.iter().flatten().any(Value::has_others) {
+        return requires([base, ours, theirs]).map_or(Took::Neither, Took::Lines);
+    }
     if LISTS.contains(&key) && values.iter().all(is_list) {
         let [was, mine, other] = [base, ours, theirs].map(|d| d.list(field));
         return Entry::list(key, both(&was, mine, other)).map_or(Took::Neither, Took::Made);
@@ -237,6 +248,17 @@ fn by_value(field: &str, base: &Doc, ours: &Doc, theirs: &Doc) -> Took {
         _ => None,
     };
     made.map_or(Took::Neither, Took::Made)
+}
+
+/// What `requires` comes to when not all in it are ids.
+fn requires(docs: [&Doc; 3]) -> Option<Vec<String>> {
+    let name = Field::Requires.name();
+    let [was, mine, other] = docs.map(|d| List::read(name, &d.lines_of(name)));
+    let (was, mine, other) = (was?, mine?, other?);
+    let ids = both(&was.texts(), mine.texts(), other.texts());
+    let mut made = List::merged(&was, &mine, &other, &ids)?;
+    made.spread();
+    made.write()
 }
 
 /// What either side added, less what either took out, in the order of ours.

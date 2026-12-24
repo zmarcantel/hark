@@ -122,7 +122,7 @@ fn a_dry_run_is_checked_like_the_real_one() {
     repo.task("T00001");
     repo.item(
         "T00002",
-        "title: B\nkind: task\nstatus: todo\nrequires: [T00001]",
+        "title: B\nkind: task\nstatus: todo\nrequires:\n  - T00001",
         "\n## Links\n\n- Requires:\n  - [T00001: Item T00001](T00001-x.md)\n",
     );
     let before = repo.files();

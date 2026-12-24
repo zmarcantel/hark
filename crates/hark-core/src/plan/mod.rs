@@ -460,6 +460,12 @@ impl Plan {
         self.with_overlay(&overlay).written()
     }
 
+    /// The files whose `requires` isn't written as hark writes it.
+    pub(crate) fn to_tidy(&self) -> Vec<Place> {
+        let tasks = self.files.tasks.iter().filter(|(_, file)| file.facts.to_tidy);
+        tasks.map(|(name, file)| Place::task(&file.bucket, name)).collect()
+    }
+
     pub(crate) fn source(&self) -> Source {
         Source {
             storage: Arc::clone(&self.storage),
@@ -848,6 +854,11 @@ impl Plan {
             .collect()
     }
 
+    /// Whether something has to be done or to happen before an item can be.
+    pub fn is_blocked(&self, item: &Item) -> bool {
+        !item.waits.is_empty() || !self.blockers(item).is_empty()
+    }
+
     /// Whether an item is itself the work to do: nothing right under it is open, whether or not there's
     /// anything there. What's ready, the steps and the schedule all go by this.
     pub(crate) fn is_leaf(&self, item: &Item) -> bool {
@@ -855,7 +866,7 @@ impl Plan {
     }
 
     pub fn is_ready(&self, item: &Item) -> bool {
-        item.kind == Kind::Task && item.status == Status::Todo && self.is_leaf(item) && self.blockers(item).is_empty()
+        item.kind == Kind::Task && item.status == Status::Todo && self.is_leaf(item) && !self.is_blocked(item)
     }
 
     fn requirers(&self) -> &Vec<Vec<Row>> {

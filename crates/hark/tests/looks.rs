@@ -68,7 +68,7 @@ fn plan() -> Repo {
     item(
         "T00004",
         "Check what was written",
-        "kind: task\nstatus: todo\nparent: T00001\nlabels: [ink]\nrequires: [T00003, T00005]\nestimate: {total: 1d}\nassignees: [ana, ben]",
+        "kind: task\nstatus: todo\nparent: T00001\nlabels: [ink]\nrequires:\n  - T00003\n  - T00005\nestimate: {total: 1d}\nassignees: [ana, ben]",
         &links(&["T00003", "T00005"]),
     );
     item(
@@ -80,7 +80,7 @@ fn plan() -> Repo {
     item(
         "T00006",
         "Play",
-        "kind: milestone\nstatus: todo\nrequires: [T00001]",
+        "kind: milestone\nstatus: todo\nrequires:\n  - T00001",
         &links(&["T00001"]),
     );
     item(

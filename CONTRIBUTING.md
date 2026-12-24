@@ -45,25 +45,26 @@ work. Every task has a type, one of these labels, as in `hark new "Title" --labe
 
 ## How the format grows
 
-People who share a plan don't all upgrade at once, so what a new version writes must never stop an older one, from 0.3.1
-on, or be lost by it. hark warns of a field or a setting that it doesn't know, leaves it out of what it shows, and keeps
-it through every change. That holds only if what's added keeps to this:
+Every plan before 1.0 is in format v0, and says nothing of it. v0 may break, so that the format is right by 1.0:
 
-- **Add a field, not a value.** A new `kind` or `status` stops every older hark, which can't guess whether such an item
-  is open. An older hark takes a new value of a setting for an error: its `check` fails, and it goes by the default.
-- **A field is safe to leave out.** An older hark may show less, or work out another date, but nothing it does without
-  the field may harm the plan. If it could, the field is the wrong way to say it.
-- **Its name is more than a slip from any other's:** not one letter added, missing, or changed, nor two swapped. Older
-  versions take that for a mistyped name, and `check` fails. A test compares the names there are.
-- **What a field holds doesn't grow.** `estimate` has `total` and `remaining`, and a third part would be an error.
-- **What can't keep to this** is read by one release and written only by a later one, and the notes of both say so.
+- **What can be written in more than one shape is read in any of them.** An entry of `requires` is an id or a mapping, and
+  each says which it is by what's written. Never try each shape until one fits: a mistake then couldn't be named.
+- **hark writes one shape,** with an entry on each line and nothing in braces, and puts what it reads in that shape:
+  `change/tidy.rs`. Otherwise it changes only the entry it's asked to, and the others stay as they were, comments and all.
+- **Reading and writing change together.** A list that's read in a new shape and written in the old loses what's new.
+- **What isn't known is kept, and never guessed at.** A field that isn't known is warned of. An entry of `requires` that
+  isn't known holds its item back, and `check` fails.
+- **The release notes say how each field changed,** well enough for an agent to change a plan by them. There's no code
+  to migrate one.
+- **A new field's name is more than a slip from any other's:** not one letter added, missing, or changed, nor two
+  swapped. It would be taken for a mistyped name. A test compares the names there are.
 
-From 0.3.2, `format` in `config.yml` says which format a plan is in, and none means 0.3's. hark stops at any that it
-doesn't know, or can't read: no command shows or changes such a plan, and the hooks let through only what doesn't change
-it. `OtherFormat` in `crates/hark-core/src/config.rs` is what tells.
+At 1.0 the format is locked: what's redundant goes, and plans say `format: 1` in `config.yml`. From 0.3.2, hark stops at
+a `format` that it doesn't know: no command shows or changes such a plan, and the hooks let through only what doesn't
+change it. `OtherFormat` in `crates/hark-core/src/config.rs` is what tells.
 
-A new field goes in the [format](skills/hark/references/format.md), and a test in `crates/hark/tests/newer.rs` has what
-older versions are held to.
+A change goes in the [format](skills/hark/references/format.md), with tests in `crates/hark/tests/newer.rs` for what isn't
+known, and in `crates/hark/tests/waits.rs` for the shapes in `requires`.
 
 ## Commit messages
 

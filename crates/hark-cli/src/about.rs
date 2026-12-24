@@ -18,6 +18,7 @@ use hark_core::{
     NAME,
     change::init::{self, Choices, Flags, InitError},
     change::request::Request,
+    change::tidy::tidy,
     change::workspace::Loaded,
     config::{REPO_FILES, Scope, Setting, Source},
     format::ids::Ids,
@@ -111,6 +112,7 @@ pub(super) fn index(c: &mut Context, quiet: bool) -> Result<Outcome> {
 pub(super) fn tui(c: &mut Context, item: Option<&str>, root: Option<&str>) -> Result<Outcome> {
     let read = Loaded::load(&c.root()?, &c.env);
     super::check_format(&read.plan)?;
+    tidy(&read.plan);
     let named = |given: Option<&str>| {
         given
             .map(|id| super::item_named(&read.plan, id).map(|i| i.id.clone()))

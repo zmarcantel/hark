@@ -859,7 +859,7 @@ fn a_new_item_with_everything_known() {
     for line in [
         "parent: T00001",
         "labels: [io, net]",
-        "requires: [T00002]",
+        "requires:\n  - T00002\n",
         "impact: XL",
         "estimate: {total: 3d}",
         "due: 2031-02-03",
@@ -1065,7 +1065,7 @@ fn requirements_labels_and_moves() {
     s.press("R");
     assert!(s.said().contains("requires nothing"));
     s.press("r").say("T00002").press("enter");
-    assert!(repo.read(&place("T00003")).contains("requires: [T00002]"));
+    assert!(repo.read(&place("T00003")).contains("requires:\n  - T00002\n"));
     sound(&repo);
 }
 

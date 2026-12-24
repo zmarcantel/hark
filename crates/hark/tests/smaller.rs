@@ -87,7 +87,7 @@ fn renumber_takes_short_ids() {
 fn renumbering_keeps_comments_and_line_endings() {
     for crlf in [false, true] {
         let repo = with(&["T00001", "T00003"]);
-        let text = "---\nid: T00002\ntitle: B\nkind: task\nstatus: todo\nparent: T00001  # under the release\nrequires: [T00003] # it decides\nlabels: [a] # kept\n---\n\n# T00002: B\n\n## Links\n\n- Requires: [T00003: Item T00003](T00003-x.md)\n";
+        let text = "---\nid: T00002\ntitle: B\nkind: task\nstatus: todo\nparent: T00001  # under the release\nrequires:  # it decides\n  - T00003\nlabels: [a] # kept\n---\n\n# T00002: B\n\n## Links\n\n- Requires: [T00003: Item T00003](T00003-x.md)\n";
         let text = if crlf {
             text.replace('\n', "\r\n")
         } else {
@@ -98,7 +98,6 @@ fn renumbering_keeps_comments_and_line_endings() {
         let now = repo.read(".plan/tasks/000/T00002-x.md");
         let want = text
             .replace("parent: T00001", "parent: T00010")
-            .replace("[T00003]", "[T00011]")
             .replace("T00003", "T00011");
         assert_eq!(now, want, "{crlf}");
     }

@@ -38,7 +38,7 @@ static STORE_FROM: OnceLock<usize> = OnceLock::new();
 const THRESHOLD: usize = 500;
 
 /// Raised whenever what's kept changes shape or meaning.
-const SCHEMA: u32 = 3;
+const SCHEMA: u32 = 4;
 /// How many files are kept, and read back, as one piece: several threads each take some.
 const PIECE: usize = 2048;
 

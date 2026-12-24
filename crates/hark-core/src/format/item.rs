@@ -13,7 +13,7 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 use strum::{EnumString, IntoStaticStr, VariantArray, VariantNames};
 
-use crate::{format::characters::one_run, format::units::Estimate};
+use crate::{format::characters::one_run, format::units::Estimate, format::wait::Wait};
 
 macro_rules! name {
     ($(#[$doc:meta])* $name:ident) => {
@@ -289,6 +289,8 @@ pub struct Record {
     pub parent: Option<ItemId>,
     pub labels: Vec<String>,
     pub requires: Vec<ItemId>,
+    /// What else `requires` has: what it waits for that isn't an item.
+    pub waits: Vec<Wait>,
     /// The item that this one, which was dropped for it, says again.
     pub duplicate: Option<ItemId>,
     pub impact: Option<Impact>,

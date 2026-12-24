@@ -190,6 +190,25 @@ pub(crate) fn exclude_locally(root: &Path, pattern: &str) {
     let _ = files::write_own(&exclude, format!("{said}{gap}{pattern}\n").as_bytes());
 }
 
+/// Whether git is partway through something that goes on from the files as they are, in the repository that this
+/// directory is in: what's changed now would be in the way, or be taken into it.
+pub(crate) fn is_partway(directory: &Path) -> bool {
+    const SIGNS: [&str; 7] = [
+        "rebase-merge",
+        "rebase-apply",
+        "MERGE_HEAD",
+        "CHERRY_PICK_HEAD",
+        "REVERT_HEAD",
+        "sequencer",
+        "BISECT_LOG",
+    ];
+    output(Some(directory), &["rev-parse", "--absolute-git-dir"]).is_ok_and(|dir| {
+        SIGNS
+            .iter()
+            .any(|name| Path::new(dir.trim_end_matches('\n')).join(name).exists())
+    })
+}
+
 /// `.git/hark/`, in the clone's common git directory, so its worktrees share it.
 pub(crate) fn cache_dir(top: &Path) -> Result<PathBuf, GitError> {
     let common = output(Some(top), &["rev-parse", "--git-common-dir"])?;

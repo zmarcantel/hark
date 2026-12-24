@@ -35,7 +35,7 @@ fn said<T>(why: impl Into<String>) -> Result<T> {
 }
 
 pub(super) fn branch(c: &mut Context, args: &BranchArgs) -> Result<Outcome> {
-    let plan = c.valid_plan()?;
+    let plan = c.valid(c.plan_as_it_is()?)?;
     let words: Vec<&str> = args.words.iter().map(String::as_str).collect();
     match words.as_slice() {
         [] => list(c, &plan, args.all),

@@ -19,6 +19,7 @@ use super::{
 use hark_core::{
     change::Change,
     change::request::{Items, Refused, Reply, Request},
+    change::tidy::tidy,
     change::workspace::{Loaded, Workspace},
     config::{Setting, Workers},
     editor::{self, EditorError, Written},
@@ -576,6 +577,7 @@ impl State {
         };
         self.spawn(Work::Reading, move |plan| {
             let read = Loaded::reread(plan, changed);
+            tidy(&read.plan); // which is heard of in turn
             read.plan.full_report(); // which the screen asks for: better worked out here
             Found::Plan(Box::new(read))
         });

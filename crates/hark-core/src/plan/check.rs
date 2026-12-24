@@ -12,7 +12,7 @@ use crate::{
     format::item::{Handle, ItemId, Status},
     format::place::{ARCHIVE, TASKS},
     people::PEOPLE_FILE,
-    plan::report::{Part, Problem, Report},
+    plan::report::{Part, Problem, Report, Severity},
     text,
 };
 
@@ -207,6 +207,13 @@ impl Plan {
                     target.id, target.id, target.status
                 );
                 report.error(part(), item.name(), why);
+            }
+            for wait in &item.waits {
+                let why = format!("marked done, but it still waits for {wait}");
+                // A hold may have ended by itself since.
+                let ends = wait.until().is_some();
+                let severity = if ends { Severity::Warning } else { Severity::Slip };
+                report.add(part(), severity, item.name(), why);
             }
         }
         if let (Some(due), Some((latest, from))) = (item.due, self.parent(item).and_then(|p| self.effective_due(p)))

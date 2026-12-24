@@ -833,7 +833,7 @@ impl Matcher<'_> {
             }
             Condition::Is(state) => match state {
                 State::Ready => plan.is_ready(item),
-                State::Blocked => item.status == Status::Todo && !plan.blockers(item).is_empty(),
+                State::Blocked => item.status == Status::Todo && plan.is_blocked(item),
                 State::Open => item.is_open(),
                 State::Overdue => plan.is_overdue(item),
                 State::AtRisk => self.at_risk.get_or_init(|| schedule::at_risk(plan)).contains(&item.row),

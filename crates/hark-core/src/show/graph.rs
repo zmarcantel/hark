@@ -409,7 +409,7 @@ impl<'p> Graph<'p> {
         match item.status {
             Status::InProgress if self.stale.contains(&item.row) => Look::Stale,
             Status::InProgress => Look::InProgress,
-            Status::Todo if self.plan.blockers(item).is_empty() => Look::Ready,
+            Status::Todo if !self.plan.is_blocked(item) => Look::Ready,
             Status::Todo => Look::Blocked,
             Status::Done => Look::Done,
             Status::Dropped => Look::Dropped,

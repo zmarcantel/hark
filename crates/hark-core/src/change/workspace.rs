@@ -14,7 +14,7 @@ use std::{
 
 use crate::{
     change::ops::EditError,
-    change::{Change, ChangeError, check_format},
+    change::{Change, ChangeError, check_format, tidy::tidy_held},
     config::Env,
     format::place::Place,
     plan::report::Problem,
@@ -90,6 +90,8 @@ pub struct Workspace {
     wrote: BTreeMap<Place, Option<Vec<u8>>>,
     /// What there is to say of a change that had been stopped partway, and was undone.
     undone: Option<String>,
+    /// How many files were put in shape when it was read.
+    pub tidied: usize,
 }
 
 impl Workspace {
@@ -104,6 +106,7 @@ impl Workspace {
         let held = Disk::at(root).hold(wait)?;
         let mut space = Workspace::open(root, env, wait);
         space.undone = held.undone.clone().or(space.undone);
+        space.tidied = tidy_held(&space.plan, Some(&held));
         space.held = Some(held);
         Ok(space)
     }
@@ -120,6 +123,7 @@ impl Workspace {
             reading: false,
             wrote: BTreeMap::new(),
             undone,
+            tidied: 0,
         }
     }
 

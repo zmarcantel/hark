@@ -13,6 +13,7 @@ exit 0
       "watchers": [],
       "requires": [],
       "duplicate": null,
+      "waits": [],
       "blocked_by": [],
       "ready": false,
       "impact": null,
@@ -51,6 +52,7 @@ exit 0
       "watchers": [],
       "requires": [],
       "duplicate": null,
+      "waits": [],
       "blocked_by": [],
       "ready": false,
       "impact": null,
@@ -90,6 +92,7 @@ exit 0
       ],
       "requires": [],
       "duplicate": null,
+      "waits": [],
       "blocked_by": [],
       "ready": false,
       "impact": null,
@@ -122,6 +125,7 @@ exit 0
       "watchers": [],
       "requires": [],
       "duplicate": null,
+      "waits": [],
       "blocked_by": [],
       "ready": false,
       "impact": null,
@@ -157,6 +161,7 @@ exit 0
         "T00005"
       ],
       "duplicate": null,
+      "waits": [],
       "blocked_by": [
         "T00003",
         "T00005"
@@ -192,6 +197,7 @@ exit 0
       "watchers": [],
       "requires": [],
       "duplicate": null,
+      "waits": [],
       "blocked_by": [],
       "ready": false,
       "impact": null,
@@ -221,6 +227,7 @@ exit 0
         "T00001"
       ],
       "duplicate": null,
+      "waits": [],
       "blocked_by": [
         "T00001"
       ],
@@ -258,6 +265,7 @@ exit 0
       "watchers": [],
       "requires": [],
       "duplicate": null,
+      "waits": [],
       "blocked_by": [],
       "ready": true,
       "impact": null,
@@ -290,6 +298,7 @@ exit 0
       "watchers": [],
       "requires": [],
       "duplicate": null,
+      "waits": [],
       "blocked_by": [],
       "ready": false,
       "impact": null,
@@ -319,6 +328,7 @@ exit 0
       "watchers": [],
       "requires": [],
       "duplicate": null,
+      "waits": [],
       "blocked_by": [],
       "ready": true,
       "impact": null,

@@ -29,7 +29,7 @@ fn plan() -> Repo {
     );
     item(
         3,
-        "title: Read it back\nkind: task\nstatus: todo\nparent: T00001\nrequires: [T00002]\nassignees: [ben]\n\
+        "title: Read it back\nkind: task\nstatus: todo\nparent: T00001\nrequires:\n  - T00002\nassignees: [ben]\n\
          estimate: {total: 2d, remaining: 4d}\ndue: 2099-05-01",
         "\n## Links\n\n- Requires: [T00002: Write the disk layer](T00002-x.md)\n",
     );

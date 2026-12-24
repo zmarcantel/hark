@@ -99,7 +99,7 @@ fn a_list_over_several_lines_is_renumbered() {
     );
     repo.run(&["renumber", "T00005", "--to", "T00009"]).fine();
     assert!(
-        repo.read(&place).contains("requires: [T00009,\n  T00006]"),
+        repo.read(&place).contains("requires:\n  - T00009\n  - T00006\n"),
         "{}",
         repo.read(&place)
     );

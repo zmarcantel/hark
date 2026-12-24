@@ -121,7 +121,7 @@ fn the_line_of_requirements_is_kept_in_step() {
         let requires = if requires.is_empty() {
             String::new()
         } else {
-            format!("requires: [{requires}]\n")
+            format!("requires:\n  - {}\n", requires.replace(", ", "\n  - "))
         };
         format!("---\nid: T00001\ntitle: One\nkind: task\nstatus: todo\n{requires}---\n\n# T00001: One\n{body}")
     };

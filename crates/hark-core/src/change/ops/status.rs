@@ -115,7 +115,8 @@ pub(crate) fn set_statuses(
             return Err(EditError::OpenBelow { id: id(), under });
         }
         let waiting = plan.blockers(item).into_iter().filter(|r| !finishing(r));
-        let waiting: Vec<String> = waiting.map(|r| format!("{} ({})", r.id, state(r))).collect();
+        let waiting = waiting.map(|r| format!("{} ({})", r.id, state(r)));
+        let waiting: Vec<String> = waiting.chain(item.waits.iter().map(ToString::to_string)).collect();
         if !waiting.is_empty() {
             return Err(EditError::Waiting { id: id(), waiting });
         }
@@ -140,7 +141,8 @@ pub(crate) fn set_statuses(
         .filter(|(i, s)| *s == Status::InProgress && i.status == Status::Todo)
         .filter_map(|(item, _)| {
             let waiting = plan.blockers(item).into_iter().filter(|r| !finishing(r));
-            let waiting: Vec<String> = waiting.map(|r| format!("{} ({})", r.id, state(r))).collect();
+            let waiting = waiting.map(|r| format!("{} ({})", r.id, state(r)));
+            let waiting: Vec<String> = waiting.chain(item.waits.iter().map(ToString::to_string)).collect();
             (!waiting.is_empty()).then(|| format!("{} still waits for {}", item.id, text::join(&waiting, ", ")))
         });
     let hints: Vec<String> = change.hint.take().into_iter().chain(early).collect();
@@ -268,10 +270,7 @@ pub(crate) fn drop_duplicates(plan: &Plan, items: &[&Item], of: &Item) -> Result
             .map(|id| if is_one(&id) { of.id.to_string() } else { id })
             .filter(|id| *id != *item.id);
         let now = unique(now);
-        summary.push(match now.as_slice() {
-            [] => format!("{}: requires nothing", item.id),
-            some => format!("{}: now requires {}", item.id, some.join(", ")),
-        });
+        summary.push(requires_now(item, &now));
         set_requires(plan, &mut doc, now);
         docs.push(doc);
     }

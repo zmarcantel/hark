@@ -265,6 +265,19 @@ fn set_requires(plan: &Plan, doc: &mut Doc, ids: Vec<String>) {
     doc.set_requires_item(&links);
 }
 
+/// What an item requires once these are the ids in it, to say so.
+fn requires_now(item: &Item, ids: &[String]) -> String {
+    let all: Vec<String> = ids
+        .iter()
+        .cloned()
+        .chain(item.waits.iter().map(ToString::to_string))
+        .collect();
+    match all.as_slice() {
+        [] => format!("{}: requires nothing", item.id),
+        all => format!("{}: now requires {}", item.id, all.join(", ")),
+    }
+}
+
 /// Bring the parts of the body that are derived from the frontmatter back in step: the `# id: title`
 /// heading and the `- Requires:` item. Whoever edits a body never has to maintain either.
 fn resync(plan: &Plan, doc: &mut Doc) {

@@ -35,6 +35,7 @@ use hark_core::{
     change::ops::EditError,
     change::renumber::RenumberError,
     change::request::Refused,
+    change::tidy::{self, tidy},
     change::workspace::Loaded,
     config::{Env, OverrideValue, Setting},
     format::ids,
@@ -144,6 +145,21 @@ impl Context {
     /// The plan, whatever state it's in. It's never given back: the command ends with it, and freeing a big
     /// plan piece by piece first only keeps whoever typed it waiting.
     fn plan(&self) -> Result<ManuallyDrop<Plan>> {
+        let plan = self.plan_as_it_is()?;
+        self.say_tidied(tidy(&plan))?;
+        Ok(plan)
+    }
+
+    /// Say, apart from what was asked for, that files were changed.
+    fn say_tidied(&self, files: usize) -> Result<()> {
+        if let Some(said) = tidy::said(files) {
+            Out::new(io::stderr()).note(said)?;
+        }
+        Ok(())
+    }
+
+    /// The plan, with no file put in shape: for what goes on to change branches.
+    fn plan_as_it_is(&self) -> Result<ManuallyDrop<Plan>> {
         let plan = ManuallyDrop::new(Plan::load(&self.root()?, &self.env));
         if let Some(undone) = &plan.undone {
             Out::new(io::stderr()).warning(undone)?;
@@ -155,7 +171,10 @@ impl Context {
     /// The plan, if it can be read: no command should go by a broken one. A link that leads nowhere
     /// doesn't stop that, and checking every link is most of what `check` costs.
     fn valid_plan(&self) -> Result<ManuallyDrop<Plan>> {
-        let plan = self.plan()?;
+        self.valid(self.plan()?)
+    }
+
+    fn valid(&self, plan: ManuallyDrop<Plan>) -> Result<ManuallyDrop<Plan>> {
         let errors = plan.unreadable();
         if !errors.is_empty() {
             return Err(CliError::Broken(errors));

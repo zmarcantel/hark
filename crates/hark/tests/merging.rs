@@ -251,7 +251,10 @@ fn the_requires_item_follows_the_field() {
         let (list, links) = if ids.is_empty() {
             Default::default()
         } else {
-            (format!("\nrequires: [{list}]"), format!("- Requires: {links}\n"))
+            (
+                format!("\nrequires:\n  - {}", list.replace(", ", "\n  - ")),
+                format!("- Requires: {links}\n"),
+            )
         };
         file(
             &format!("status: todo{list}"),
