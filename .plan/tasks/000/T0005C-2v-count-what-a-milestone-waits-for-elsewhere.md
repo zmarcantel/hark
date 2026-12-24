@@ -9,4 +9,9 @@ labels: [feature, core]
 
 # T0005C: Count what a milestone waits for elsewhere
 
-A project is a milestone. But what it requires from another milestone isn't in its progress or its size: a launch that needs five days of work in a release says nothing of them. It should show them, marked as from there, and count nothing twice in a total.
+A project is a milestone. But what it requires from another milestone isn't in its progress or its size: a launch that needs five days of work in a release says nothing of them.
+
+## Done when
+
+- A milestone shows the work it requires elsewhere in its size and progress, marked as from there.
+- Nothing is counted twice in a total.

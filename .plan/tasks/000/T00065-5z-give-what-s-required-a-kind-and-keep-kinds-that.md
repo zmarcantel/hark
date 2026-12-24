@@ -14,13 +14,14 @@ requires: [T00064]
 
 ## Scope
 
-- Entries with a kind: `item`, and those that this version doesn't know, kept as their exact text.
+- Entries with a kind: `item`, and those that aren't known, kept as their exact text.
+- The first pinned reader and writer: plain ids, for v0.3's format.
 - Changing one entry without touching the others' lines or comments. Today some commands write the whole list anew, and would lose what isn't an id.
-- Merging by entry, and renumbering ids in them.
+- Merging by entry, and renumbering ids in them. `hark since` compares what entries mean, not how they're written.
+- What's a mistake, and fails `check` with the plan still read.
 - Showing an unknown entry safely, and its limits of length.
-- `requires` and `blocked` in JSON.
-- The first step of `hark migrate`: from ids to entries.
-- A plan in v0.4's format, kept as a test for later versions.
+- Each wait in JSON, with its kind and the item it comes from.
+- Tests: a sample plan kept for each format, v0.3.2 itself in CI against what this version writes, and merges with each side in each shape.
 
 ## Done when
 

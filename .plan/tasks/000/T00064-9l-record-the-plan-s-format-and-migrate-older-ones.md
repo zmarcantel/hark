@@ -14,15 +14,15 @@ The plan says which format it's in, so that the format can change. It's part of 
 
 ## Scope
 
-- `format` in `.plan/config.yml`, checked against a list of formats. One that's newer, or can't be read, stops every command, and says which version is needed. A plan from before v0.4 can be read, and not changed.
-- `hark migrate`, which can be run again, covers the archive, and has `--dry-run`. `hark init` writes the newest format.
-- What the hooks do with a plan that's too new: a commit that doesn't touch the plan goes through.
-- The rules in `CONTRIBUTING.md` and under "Upgrading" in `README.md`, which say that nothing newer may stop v0.3.1.
+- `format` in `.plan/config.yml`, checked against a list of formats. A plan with none is in v0.3's, and `hark init` writes the newest.
+- What each thing needs: a kind, a key, a field, a setting, or a file that isn't safe to ignore says which format it came with. Every change and `check` compare that with the plan's.
+- `hark migrate`, which skips what's right already, rereads what it wrote, can be run again, covers the archive, and has `--dry-run` and `--to`. It says what to upgrade first.
+- The rules in `CONTRIBUTING.md` and under "Upgrading" in `README.md`: what's safe to ignore, when the format is raised, and that a shape that changes has its old reader and writer pinned.
 
 ## Done when
 
-- A plan in a format that's too new says which hark to get.
-- After `hark migrate`, no date has moved and `check` passes.
+- A plan in v0.3's format can be read and changed as before, and is refused only what that format can't hold.
+- After `hark migrate`, no date has moved and `check` passes. Run again, it changes nothing.
 
 ## Links
 

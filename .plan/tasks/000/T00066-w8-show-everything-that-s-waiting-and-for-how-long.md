@@ -25,4 +25,4 @@ A wait that nobody looks at is forgotten. It's part of [the design](T0005F-48-de
 
 ## Links
 
-- Requires: [T0004B: Let work wait for an event, a date, or a hold](T0004B-3o-say-that-work-waits-on-something-outside-the.md)
+- Requires: [T0004B: Let work wait for an event or a hold](T0004B-3o-say-that-work-waits-on-something-outside-the.md)

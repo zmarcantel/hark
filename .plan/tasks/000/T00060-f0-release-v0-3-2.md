@@ -8,7 +8,7 @@ requires: [T00053]
 
 # T00060: Release: v0.3.2
 
-Likely dates that can be believed: they're wrong today for a milestone that requires work elsewhere. It goes out by itself, since dates will move, and shouldn't move for two reasons at once.
+Likely dates that can be believed, and lists that are read to their end. Both are wrong today, and v0.4 builds on them. It's also the version to be on before any plan is migrated to v0.4's format, as it's the first that stops at one it doesn't know.
 
 ## Done when
 

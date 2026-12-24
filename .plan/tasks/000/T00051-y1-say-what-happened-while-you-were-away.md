@@ -5,7 +5,7 @@ kind: task
 status: todo
 parent: T00050
 labels: [feature, cli]
-requires: [T0004F, T00057]
+requires: [T0004F, T00057, T0006D]
 ---
 
 # T00051: Say what happened while you were away
@@ -46,4 +46,5 @@ that was long ago.
 ## Links
 
 - Requires: [T0004F: Design teams and projects](T0004F-40-design-teams-and-projects.md),
-  [T00057: Add teams: their file, and a field on items](T00057-e0-add-teams-their-file-and-a-field-on-items.md)
+  [T00057: Add teams: their file, and a field on items](T00057-e0-add-teams-their-file-and-a-field-on-items.md),
+  [T0006D: Say why a milestone's likely date moved](T0006D-3g-say-why-a-milestone-s-likely-date-moved.md)

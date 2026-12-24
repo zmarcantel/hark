@@ -23,7 +23,7 @@ The first part of [the design](T0004F-40-design-teams-and-projects.md): teams, w
 ## Done when
 
 - A team renamed with `was` has all its work, and no item's file changes.
-- v0.4 reads the plan.
+- A plan with teams is in v0.5's format, as an older hark would work out other dates. One with none needn't be migrated.
 
 ## Links
 
