@@ -58,6 +58,41 @@ pub(crate) fn field_of(line: &str) -> Option<&str> {
     (word && ends && name.chars().all(|c| text::is_word(c) || c == '-')).then_some(name)
 }
 
+/// Where a field of the frontmatter ends, by the line it starts on. It goes on over indented lines, the entries
+/// of a list, and what closes one. A comment is the field's only if more of the field comes after it.
+pub(crate) fn end_of(front: &[impl AsRef<str>], start: usize) -> usize {
+    let mut end = start + 1;
+    let mut noted = false; // since the last line that's surely the field's
+    for (n, line) in front.iter().enumerate().skip(start + 1) {
+        let line = line.as_ref();
+        let says_nothing = line.trim().is_empty() || is_comment(line);
+        if line.starts_with('#') || noted && says_nothing {
+            noted = true;
+        } else if line.trim().is_empty() || line.starts_with([' ', '\t', '-', ']', '}']) {
+            end = n + 1;
+            noted = false;
+        } else {
+            break;
+        }
+    }
+    end
+}
+
+/// Whether a line of frontmatter is only a comment.
+pub(crate) fn is_comment(line: &str) -> bool {
+    line.trim_start().starts_with('#')
+}
+
+/// Every comment in these lines of frontmatter, each without the space before it.
+pub(crate) fn comments_in(lines: &[String]) -> Vec<&str> {
+    let of = |l| if is_comment(l) { l } else { comment_of(l) };
+    lines
+        .iter()
+        .map(|l| of(l.as_str()).trim())
+        .filter(|c| !c.is_empty())
+        .collect()
+}
+
 /// The comment that a line of frontmatter ends with, and the space before it.
 pub(crate) fn comment_of(line: &str) -> &str {
     let mut quote = None;
@@ -366,11 +401,10 @@ impl Doc {
 
     // -- frontmatter -----------------------------------------------------------------------------
 
-    /// A field's lines. It continues onto indented or list lines.
+    /// A field's lines.
     fn span(&self, field: &str) -> Option<Range<usize>> {
         let start = self.front.iter().rposition(|l| field_of(l) == Some(field))?;
-        let goes_on = |l: &&String| l.trim().is_empty() || l.starts_with([' ', '\t', '-']);
-        Some(start..start + 1 + self.front.iter().skip(start + 1).take_while(goes_on).count())
+        Some(start..end_of(&self.front, start))
     }
 
     pub fn front(&self) -> &[String] {
@@ -401,16 +435,28 @@ impl Doc {
         self.front.splice(at, lines);
     }
 
-    /// Set a field, or remove it. A comment after it stays.
+    /// Set a field, or remove it. A comment after it stays, and so do those between a list's entries.
     pub(crate) fn set(&mut self, entry: Entry) {
         let key = entry.key();
         let value = entry.value();
+        let lines = self.lines_of(key.name());
+        let more = lines.get(1..).unwrap_or_default();
+        let mut above = Vec::new();
+        if let Some(FieldValue::List(values)) = &value
+            && !comments_in(more).is_empty()
+        {
+            if let Some(lines) = list_with(&lines, values) {
+                self.put_lines(key.name(), lines);
+                return;
+            }
+            above = comments_in(more).into_iter().map(str::to_owned).collect();
+        }
         let comment = self
             .span(key.name())
             .and_then(|at| self.front.get(at.start))
             .map_or("", |l| comment_of(l));
         let new = value.map(|v| front::line(key, v, comment));
-        self.put_lines(key.name(), new.into_iter().collect());
+        self.put_lines(key.name(), above.into_iter().chain(new).collect());
     }
 
     /// A field's value, by its key or, for one that isn't hark's, its name.
@@ -639,6 +685,39 @@ fn lines_of(text: &str) -> Vec<String> {
 fn framed(lines: Vec<String>) -> Vec<String> {
     let blank = || std::iter::once(String::new());
     blank().chain(lines).chain(blank()).collect()
+}
+
+/// The lines of a list that has an entry on each, made to hold these values: the entries that stay keep their
+/// lines, and a comment goes with the entry that it's on or above. None if it isn't written so.
+fn list_with(lines: &[String], values: &[String]) -> Option<Vec<String>> {
+    let (head, rest) = lines.split_first()?;
+    let bare = |l: &str| text::slice_to(l, l.len() - comment_of(l).len()).trim().to_owned();
+    if !bare(head).ends_with(':') {
+        return None;
+    }
+    let mut out = vec![head.clone()];
+    let (mut above, mut had, mut indent) = (Vec::new(), Vec::new(), None);
+    for line in rest {
+        if line.trim().is_empty() || is_comment(line) {
+            above.push(line.clone());
+            continue;
+        }
+        let said = bare(line);
+        let entry = said.strip_prefix('-').filter(|e| e.starts_with([' ', '\t']))?;
+        let value = yaml::load(entry.trim()).ok()?.as_str()?.to_owned();
+        indent.get_or_insert_with(|| text::slice_to(line, line.len() - line.trim_start().len()).to_owned());
+        if values.contains(&value) {
+            out.append(&mut above);
+            out.push(line.clone());
+        }
+        above.clear();
+        had.push(value);
+    }
+    let indent = indent?;
+    let new = values.iter().filter(|v| !had.contains(v));
+    out.extend(new.map(|v| format!("{indent}- {}", FieldValue::Text(v.clone()))));
+    out.append(&mut above);
+    Some(out)
 }
 
 fn trim_end(lines: &mut Vec<String>) {

@@ -1008,3 +1008,49 @@ fn a_title_may_come_before_its_item() {
     assert!(repo.read(".plan/tasks/000/T00001-x.md").contains("title: Again"));
     repo.run(&["title", "Neither", "nor"]).refused();
 }
+
+/// A list that someone wrote over several lines, with comments in it, is changed whole and keeps them.
+#[test]
+fn a_list_with_comments_in_it_is_changed_whole() {
+    let repo = Repo::new();
+    for id in ["T00001", "T00002", "T00004"] {
+        repo.task(id);
+    }
+    let links = "\n## Links\n\n- Requires: [T00001: Item T00001](T00001-x.md), [T00002: Item T00002](T00002-x.md)\n";
+    let front = |lists: &str| format!("title: C\nkind: task\nstatus: todo\n{lists}");
+    let read = |place: &str| {
+        let text = repo.read(place);
+        text.split("status: todo\n")
+            .nth(1)
+            .unwrap()
+            .split("\n---")
+            .next()
+            .unwrap()
+            .to_owned()
+    };
+    let lists = "labels:\n- core\nrequires:\n- T00001\n# why two\n- T00002  # the second";
+    let place = repo.item("T00003", &front(lists), links);
+
+    // Nothing of `requires` is left to become a label.
+    repo.run(&["unrequire", "T3", "--on", "T1,T2"]).fine();
+    assert_eq!(read(&place), "labels:\n- core");
+
+    repo.item("T00003", &front(lists), links);
+    repo.run(&["require", "T3", "--on", "T4"]).fine();
+    assert_eq!(read(&place), format!("{lists}\n- T00004"));
+    repo.run(&["unrequire", "T3", "--on", "T1"]).fine();
+    assert_eq!(
+        read(&place),
+        "labels:\n- core\nrequires:\n# why two\n- T00002  # the second\n- T00004"
+    );
+
+    // Closed on a line of its own.
+    repo.item(
+        "T00003",
+        &front("requires: [\n  T00001, # the first\n  T00002\n]"),
+        links,
+    );
+    repo.run(&["require", "T3", "--on", "T4"]).fine();
+    assert_eq!(read(&place), "# the first\nrequires: [T00001, T00002, T00004]");
+    repo.run(&["check"]).fine();
+}

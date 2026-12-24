@@ -94,6 +94,83 @@ fn each_field_is_merged_by_itself() {
     );
 }
 
+/// A list that's written over several lines ends where YAML has it end, whatever is between its entries.
+#[test]
+fn a_list_over_several_lines_is_merged_whole() {
+    for note in ["# why", "  # why", "\n# why\n"] {
+        for field in ["labels", "requires", "assignees", "watchers"] {
+            let list = |status: &str, more: &str| {
+                file(
+                    &format!("status: {status}\n{field}:\n  - a\n{note}\n  - b{more}\ndue: 2026-01-02"),
+                    "",
+                )
+            };
+            clean(
+                &list("todo", ""),
+                &list("done", ""),
+                &list("todo", "\n  - c"),
+                &list("done", "\n  - c"),
+            );
+            // Both add to it.
+            let both = list("todo", "\n  - c\n  - d");
+            clean(
+                &list("todo", ""),
+                &list("todo", "\n  - c"),
+                &list("todo", "\n  - d"),
+                &both,
+            );
+        }
+    }
+    // One that's closed on a line of its own.
+    let list = |status: &str, inside: &str| {
+        file(
+            &format!("status: {status}\nlabels: [\n  {inside}\n]\ndue: 2026-01-02"),
+            "",
+        )
+    };
+    clean(
+        &list("todo", "a"),
+        &list("done", "a"),
+        &list("todo", "a, b"),
+        &list("done", "a, b"),
+    );
+    let want = file("status: todo\nlabels: [a, b, c]\ndue: 2026-01-02", "");
+    clean(&list("todo", "a"), &list("todo", "a, b"), &list("todo", "a, c"), &want);
+}
+
+/// A comment that someone wrote is there after a merge, or the field is left to settle.
+#[test]
+fn no_comment_is_lost_by_a_merge() {
+    let list = |entries: &str| file(&format!("status: todo\nlabels:\n{entries}"), "");
+    for (base, ours, theirs) in [
+        ("  - a\n  - b", "  - a\n  - b  # ours", "  - a\n  - b\n  - c"),
+        ("  - a\n  - b", "  - a\n  - b\n  - d", "  - a\n  - b\n  - c  # theirs"),
+        ("  - a\n  - b", "  - a\n  - b  # ours", "  - a"),
+        ("  - a\n  - b", "  - a\n# ours\n  - b", "  - a\n  - b\n  - c"),
+        (
+            "  - a  # both\n  - b",
+            "  - a  # both\n  - b\n  - d",
+            "  - a  # both\n  - b\n  - c",
+        ),
+    ] {
+        for (ours, theirs) in [(ours, theirs), (theirs, ours)] {
+            let Some(found) = three_way::merge(
+                list(base).as_bytes(),
+                list(ours).as_bytes(),
+                list(theirs).as_bytes(),
+                &MARKS,
+            ) else {
+                continue; // git merges its lines
+            };
+            let text = String::from_utf8(found.data).unwrap();
+            for note in ["# ours", "# theirs", "# both"] {
+                let had = ours.contains(note) || theirs.contains(note);
+                assert!(!had || text.contains(note), "{note} is gone:\n{text}");
+            }
+        }
+    }
+}
+
 #[test]
 fn what_two_want_differently_is_left_to_settle() {
     let base = file("status: todo\nlabels: [a]", "Text.\n");

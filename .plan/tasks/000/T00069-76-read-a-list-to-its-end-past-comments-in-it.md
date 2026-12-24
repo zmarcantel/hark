@@ -2,9 +2,10 @@
 id: T00069
 title: Read a list to its end, past comments in it
 kind: task
-status: todo
+status: done
 parent: T00060
 labels: [bug, core]
+finished: 2026-12-24
 ---
 
 # T00069: Read a list to its end, past comments in it

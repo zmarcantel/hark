@@ -12,7 +12,7 @@ use std::{
 use similar::{Algorithm, DiffTag, capture_diff_slices_deadline};
 
 use crate::{
-    change::edit::{Doc, field_of, wrapped_requires},
+    change::edit::{Doc, comments_in, field_of, wrapped_requires},
     format::front::{Entry, Field, Planned},
     format::ids::{Ids, split_any_name},
     format::yaml::{self, Value},
@@ -178,7 +178,29 @@ enum Took {
     Neither,
 }
 
+/// What to take for a field. A comment that either side wrote in it has to be in what comes of it, or it's left to settle.
 fn settle_field(field: &str, base: &Doc, ours: &Doc, theirs: &Doc) -> Took {
+    let took = by_value(field, base, ours, theirs);
+    let [was, mine, other] = [base, ours, theirs].map(|d| d.lines_of(field));
+    let after = match &took {
+        Took::Ours => mine.clone(),
+        Took::Theirs => other.clone(),
+        Took::Made(entry) => {
+            let mut made = ours.clone();
+            made.set(entry.clone());
+            made.front().to_vec()
+        }
+        Took::Neither => return took,
+    };
+    let (was, after) = (comments_in(&was), comments_in(&after));
+    let new = [&mine, &other].into_iter().flat_map(|side| comments_in(side));
+    if new.filter(|c| !was.contains(c)).any(|c| !after.contains(&c)) {
+        return Took::Neither;
+    }
+    took
+}
+
+fn by_value(field: &str, base: &Doc, ours: &Doc, theirs: &Doc) -> Took {
     let lines = [base, ours, theirs].map(|d| d.lines_of(field));
     let [was, mine, other] = &lines;
     if other == was || other == mine {
