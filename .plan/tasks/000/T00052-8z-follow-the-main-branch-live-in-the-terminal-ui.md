@@ -3,7 +3,7 @@ id: T00052
 title: Follow the main branch live in the terminal UI
 kind: task
 status: todo
-parent: T00050
+parent: T00062
 labels: [feature, tui, core]
 ---
 

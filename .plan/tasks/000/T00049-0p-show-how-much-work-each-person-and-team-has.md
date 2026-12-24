@@ -3,7 +3,7 @@ id: T00049
 title: Show how much work each person and team has
 kind: task
 status: todo
-parent: T00035
+parent: T00050
 labels: [feature, cli, tui]
 requires: [T0004F, T00057]
 ---
@@ -13,6 +13,11 @@ requires: [T0004F, T00057]
 `hark people` counts items, not days, and can't be narrowed to a team. Who has too much, and who has nothing, takes a script.
 
 It goes with [T00036: Schedule work by who does it](T00036-w4-schedule-work-by-who-does-it.md), whose design comes first.
+
+## Done when
+
+- For each person, the days of work they have left, by milestone, against when it's due.
+- For a team, the same. Work that several teams have is shown under each, and counted once in the total.
 
 ## Links
 

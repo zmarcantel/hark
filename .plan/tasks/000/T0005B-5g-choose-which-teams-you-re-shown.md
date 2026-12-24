@@ -3,6 +3,7 @@ id: T0005B
 title: Choose which teams you're shown
 kind: task
 status: todo
+parent: T00062
 labels: [feature, core]
 requires: [T00058]
 ---

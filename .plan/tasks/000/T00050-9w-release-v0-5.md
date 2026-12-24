@@ -8,7 +8,7 @@ requires: [T00035]
 
 # T00050: Release: v0.5
 
-Following the main branch live.
+Teams: who has what, how much each has, and what happened while you were away.
 
 ## Done when
 

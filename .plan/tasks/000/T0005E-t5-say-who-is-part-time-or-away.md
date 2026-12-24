@@ -3,6 +3,7 @@ id: T0005E
 title: Say who is part-time or away
 kind: task
 status: todo
+parent: T00050
 labels: [feature, core]
 ---
 

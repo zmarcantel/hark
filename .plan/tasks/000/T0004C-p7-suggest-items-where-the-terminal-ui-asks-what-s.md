@@ -3,7 +3,7 @@ id: T0004C
 title: Suggest items where the terminal UI asks what's required
 kind: task
 status: todo
-parent: T00035
+parent: T00062
 labels: [feature, tui]
 ---
 

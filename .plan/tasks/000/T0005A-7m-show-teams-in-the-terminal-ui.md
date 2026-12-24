@@ -3,6 +3,7 @@ id: T0005A
 title: Show teams in the terminal UI
 kind: task
 status: todo
+parent: T00062
 labels: [feature, tui]
 requires: [T00057]
 ---

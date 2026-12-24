@@ -3,7 +3,7 @@ id: T00058
 title: Find and show a team's work
 kind: task
 status: todo
-parent: T00035
+parent: T00050
 labels: [feature, cli]
 requires: [T00057]
 ---
@@ -12,8 +12,9 @@ requires: [T00057]
 
 ## Scope
 
-- `team:ux.mobile` with all below it, `team:=ux.mobile` without, `team:none`, and what a plan with a group of labels named `team` gets.
+- `team:ux.mobile` with all below it, `team:=ux.mobile` without, and `team:none`. In a plan with a group of labels named `team`, `team:` goes on meaning that until there's a `teams.yml`.
 - `--team` for `standup`, `next`, and `people`: your teams, or the one that's named. `--everyone` is what `standup --team` was. In a plan with no teams, `--team` is still everyone.
+- For someone in no team, `--team` says so, and tells of `--everyone`.
 - What a team has and nobody has taken, with how long it's been there.
 - Counts of what's below your level, and of what's untaken one level up.
 

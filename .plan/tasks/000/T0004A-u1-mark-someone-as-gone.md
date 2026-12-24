@@ -3,7 +3,7 @@ id: T0004A
 title: Mark someone as gone
 kind: task
 status: todo
-parent: T00035
+parent: T00050
 labels: [feature, core]
 ---
 

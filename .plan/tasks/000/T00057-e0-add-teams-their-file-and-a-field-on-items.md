@@ -3,7 +3,7 @@ id: T00057
 title: "Add teams: their file, and a field on items"
 kind: task
 status: todo
-parent: T00035
+parent: T00050
 labels: [feature, core]
 requires: [T00053]
 ---
@@ -17,13 +17,13 @@ The first part of [the design](T0004F-40-design-teams-and-projects.md): teams, w
 - `.plan/teams.yml`: each team with its `members`, `leads`, and `was`.
 - `teams` on an item, what's under it having the same, and `show` saying where it comes from.
 - Checking both. A team that isn't there is an error that doesn't stop the plan being read.
+- A warning where nobody that an item is assigned to is in the team it has from above.
 - Setting an item's teams from the command line, by one item or a query.
-- Merging `teams.yml` and `people.yml` by field, as items are.
 
 ## Done when
 
 - A team renamed with `was` has all its work, and no item's file changes.
-- v0.3.1 reads the plan.
+- v0.4 reads the plan.
 
 ## Links
 

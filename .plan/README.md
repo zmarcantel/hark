@@ -33,15 +33,22 @@ doesn't know, so nothing could be added without everyone upgrading at once. It g
 people have by the time a plan has teams in it. The schedule that follows who has the work
 ([T00036](tasks/000/T00036-w4-schedule-work-by-who-does-it.md)) goes with it, since it was on main already.
 
-**[v0.4](tasks/000/T00035-j1-release-v0-4.md) is about who does the work.** Teams come first
+**[v0.3.2](tasks/000/T00060-f0-release-v0-3-2.md) puts likely dates right.** A milestone that requires work elsewhere is called on track when it
+can't be ([T00061](tasks/000/T00061-u8-count-what-a-milestone-requires-in-its-likely.md)). It goes out by itself, because dates will
+move, and what v0.4 adds to them has to start from ones that are right.
+
+**[v0.4](tasks/000/T00035-j1-release-v0-4.md) lets work wait for more than another item:** something that has to happen outside the plan, a day, or
+a change of mind. That breaks the format, so [its design](tasks/000/T0005F-48-design-what-an-item-can-wait-for-and-the-plan-s.md)
+has the plan say which format it's in, and that goes first
+([T00064](tasks/000/T00064-9l-record-the-plan-s-format-and-migrate-older-ones.md)). It's before teams because work
+that's on hold still takes people's time today, which makes every date wrong, and because the format is cheapest to
+break while nobody else uses hark.
+
+**[v0.5](tasks/000/T00050-9w-release-v0-5.md) is about who does the work.** Teams come first
 ([T00057](tasks/000/T00057-e0-add-teams-their-file-and-a-field-on-items.md)), to
 [a design](tasks/000/T0004F-40-design-teams-and-projects.md) that makes a project only a milestone. How much work each
-person has, and catching up after time away ([T00051](tasks/000/T00051-y1-say-what-happened-while-you-were-away.md)), are
-built on them.
+person has, people who are part-time or away, what one team waits for from another, and catching up after time away
+([T00051](tasks/000/T00051-y1-say-what-happened-while-you-were-away.md)), are built on them or go with them.
 
-**Not in a version yet** is what the design turned up that teams can do without: teams in the terminal UI, choosing which
-you're shown, what a milestone waits for elsewhere, pausing work, and people who are part-time or away. The last two make
-dates wrong today, so they may well go first.
-
-**[v0.5](tasks/000/T00050-9w-release-v0-5.md) follows the main branch live,** without pulling
-([T00052](tasks/000/T00052-8z-follow-the-main-branch-live-in-the-terminal-ui.md)).
+**[The backlog](tasks/000/T00062-23-backlog.md) is what's wanted and in no version.** Something goes under a release when it's chosen
+for it, so that it isn't moved from each release to the next.

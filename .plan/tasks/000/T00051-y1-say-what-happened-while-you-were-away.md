@@ -3,7 +3,7 @@ id: T00051
 title: Say what happened while you were away
 kind: task
 status: todo
-parent: T00035
+parent: T00050
 labels: [feature, cli]
 requires: [T0004F, T00057]
 ---
@@ -40,6 +40,8 @@ that was long ago.
 
 - `hark catchup` tells all this, from a start that it works out and says.
 - What landed on main while you were away is there even if it was committed before you left.
+- Narrowed to a milestone, it covers all of its work, whoever has it, and what it requires elsewhere.
+- What moved has its old likely date, its new one, and why, with waits that were added, changed, or ended.
 
 ## Links
 

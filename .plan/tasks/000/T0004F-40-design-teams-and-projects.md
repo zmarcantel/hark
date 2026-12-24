@@ -3,7 +3,7 @@ id: T0004F
 title: Design teams and projects
 kind: task
 status: done
-parent: T00035
+parent: T00050
 labels: [planning, core]
 finished: 2026-12-23
 ---

@@ -3,7 +3,7 @@ id: T00059
 title: Keep a team's work to the team in the schedule
 kind: task
 status: todo
-parent: T00035
+parent: T00050
 labels: [feature, core]
 requires: [T00057]
 ---
@@ -14,10 +14,12 @@ Work that nobody has goes to whoever is free, in any team, so dates count on peo
 
 ## Scope
 
-- What a team has and nobody does goes to a member of it, or of a team below, once what their own team has is done.
+- What a team has and nobody does goes to a member of it, or of a team below, once what their own team has is done. Work that's theirs by name counts as their own team's.
+- A due date can bring work from a level up forward.
 - Members with no open work count as people who are free.
 - Leads are never given work for leading.
-- With nobody to do it, it says so, and gives no date.
+- With nobody to do it, it says so, and gives no date. Nor has what requires it one.
+- Work with no team goes to whoever is free, as today, and is listed as having none.
 
 ## Done when
 
