@@ -1,8 +1,8 @@
 # What the skill runs: hark's wheel for each platform, and its sha256. Written by scripts/pin-skill.
-version 0.3.0
-linux-x86_64 0a8ffeb790cc1b5880fb32f7a31da0daf4e46a1d12bd972480b970cc7d659e4c https://files.pythonhosted.org/packages/a2/20/b827f54582d8b5c2ced2b15cebdf81624042e16a3d4fd020852d429c0132/hark_tasks-0.3.0-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.musllinux_1_2_x86_64.whl
-linux-aarch64 e66e4bbdf117af92c285f1307c7fcea65daf77a8ad6e9e5432ba575786d789f0 https://files.pythonhosted.org/packages/23/bb/77307edbd3d60c2dd2404cb94122d1e4275d0e60e4227a240a8d303389a6/hark_tasks-0.3.0-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.musllinux_1_2_aarch64.whl
-macos-arm64 935c0e8a511d5422b97870401a240d8b800211079a3a5155e04809f690f6a5cc https://files.pythonhosted.org/packages/e5/03/aecaf8472ee8c6fdbc194d7799ff400ad7c4c4c0743040f090fbd701203c/hark_tasks-0.3.0-py3-none-macosx_11_0_arm64.whl
-macos-x86_64 ac323b2f65cee0cc3c209701c3f4784c94bed70bbe39a338c82f92d879267684 https://files.pythonhosted.org/packages/0f/83/00d56e5a5698da468e8fba60062123ee395b222e1356a46faf79d33055eb/hark_tasks-0.3.0-py3-none-macosx_10_12_x86_64.whl
-windows-x86_64 fb0a1942424d2a4a091b991470fd8d9db5994eb94680e92137e7782fc5df49a3 https://files.pythonhosted.org/packages/a9/c0/f07507ce42593ab6b884a95808713ab703711ef68794b7455a418bc6d42f/hark_tasks-0.3.0-py3-none-win_amd64.whl
-windows-arm64 eed105232193c1c6b86e57004eef84617c575757b574ea875c9b8e59a77a39da https://files.pythonhosted.org/packages/76/90/5e5802d5943a85e3b4e2048c29466c625c4612b414161eb9b092b873839f/hark_tasks-0.3.0-py3-none-win_arm64.whl
+version 0.3.1
+linux-x86_64 5ec53216cebdcece78bb7d201f23f328b6c8b525b2a7022ae84741689748dda4 https://files.pythonhosted.org/packages/d3/be/37cc16abf94b602b7ea27e063f3b82359d55a34f12472ee8280edf5b7ac0/hark_tasks-0.3.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.musllinux_1_2_x86_64.whl
+linux-aarch64 bd4b8200012a81a900e8b9f39fe9911b020c8c6c5f568c8a7eead11e56d42858 https://files.pythonhosted.org/packages/3c/05/06fa4618e087401bb319bc9aa3ce9f336a14e6413faddf4f7d9e6f445e39/hark_tasks-0.3.1-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.musllinux_1_2_aarch64.whl
+macos-arm64 a9d693e7c13a860af98c69e4450103edd8baae6362c70a604c203a57d48b5b30 https://files.pythonhosted.org/packages/98/9d/30a630c348d6d4e9ce414128e9c1e5d867282bf5339a3e24771d9a5b9216/hark_tasks-0.3.1-py3-none-macosx_11_0_arm64.whl
+macos-x86_64 cbedd8ae2a5c74c2d552d20bbf7ba3bacf863fc02c5d1f9b401ddac30b4e1ae2 https://files.pythonhosted.org/packages/57/db/bd36b514d10170c3a63947022dcd77b4b0c15c3e2c5d6eb9c28992ba89a1/hark_tasks-0.3.1-py3-none-macosx_10_12_x86_64.whl
+windows-x86_64 fd12644a54de15973a080b5576cef4efdcab61ca1c2ab90091ffdbf5c8cb4c4c https://files.pythonhosted.org/packages/1e/98/4d34ba03ac986d543a6dfda2469bef59972163962a689373cd97828c3f53/hark_tasks-0.3.1-py3-none-win_amd64.whl
+windows-arm64 55d1659614710995ac7a88439e9498a6fb7d9d12b3e63c786e539c52cebcced6 https://files.pythonhosted.org/packages/e6/b0/7faba51b31b077edc2dbc43a62557f6d9ae127208fc912f2f757c556da9a/hark_tasks-0.3.1-py3-none-win_arm64.whl
