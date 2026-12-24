@@ -9,7 +9,7 @@ labels: [feature, cli]
 
 # T0006E: Upgrade hark, its hooks, and the skill with one command
 
-Upgrading is a command for hark, another for the hooks in each clone, and two for the skill. For someone who isn't a developer, that's a call to a colleague. It's worth having before a plan that people share has to be migrated.
+Upgrading is a command for hark, another for the hooks in each clone, and two for the skill. For someone who isn't a developer, that's a call to a colleague. It's worth having before the format next changes in a plan that people share.
 
 ## Done when
 

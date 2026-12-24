@@ -12,20 +12,24 @@ finished: 2026-12-24
 
 - Work can only wait for another item: not for a supplier, a day, or a change of mind. So work that's put off is still offered as
   ready, and still takes people's time, which makes dates wrong.
-- The plan doesn't say which format it's in, so the format can't change safely.
-- v0.4 may break the format, as hark is before 1.0 and has one user. We want the best format, not the most compatible.
+- Before 1.0 the format may break: hark has one user, and we want to reach 1.0 soon, with the best format rather than the most
+  compatible.
 
 It was put to made-up reviewers: auditors of data models, file formats, and how formats evolve; project managers; groups of
 developers; and experts in Rust, versioning, and editing files. That tests the design, and isn't what real users said. `date` was a kind of its own when they saw
 it, and is now a `hold` with a day.
 
+It first had a format for each breaking version, `hark migrate`, and a tag on plain ids too. That was built in part and taken out: a list
+that takes either shape needs none of it. Tagging the ids of this plan also made older branches conflict wherever they had started work
+on an item that requires something.
+
 ## What an item waits for
 
-One list, `requires`. Each entry has one key, its kind.
+One list, `requires`. Each entry is an id, or a mapping with one key, its kind.
 
 ```yaml
 requires:
-  - item: T00005
+  - T00005
   - event: {what: "supplier delivers", expected: 2027-03-03}
   - hold: {why: "embargo", until: 2027-03-03}
   - hold: {why: "waiting on budget", review: 2027-02-01}
@@ -33,7 +37,7 @@ requires:
 
 | Kind    | For                             | Ends when                              | Work under the item |
 |---------|---------------------------------|----------------------------------------|---------------------|
-| `item`  | something in the plan           | that item is done                      | carries on          |
+| an id   | something in the plan           | that item is done                      | carries on          |
 | `event` | something outside the plan      | someone says it happened               | carries on          |
 | `hold`  | we're choosing not to do it yet | `until` comes, or someone lifts it     | shown as waiting    |
 
@@ -80,81 +84,38 @@ requires:
 
 ## The plan's format
 
-- **`format: 0.4.0` in `.plan/config.yml`** is the first hark that can read the plan as it's written. Only a missing one means v0.3. One
-  that's newer stops hark, with how to upgrade; one that's unreadable, in conflict, or not a known format stops it as a mistake.
-- **Compatible releases** (same major, or same minor before 1.0) add only what's safe to ignore. **Breaking releases** may add kinds and
-  change shapes, and raise the format at most once each. So after 1.0, a new kind of wait needs a major release.
-- **Safe to ignore** means that an older hark still reads the plan, calls nothing ready, done, or on time that isn't, and loses nothing
-  when it writes. This replaces the rule in CONTRIBUTING.
-- **Whatever isn't safe to ignore says which format it needs:** a kind, a key, a field, a setting, or a file. Every change and
-  `check` compare that with the plan's format.
-- **`teams` isn't safe to ignore,** as dates would differ. v0.5 raises the format, once, for teams and for part-time and away. Only
-  plans that use them need to migrate.
-- **A hark that's too old stops,** for reading too. It gives the commands to upgrade hark, hooks, and skill, and tells agents not to
-  edit the files. Commits that don't touch the plan go through, as do merges and pushes of plan changes that are on the remote already.
-  It renumbers nothing. Its merge driver, which can't see the format, merges what it understands and leaves the rest as a conflict.
-- **Only `hark migrate` raises a plan's format.** Until then a newer hark reads and changes the plan as it is, and refuses only what that
-  format can't hold.
-- **Every hark reads all formats since v0.3 for good, and writes them all** until a major release drops one, said a release ahead.
-- **`migrate`** reads and writes, and skips what's right already. It covers the archive, can be run again, and has `--dry-run`, and `--to`
-  for an earlier format than the newest. It rereads what it wrote to prove that the meaning is the same. A conflict marker anywhere
-  stops it before it writes; a file that it can't convert is left alone and named. It says what to upgrade first: people, CI, agents'
-  skills, and anyone on v0.3.1 or older, which don't look at `format`.
-- **`hark init`** writes the newest format. A format is frozen once released, and no real plan moves to it before.
-- **No schema, lock file, or partial reading:** a schema can give a kind's shape, not what ends it.
-- **Text never changes its meaning,** nor does a missing field. A new meaning gets a new name.
-- **A mix,** such as after an old branch is merged on GitHub, can be read. What's older than the plan's format is a warning, and what's
-  newer fails `check`.
+- **Before 1.0, every plan is v0,** and says nothing of it. What can be written in more than one shape is read in any of them: today an
+  entry of `requires` is an id or a mapping, and a third shape could join them.
+- **The shape is told by what's written,** never by trying each until one fits: text is an id, and a mapping is a wait, named by its key. So
+  no entry can be two things, and a mistake can be named.
+- **One way to write each thing.** An item is always a plain id, and there's no `item:` key. A list of only ids is written as now.
+- **v0 may break.** An older hark needn't read what a newer one writes. The release notes say how each field changed, well enough that
+  an agent can change a plan by them, and there's no code to migrate one.
+- **At 1.0 the format is locked:** what's redundant goes, and plans say `format: 1` in `config.yml`. It's a number of its own, not
+  hark's version. hark stops at one that it doesn't know, which it has done since v0.3.2.
+- **`check` tells of anything out of format,** so CI needs no check of its own that a merge took the format back.
 - **Mistakes** fail `check`; the plan is still read, the item waits, and the text is kept: a kind hark doesn't know, no kind or two, a
   value of the wrong type or missing, a date that isn't real, an exact duplicate, a likely slip, or a key with no value, as in
   `what: Acme, Inc`. Any other unknown key is kept and warned about.
 
 ## In the code
 
-- One model, with no versions in it. Reading and writing are at the edges.
-- **Pin on change.** Each field has one current reader and writer, shared by all formats. When a release changes its shape, the old pair
-  moves to a module named for the last format that used it.
-
-  ```
-  format/version.rs         which shape each format uses, for each field that ever changed
-  format/requires.rs        current: entries with a kind
-  format/v0_3/requires.rs   pinned: plain ids
-  ```
-  ```rust
-  enum Format { V0_3, V0_4 }                            // breaking formats only
-  impl Format { const fn spelling(self) -> Spelling }   // match, no `_`
-
-  enum Wait { Item(ItemId), Event{..}, Hold{..}, Unknown{..} }
-
-  impl Requires {                                       // each entry keeps its text, comments, and unknown keys
-      fn read(lines) -> Result<Requires, Problem>;      // any shape; isn't told the format
-      fn waits(&self) -> impl Iterator<Item = &Wait>;
-      fn shapes(&self) -> Shapes;                       // for `check` to find a mix
-      fn needs(&self) -> Format;                        // compared with the plan's before writing
-      fn add / replace / remove(&mut self, ..);
-      fn write(&self, to: Shape) -> Result<Lines, CantHold>;
-      fn merge(base, ours, theirs) -> Merged;
-  }
-  ```
-- **When to pin:** a changed shape, never a new kind. **What to pin:** how one value is spelled. Entries, comments, merging, and YAML
-  helpers stay shared. The current code calls the pinned, never the reverse, and the shape that's found picks the reader. Pinned
-  behaviour is frozen; its code may follow the model.
-- **Merging:** items as a set. Other kinds: new entries from both sides stay; one that both changed merges key by key. The same key
-  changed two ways, a change against a removal, or no clear pairing is a conflict, never two entries. It writes the newer shape of the
-  two sides.
-- **Layout:** one entry on a line, `what` and `why` always quoted, untouched lines left alone. A comment belongs to the entry on its
-  line, or the next one. The body's `- Requires:` line lists items only.
+- One model, `Wait`, with a case for an item, an event, a hold, and one that isn't known, which has its text.
+- **Reading and every way of writing change together.** Reading alone would lose waits: `require` writes the list anew, without what isn't an id.
+- **A change is to an entry.** The others keep their lines, comments, and unknown keys.
+- **Merging:** items as a set. Other kinds: new entries from both sides stay. One that both changed in different ways, or that one changed
+  and the other removed, is a conflict, never two entries.
+- **Renumbering** changes ids that are entries, and never the text of a wait.
+- **Layout:** a list with a wait in it has an entry on each line, `what` and `why` always quoted, and untouched lines are left alone. A
+  comment belongs to the entry on its line, or the next one. The body's `- Requires:` line lists items only.
 - **Unknown text** is shown on one line, made harmless and cut short, and is never in a graph.
 - **`--format json`** gives each wait, its kind, and the item it comes from.
-- **Tests:** a frozen sample plan for each format; the last released binary of each format, in CI, against what the new build writes, and
-  the reverse; every kind through every format; merges with each side in each shape.
 
 ## Order of work
 
-- **v0.3.2:** lists cut short at a comment; renumbering that picks the wrong item; likely dates of milestones that require work
-  elsewhere; stopping at a plan whose `format` it doesn't know; and the skill accepting a newer hark.
-- **v0.4:** the format and `migrate`; entries with kinds; waiting; the waiting list; counting work a milestone needs from elsewhere; a
-  milestone's old and new likely dates, with what moved them, waits included.
+- **v0.3.2,** which is out: lists cut short at a comment, renumbering that picked the wrong item, and wrong likely dates.
+- **v0.4:** entries that aren't ids; events and holds; the waiting list; counting work a milestone needs from elsewhere; a milestone's
+  old and new likely dates, with what moved them, waits included.
 - **v0.5:** teams, workload, part-time and away, `catchup`, what one team waits for from another.
 - **Backlog:** one command to upgrade hark, hooks, and skill; following main live; teams in the terminal UI; its item suggestions.
 

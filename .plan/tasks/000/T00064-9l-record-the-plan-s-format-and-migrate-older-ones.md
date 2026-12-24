@@ -2,7 +2,7 @@
 id: T00064
 title: Record the plan's format, and migrate older ones
 kind: task
-status: todo
+status: dropped
 parent: T00035
 labels: [feature, core]
 requires: [T0005F]
@@ -23,6 +23,10 @@ The plan says which format it's in, so that the format can change. It's part of 
 
 - A plan in v0.3's format can be read and changed as before, and is refused only what that format can't hold.
 - After `hark migrate`, no date has moved and `check` passes. Run again, it changes nothing.
+
+## Notes
+
+Dropped on 2026-12-24: A list that takes either shape needs no format for each version, and no migrating. Before 1.0 the format may break, and the release notes say how.
 
 ## Links
 

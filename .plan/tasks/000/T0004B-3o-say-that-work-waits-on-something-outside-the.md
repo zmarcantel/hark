@@ -30,4 +30,4 @@ It's for what's outside the plan. Waiting for another team is requiring its item
 
 ## Links
 
-- Requires: [T00065: Give what's required a kind, and keep kinds that aren't known](T00065-5z-give-what-s-required-a-kind-and-keep-kinds-that.md)
+- Requires: [T00065: Let an entry of requires be a mapping, beside plain ids](T00065-5z-give-what-s-required-a-kind-and-keep-kinds-that.md)

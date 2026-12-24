@@ -8,13 +8,13 @@ requires: [T00028, T00053, T00060]
 
 # T00035: Release: v0.4
 
-Work can wait for more than another item, and the plan says which format it's in.
+Work can wait for more than another item.
 
 ## Done when
 
 - Everything under this is done or dropped.
-- `v0.4.0` is out, and its notes say to upgrade everyone and CI before `hark migrate`.
-- This plan is migrated, and its backlog is on hold, so that `hark next` stops offering what's in it.
+- `v0.4.0` is out, and its notes say how `requires` changed, well enough for an agent to change a plan by them.
+- This plan's backlog is on hold, so that `hark next` stops offering what's in it.
 
 ## Links
 

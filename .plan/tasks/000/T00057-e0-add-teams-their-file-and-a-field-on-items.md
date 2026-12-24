@@ -23,7 +23,7 @@ The first part of [the design](T0004F-40-design-teams-and-projects.md): teams, w
 ## Done when
 
 - A team renamed with `was` has all its work, and no item's file changes.
-- A plan with teams is in v0.5's format, as an older hark would work out other dates. One with none needn't be migrated.
+- An older hark only warns of `teams`, and works out other dates. That's fine before 1.0, and the release notes say so.
 
 ## Links
 

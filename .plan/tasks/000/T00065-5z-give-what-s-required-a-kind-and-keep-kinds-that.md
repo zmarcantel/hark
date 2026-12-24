@@ -1,34 +1,32 @@
 ---
 id: T00065
-title: Give what's required a kind, and keep kinds that aren't known
+title: Let an entry of requires be a mapping, beside plain ids
 kind: task
 status: todo
 parent: T00035
 labels: [feature, core]
-requires: [T00064]
 ---
 
-# T00065: Give what's required a kind, and keep kinds that aren't known
+# T00065: Let an entry of requires be a mapping, beside plain ids
 
-`requires` is a list of ids, and nothing else can be put in it. It's the second part of [the design](T0005F-48-design-what-an-item-can-wait-for-and-the-plan-s.md).
+`requires` is a list of ids, and nothing else can be put in it. This lets an entry be a mapping too, as [the design](T0005F-48-design-what-an-item-can-wait-for-and-the-plan-s.md) says. What events and holds do comes after it.
 
 ## Scope
 
-- Entries with a kind: `item`, and those that aren't known, kept as their exact text.
-- The first pinned reader and writer: plain ids, for v0.3's format.
+- An entry is an id, or a mapping with one key, its kind. Both can be in one list. A plan with only ids is read and written as it is now.
 - Changing one entry without touching the others' lines or comments. Today some commands write the whole list anew, and would lose what isn't an id.
-- Merging by entry, and renumbering ids in them. `hark since` compares what entries mean, not how they're written.
-- What's a mistake, and fails `check` with the plan still read.
+- Merging by entry, and renumbering ids beside entries that aren't. `hark since` compares what entries mean, not how they're written.
+- What's a mistake, and fails `check` with the plan still read: the item waits, and its text is kept.
 - Showing an unknown entry safely, and its limits of length.
 - Each wait in JSON, with its kind and the item it comes from.
-- Tests: a sample plan kept for each format, v0.3.2 itself in CI against what this version writes, and merges with each side in each shape.
+- What a field holds in v0, in `CONTRIBUTING.md` and format.md: any of its shapes, told by what's written.
+
+## Out of scope
+
+- Older versions reading what this one writes. The release notes say how the field changed.
 
 ## Done when
 
-- An unknown entry comes through every command that changes an item, and a merge, byte for byte.
-- An item with one is never ready, and its dates say "can't tell".
-- A branch in the old format, merged with no hooks, leaves a plan that can be read, and that `hark migrate` puts right.
-
-## Links
-
-- Requires: [T00064: Record the plan's format, and migrate older ones](T00064-9l-record-the-plan-s-format-and-migrate-older-ones.md)
+- An entry that isn't an id comes through every command that changes an item, and a merge, byte for byte.
+- An item with one that isn't known is never ready, and has no likely date.
+- No file of a plan with only ids changes, but where a command is asked to change it.
