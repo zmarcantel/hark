@@ -322,6 +322,21 @@ pub(crate) fn render_str(text: &str, in_list: bool) -> String {
     out
 }
 
+/// A value on one line, to be read back as it is.
+pub(crate) fn render(value: &Value) -> String {
+    match value {
+        Value::Str(text) => render_str(text, true),
+        Value::List(items) => format!("[{}]", crate::text::join(items.iter().map(render), ", ")),
+        Value::Map(map) => {
+            let each = map
+                .iter()
+                .map(|(key, value)| format!("{}: {}", render(key), render(value)));
+            format!("{{{}}}", crate::text::join(each, ", "))
+        }
+        other => other.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]

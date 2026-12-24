@@ -26,6 +26,7 @@ use crate::{
     format::units::WorkWeek,
     format::yaml::{self, Map, Value},
     plan::Overlay,
+    plan::report::{self, Severity},
     storage::{Said, Storage},
     text,
 };
@@ -588,11 +589,13 @@ pub struct Config {
 }
 
 /// Settings, and the problems with the files they're from. The repository's are part of the plan, so
-/// they're errors; yours are warnings, since they affect only you.
+/// `check` fails for them, but for a setting that a newer hark may know. Only a wrong prefix, or a file that can't be
+/// read, stops the plan being read: any other setting is as if it weren't set. Yours are warnings, since they affect
+/// only you.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Loaded {
     pub config: Config,
-    pub repo_problems: Vec<String>,
+    pub repo_problems: Vec<(Severity, String)>,
     pub user_problems: Vec<String>,
 }
 
@@ -646,6 +649,7 @@ fn settle(repo: Option<Given>, env: &Env) -> Loaded {
     });
     let repo_problems = config.take(repo, Scope::Personal, "your personal file");
     let user_problems = config.take(user, Scope::Plan, "the repository's .plan/config.yml");
+    let user_problems = user_problems.into_iter().map(|(_, why)| why).collect();
     for (setting, value) in &env.overrides {
         let value = match value {
             OverrideValue::Number(n) => Value::Int(*n),
@@ -662,32 +666,40 @@ fn settle(repo: Option<Given>, env: &Env) -> Loaded {
 
 impl Config {
     /// Take what a file sets. A setting in scope `not_here` belongs in the `other` file.
-    fn take(&mut self, said: Option<Given>, not_here: Scope, other: &str) -> Vec<String> {
+    fn take(&mut self, said: Option<Given>, not_here: Scope, other: &str) -> Vec<(Severity, String)> {
         let Some((path, text)) = said else {
             return Vec::new();
         };
         let data = match text.and_then(|t| yaml::load(&t).map_err(|e| e.to_string())) {
-            Err(e) => return vec![format!("can't read it: {e}")],
+            Err(e) => return vec![(Severity::Error, format!("can't read it: {e}"))],
             Ok(data) => match data.to_map() {
                 Some(map) => map,
-                None => return vec!["must be a mapping of settings".to_owned()],
+                None => return vec![(Severity::Error, "must be a mapping of settings".to_owned())],
             },
         };
         let mut given = Vec::new();
         flatten(&data, "", &mut given);
         let mut problems = Vec::new();
+        let known: Vec<&str> = Setting::ALL.iter().map(|s| s.name()).collect();
         for (name, value) in given {
             let Some(setting) = Setting::named(&name) else {
-                problems.push(format!("unknown setting '{name}'; `{NAME} config` lists them"));
+                let (severity, why) = report::unknown("setting", &name, &known);
+                problems.push((severity, format!("{why} (`{NAME} config` lists them)")));
                 continue;
             };
             if setting.scope() == not_here {
-                problems.push(format!("'{name}' belongs in {other}, so it's ignored here"));
+                let why = format!("'{name}' belongs in {other}, so it's ignored here");
+                problems.push((Severity::Slip, why));
                 continue;
             }
             let value = setting.read(value);
             if let Some(wrong) = setting.problem(&value) {
-                problems.push(format!("{name}: {wrong}"));
+                // Without the right prefix, no file's name says what its id is.
+                let severity = match setting {
+                    Setting::IdPrefix => Severity::Error,
+                    _ => Severity::Slip,
+                };
+                problems.push((severity, format!("{name}: {wrong}")));
             } else {
                 self.values.insert(setting, (value, Source::File(path.clone())));
             }
@@ -798,12 +810,15 @@ impl Config {
 }
 
 /// `{graph: {direction: LR}}` as `graph.direction`: LR. A mapping that is itself a setting's value,
-/// such as trailers and keys, stays whole.
+/// such as trailers and keys, stays whole, and so does one that no setting is in.
 fn flatten<'m>(data: &'m Map, prefix: &str, out: &mut Vec<(String, &'m Value)>) {
     for (key, value) in data.iter() {
         let name = format!("{prefix}{key}");
+        let within = format!("{name}.");
         match value {
-            Value::Map(inner) if Setting::named(&name).is_none() => flatten(inner, &format!("{name}."), out),
+            Value::Map(inner) if Setting::ALL.iter().any(|s| s.name().starts_with(&within)) => {
+                flatten(inner, &within, out)
+            }
             _ => out.push((name, value)),
         }
     }
@@ -853,11 +868,21 @@ mod tests {
         assert_eq!(
             got.repo_problems,
             [
-                "'me' belongs in your personal file, so it's ignored here",
-                "unknown setting 'nope'; `hark config` lists them",
-                "stale_days: must be a whole number above 0",
-                "branches.pattern: {y} isn't something a branch name can hold: {me}, {id} or {slug}",
+                (
+                    Severity::Slip,
+                    "'me' belongs in your personal file, so it's ignored here"
+                ),
+                (
+                    Severity::Warning,
+                    "unknown setting 'nope'; a newer hark may know it (`hark config` lists them)"
+                ),
+                (Severity::Slip, "stale_days: must be a whole number above 0"),
+                (
+                    Severity::Slip,
+                    "branches.pattern: {y} isn't something a branch name can hold: {me}, {id} or {slug}"
+                ),
             ]
+            .map(|(severity, why)| (severity, why.to_owned()))
         );
         assert_eq!(
             got.user_problems,

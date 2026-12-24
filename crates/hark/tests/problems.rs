@@ -64,7 +64,7 @@ fn each_mistake_in_frontmatter_is_told() {
         (
             "id: T00001\ntitle: One\nkind: thing\nstatus: later\nzebra: 1",
             &[
-                "e unknown field 'zebra'",
+                "w unknown field 'zebra'; a newer hark may know it",
                 "e kind 'thing' is not one of task, milestone, decision",
                 "e status 'later' is not one of todo, in-progress, done, dropped",
             ],
@@ -314,8 +314,8 @@ fn each_mistake_about_people_is_told() {
     assert_eq!(
         told(&repo),
         [
+            "warning: people.yml: ana: unknown field 'shoe'; a newer hark may know it",
             "warning: T00001-x.md: mentions @dee, who isn't in people.yml",
-            "error: people.yml: ana: unknown field 'shoe'; fields are name, emails, username",
             "error: people.yml: ana: 'name' must be text",
             "error: people.yml: ana: 'emails' must be a list, like [ana@example.com]",
             "error: people.yml: 'Ben' isn't a handle: lowercase letters, digits, -, and _, like ana or j-smith",

@@ -144,6 +144,32 @@ pub(crate) fn closest<'a>(typed: &str, known: &[&'a str]) -> Option<&'a str> {
     similar::get_close_matches(typed, known, 1, 0.6).first().copied()
 }
 
+/// The one of `known` that this was meant to be, if it's a single slip from it: a letter added, missing, or wrong, two
+/// that changed places, or only the case.
+pub(crate) fn slip_of<'a>(typed: &str, known: &[&'a str]) -> Option<&'a str> {
+    known.iter().copied().find(|k| is_slip(typed, k))
+}
+
+fn is_slip(typed: &str, meant: &str) -> bool {
+    let (typed, meant) = (typed.to_lowercase(), meant.to_lowercase());
+    let (typed, meant): (Vec<char>, Vec<char>) = (typed.chars().collect(), meant.chars().collect());
+    let same = typed.iter().zip(&meant).take_while(|(a, b)| a == b).count();
+    let (typed, meant) = (typed.iter().skip(same), meant.iter().skip(same));
+    let same = typed
+        .clone()
+        .rev()
+        .zip(meant.clone().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    // What's left between the start and the end that they share.
+    let typed: Vec<&char> = typed.rev().skip(same).collect();
+    let meant: Vec<&char> = meant.rev().skip(same).collect();
+    match (typed.as_slice(), meant.as_slice()) {
+        ([a, b], [c, d]) => a == d && b == c,
+        (typed, meant) => typed.len() <= 1 && meant.len() <= 1,
+    }
+}
+
 /// `a, b, c`.
 pub fn join<T: ToString>(items: impl IntoIterator<Item = T>, with: &str) -> String {
     items.into_iter().map(|i| i.to_string()).collect::<Vec<_>>().join(with)
@@ -169,6 +195,24 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_slip_is_one_letter_or_two_that_changed_places() {
+        for typed in [
+            "asignees",
+            "assigneess",
+            "assignees",
+            "Assignees",
+            "assignes",
+            "assigness",
+            "assginees",
+        ] {
+            assert_eq!(slip_of(typed, &["owner", "assignees"]), Some("assignees"), "{typed}");
+        }
+        for typed in ["asigness", "assigned_to", "", "teams", "seengissa"] {
+            assert_eq!(slip_of(typed, &["owner", "assignees"]), None, "{typed}");
+        }
+    }
 
     /// A branch's name can hold nearly anything, and is shown in a command to copy.
     #[test]

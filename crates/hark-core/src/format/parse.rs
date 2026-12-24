@@ -17,7 +17,7 @@ use crate::{
     format::units::{Estimate, parse_date_field},
     format::yaml::{self, Map, Value},
     people,
-    plan::report::Severity,
+    plan::report::{self, Severity},
     text,
 };
 
@@ -248,7 +248,7 @@ fn facts_of(file: &str, name: &str, ids: &Ids) -> Facts {
 
 fn read_record(meta: &Map, name: &str, body: &str, ids: &Ids, problems: &mut Problems) -> Option<Record> {
     for key in meta.unknown_keys(Field::NAMES) {
-        problems.error(format!("unknown field '{key}'"));
+        problems.0.push(report::unknown("field", &key, Field::NAMES));
     }
     for key in Field::REQUIRED.map(Field::name) {
         if meta.get(key).is_none() {
@@ -333,7 +333,7 @@ fn read_record(meta: &Map, name: &str, body: &str, ids: &Ids, problems: &mut Pro
     let mut date =
         |key: &'static str| -> Option<Date> { given(key).and_then(|v| problems.check(parse_date_field(v, key))) };
     let (due, started, finished) = (date("due"), date("started"), date("finished"));
-    if !problems.0.is_empty() {
+    if problems.0.iter().any(|(severity, _)| *severity == Severity::Error) {
         return None;
     }
     let handles = |names: Vec<String>| names.into_iter().map(Handle::new).collect();
@@ -584,7 +584,7 @@ mod tests {
     fn every_bad_value_is_told_at_once() {
         let text = "---\nid: [12]\ntitle: ''\nkind: thing\nlabels: a\nestimate: 3d\ndue: soon\nextra: 1\n---\n";
         let want = [
-            "unknown field 'extra'",
+            "unknown field 'extra'; a newer hark may know it",
             "missing field 'status'",
             "'id' must be text, not a list or a mapping",
             "'title' is empty",

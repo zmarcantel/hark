@@ -353,7 +353,9 @@ A date may be quoted or not, and has to be in that form.
 - A file in `tasks/` or `archive/` that isn't a task file in its bucket: a stray file, a file in the wrong bucket,
   or one straight in `tasks/`.
 - A file whose prefix isn't the plan's `id_prefix`: the prefix was changed after ids were made.
-- Missing or malformed frontmatter, text that isn't UTF-8, a missing required field, an empty title, an unknown field, or a value of the wrong type.
+- Missing or malformed frontmatter, text that isn't UTF-8, a missing required field, an empty title, or a value of the wrong type.
+- A field or a setting that's one slip from the name of one there is: a letter added, missing, or wrong, two swapped, or
+  the wrong case. `asignees` is one. See below.
 - An `id` that does not match the filename, or two files with one id.
 - A `kind` or `status` outside the allowed values.
 - A `parent` that does not exist, a parent of a kind the table in [The tree](#the-tree) does not allow, or a cycle of
@@ -372,11 +374,17 @@ A date may be quoted or not, and has to be in that form.
   item; a file without it must not have one.
 - A link to an item file that does not exist, in an item or in `.plan/README.md`.
 - An `owner`, `assignees`, or `watchers` entry naming someone who isn't in `people.yml`, or used with no `people.yml`.
-- In `people.yml`: a handle that isn't one, `me` as a handle, a field other than `name`, `emails`, and `username`, or an
-  email or a username that belongs to two people.
+- In `people.yml`: a handle that isn't one, `me` as a handle, or an email or a username that belongs to two people.
+- A setting in `config.yml` with a value it can't have, or that belongs in a personal file.
+
+An error stops every command but `check` and those that change the plan, with two exceptions, which `check` fails for
+while the rest goes on without what's wrong: a slip in a name, and a setting that's wrong. A wrong `id_prefix` does stop
+it, since no id can be read without the right one.
 
 It reports these as warnings.
 
+- A field or a setting it doesn't know, in an item, `people.yml`, or `config.yml`, that isn't a slip for one it does. A
+  newer hark may have written it, so it's left out of every view, and kept by every change.
 - An item in progress that nothing has touched for `stale_days`: no commit mentions it or changes its file.
 - An open item whose branch has merged: is it done? Not once a newer branch is for it, or a later commit names it.
 - A `done` item whose finishing commits were all reverted.

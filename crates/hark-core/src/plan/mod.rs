@@ -245,14 +245,15 @@ impl Inputs {
             };
         }
         let (people, problems) = people::load(storage);
-        for problem in problems {
-            report.error(Part::Inputs, PEOPLE_FILE, problem);
+        for (severity, problem) in problems {
+            report.add(Part::Inputs, severity, PEOPLE_FILE, problem);
         }
         let loaded = config::load(Some(storage), env);
         let settings = loaded.config.repo_path.as_deref().map(name_of);
-        for problem in loaded.repo_problems {
-            report.error(
+        for (severity, problem) in loaded.repo_problems {
+            report.add(
                 Part::Inputs,
+                severity,
                 settings.as_deref().unwrap_or(config::REPO_FILES[0]),
                 problem,
             );
@@ -274,6 +275,11 @@ impl Inputs {
             readable: true,
         }
     }
+}
+
+fn without_slips(mut errors: Vec<Problem>) -> Vec<Problem> {
+    errors.retain(|p| p.severity != Severity::Slip);
+    errors
 }
 
 /// Tell of files that have an id another has. The one to change is one that nobody else has yet, as the last
@@ -406,14 +412,16 @@ impl Plan {
                     .map(|t| people::parse(&String::from_utf8_lossy(t)))
                     .map_or((None, Vec::new()), |(p, w)| (Some(p), w));
                 inputs.people = people;
-                for problem in problems {
-                    inputs.report.error(Part::Inputs, PEOPLE_FILE, problem);
+                for (severity, problem) in problems {
+                    inputs.report.add(Part::Inputs, severity, PEOPLE_FILE, problem);
                 }
             }
             None => inputs.report = self.report.only(&Part::Inputs),
         }
-        for problem in loaded.into_iter().flat_map(|l| l.repo_problems) {
-            inputs.report.error(Part::Inputs, config::REPO_FILES[0], problem);
+        for (severity, problem) in loaded.into_iter().flat_map(|l| l.repo_problems) {
+            inputs
+                .report
+                .add(Part::Inputs, severity, config::REPO_FILES[0], problem);
         }
         let mut plan = Plan::relate(self.source(), &self.env, inputs, files, self.kept);
         plan.bodies = self.bodies.clone();
@@ -893,13 +901,20 @@ impl Plan {
     /// Everything wrong with the plan, besides links that lead nowhere: enough to know whether it can
     /// be read.
     pub fn load_errors(&self) -> Vec<Problem> {
-        self.report.errors()
+        without_slips(self.report.errors())
     }
 
     /// What stops the plan being looked at. Not files that a merge stopped in: they're shown as they are on your
     /// side, with `conflicts` told.
     pub fn unreadable(&self) -> Vec<Problem> {
-        self.report.errors_about(|part| !matches!(part, Part::Conflict(_)))
+        without_slips(self.report.errors_about(|part| !matches!(part, Part::Conflict(_))))
+    }
+
+    /// What's wrong, and is left out of what's shown.
+    pub fn slips(&self) -> Vec<Problem> {
+        let mut found = self.report.errors();
+        found.retain(|p| p.severity == Severity::Slip);
+        found
     }
 
     /// Files that a merge stopped in.

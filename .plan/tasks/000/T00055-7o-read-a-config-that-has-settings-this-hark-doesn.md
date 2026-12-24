@@ -2,9 +2,10 @@
 id: T00055
 title: Read a config that has settings this hark doesn't know
 kind: task
-status: todo
+status: done
 parent: T00053
 labels: [feature, core]
+finished: 2026-12-23
 ---
 
 # T00055: Read a config that has settings this hark doesn't know

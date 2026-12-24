@@ -246,10 +246,13 @@ fn a_bad_setting_is_said_and_the_default_stands() {
         repo.write(".plan/config.yml", &format!("{fine}\n"));
         repo.run(&["check"]).fine();
     }
-    repo.write(".plan/config.yml", "stail_days: 3\n");
+    repo.write(".plan/config.yml", "stale_dys: 3\n");
     let did = repo.run(&["check"]);
     assert!(
-        did.code == 1 && did.out.contains("unknown setting 'stail_days'"),
+        did.code == 1
+            && did
+                .out
+                .contains("unknown setting 'stale_dys'; did you mean stale_days?"),
         "{did:?}"
     );
 }

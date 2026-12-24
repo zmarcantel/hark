@@ -52,6 +52,9 @@ use hark_core::{
     storage::{LockError, find_root},
 };
 
+/// How many slips a command tells of: enough to be seen, as `check` has them all.
+const SLIPS: usize = 3;
+
 /// Why a command didn't do what was asked. The message is for whoever typed it.
 #[derive(Debug, Error)]
 enum CliError {
@@ -160,6 +163,13 @@ impl Context {
         plan.conflicts()
             .iter()
             .try_for_each(|why| err.warning(format!("{why}; until then it's shown as it is on your side")))?;
+        let slips = plan.slips();
+        slips.iter().take(SLIPS).try_for_each(|why| err.warning(why))?;
+        if !slips.is_empty() {
+            err.text(format!(
+                "the plan is read without that; `{NAME} check` lists everything"
+            ))?;
+        }
         Ok(plan)
     }
 }

@@ -29,6 +29,7 @@ use crate::{
     format::parse,
     format::yaml::{self, Value},
     history::{History, Identity},
+    plan::report::{self, Severity},
     storage::Storage,
     text,
 };
@@ -49,7 +50,7 @@ fn meaning(word: &str) -> String {
     }
 }
 const ME_VARIABLE: &str = crate::variable!("ME");
-const FIELDS: [&str; 3] = ["name", "emails", "username"];
+pub(crate) const FIELDS: [&str; 3] = ["name", "emails", "username"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Person {
@@ -336,27 +337,34 @@ pub fn mentions(body: &str) -> BTreeSet<Handle> {
 
 /// The people in a plan, and problems with the file. None when the plan has no people file, which is
 /// fine until something names a person.
-pub(crate) fn load(storage: &dyn Storage) -> (Option<People>, Vec<String>) {
+pub(crate) fn load(storage: &dyn Storage) -> (Option<People>, Vec<(Severity, String)>) {
     let (people, problems) = match storage.text(PEOPLE_FILE) {
         None => return (None, Vec::new()),
         Some(Ok(text)) => parse(&text),
-        Some(Err(why)) => (People::default(), vec![format!("can't read it: {why}")]),
+        Some(Err(why)) => (
+            People::default(),
+            vec![(Severity::Error, format!("can't read it: {why}"))],
+        ),
     };
     (Some(people), problems)
 }
 
 /// The people in a people file's text, and problems with it.
-pub fn parse(text: &str) -> (People, Vec<String>) {
+pub fn parse(text: &str) -> (People, Vec<(Severity, String)>) {
+    let mut unknown = Vec::new();
     let mut people = People::default();
     let mut problems = Vec::new();
     let data = match yaml::load(text) {
         Ok(data) => match data.to_map() {
             Some(map) => map,
             None => {
-                return (people, vec!["must be a mapping of handles to people".to_owned()]);
+                return (
+                    people,
+                    vec![(Severity::Error, "must be a mapping of handles to people".to_owned())],
+                );
             }
         },
-        Err(e) => return (people, vec![format!("not valid YAML: {e}")]),
+        Err(e) => return (people, vec![(Severity::Error, format!("not valid YAML: {e}"))]),
     };
     let mut owners: HashMap<String, String> = HashMap::new();
     let mut accounts: HashMap<String, Vec<(String, Username)>> = HashMap::new();
@@ -375,10 +383,8 @@ pub fn parse(text: &str) -> (People, Vec<String>) {
             continue;
         };
         for key in info.unknown_keys(&FIELDS) {
-            problems.push(format!(
-                "{handle}: unknown field '{key}'; fields are {}",
-                FIELDS.join(", ")
-            ));
+            let (severity, why) = report::unknown("field", &key, &FIELDS);
+            unknown.push((severity, format!("{handle}: {why}")));
         }
         let given = |key| info.get(key).filter(|v| **v != Value::Null);
         if given("name").is_some_and(|v| v.as_str().is_none()) {
@@ -428,7 +434,8 @@ pub fn parse(text: &str) -> (People, Vec<String>) {
         );
         people.0.push(person);
     }
-    (people, problems)
+    let problems = problems.into_iter().map(|why| (Severity::Error, why));
+    (people, unknown.into_iter().chain(problems).collect())
 }
 
 /// Two people with one username. If either doesn't say where it's theirs, saying so may be all it needs.
@@ -670,7 +677,7 @@ pub fn entry(person: &Person) -> String {
 }
 
 /// `text` with the entry for `handle` replaced by `new`, or removed if `new` is None, or `new` added
-/// at the end if there is no such entry.
+/// at the end if there is no such entry. What the old one says that this hark doesn't know stays.
 pub(crate) fn replace_entry(text: &str, handle: &str, new: Option<&str>) -> String {
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
     let starts = |line: &str| {
@@ -702,7 +709,57 @@ pub(crate) fn replace_entry(text: &str, handle: &str, new: Option<&str>) -> Stri
         .count();
     let end = start + 1 + held - blank;
     let before = lines.iter().take(start).copied();
-    before.chain(new).chain(lines.iter().skip(end).copied()).collect()
+    let old: Vec<&str> = lines.iter().take(end).skip(start).copied().collect();
+    let kept = new.map(|_| unknown_in(&old)).unwrap_or_default();
+    let after = lines.iter().skip(end).copied();
+    before.chain(new).chain([kept.as_str()]).chain(after).collect()
+}
+
+/// The fields of an entry that aren't known, as it has them, to go under another.
+fn unknown_in(entry: &[&str]) -> String {
+    let read = |text: &str| yaml::load(text).ok()?.as_map()?.iter().next()?.1.to_map();
+    let Some(all) = read(&entry.concat()) else {
+        return String::new();
+    };
+    let unknown = all.unknown_keys(&FIELDS);
+    if unknown.is_empty() {
+        return String::new();
+    }
+    let lines = entry.iter().skip(1);
+    let is_text = |l: &&&str| !l.trim().is_empty() && !l.trim_start().starts_with('#');
+    let indent = |l: &str| l.len() - l.trim_start().len();
+    let margin = lines.clone().find(is_text).map_or(0, |l| indent(l));
+    let mut out = String::new();
+    let mut keeping = false;
+    for line in lines {
+        let key = line
+            .split_once(':')
+            .map(|(key, _)| key.trim().trim_matches(['"', '\'']));
+        if let Some(key) =
+            key.filter(|_| is_text(&line) && indent(line) == margin && !line.trim_start().starts_with('-'))
+        {
+            keeping = unknown.iter().any(|u| u == key);
+        }
+        if keeping {
+            let rest = text::slice_from(line, margin.min(indent(line))).trim_end_matches(['\r', '\n']);
+            out += &if rest.trim().is_empty() {
+                "\n".to_owned()
+            } else {
+                format!("  {rest}\n")
+            };
+        }
+    }
+    // An entry on one line, or written in some other way: what it says, if not how.
+    let as_lines = read(&format!("x:\n{out}"));
+    let same = |key: &String| as_lines.as_ref().and_then(|m| m.get(key)) == all.get(key);
+    if unknown.iter().all(same) {
+        return out;
+    }
+    let one = |key: &String| {
+        let value = all.get(key).map(yaml::render).unwrap_or_default();
+        format!("  {}: {value}\n", yaml::render_str(key, true))
+    };
+    unknown.iter().map(one).collect()
 }
 
 /// An item file with a handle renamed: in owner, assignees and watchers, and @mentions outside code.
@@ -782,6 +839,36 @@ mod tests {
         );
         assert_eq!(replace_entry(text, "bo", None), "# who\nana:\n  name: Ana\n\n# then\n");
         assert_eq!(replace_entry("a:", "z", Some("z:\n")), "a:\nz:\n");
+    }
+
+    #[test]
+    fn what_isnt_known_stays_in_an_entry() {
+        let new = Some("ana:\n  name: Di\n");
+        for (old, kept) in [
+            ("  name: Ana\n  teams: [ux]\n", "  teams: [ux]\n"),
+            (
+                "    teams: # mine\n    - ux\n    -   web\n\n    name: Ana\n    away:\n      from: 1\n",
+                "  teams: # mine\n  - ux\n  -   web\n\n  away:\n    from: 1\n",
+            ),
+            ("  teams: [ux,\n    web]", "  teams: [ux,\n    web]\n"),
+            ("  name: Ana\n", ""),
+        ] {
+            let text = format!("ana:\n{old}");
+            assert_eq!(
+                replace_entry(&text, "ana", new),
+                format!("ana:\n  name: Di\n{kept}"),
+                "{old}"
+            );
+        }
+        assert_eq!(
+            replace_entry(
+                "ana: {name: Ana, teams: [ux, 'a: b'], away: {to: ~}}\nbo:\n",
+                "ana",
+                new
+            ),
+            "ana:\n  name: Di\n  away: {to: null}\n  teams: [ux, \"a: b\"]\nbo:\n"
+        );
+        assert_eq!(replace_entry("ana:\n  teams: [ux]\nbo:\n", "ana", None), "bo:\n");
     }
 
     #[test]

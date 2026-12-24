@@ -2,9 +2,10 @@
 id: T00054
 title: Read a plan that has fields this hark doesn't know
 kind: task
-status: todo
+status: done
 parent: T00053
 labels: [feature, core]
+finished: 2026-12-23
 ---
 
 # T00054: Read a plan that has fields this hark doesn't know

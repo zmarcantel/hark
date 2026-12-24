@@ -8,13 +8,39 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{format::characters::one_line, format::ids::split_any_name, format::item::ItemId, text};
+use crate::{NAME, format::characters::one_line, format::ids::split_any_name, format::item::ItemId, text};
 
-/// An error stops the plan being used; a warning doesn't.
+/// An error stops the plan being used; a warning doesn't. A slip is an error to `check`, and to whoever would add
+/// it, but what's wrong can be left out and the rest used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Severity {
     Error,
+    Slip,
     Warning,
+}
+
+impl Severity {
+    /// Whether `check` fails for it.
+    pub fn is_error(self) -> bool {
+        self != Severity::Warning
+    }
+}
+
+/// What to say of a field or a setting that isn't known. One that's nearly the name of one that is was meant to be
+/// it. Any other may be from a newer hark, and is only left out: see "How the format grows" in CONTRIBUTING.md.
+pub(crate) fn unknown(what: &str, name: &str, known: &[&str]) -> (Severity, String) {
+    if let Some(meant) = text::slip_of(name, known) {
+        return (
+            Severity::Slip,
+            format!("unknown {what} '{name}'; did you mean {meant}?"),
+        );
+    }
+    let newer = format!("a newer {NAME} may know it");
+    let why = match text::closest(name, known) {
+        Some(close) => format!("unknown {what} '{name}'; did you mean {close}? If not, {newer}"),
+        None => format!("unknown {what} '{name}'; {newer}"),
+    };
+    (Severity::Warning, why)
 }
 
 /// What a problem is about. Problems are told in this order: the plan's own, then each file's, then
@@ -61,14 +87,7 @@ impl Serialize for Problem {
     fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
         let mut map = to.serialize_map(Some(4))?;
-        map.serialize_entry(
-            "severity",
-            if self.severity == Severity::Error {
-                "error"
-            } else {
-                "warning"
-            },
-        )?;
+        map.serialize_entry("severity", if self.severity.is_error() { "error" } else { "warning" })?;
         map.serialize_entry("file", &self.place)?;
         map.serialize_entry("item", &self.id())?;
         map.serialize_entry("message", &self.message)?;
@@ -120,8 +139,10 @@ impl Report {
         )
     }
 
+    /// The errors, slips among them, or the warnings.
     fn of(&self, wanted: Severity) -> impl Iterator<Item = &Problem> {
-        self.0.values().flatten().filter(move |p| p.severity == wanted)
+        let all = self.0.values().flatten();
+        all.filter(move |p| p.severity.is_error() == wanted.is_error())
     }
 
     pub fn count(&self, severity: Severity) -> usize {
@@ -139,7 +160,7 @@ impl Report {
             .iter()
             .filter(|(part, _)| wanted(part))
             .flat_map(|(_, found)| found);
-        all.filter(|p| p.severity == Severity::Error).cloned().collect()
+        all.filter(|p| p.severity.is_error()).cloned().collect()
     }
 
     pub fn warnings(&self) -> Vec<Problem> {
@@ -206,6 +227,20 @@ pub(crate) fn new_errors(before: &[Problem], after: &[Problem]) -> Vec<Problem> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{config::Setting, format::front::Field, people};
+
+    /// A name that's a slip away from another would be an error to every hark that has only the other. See "How the
+    /// format grows" in CONTRIBUTING.md.
+    #[test]
+    fn no_name_is_a_slip_away_from_another() {
+        let settings: Vec<&str> = Setting::ALL.iter().map(|s| s.name()).collect();
+        for names in [Field::NAMES, &people::FIELDS, &settings] {
+            for name in names {
+                let others: Vec<&str> = names.iter().copied().filter(|n| n != name).collect();
+                assert_eq!(text::slip_of(name, &others), None, "{name}");
+            }
+        }
+    }
 
     #[test]
     fn a_reworded_error_is_not_new() {

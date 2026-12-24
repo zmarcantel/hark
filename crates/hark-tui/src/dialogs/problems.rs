@@ -75,7 +75,7 @@ impl Layer for Problems {
             let opens = problem.id().is_some_and(|id| state.plan().get(id).is_some());
             let name = Line::plain(text::fit(name, 12));
             let (style, word) = match problem.severity {
-                report::Severity::Error => (Style::WRONG, "error"),
+                report::Severity::Error | report::Severity::Slip => (Style::WRONG, "error"),
                 report::Severity::Warning => (Style::WARNING, "warning"),
             };
             Line::styled(style, format!("{word:<9}"))

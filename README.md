@@ -123,8 +123,11 @@ claude plugin update hark@hark         # and then the skill itself; restart Clau
 
 Claude Code can keep the skill up to date for you, but doesn't unless it's told to: in `/plugin`, under **Marketplaces**,
 choose `hark` and turn on auto-update. The skill and the command needn't be the same version, since the skill fetches its
-own copy when yours is too old for it. People who share a plan should be on versions that know the same fields: an older
-hark takes a new field for an error.
+own copy when yours is too old for it.
+
+People who share a plan needn't all upgrade at once: from 0.3.1, hark warns of a field that it doesn't know, leaves it
+out, and keeps it in the file. Versions before that refuse the whole plan, so have everyone on 0.3.1 or later before the
+plan uses anything newer.
 
 ## Quick start
 
