@@ -206,6 +206,7 @@ jobs:
     needs: [version, publish]
     runs-on: ubuntu-latest
     permissions:
+      actions: write # to start the tests
       contents: write
       pull-requests: write
     steps:
@@ -229,3 +230,5 @@ jobs:
           git push -u origin "pin-skill-$VERSION"
           gh pr create --base main --title "Pin the skill to hark $VERSION" \
             --body "The skill's wheels, and their checksums, for the release of $VERSION."
+          # Opening it starts no tests: see test.yml.
+          gh workflow run test.yml --ref "pin-skill-$VERSION"

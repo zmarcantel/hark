@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
+    # A release opens a pull request that changes only these, and starts this itself: GitHub would hold a run that
+    # its token caused until someone approves it, and call it failed if the pull request is merged before that.
+    paths-ignore:
+      - .claude-plugin/plugin.json
+      - skills/hark/scripts/wheels
   merge_group:
   workflow_dispatch:
 
