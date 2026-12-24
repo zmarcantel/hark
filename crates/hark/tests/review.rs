@@ -189,3 +189,18 @@ fn review_tells_each_item_a_branch_changes() {
             .contains("bo/none: no such branch or commit")
     );
 }
+
+/// What was wrong with the settings already isn't new because another setting changed.
+#[test]
+fn mistakes_in_settings_are_told_once() {
+    let repo = Repo::with_git();
+    repo.write(".plan/config.yml", "stale_days: never\n");
+    repo.task("T00001");
+    repo.commit("The plan");
+    repo.git(&["switch", "-qc", "more"]);
+    repo.write(".plan/config.yml", "stale_days: never\nrandom_length: 0\n");
+    repo.commit("Another setting");
+    repo.git(&["switch", "-q", "main"]);
+    let did = repo.run(&["review", "more"]).fine();
+    assert!(!did.out.contains("stale_days"), "{did:?}");
+}

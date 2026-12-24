@@ -14,7 +14,11 @@
 //!
 //! Settings are nested YAML: `graph: {direction: LR}` sets graph.direction.
 
-use std::{collections::BTreeMap, env, fmt, fs, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    env, fmt, fs,
+    path::{Path, PathBuf},
+};
 use strum::{EnumString, IntoStaticStr, VariantArray, VariantNames};
 
 use jiff::tz::TimeZone;
@@ -781,6 +785,12 @@ impl Config {
             Some(other) if is_the_plans => vec![(Severity::Error, other.to_string())],
             _ => problems,
         }
+    }
+
+    /// The name of the plan's settings file, or of the one it would have.
+    pub(crate) fn repo_file(&self) -> String {
+        let name = self.repo_path.as_deref().and_then(Path::file_name);
+        name.map_or_else(|| REPO_FILES[0].to_owned(), |n| n.to_string_lossy().into_owned())
     }
 
     pub fn value(&self, setting: Setting) -> &Value {

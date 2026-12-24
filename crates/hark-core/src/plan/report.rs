@@ -128,6 +128,14 @@ impl Report {
         }
     }
 
+    /// Without what's wrong with these files.
+    pub(crate) fn without(mut self, places: &[&str]) -> Report {
+        for found in self.0.values_mut() {
+            found.retain(|p| !places.contains(&p.place.as_str()));
+        }
+        self
+    }
+
     /// Just what's kept under one part.
     pub fn only(&self, part: &Part) -> Report {
         Report(

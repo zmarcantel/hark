@@ -412,26 +412,27 @@ impl Plan {
             config,
             settings,
             people: self.people.clone().filter(|_| readable),
-            report: Report::default(),
+            report: self.report.only(&Part::Inputs),
             readable,
         };
-        match changes.get(PEOPLE_FILE).filter(|_| readable) {
-            Some(text) => {
-                let (people, problems) = text
-                    .as_deref()
-                    .map(|t| people::parse(&String::from_utf8_lossy(t)))
-                    .map_or((None, Vec::new()), |(p, w)| (Some(p), w));
-                inputs.people = people;
-                for (severity, problem) in problems {
-                    inputs.report.add(Part::Inputs, severity, PEOPLE_FILE, problem);
-                }
+        // Of a file that's among the changes, only what's wrong with it then.
+        if let Some(text) = changes.get(PEOPLE_FILE).filter(|_| readable) {
+            let (people, problems) = text
+                .as_deref()
+                .map(|t| people::parse(&String::from_utf8_lossy(t)))
+                .map_or((None, Vec::new()), |(p, w)| (Some(p), w));
+            inputs.people = people;
+            inputs.report = inputs.report.without(&[PEOPLE_FILE]);
+            for (severity, problem) in problems {
+                inputs.report.add(Part::Inputs, severity, PEOPLE_FILE, problem);
             }
-            None => inputs.report = self.report.only(&Part::Inputs),
         }
-        for (severity, problem) in loaded.into_iter().flat_map(|l| l.repo_problems) {
-            inputs
-                .report
-                .add(Part::Inputs, severity, config::REPO_FILES[0], problem);
+        if let Some(loaded) = loaded {
+            let place = loaded.config.repo_file();
+            inputs.report = inputs.report.without(&config::REPO_FILES);
+            for (severity, problem) in loaded.repo_problems {
+                inputs.report.add(Part::Inputs, severity, &place, problem);
+            }
         }
         let mut plan = Plan::relate(self.source(), &self.env, inputs, files, self.kept);
         plan.bodies = self.bodies.clone();
