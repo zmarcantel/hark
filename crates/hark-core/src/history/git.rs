@@ -370,6 +370,12 @@ impl History for Git {
         Ok(gitlog::tree_blobs(point, top, plan)?)
     }
 
+    fn held_at(&self, point: &str, place: &str) -> Result<Option<Vec<u8>>> {
+        let Within { top, plan } = self.within()?;
+        let name = format!("{point}:{plan}/{place}");
+        Ok(gitlog::read_objects(&[&name], top)?.pop().flatten())
+    }
+
     fn plan_at(&self, point: &str) -> Result<Overlay> {
         let Within { top, plan } = self.within()?;
         let inside = format!("{plan}/");

@@ -85,7 +85,15 @@ pub(super) fn init(c: &mut Context, args: &InitArgs) -> Result<Outcome> {
 pub(super) fn index(c: &mut Context, quiet: bool) -> Result<Outcome> {
     let root = c.root()?;
     let start = Instant::now();
-    if let Some(Indexed { items, kept }) = index_plan(&root, &c.env).filter(|_| !quiet) {
+    if let Some(Indexed {
+        items,
+        kept,
+        other_format,
+    }) = index_plan(&root, &c.env).filter(|_| !quiet)
+    {
+        if let Some(other) = other_format {
+            return Err(CliError::Said(other.to_string()));
+        }
         let how = if kept {
             "kept in its store"
         } else {
@@ -102,6 +110,7 @@ pub(super) fn index(c: &mut Context, quiet: bool) -> Result<Outcome> {
 
 pub(super) fn tui(c: &mut Context, item: Option<&str>, root: Option<&str>) -> Result<Outcome> {
     let read = Loaded::load(&c.root()?, &c.env);
+    super::check_format(&read.plan)?;
     let named = |given: Option<&str>| {
         given
             .map(|id| super::item_named(&read.plan, id).map(|i| i.id.clone()))

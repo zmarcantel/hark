@@ -2,9 +2,10 @@
 id: T0006B
 title: Stop at a plan in a format that isn't known
 kind: task
-status: todo
+status: done
 parent: T00060
 labels: [feature, core]
+finished: 2026-12-24
 ---
 
 # T0006B: Stop at a plan in a format that isn't known

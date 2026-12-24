@@ -129,6 +129,9 @@ pub trait History: fmt::Debug + Send + Sync {
     /// wasn't there. So the plan as it was is the one there is, supposing these.
     fn plan_at(&self, point: &str) -> Result<Overlay>;
 
+    /// What one of the plan's files, by place, held at a point; None if it wasn't there.
+    fn held_at(&self, point: &str, place: &str) -> Result<Option<Vec<u8>>>;
+
     /// The main line of work, as others have it where that's known.
     fn main_line(&self, known: Known<'_>) -> Option<MainLine>;
 
@@ -412,6 +415,10 @@ impl History for Nothing {
 
     fn published<'f>(&self, _places: &[&'f str]) -> HashSet<&'f str> {
         HashSet::new()
+    }
+
+    fn held_at(&self, _point: &str, _place: &str) -> Result<Option<Vec<u8>>> {
+        none()
     }
 
     fn plan_at(&self, _point: &str) -> Result<Overlay> {

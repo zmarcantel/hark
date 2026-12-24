@@ -21,7 +21,7 @@ use super::{Bodies, Edits, Front, Kept, LockError, Mark, PlanLock, Storage, Want
 use crate::{
     change::ChangeError,
     change::bulk::BulkError,
-    config::{Env, REPO_FILES},
+    config::{Env, OtherFormat, REPO_FILES},
     format::ids::Ids,
     format::place::Place,
     format::place::TASKS,
@@ -39,11 +39,13 @@ pub fn find_root(start: &Path) -> Option<PathBuf> {
 }
 
 /// What came of `index`.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Indexed {
     pub items: usize,
     /// Whether anything is kept: a small plan needs none of it.
     pub kept: bool,
+    /// Why none of it was read, if the plan is in another format.
+    pub other_format: Option<OtherFormat>,
 }
 
 /// Bring what's kept of a big plan up to date, so that the next command finds it. One at a time: None if
@@ -63,6 +65,7 @@ pub fn index(root: &Path, env: &Arc<Env>) -> Option<Indexed> {
     Some(Indexed {
         items: plan.len(),
         kept: plan.kept.stored,
+        other_format: plan.config.other_format.clone().filter(OtherFormat::is_named),
     })
 }
 
@@ -212,7 +215,8 @@ impl Storage for Disk {
     }
 
     /// When each directory last had a file made, replaced or removed: every way that git, an editor or
-    /// this program changes one, but for those that write in place.
+    /// this program changes one, but for those that write in place. And when its settings were written, however they
+    /// were: they say whether this version may write to it at all.
     fn mark(&self) -> Mark {
         let time = |path: PathBuf| fs::metadata(&path).and_then(|m| m.modified()).ok().map(|t| (path, t));
         let within = |top: &str| {
@@ -228,6 +232,7 @@ impl Storage for Disk {
             .into_iter()
             .chain(within("tasks"))
             .chain(within("archive"))
+            .chain(REPO_FILES.map(|name| self.root.join(name)))
             .filter_map(time)
             .collect();
         times.sort();

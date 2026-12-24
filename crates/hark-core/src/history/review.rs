@@ -4,6 +4,7 @@
 use thiserror::Error;
 
 use crate::{
+    config::OtherFormat,
     history::HistoryError,
     history::questions,
     history::since::{self, SinceError},
@@ -69,7 +70,15 @@ pub fn left(plan: &Plan, from: &str, against: Option<&str>) -> Result<Left> {
 
 /// The plan as it was at a point.
 pub fn plan_at(plan: &Plan, point: &str) -> Result<Plan> {
-    Ok(plan.with_overlay(&plan.history.plan_at(point)?))
+    let there = plan.with_overlay(&plan.history.plan_at(point)?);
+    match there.config.other_format.clone().filter(OtherFormat::is_named) {
+        Some(other) => Err(SinceError::Format {
+            at: text::slice_to(point, 7).to_owned(),
+            other,
+        }
+        .into()),
+        None => Ok(there),
+    }
 }
 
 /// All that `check` tells of a plan.

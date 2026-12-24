@@ -3081,6 +3081,25 @@ fn a_page_follows_its_item_to_a_new_id() {
     assert_eq!(s.current(), "T00009");
 }
 
+/// By someone with a newer hark, while this one is open.
+#[test]
+fn a_plan_that_was_migrated_is_shown_no_more() {
+    let repo = plan();
+    let mut s = open(&repo, "T00004");
+    s.sees("Sub");
+    let settings = repo.read(".plan/config.yml");
+    repo.write(".plan/config.yml", &format!("format: 0.4.0\n{settings}"));
+    s.app.changed(["config.yml".to_owned()]);
+    s.settle();
+    assert!(told(&s, "format 0.4.0"), "{}", s.said());
+    s.misses("Sub");
+    // And back, as when another branch is checked out.
+    repo.write(".plan/config.yml", &settings);
+    s.app.changed(["config.yml".to_owned()]);
+    s.settle();
+    s.press("3").sees("Sub");
+}
+
 /// Whether or not the screen has heard of it yet.
 #[test]
 fn words_never_go_into_another_item() {

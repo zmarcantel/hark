@@ -34,6 +34,61 @@ use crate::{
 /// In .plan/; the first that's there.
 pub const REPO_FILES: [&str; 2] = ["config.yml", "config.yaml"];
 
+/// The setting that says which format a plan's files are in, and the only one this version reads. A plan that doesn't
+/// say is in it.
+const FORMAT: &str = "format";
+const OWN_FORMAT: &str = "0.3.0";
+
+/// Why this version can't go by a plan's files, nor write any.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum OtherFormat {
+    #[error(
+        "this plan is in {0}, which {NAME} {version} can't read. Upgrade {NAME}: uv tool upgrade hark-tasks, or \
+         pipx upgrade hark-tasks, or cargo install --locked hark-tasks; and its skill, if you have it: claude plugin \
+         update hark@hark. Agents: ask for that, and don't edit the plan's files instead",
+        version = env!("CARGO_PKG_VERSION")
+    )]
+    Named(String), // as it's said: whatever the file has that's no version is never repeated
+    /// Its settings can't be read, so they may say anything.
+    #[error("can't tell which format this plan is in until its settings can be read: {0}")]
+    Unknown(String),
+}
+
+impl OtherFormat {
+    /// What's wrong with the format that these settings name, if anything is.
+    fn in_settings(data: &Map) -> Option<OtherFormat> {
+        let (_, value) = data.iter().find(|(key, _)| key.to_string() == FORMAT)?;
+        let said = value.to_string();
+        let is_version = said.len() <= 20 && said.chars().all(|c| c.is_ascii_digit() || c == '.');
+        (value.as_str() != Some(OWN_FORMAT)).then(|| {
+            OtherFormat::Named(if is_version && !said.is_empty() {
+                format!("format {said}")
+            } else {
+                "a format that isn't a version".to_owned()
+            })
+        })
+    }
+
+    /// The same for the settings files of a plan, each by its name: None for one that isn't there.
+    pub(crate) fn told_by(mut held: impl FnMut(&str) -> Option<Vec<u8>>) -> Option<OtherFormat> {
+        let data = REPO_FILES.iter().find_map(|name| held(name))?;
+        let read = String::from_utf8(data).map_err(|e| e.to_string());
+        match read.and_then(|t| yaml::load(&t).map_err(|e| e.to_string())) {
+            Ok(data) => match data.to_map() {
+                Some(map) => OtherFormat::in_settings(&map),
+                None => Some(OtherFormat::Unknown(NO_MAPPING.to_owned())),
+            },
+            Err(why) => Some(OtherFormat::Unknown(why)),
+        }
+    }
+
+    pub fn is_named(&self) -> bool {
+        matches!(self, OtherFormat::Named(_))
+    }
+}
+
+const NO_MAPPING: &str = "must be a mapping of settings";
+
 /// What hark takes from the environment, read once, so that a test can give its own.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Env {
@@ -586,6 +641,8 @@ pub struct Config {
     values: BTreeMap<Setting, (Value, Source)>,
     pub repo_path: Option<PathBuf>,
     pub user_path: Option<PathBuf>,
+    /// Why nothing may be written to the plan, if it isn't in this version's format.
+    pub other_format: Option<OtherFormat>,
 }
 
 /// Settings, and the problems with the files they're from. The repository's are part of the plan, so
@@ -642,6 +699,7 @@ fn settle(repo: Option<Given>, env: &Env) -> Loaded {
         values,
         repo_path: repo.as_ref().map(|(path, _)| path.clone()),
         user_path: env.user_file(),
+        other_format: None,
     };
     let user = config.user_path.clone().filter(|p| p.is_file()).map(|p| {
         let text = fs::read_to_string(&p).map_err(|e| e.to_string());
@@ -670,18 +728,32 @@ impl Config {
         let Some((path, text)) = said else {
             return Vec::new();
         };
+        let is_the_plans = not_here == Scope::Personal;
+        let mut unreadable = |why: String| {
+            if is_the_plans {
+                self.other_format = Some(OtherFormat::Unknown(why.clone()));
+            }
+            why
+        };
         let data = match text.and_then(|t| yaml::load(&t).map_err(|e| e.to_string())) {
-            Err(e) => return vec![(Severity::Error, format!("can't read it: {e}"))],
+            Err(e) => return vec![(Severity::Error, format!("can't read it: {}", unreadable(e)))],
             Ok(data) => match data.to_map() {
                 Some(map) => map,
-                None => return vec![(Severity::Error, "must be a mapping of settings".to_owned())],
+                None => return vec![(Severity::Error, unreadable(NO_MAPPING.to_owned()))],
             },
         };
         let mut given = Vec::new();
         flatten(&data, "", &mut given);
         let mut problems = Vec::new();
-        let known: Vec<&str> = Setting::ALL.iter().map(|s| s.name()).collect();
+        let mut known: Vec<&str> = Setting::ALL.iter().map(|s| s.name()).collect();
+        if is_the_plans {
+            known.push(FORMAT);
+            self.other_format = OtherFormat::in_settings(&data);
+        }
         for (name, value) in given {
+            if is_the_plans && name.split('.').next() == Some(FORMAT) {
+                continue;
+            }
             let Some(setting) = Setting::named(&name) else {
                 let (severity, why) = report::unknown("setting", &name, &known);
                 problems.push((severity, format!("{why} (`{NAME} config` lists them)")));
@@ -704,7 +776,11 @@ impl Config {
                 self.values.insert(setting, (value, Source::File(path.clone())));
             }
         }
-        problems
+        match &self.other_format {
+            // The rest is for a version that knows the format to judge.
+            Some(other) if is_the_plans => vec![(Severity::Error, other.to_string())],
+            _ => problems,
+        }
     }
 
     pub fn value(&self, setting: Setting) -> &Value {

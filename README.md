@@ -128,6 +128,10 @@ People who share a plan needn't all upgrade at once: from 0.3.1, hark warns of a
 out, and keeps it in the file. Versions before that refuse the whole plan, so have everyone on 0.3.1 or later before the
 plan uses anything newer.
 
+From 0.4, a plan can be in a newer format, and says so in its `config.yml`. A hark that doesn't know the format shows
+and changes nothing, and says how to upgrade; its hooks still let code be committed, merged, and pushed. 0.3.1 doesn't
+know to stop, so have everyone on 0.3.2 or later before then.
+
 ## Quick start
 
 ```sh

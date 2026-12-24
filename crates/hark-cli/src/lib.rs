@@ -148,6 +148,7 @@ impl Context {
         if let Some(undone) = &plan.undone {
             Out::new(io::stderr()).warning(undone)?;
         }
+        check_format(&plan)?;
         Ok(plan)
     }
 
@@ -171,6 +172,15 @@ impl Context {
             ))?;
         }
         Ok(plan)
+    }
+}
+
+/// An error for a plan that says it's in a format this version doesn't know. One whose settings can't be read is for
+/// `check` to tell of, and for whoever would change it to refuse.
+fn check_format(plan: &Plan) -> Result<()> {
+    match &plan.config.other_format {
+        Some(other) if other.is_named() => Err(CliError::Said(other.to_string())),
+        _ => Ok(()),
     }
 }
 

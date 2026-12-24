@@ -14,7 +14,7 @@ use std::{
 
 use crate::{
     change::ops::EditError,
-    change::{Change, ChangeError},
+    change::{Change, ChangeError, check_format},
     config::Env,
     format::place::Place,
     plan::report::Problem,
@@ -217,6 +217,7 @@ impl Workspace {
         {
             self.reload();
         }
+        check_format(&self.plan)?;
         let change = make(&self.plan)?;
         if change.is_empty() {
             return Ok(Made {
@@ -249,6 +250,7 @@ impl Workspace {
         &self,
         make: impl FnOnce(&Plan) -> Result<Change, E>,
     ) -> Result<Made, E> {
+        check_format(&self.plan)?;
         let change = make(&self.plan)?;
         if change.is_empty() {
             return Ok(Made {

@@ -31,6 +31,8 @@ beside them. This document is the specification. The `hark` command implements i
   `~/.hark`, `~/.hark.yml`, `~/.hark.yaml`, `$XDG_CONFIG_HOME/hark.yml` and `.yaml` (`~/.config` by default),
   or the file `HARK_CONFIG` names. A setting in the wrong file is ignored with a warning; `hark config` lists every
   setting, its value, and where the value came from.
+- **`format` in `config.yml`** says which format the plan is in. This page is about 0.3.0, which a plan is in if it
+  doesn't say. hark neither shows nor changes a plan in one that it doesn't know. Never set it by hand.
 
 - **Files are sharded by id, never by meaning.** An item's directory is its bucket: the first three of its id's
   five digits, so `T0A3F1` is in `tasks/0A3/`. Each bucket holds 256 ids, so no directory grows past a few hundred
@@ -379,7 +381,8 @@ A date may be quoted or not, and has to be in that form.
 
 An error stops every command but `check` and those that change the plan, with two exceptions, which `check` fails for
 while the rest goes on without what's wrong: a slip in a name, and a setting that's wrong. A wrong `id_prefix` does stop
-it, since no id can be read without the right one.
+it, since no id can be read without the right one. A `format` it doesn't know stops every command, and settings that
+can't be read stop every change, since they could say so.
 
 It reports these as warnings.
 

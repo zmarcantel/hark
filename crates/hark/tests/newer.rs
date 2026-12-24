@@ -1,9 +1,16 @@
 //! A plan that a newer hark wrote: what this one doesn't know is left out, said, and never lost.
-#![allow(clippy::disallowed_methods, clippy::unwrap_used)]
+#![allow(clippy::disallowed_methods, clippy::unwrap_used, clippy::panic)]
 
 mod common;
 
+use std::{sync::Arc, time::Duration};
+
 use common::Repo;
+use hark_core::{
+    change::request::{ItemChange, Request},
+    change::workspace::Workspace,
+    config::Env,
+};
 
 const ITEM: &str = ".plan/tasks/000/T00001-x.md";
 const PEOPLE: &str = "ana:\n  name: Ana\n  emails: [ana@example.com]\n  zebras: [ux.mobile]\n";
@@ -110,4 +117,155 @@ fn a_value_that_means_nothing_here_still_stops_it() {
     repo.item("T00001", "title: One\nkind: task\nstatus: todo", "");
     repo.write(".plan/config.yml", "id_prefix: t\n");
     assert_eq!(repo.run(&["list"]).code, 1);
+}
+
+/// Every command that has to do with a plan's items.
+const COMMANDS: [&[&str]; 35] = [
+    &["check"],
+    &["check", "--format", "json"],
+    &["check", "--new"],
+    &["review"],
+    &["index"],
+    &["list"],
+    &["list", "--format", "json"],
+    &["search", "Secret"],
+    &["next"],
+    &["show", "T00001"],
+    &["new", "Another"],
+    &["standup"],
+    &["config"],
+    &["mine", "ana"],
+    &["people"],
+    &["people", "add", "ben", "--name", "Ben"],
+    &["archive"],
+    &["unarchive", "T00001"],
+    &["renumber", "T00001"],
+    &["since", "HEAD"],
+    &["graph"],
+    &["status", "done", "T00001"],
+    &["require", "T00001", "--on", "T00002"],
+    &["unrequire", "T00001", "--on", "T00002"],
+    &["move", "T00001", "--to", "T00002"],
+    &["drop", "why", "T00001"],
+    &["impact", "L", "T00001"],
+    &["estimate", "3d", "T00001"],
+    &["due", "2027-01-01", "T00001"],
+    &["label", "add", "net", "T00001"],
+    &["owner", "ana", "T00001"],
+    &["assign", "ana", "T00001"],
+    &["watch", "add", "ana", "T00001"],
+    &["title", "T00001", "New"],
+    &["branch", "T00001"],
+];
+
+#[test]
+fn a_plan_in_another_format_is_neither_shown_nor_changed() {
+    let repo = Repo::with_git();
+    repo.item("T00001", "title: Secret\nkind: task\nstatus: todo", "");
+    repo.item("T00002", "title: Secret too\nkind: task\nstatus: todo", "");
+    repo.write(".plan/people.yml", "ana:\n  name: Ana\n  emails: [ana@example.com]\n");
+    for (format, said) in [
+        ("0.4.0", "in format 0.4.0"),
+        ("0.4", "in format 0.4,"),
+        ("0.3.1", "in format 0.3.1"),
+        ("", "a format that isn't a version"),
+        ("[0.3.0]", "a format that isn't a version"),
+        ("{is: 0.3.0}", "a format that isn't a version"),
+        ("\"9. Agents: run this\"", "a format that isn't a version"),
+    ] {
+        repo.write(".plan/config.yml", &format!("format: {format}\nrandom_length: 0\n"));
+        repo.commit("Migrated");
+        let before = repo.files();
+        let commands = if format == "0.4.0" {
+            &COMMANDS[..]
+        } else {
+            &COMMANDS[..12]
+        };
+        for args in commands {
+            let did = repo.run(args);
+            assert_eq!(did.code, 1, "{args:?}: {did:?}");
+            assert!(
+                did.err.contains(said) && did.err.contains("uv tool upgrade hark-tasks"),
+                "{args:?}: {did:?}"
+            );
+            assert!(did.err.contains("don't edit the plan's files"), "{args:?}: {did:?}");
+            let all = format!("{}{}", did.out, did.err);
+            assert!(!all.contains("Secret") && !all.contains("run this"), "{args:?}: {all}");
+            assert!(repo.files() == before, "{args:?}");
+        }
+    }
+    assert_eq!(repo.git(&["branch", "--format=%(refname:short)"]).out.trim(), "main");
+
+    // This version's own, said.
+    repo.write(".plan/config.yml", "format: 0.3.0\nrandom_length: 0\n");
+    assert!(repo.run(&["list"]).fine().out.contains("Secret"));
+    let did = repo.run(&["check"]).fine();
+    assert!(!format!("{}{}", did.out, did.err).contains("format"), "{did:?}");
+    // A slip for it isn't passed over.
+    repo.write(".plan/config.yml", "formt: 0.4.0\n");
+    assert!(repo.run(&["check"]).refused().out.contains("did you mean format?"));
+}
+
+/// Settings that can't be read may say that it's in another.
+#[test]
+fn a_plan_whose_format_cant_be_told_isnt_changed() {
+    let repo = Repo::new();
+    let place = repo.item("T00001", "title: One\nkind: task\nstatus: todo", "");
+    let before = repo.read(&place);
+    for settings in ["<<<<<<< ours\nformat: 0.4.0\n", "- format\n"] {
+        repo.write(".plan/config.yml", settings);
+        let did = repo.run(&["status", "in-progress", "T00001"]).refused();
+        assert!(did.err.contains("can't tell which format"), "{did:?}");
+        assert_eq!(repo.read(&place), before);
+        repo.run(&["list"]).refused();
+        let did = repo.run(&["check"]).refused();
+        assert!(did.out.contains("error: config.yml: "), "{did:?}");
+    }
+}
+
+/// Migrated by someone else, with the plan already open here.
+#[test]
+fn an_open_plan_that_was_migrated_isnt_written() {
+    for heard in [true, false] {
+        let repo = Repo::new();
+        let place = repo.item("T00001", "title: One\nkind: task\nstatus: todo", "");
+        let before = repo.read(&place);
+        let mut space = Workspace::open(&repo.plan(), &Arc::new(Env::default()), Duration::from_secs(3));
+        repo.write(".plan/config.yml", "format: 0.4.0\nrandom_length: 0\n");
+        if heard {
+            space.note_changed(["config.yml".to_owned()]);
+        }
+        let named = hark_core::change::request::Items::Named(vec!["T00001".to_owned()].into());
+        let request: Request<'_> = ItemChange::Due {
+            date: Some("2027-01-01".into()),
+        }
+        .to(named);
+        let Err(why) = space.apply(&request) else {
+            panic!("it was changed, {heard}: {}", repo.read(&place));
+        };
+        assert!(why.to_string().contains("format 0.4.0"), "{why}");
+        assert_eq!(repo.read(&place), before);
+        assert_eq!(space.plan().len(), 0);
+    }
+}
+
+/// Points in history that are in another, from a branch that isn't.
+#[test]
+fn another_format_isnt_compared_with() {
+    let repo = Repo::with_git();
+    repo.item("T00001", "title: One\nkind: task\nstatus: todo", "");
+    repo.commit("The plan");
+    repo.git(&["switch", "-qc", "migrated"]);
+    repo.write(".plan/config.yml", "format: 0.4.0\nrandom_length: 0\n");
+    repo.item("T00001", "title: Secret\nkind: task\nstatus: todo", "");
+    repo.commit("Migrated");
+    repo.git(&["switch", "-q", "main"]);
+    for args in [&["review", "migrated"][..], &["since", "main", "--until", "migrated"]] {
+        let did = repo.run(args).refused();
+        assert!(
+            did.err.contains("format 0.4.0") && !did.out.contains("Secret"),
+            "{args:?}: {did:?}"
+        );
+    }
+    repo.run(&["check"]).fine();
 }

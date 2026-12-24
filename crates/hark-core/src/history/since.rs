@@ -22,6 +22,7 @@ use serde::{Serialize, Serializer, ser::SerializeMap};
 use thiserror::Error;
 
 use crate::{
+    config::OtherFormat,
     format::characters::one_run,
     format::front::Field,
     format::ids::{Ids, id_in_path},
@@ -49,6 +50,20 @@ pub enum SinceError {
     NotAStart(String),
     #[error("{0}: no such commit")]
     NoCommit(String),
+    #[error("at {at}, {other}")]
+    Format { at: String, other: OtherFormat },
+}
+
+/// An error if the plan is in a format this version doesn't know at a point, which was given as `at`.
+fn check_format(history: &dyn History, at: &str, point: &str) -> Result<()> {
+    let held = |name: &str| history.held_at(point, name).ok().flatten();
+    match OtherFormat::told_by(held).filter(OtherFormat::is_named) {
+        Some(other) => Err(SinceError::Format {
+            at: at.to_owned(),
+            other,
+        }),
+        None => Ok(()),
+    }
 }
 
 type Result<T> = std::result::Result<T, SinceError>;
@@ -490,6 +505,8 @@ fn report(
     let from = parted_at.as_ref().or(start_rev.as_ref());
     let at_start = from.map_or(Ok(BTreeMap::new()), |point| history.files_at(point))?;
     let at_end = history.files_at(&end_rev)?;
+    from.map_or(Ok(()), |point| check_format(history, start, point))?;
+    check_format(history, end, &end_rev)?;
     // An item that got another id meanwhile is the same item.
     let names = Names::new(
         &plan.ids,

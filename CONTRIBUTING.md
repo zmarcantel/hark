@@ -58,6 +58,10 @@ it through every change. That holds only if what's added keeps to this:
 - **What a field holds doesn't grow.** `estimate` has `total` and `remaining`, and a third part would be an error.
 - **What can't keep to this** is read by one release and written only by a later one, and the notes of both say so.
 
+From 0.3.2, `format` in `config.yml` says which format a plan is in, and none means 0.3's. hark stops at any that it
+doesn't know, or can't read: no command shows or changes such a plan, and the hooks let through only what doesn't change
+it. `OtherFormat` in `crates/hark-core/src/config.rs` is what tells.
+
 A new field goes in the [format](skills/hark/references/format.md), and a test in `crates/hark/tests/newer.rs` has what
 older versions are held to.
 

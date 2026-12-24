@@ -13,10 +13,14 @@
 //! Both do nothing during a rebase, merge or cherry-pick: those replay commits whose trailers already
 //! took effect. A revert undoes one, so the items it finished are back in progress; `post-commit` says
 //! so, and sets them so if the revert didn't.
+//!
+//! In a plan whose format this version doesn't know, they touch nothing. What doesn't change the plan can still be
+//! committed and pushed, and anything merged; see `upgrade`.
 
 mod commit;
 mod install;
 mod reconcile;
+mod upgrade;
 
 use std::{
     collections::HashMap,
@@ -36,7 +40,7 @@ use crate::{
     change::renumber::RenumberError,
     change::three_way,
     change::{Change, ChangeError},
-    config::{Config, Env},
+    config::{self, Config, Env, OtherFormat},
     format::ids::Ids,
     format::item::{Handle, ItemId, Status},
     format::place::Place,
@@ -45,7 +49,7 @@ use crate::{
     history::gitlog,
     plan::{Item, PLAN_DIR, Plan},
     storage::files::{self, FileError},
-    storage::{self, LockError},
+    storage::{self, Disk, LockError, Storage},
     text,
 };
 
@@ -203,13 +207,19 @@ pub fn run(event: &Event<'_>, env: &Arc<Env>, say: &mut dyn FnMut(Tone, &str)) -
         return Ok(Verdict::Proceed);
     }
     let mut hook = Hook { env, root, top, say };
+    let other = config::load(Some(&Disk::at(&hook.root)), env).config.other_format;
+    if let Some(other) = &other
+        && !matches!(event, Event::PrePush { .. })
+    {
+        return hook.without_the_plan(event, other);
+    }
     match event {
         Event::PrepareCommitMsg { message, source } => hook.prepare_commit_msg(message, source)?,
         Event::CommitMsg { message } => return hook.commit_msg(message),
         Event::PostCommit => hook.post_commit()?,
         Event::PostMerge { squash } => hook.post_merge(*squash)?,
         Event::PostRewrite { by, pairs } => hook.post_rewrite(by, pairs)?,
-        Event::PrePush { pushing } => return hook.pre_push(pushing),
+        Event::PrePush { pushing } => return hook.pre_push(pushing, other.is_some()),
     }
     Ok(Verdict::Proceed)
 }
@@ -219,6 +229,11 @@ pub fn run(event: &Event<'_>, env: &Arc<Env>, say: &mut dyn FnMut(Tone, &str)) -
 /// a version of this program that knows nothing of it, has git merge the file itself.
 pub fn merge_item(files: [&Path; 3], marks: &Marks<'_>) -> u8 {
     let merged = || {
+        // Git runs this at the top of the working tree.
+        let plan = Disk::at(PLAN_DIR);
+        if OtherFormat::told_by(|name| plan.read(name).ok().flatten()).is_some() {
+            return None;
+        }
         let [base, ours, theirs] = files.map(|f| files::read(f).ok().flatten());
         let merged = three_way::merge(&base?, &ours?, &theirs?, marks)?;
         let [_, into, _] = files;

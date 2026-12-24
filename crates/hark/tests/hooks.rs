@@ -1387,3 +1387,100 @@ fn a_renumbered_commit_keeps_its_author_and_dates() {
     let (name, _) = ours.rsplit_once('>').unwrap();
     assert_eq!(committer, format!("{name}> 1001221212 +0530"));
 }
+
+/// Someone with a newer hark has migrated the plan, and it was pulled where this one is.
+#[test]
+fn code_gets_through_where_the_plan_is_in_another_format() {
+    let hub = tempfile::TempDir::new().unwrap();
+    let url = hub.path().to_str().unwrap();
+    let repo = repo();
+    repo.git(&["init", "-q", "--bare", "-b", "main", url]);
+    repo.git(&["remote", "add", "origin", url]);
+    repo.git(&["push", "-q", "-u", "origin", "main"]);
+    repo.git(&["branch", "mine"]);
+    let new = "---\nid: T00004\ntitle: Theirs\nkind: task\nstatus: todo\nrequires:\n- event: {what: x}\n---\n\n# T00004: Theirs\n";
+    repo.write(".plan/config.yml", "format: 0.4.0\nrandom_length: 0\n");
+    repo.write(".plan/tasks/000/T00004-theirs.md", new);
+    repo.commit("Migrate the plan");
+    repo.git(&["push", "-q"]);
+    repo.git(&["switch", "-q", "mine"]);
+    repo.run(&["hooks", "install"]).fine();
+    let git = |args: &[&str]| -> Did { repo.command("git").args(args).output().unwrap().into() };
+    let says = |did: &Did| did.err.contains("format 0.4.0") && did.err.contains("uv tool upgrade hark-tasks");
+
+    // Work begun before that, with a clashing id: it's merged as git does it, and nothing is renumbered.
+    repo.made("T00004", "Mine", "");
+    repo.write("a.txt", "a\n");
+    repo.commit("Mine");
+    let did = git(&["merge", "-q", "--no-edit", "origin/main"]).fine();
+    assert!(says(&did), "{did:?}");
+    assert_eq!(repo.read(".plan/tasks/000/T00004-theirs.md"), new);
+    assert!(repo.path(".plan/tasks/000/T00004-mine.md").exists());
+    assert_eq!(repo.git(&["status", "--porcelain"]).out, "");
+    // Its own change to the plan can't be checked, so it isn't pushed.
+    let did = git(&["push", "-q", "origin", "mine"]).refused();
+    assert!(
+        says(&did) && did.err.contains("1 commit you're pushing changed the plan"),
+        "{did:?}"
+    );
+
+    // Code is committed, merged and pushed.
+    repo.git(&["switch", "-q", "-c", "code", "origin/main~1"]);
+    repo.write("b.txt", "b\n");
+    repo.commit("Code before");
+    git(&["merge", "-q", "--no-edit", "origin/main"]).fine();
+    repo.write("b.txt", "bb\n");
+    let did = repo.commit("Code after");
+    assert!(!says(&did), "nothing to say: {did:?}");
+    git(&["push", "-q", "origin", "code"]).fine();
+    // A trailer that can't be acted on is said, and the commit stands.
+    repo.write("b.txt", "bbb\n");
+    let did = repo.commit("More\n\nFixes: T00001");
+    assert!(says(&did), "{did:?}");
+    assert!(repo.read(".plan/tasks/000/T00001-x.md").contains("status: todo"));
+    git(&["push", "-q", "origin", "code"]).fine();
+    git(&["pull", "-q", "--rebase", "origin", "main"]).fine();
+
+    // The plan isn't: not by a commit, nor by one that no hook saw.
+    let head = repo.git(&["rev-parse", "HEAD"]).out;
+    repo.write(".plan/tasks/000/T00001-x.md", "---\nid: T00001\n---\n");
+    repo.git(&["add", "-A"]);
+    let did = git(&["commit", "-q", "-m", "Plan"]).refused();
+    assert!(says(&did) && did.err.contains("don't edit the plan's files"), "{did:?}");
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]).out, head);
+    repo.git(&["commit", "-q", "--no-verify", "-m", "Plan"]);
+    assert!(says(&git(&["push", "-q", "-f", "origin", "code"]).refused()));
+
+    // A branch that isn't migrated can still be pushed from here.
+    repo.git(&["branch", "old", "origin/main~1"]);
+    git(&["push", "-q", "origin", "old"]).fine();
+}
+
+/// Git merges an item itself then, by its lines, as this version can't tell what they mean.
+#[test]
+fn items_in_another_format_are_merged_by_git() {
+    let repo = Repo::with_git();
+    repo.write(".plan/config.yml", "format: 0.4.0\n");
+    let place = repo.item("T00001", "title: One\nkind: task\nstatus: todo", "");
+    repo.commit("The plan");
+    repo.run(&["hooks", "install"]).fine();
+    let was = repo.read(&place);
+    repo.git(&["switch", "-qc", "theirs"]);
+    repo.write(&place, &was.replace("status: todo", "status: todo\nlabels: [a]"));
+    repo.git(&["commit", "-qam", "a", "--no-verify"]);
+    repo.git(&["switch", "-q", "main"]);
+    repo.write(&place, &was.replace("status: todo", "status: todo\nimpact: L"));
+    repo.git(&["commit", "-qam", "b", "--no-verify"]);
+    let did: Did = repo
+        .command("git")
+        .args(["merge", "-q", "theirs"])
+        .output()
+        .unwrap()
+        .into();
+    assert_eq!(did.code, 1, "each added a line in one place: {did:?}");
+    let text = repo.read(&place);
+    assert!(
+        text.contains("<<<<<<<") && text.contains("labels: [a]") && text.contains("impact: L"),
+        "{text}"
+    );
+}

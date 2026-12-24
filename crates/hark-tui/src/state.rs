@@ -594,8 +594,10 @@ impl State {
         match done.found {
             Found::Failed(why) => self.error(format!("{}.", hark_core::text::capitalized(&why))),
             Found::Plan(read) if current => {
+                let other = read.plan.config.other_format.as_ref().map(ToString::to_string);
                 self.space.replace_plan(*read);
                 self.show_plan();
+                other.into_iter().for_each(|why| self.error(why));
             }
             // An edit here has put a newer one up meanwhile: that one, with everything read again.
             Found::Plan(_) => self.space.note_changed([String::new()]),

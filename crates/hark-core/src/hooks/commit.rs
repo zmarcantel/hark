@@ -470,7 +470,9 @@ impl Hook<'_> {
 
     /// Before a push: whether what would go out has two items of one id, or a plan that can't be read, that
     /// isn't there already.
-    pub(super) fn pre_push(&mut self, pushing: &str) -> Result<Verdict> {
+    ///
+    /// `unread`: the plan in the working tree is in another format, so that what's pushed can't be told from it.
+    pub(super) fn pre_push(&mut self, pushing: &str, unread: bool) -> Result<Verdict> {
         let mut doubled: BTreeSet<String> = BTreeSet::new();
         let mut broken: Vec<Problem> = Vec::new();
         for line in pushing.lines() {
@@ -486,6 +488,12 @@ impl Hook<'_> {
             let is_none = |sha: &str| sha.bytes().all(|b| b == b'0');
             if is_none(local) {
                 continue; // a branch being deleted
+            }
+            if let Some(other) = self.format_at(local)? {
+                if self.pushes_plan_changes(local, remote, &other)? {
+                    return Ok(Verdict::Stop);
+                }
+                continue;
             }
             let pairs = |rev: &str| -> Result<BTreeSet<String>> {
                 let groups = reconcile::collisions(gitlog::tree_blobs(rev, &self.top, PLAN_DIR)?.keys());
@@ -509,7 +517,7 @@ impl Hook<'_> {
             };
             let had: BTreeSet<String> = there.iter().flat_map(|rev| pairs(rev).unwrap_or_default()).collect();
             let new: BTreeSet<String> = found.difference(&had).cloned().collect();
-            if new.is_empty() {
+            if new.is_empty() && !unread {
                 let more = self.errors_added(local, &there)?;
                 broken.extend(more.into_iter().filter(|e| !broken.contains(e)).collect::<Vec<_>>());
             }

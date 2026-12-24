@@ -23,6 +23,7 @@ use thiserror::Error;
 
 use crate::{
     change::edit::Doc,
+    config::OtherFormat,
     format::item::ItemId,
     format::place::Place,
     plan::report::{Problem, new_errors},
@@ -36,6 +37,8 @@ use crate::{
 pub enum ChangeError {
     #[error("refused; the change would make the plan invalid:\n  {}", listed(.0))]
     Invalid(Vec<Problem>),
+    #[error("{0}")]
+    Format(OtherFormat),
     #[error("{0} changed on disk since it was read; nothing was written")]
     Stale(String),
     #[error("can't tell what's in {0}; nothing was changed, since that could break what's there")]
@@ -46,6 +49,14 @@ pub enum ChangeError {
     Interrupted(PathBuf),
     #[error("the change failed partway, and these files couldn't be put back as they were; git has what was last committed:\n  {}", .0.join("\n  "))]
     Stuck(Vec<String>),
+}
+
+/// An error if a plan isn't in the format that this version writes: nothing is to be worked out from it, either.
+pub(crate) fn check_format(plan: &Plan) -> Result<(), ChangeError> {
+    plan.config
+        .other_format
+        .clone()
+        .map_or(Ok(()), |other| Err(ChangeError::Format(other)))
 }
 
 fn listed(errors: &[Problem]) -> String {
@@ -164,6 +175,7 @@ impl Change {
 
     /// The same, if it would have these errors that it doesn't have now.
     fn check_for(&self, plan: &Plan, errors_in: impl Fn(&Plan) -> Vec<Problem>) -> Result<Plan, ChangeError> {
+        check_format(plan)?;
         if let Some(unlisted) = plan.unlisted() {
             return Err(ChangeError::Unlisted(unlisted.to_owned()));
         }

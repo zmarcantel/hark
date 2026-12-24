@@ -267,14 +267,21 @@ impl Inputs {
         for problem in loaded.user_problems {
             report.warn(Part::Inputs, &user, problem);
         }
+        // What a file means may have changed with the format, so none is read.
+        let readable = !is_in_another(&loaded.config);
         Inputs {
             config: loaded.config,
             settings,
-            people,
+            people: people.filter(|_| readable),
             report,
-            readable: true,
+            readable,
         }
     }
+}
+
+/// Whether the plan says that it's in a format this version doesn't know.
+fn is_in_another(config: &Config) -> bool {
+    config.other_format.as_ref().is_some_and(config::OtherFormat::is_named)
 }
 
 fn without_slips(mut errors: Vec<Problem>) -> Vec<Problem> {
@@ -390,7 +397,10 @@ impl Plan {
             .map_or_else(|| self.config.clone(), |l| l.config.clone());
         let settings = config.repo_path.as_deref().map(name_of);
         let ids = Ids::new(config.id_prefix());
-        let files = if ids == self.ids {
+        let readable = !is_in_another(&config);
+        let files = if !readable {
+            Files::default()
+        } else if ids == self.ids {
             self.files.with(changes, &self.ids)
         } else {
             // Every file's name means something else.
@@ -401,11 +411,11 @@ impl Plan {
         let mut inputs = Inputs {
             config,
             settings,
-            people: self.people.clone(),
+            people: self.people.clone().filter(|_| readable),
             report: Report::default(),
-            readable: true,
+            readable,
         };
-        match changes.get(PEOPLE_FILE) {
+        match changes.get(PEOPLE_FILE).filter(|_| readable) {
             Some(text) => {
                 let (people, problems) = text
                     .as_deref()
