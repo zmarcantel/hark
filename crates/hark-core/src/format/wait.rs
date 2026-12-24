@@ -33,6 +33,46 @@ pub enum Wait {
     Unread(String),
 }
 
+/// Which of the two it is: the key of its entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaitKind {
+    Event,
+    Hold,
+}
+
+impl WaitKind {
+    pub fn word(self) -> &'static str {
+        self.shape().0
+    }
+
+    fn shape(self) -> Shape {
+        match self {
+            WaitKind::Event => EVENT,
+            WaitKind::Hold => HOLD,
+        }
+    }
+
+    /// The key of its text: `what`, or `why`.
+    pub(crate) fn text_key(self) -> &'static str {
+        self.shape().1
+    }
+
+    /// One with this text, in words; any, if there's none.
+    pub(crate) fn with(self, text: &str) -> String {
+        match (self, text) {
+            (WaitKind::Event, "") => "an event".to_owned(),
+            (WaitKind::Hold, "") => "a hold".to_owned(),
+            _ => format!("{self} \"{}\"", one_run(text)),
+        }
+    }
+}
+
+impl fmt::Display for WaitKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.word())
+    }
+}
+
 /// A kind's name, what its text is called, and the dates it may have.
 type Shape = (&'static str, &'static str, &'static [&'static str]);
 const EVENT: Shape = ("event", "what", &["expected"]);
@@ -54,6 +94,22 @@ impl Wait {
         }
         let fine = !problems.iter().any(|(severity, _)| severity.is_error());
         (read.filter(|_| fine).unwrap_or(Wait::Unread(said)), problems)
+    }
+
+    /// None for one that can't be read.
+    pub fn kind(&self) -> Option<WaitKind> {
+        match self {
+            Wait::Event { .. } => Some(WaitKind::Event),
+            Wait::Hold { .. } => Some(WaitKind::Hold),
+            Wait::Unread(_) => None,
+        }
+    }
+
+    /// What it says it's for, by which it's named.
+    pub fn text(&self) -> &str {
+        match self {
+            Wait::Event { what: text, .. } | Wait::Hold { why: text, .. } | Wait::Unread(text) => text,
+        }
     }
 
     /// The first day on which it no longer holds, if that's known.

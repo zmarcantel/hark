@@ -1070,6 +1070,58 @@ fn requirements_labels_and_moves() {
 }
 
 #[test]
+fn events_and_holds() {
+    let repo = plan();
+    let mut s = open(&repo, "T00003");
+    s.press("r").say("event the parts, by post 2099-03-03").press("enter");
+    let event = "  - event:\n      what: \"the parts, by post\"\n      expected: 2099-03-03\n";
+    assert!(repo.read(&place("T00003")).contains(event));
+    s.sees("expected 2099-03-03");
+    s.press("r").say("hold no budget").press("enter");
+    assert!(
+        repo.read(&place("T00003"))
+            .contains("  - hold:\n      why: \"no budget\"\n")
+    );
+    s.press("r").say("hold").press("enter");
+    assert!(s.said().contains("say what the hold is for"), "{}", s.said());
+    s.press("escape");
+    s.press("R").sees("event \"the parts, by post\"");
+    s.press("down").press("down").press("enter");
+    let text = repo.read(&place("T00003"));
+    assert!(text.contains(event) != text.contains("- hold:"), "{text}");
+    sound(&repo);
+}
+
+#[test]
+fn rewriting_files_is_told() {
+    let repo = plan();
+    let mut s = main(&repo);
+    assert!(!s.said().contains("a line of its own"));
+    let text = repo.read(&place("T00003"));
+    let old = text.replace("requires: [T00002]", "requires: [ T00002 ]");
+    repo.write(&place("T00003"), &old);
+    s.app.changed([place("T00003").replace(".plan/", "")]);
+    s.settle();
+    assert!(
+        s.said()
+            .contains("hark gave each entry of 'requires' a line of its own in 1 file."),
+        "{}",
+        s.said()
+    );
+    assert!(repo.read(&place("T00003")).contains("requires:\n  - T00002\n"));
+}
+
+#[test]
+fn whats_held_says_so_where_its_bar_would_be() {
+    let repo = plan();
+    repo.run(&["require", "T00003", "--hold", "no budget"]).fine();
+    main(&repo)
+        .press("6")
+        .sees("no likely date: hold \"no budget\" on T00003")
+        .sees("1 item with no likely date");
+}
+
+#[test]
 fn a_refused_answer_stays_in_its_dialog() {
     let repo = plan();
     for (key, typed, says) in [

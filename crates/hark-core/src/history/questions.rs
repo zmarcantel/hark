@@ -104,6 +104,8 @@ pub fn stale(plan: &Plan) -> BTreeSet<ItemId> {
     let candidates: Vec<&ItemId> = plan
         .items()
         .filter(|i| i.status == Status::InProgress && !i.is_milestone() && i.started.is_none_or(|s| s <= cutoff))
+        // It's no news that nothing happens to what waits.
+        .filter(|i| !plan.is_waiting(i))
         .map(|i| &i.id)
         .collect();
     if candidates.is_empty() {

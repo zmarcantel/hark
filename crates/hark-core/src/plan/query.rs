@@ -6,7 +6,7 @@
 //! "two words"           that phrase
 //! label:io              status:todo   kind:decision   id:T00004
 //! in:T00001             the item and everything under it, at any depth
-//! is:ready  is:blocked  is:open  is:overdue  is:at-risk  is:over  is:stale
+//! is:ready  is:blocked  is:open  is:overdue  is:at-risk  is:over  is:stale  is:waiting
 //! title:foo  text:foo   "foo" in the title, or in the body
 //! impact:>=m            at least that much; none, or any
 //! owner:ana  assignee:ana  watcher:ana  mentions:ana  who:ana (any of those); me for yourself
@@ -72,7 +72,7 @@ impl Field {
             Field::Kind => "task, milestone, or decision",
             Field::Id => "one item",
             Field::In => "an item and everything under it",
-            Field::Is => "ready, blocked, open, overdue, at-risk, over, stale",
+            Field::Is => "ready, blocked, open, overdue, at-risk, over, stale, waiting",
             Field::Title => "words in the title",
             Field::Text => "words in the body",
             Field::Due => "a date, its own or inherited: <2027-02-01, >=2027-02-01, none, or any",
@@ -98,6 +98,7 @@ pub enum State {
     AtRisk,
     Over,
     Stale,
+    Waiting,
 }
 words!(State);
 
@@ -834,6 +835,7 @@ impl Matcher<'_> {
             Condition::Is(state) => match state {
                 State::Ready => plan.is_ready(item),
                 State::Blocked => item.status == Status::Todo && plan.is_blocked(item),
+                State::Waiting => plan.is_waiting(item),
                 State::Open => item.is_open(),
                 State::Overdue => plan.is_overdue(item),
                 State::AtRisk => self.at_risk.get_or_init(|| schedule::at_risk(plan)).contains(&item.row),

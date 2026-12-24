@@ -110,9 +110,9 @@ pub(super) fn index(c: &mut Context, quiet: bool) -> Result<Outcome> {
 }
 
 pub(super) fn tui(c: &mut Context, item: Option<&str>, root: Option<&str>) -> Result<Outcome> {
-    let read = Loaded::load(&c.root()?, &c.env);
+    let mut read = Loaded::load(&c.root()?, &c.env);
     super::check_format(&read.plan)?;
-    tidy(&read.plan);
+    read.tidied = tidy(&read.plan);
     let named = |given: Option<&str>| {
         given
             .map(|id| super::item_named(&read.plan, id).map(|i| i.id.clone()))

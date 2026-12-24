@@ -18,6 +18,7 @@ use crate::{
     format::docs::mask_fences,
     format::front::{self, Entry, Field},
     format::parse::{self, is_requires_line},
+    format::wait::WaitKind,
     format::yaml::{self, Value, render_str},
     storage::Storage,
     storage::files::FileError,
@@ -488,6 +489,28 @@ impl Doc {
             .map_or("", |l| comment_of(l));
         let new = value.map(|v| front::line(key, v, comment));
         self.put_lines(key.name(), above.into_iter().chain(new).collect());
+    }
+
+    /// Have it wait for this, with these days set or, where there's none, taken away. Any others stay. Whether it could be.
+    pub(crate) fn set_wait(&mut self, kind: WaitKind, text: &str, days: &[(&str, Option<String>)]) -> bool {
+        self.change_requires(|list| list.set_wait(kind, text, days))
+    }
+
+    /// Have it wait for this no longer. Whether it did.
+    pub(crate) fn end_wait(&mut self, kind: WaitKind, text: &str) -> bool {
+        self.change_requires(|list| list.end_wait(kind, text))
+    }
+
+    fn change_requires(&mut self, change: impl FnOnce(&mut List) -> Option<()>) -> bool {
+        let name = Field::Requires.name();
+        let changed = List::read(name, &self.lines_of(name)).and_then(|mut list| {
+            list.spread();
+            change(&mut list)?;
+            list.write()
+        });
+        let made = changed.is_some();
+        changed.into_iter().for_each(|lines| self.put_lines(name, lines));
+        made
     }
 
     /// Write `requires` as hark does, if it isn't: an entry on each line. Whether it was changed.

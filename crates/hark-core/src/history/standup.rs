@@ -8,6 +8,7 @@
 //! Blocked        work that is waiting on something, what someone has taken on first
 //! Decisions      owed, with how much each holds up
 //! Due            what has a date of its own, and whether it will be met
+//! Look again     an event that's late, or a hold whose day to review has come
 //! Up next        the first few items ready to start, yours first
 //! ```
 //!
@@ -31,6 +32,7 @@ use crate::{
     history::since::{self, ChangesSince, since},
     plan::work::Ready,
     plan::{Item, Plan, schedule},
+    show::export,
 };
 
 const UP_NEXT: usize = 5;
@@ -61,6 +63,8 @@ pub struct Standup<'p> {
     pub nobodys: usize,
     /// The soonest first.
     pub due: Vec<Promise<'p>>,
+    /// Those with an event that's late, or a hold whose day to review has come.
+    pub look_again: Vec<&'p Item>,
     pub up_next: Vec<Ready<'p>>,
 }
 
@@ -72,6 +76,8 @@ pub struct Promise<'p> {
     /// The day it would be done, by as many people as the config says, taking the plan in order.
     pub done_by: Option<Date>,
     pub at_risk: bool,
+    /// With no likely date: the item whose event or hold is why.
+    pub held_by: Option<&'p Item>,
 }
 
 /// What has a date and holds work that's `mine`.
@@ -99,7 +105,8 @@ fn promises<'p>(plan: &'p Plan, mine: &dyn Fn(&Item) -> bool) -> Vec<Promise<'p>
         .map(|(item, due)| Promise {
             item,
             due,
-            done_by: schedule.extent(item.row).map(|(_, end)| schedule.ends_on(end)),
+            done_by: schedule.likely(item.row),
+            held_by: schedule.undated.get(&item.row).and_then(|r| plan.at(*r)),
             at_risk: schedule.at_risk.contains(&item.row),
         })
         .collect()
@@ -143,7 +150,7 @@ impl<'p> Standup<'p> {
         // One that nobody has is owed by whoever could settle it.
         let owed = plan
             .in_order()
-            .filter(|i| i.is_decision() && i.status == Status::Todo && wanted(i));
+            .filter(|i| i.is_decision() && i.status == Status::Todo && wanted(i) && !plan.is_on_hold(i));
         let (mut decisions, others): (Vec<_>, Vec<_>) =
             owed.map(|i| (i, plan.held_up_by(i))).partition(|(i, _)| mine(i));
         let mut others: Vec<_> = others.into_iter().filter(|(i, _)| nobodys(i)).collect();
@@ -187,6 +194,10 @@ impl<'p> Standup<'p> {
             decisions,
             nobodys: unowned,
             due: promises(plan, &mine),
+            look_again: plan
+                .in_order()
+                .filter(|i| i.is_open() && mine(i) && plan.waits(i).any(|w| plan.wants_a_look(w)))
+                .collect(),
             up_next: up_next.into_iter().take(UP_NEXT).collect(),
         }
     }
@@ -216,6 +227,7 @@ impl<'p> Standup<'p> {
         self.blocked.truncate(most);
         self.decisions.truncate(most);
         self.due.truncate(most);
+        self.look_again.truncate(most);
         self.up_next.truncate(most);
     }
 
@@ -250,6 +262,7 @@ impl<'p> Standup<'p> {
                 .map(|(i, b)| Blocked {
                     item: brief(i),
                     waiting_on: waiting(b),
+                    waits: export::waited(self.plan, i),
                 })
                 .collect(),
             decisions: self
@@ -268,7 +281,16 @@ impl<'p> Standup<'p> {
                     due: p.due.to_string(),
                     done_by: p.done_by.map(|d| d.to_string()),
                     at_risk: p.at_risk,
+                    held_by: p.held_by.map(|i| &i.id),
                     overdue: self.plan.is_overdue(p.item),
+                })
+                .collect(),
+            look_again: self
+                .look_again
+                .iter()
+                .map(|i| Waits {
+                    item: brief(i),
+                    waits: export::waited(self.plan, i),
                 })
                 .collect(),
             up_next: self.up_next.iter().map(|r| brief(r.item)).collect(),
@@ -291,6 +313,8 @@ pub struct StandupData<'s> {
     blocked: Vec<Blocked<'s>>,
     decisions: Vec<Owed<'s>>,
     due: Vec<Dated<'s>>,
+    /// Those with an event that's late, or a hold whose day to review has come.
+    look_again: Vec<Waits<'s>>,
     up_next: Vec<Brief<'s>>,
 }
 
@@ -333,6 +357,14 @@ struct Blocked<'s> {
     #[serde(flatten)]
     item: Brief<'s>,
     waiting_on: Vec<&'s ItemId>,
+    waits: Vec<export::Waited<'s>>,
+}
+
+#[derive(Debug, Serialize)]
+struct Waits<'s> {
+    #[serde(flatten)]
+    item: Brief<'s>,
+    waits: Vec<export::Waited<'s>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -349,6 +381,7 @@ struct Dated<'s> {
     due: String,
     done_by: Option<String>,
     at_risk: bool,
+    held_by: Option<&'s ItemId>,
     overdue: bool,
 }
 

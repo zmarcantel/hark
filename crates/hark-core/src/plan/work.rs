@@ -109,10 +109,11 @@ impl Plan {
             out.sort_by_key(urgency);
             out
         };
-        let mut decisions: Vec<(&Item, usize)> = chosen(&|i| i.is_decision() && i.status == Status::Todo)
-            .into_iter()
-            .map(|d| (d, self.held_up_by(d)))
-            .collect();
+        let mut decisions: Vec<(&Item, usize)> =
+            chosen(&|i| i.is_decision() && i.status == Status::Todo && !self.is_on_hold(i))
+                .into_iter()
+                .map(|d| (d, self.held_up_by(d)))
+                .collect();
         decisions.sort_by_key(|(d, holds)| (rank(d, me), Reverse(*holds)));
         WorkLists {
             started: chosen(&|i| {
@@ -124,7 +125,7 @@ impl Plan {
                 ready
             },
             decisions,
-            overdue: chosen(&|i| i.is_open() && due(i).is_some_and(|d| d < self.today)),
+            overdue: chosen(&|i| i.is_open() && due(i).is_some_and(|d| d < self.today) && !self.is_shelved(i)),
         }
     }
 

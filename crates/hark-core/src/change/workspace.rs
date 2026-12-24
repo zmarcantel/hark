@@ -38,6 +38,8 @@ fn marks(source: &Source, env: &Env) -> Marks {
 pub struct Loaded {
     pub plan: Plan,
     marks: Marks,
+    /// How many of its files were put in order as it was read.
+    pub tidied: usize,
 }
 
 impl Loaded {
@@ -51,6 +53,7 @@ impl Loaded {
         Loaded {
             plan: Plan::load_from(source, env),
             marks,
+            tidied: 0,
         }
     }
 
@@ -60,6 +63,7 @@ impl Loaded {
         Loaded {
             plan: plan.reread_files(changed),
             marks,
+            tidied: 0,
         }
     }
 }

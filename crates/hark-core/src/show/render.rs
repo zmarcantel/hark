@@ -8,6 +8,7 @@ use crate::{
     format::item::{ItemId, Status},
     format::units::WorkWeek,
     history::Mention,
+    plan::waiting::Waiting,
     plan::work::Ready,
     plan::{Item, Plan},
     show::style::{Line, Style},
@@ -85,7 +86,14 @@ fn due_badge(plan: &Plan, item: &Item, how: Due) -> Option<Line> {
     }
     item.due
         .filter(|_| item.is_open())
-        .map(|due| Line::dim(format!("due {}", day(due))))
+        // Past, and yet not overdue: it's on hold.
+        .map(|due| {
+            Line::dim(format!(
+                "{} {}",
+                if due < plan.today { "was due" } else { "due" },
+                day(due)
+            ))
+        })
 }
 
 /// The status mark, id and title, styled by status.
@@ -158,14 +166,18 @@ fn badges(plan: &Plan, item: &Item, skip: &[Badge]) -> Vec<(Badge, Line)> {
         item.is_decision().then(|| Line::styled(Style::DECISION, "decision"))
     });
     add(Badge::State, &|| {
+        let waiting = plan.waiting(item);
+        let waits = waiting.iter().map(|w| plan.told_briefly(w, item));
+        let is_late = waiting.iter().any(|w| plan.is_late(w.wait));
         if item.status != Status::Todo {
-            return None;
+            let text = format!("waiting for {}", text::join(waits, ", "));
+            return (!waiting.is_empty()).then(|| held(is_late, text));
         }
-        if plan.is_blocked(item) {
-            let blockers = plan.blockers(item).into_iter().map(|b| b.id.to_string());
-            let all = blockers.chain(item.waits.iter().map(ToString::to_string));
+        let blockers = plan.blockers(item).into_iter().map(|b| b.id.to_string());
+        let all: Vec<String> = blockers.chain(waits).collect();
+        if !all.is_empty() {
             let text = format!("blocked by {}", text::join(all, ", "));
-            return Some(Line::styled(Style::STOPPED, text));
+            return Some(held(is_late, text));
         }
         plan.is_ready(item).then(|| Line::styled(Style::READY, "ready"))
     });
@@ -276,9 +288,14 @@ pub fn fitted(plan: &Plan, item: &Item, width: usize, beside: Beside<'_>) -> Lin
             Shorter::Blocked => {
                 if let Some((_, state)) = parts
                     .iter_mut()
-                    .find(|(b, l)| *b == Badge::State && l.text().starts_with("blocked"))
+                    .find(|(b, l)| *b == Badge::State && !plan.is_ready(item) && l.width() > 0)
                 {
-                    *state = Line::styled(Style::STOPPED, "blocked");
+                    let late = plan.waiting(item).iter().any(|w| plan.is_late(w.wait));
+                    *state = match (item.status, late) {
+                        (_, true) => Line::styled(Style::WRONG, "late"),
+                        (Status::Todo, _) => Line::styled(Style::STOPPED, "blocked"),
+                        _ => Line::styled(Style::STOPPED, "waiting"),
+                    };
                 }
             }
         }
@@ -371,6 +388,16 @@ pub fn id_ranges<'i>(ids: &Ids, these: impl IntoIterator<Item = &'i ItemId>) -> 
     } else {
         text
     }
+}
+
+/// What says that something is waited for, which is a warning once it's late.
+fn held(is_late: bool, said: String) -> Line {
+    Line::styled(if is_late { Style::WRONG } else { Style::STOPPED }, said)
+}
+
+/// One thing that an item waits for, which isn't an item.
+pub fn waiting(plan: &Plan, waiting: &Waiting<'_>, item: &Item) -> Line {
+    held(plan.is_late(waiting.wait), plan.told(waiting, item))
 }
 
 #[cfg(test)]

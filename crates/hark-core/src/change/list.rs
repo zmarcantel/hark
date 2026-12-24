@@ -3,7 +3,7 @@
 
 use crate::{
     change::edit::{comment_of, comments_in, field_of, is_comment},
-    format::wait::{self, Wait},
+    format::wait::{self, Wait, WaitKind},
     format::yaml::{self, Value, render_str},
     text,
 };
@@ -245,6 +245,62 @@ impl List {
                 value: Value::Str(new.clone()),
             });
         }
+    }
+
+    fn place_of(&self, kind: WaitKind, text: &str) -> Option<usize> {
+        let named = |e: &Listed| wait::named(&e.value).is_some_and(|(k, said)| k == kind.word() && said == Some(text));
+        self.entries.iter().position(named)
+    }
+
+    /// Set these days of a wait, or take them away. One that isn't there is added at the end. Its other lines stay.
+    pub fn set_wait(&mut self, kind: WaitKind, text: &str, days: &[(&str, Option<String>)]) -> Option<()> {
+        let at = self.place_of(kind, text);
+        let under = format!("{}    ", self.indent);
+        let mut lines = match at {
+            Some(at) => self.entries.get(at)?.lines.clone(),
+            None => vec![
+                format!("{}- {kind}:", self.indent),
+                format!("{under}{}: {}", kind.text_key(), yaml::quoted(text)),
+            ],
+        };
+        let is_key = |line: &str, key: &str| field_of(line.trim_start()) == Some(key);
+        // As deep as its text is.
+        let beside = lines.iter().find(|l| is_key(l, kind.text_key()));
+        let under = beside.map_or(under, |l| indent_of(l).to_owned());
+        for (key, day) in days {
+            let line = lines.iter().position(|l| is_key(l, key));
+            match (line, day) {
+                (Some(n), Some(day)) => {
+                    let line = lines.get_mut(n)?;
+                    *line = format!("{}{key}: {day}{}", indent_of(line), comment_of(line));
+                }
+                (Some(n), None) => drop(lines.remove(n)),
+                (None, Some(day)) => lines.push(format!("{under}{key}: {day}")),
+                (None, None) => {}
+            }
+        }
+        let value = match yaml::load(&lines.join("\n")).ok()? {
+            Value::List(mut one) if one.len() == 1 => one.pop()?,
+            _ => return None,
+        };
+        match at {
+            Some(at) => {
+                let entry = self.entries.get_mut(at)?;
+                (entry.lines, entry.value) = (lines, value);
+            }
+            None => self.entries.push(Listed {
+                above: Vec::new(),
+                lines,
+                value,
+            }),
+        }
+        Some(())
+    }
+
+    pub fn end_wait(&mut self, kind: WaitKind, text: &str) -> Option<()> {
+        let at = self.place_of(kind, text)?;
+        self.entries.remove(at);
+        Some(())
     }
 
     /// An entry of another list, with its comments, as deep as those here.

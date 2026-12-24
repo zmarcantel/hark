@@ -9,19 +9,20 @@ use std::{
 
 use super::{
     CliError, Context, Outcome, Result,
-    args::{EachCommand, EditArgs, Format, NewArgs, Several},
+    args::{EachCommand, EditArgs, Format, NewArgs, Several, example},
     term::{Out, ask, interactive},
 };
 use hark_core::{
     NAME,
     change::Change,
     change::init::yes,
-    change::ops::{self, EditError, NewEstimate, NewItem, Part, words},
+    change::ops::{self, EditError, NewEstimate, NewItem, NewWait, Part, words},
     change::request::{Assign, Done, ItemChange, Items, Question, Reply, Request, Who},
     change::workspace::Workspace,
     editor::{self, Written},
     format::ids::looks_like_id,
     format::item::{ItemId, Kind, Role, Status},
+    format::wait::WaitKind,
     people::ME,
     plan::Plan,
     plan::report::Problem,
@@ -111,6 +112,11 @@ fn unanswered(plan: &Plan, decisions: Vec<ItemId>) -> CliError {
     ))
 }
 
+fn say_hint(c: &mut Context, change: &Change) -> Result<()> {
+    let hint = change.hint.as_deref().unwrap_or_default();
+    Ok(hint.lines().try_for_each(|l| c.out.dim(l))?)
+}
+
 /// Say what was changed, or would be.
 fn tell(c: &mut Context, change: &Change, warnings: &[Problem], dry_run: bool) -> Result<Outcome> {
     if change.is_empty() {
@@ -120,6 +126,7 @@ fn tell(c: &mut Context, change: &Change, warnings: &[Problem], dry_run: bool) -
     if dry_run {
         let diff = change.diff(&c.root()?);
         c.out.page(diff.trim_end_matches('\n'))?;
+        say_hint(c, change)?;
         c.out.dim("dry run: nothing written")?;
         return Ok(Outcome::Fine);
     }
@@ -128,9 +135,7 @@ fn tell(c: &mut Context, change: &Change, warnings: &[Problem], dry_run: bool) -
     if lines.len() > SUMMARY_SHOWN {
         c.out.dim(format!("and {} more like it", lines.len() - SUMMARY_SHOWN))?;
     }
-    if let Some(hint) = &change.hint {
-        c.out.dim(hint)?;
-    }
+    say_hint(c, change)?;
     warnings.iter().try_for_each(|w| c.out.warning(w))?;
     Ok(Outcome::Fine)
 }
@@ -403,6 +408,30 @@ fn change<'c>(command: &'c EachCommand, given: &mut Given<'_>) -> Result<ItemCha
                 },
             }
         }
+        EachCommand::Require {
+            event: Some(what),
+            expected,
+            ..
+        } => ItemChange::Wait(NewWait {
+            kind: WaitKind::Event,
+            text: what.clone(),
+            days: expected.iter().map(|day| ("expected", day.clone())).collect(),
+        }),
+        EachCommand::Require {
+            hold: Some(why),
+            until,
+            review,
+            ..
+        } => {
+            let until = until.iter().map(|day| ("until", day.clone()));
+            ItemChange::Wait(NewWait {
+                kind: WaitKind::Hold,
+                text: why.clone(),
+                days: until.chain(review.iter().map(|day| ("review", day.clone()))).collect(),
+            })
+        }
+        EachCommand::Unrequire { event: Some(text), .. } => end_wait(given, WaitKind::Event, text)?,
+        EachCommand::Unrequire { hold: Some(text), .. } => end_wait(given, WaitKind::Hold, text)?,
         EachCommand::Require { on, .. } => ItemChange::Require {
             on: (required(given, on)?).into(),
         },
@@ -533,6 +562,17 @@ fn added(adds: bool, typed: String) -> (String, String) {
     } else {
         (String::new(), typed)
     }
+}
+
+fn end_wait<'c>(given: &Given<'_>, kind: WaitKind, text: &'c str) -> Result<ItemChange<'c>> {
+    // `--event T4` takes the item for what the event is.
+    if given.words.is_empty() && given.several.query.is_none() {
+        return refuse(format!("name the items before --{kind}: {}", example::END_WAIT));
+    }
+    Ok(ItemChange::EndWait {
+        kind,
+        text: text.into(),
+    })
 }
 
 fn required(given: &Given<'_>, on: &[String]) -> Result<String> {

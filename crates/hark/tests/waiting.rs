@@ -1,0 +1,521 @@
+//! What an event or a hold does to the item it's on, and to what's under that: whether it can start, be finished, and
+//! when it's likely done. Every kind, against today, in every place.
+#![allow(
+    clippy::disallowed_methods,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::string_slice
+)]
+
+mod common;
+
+use std::{path::Path, sync::Arc};
+
+use common::Repo;
+use hark_core::{
+    change::request::{ItemChange, Reply, Request},
+    change::workspace::{Loaded, Workspace},
+    config::{Env, Workers},
+    history::{questions, standup::Standup},
+    plan::{Plan, query::Query, schedule},
+};
+use jiff::civil::{Date, date};
+
+/// A Monday.
+const TODAY: Date = date(2026, 12, 14);
+
+fn env() -> Arc<Env> {
+    Arc::new(Env {
+        today: Some(TODAY),
+        ..Env::default()
+    })
+}
+
+fn load(root: &Path) -> Plan {
+    Loaded::load(root, &env()).plan
+}
+
+/// Items, each an id and its frontmatter; tasks to do, of a day each, unless that says otherwise.
+fn plan(items: &[(&str, &str)]) -> (Repo, Plan) {
+    plan_in(Repo::new(), items)
+}
+
+fn plan_in(repo: Repo, items: &[(&str, &str)]) -> (Repo, Plan) {
+    for (id, more) in items {
+        let or = |key: &str, value: &str| {
+            let is_there = more.lines().any(|l| l.starts_with(key));
+            if is_there {
+                String::new()
+            } else {
+                format!("{key} {value}\n")
+            }
+        };
+        let front = [
+            format!("title: {id}\n"),
+            or("kind:", "task"),
+            or("status:", "todo"),
+            if more.contains("kind:") {
+                String::new()
+            } else {
+                or("estimate:", "{total: 1d}")
+            },
+        ];
+        repo.item(id, &format!("{}{more}", front.concat()), "");
+    }
+    let plan = load(&repo.plan());
+    (repo, plan)
+}
+
+fn likely(plan: &Plan, id: &str) -> Option<String> {
+    let made = schedule::build(plan, Workers::All);
+    made.likely(plan.get(id).unwrap().row).map(|d| d.to_string())
+}
+
+fn found(plan: &Plan, query: &str) -> Vec<String> {
+    let query: Query = query.parse().unwrap();
+    let matcher = query.matcher(plan);
+    let found = plan.items().filter(|i| matcher.matches(i));
+    found.map(|i| i.id.to_string()).collect()
+}
+
+fn finish(repo: &Repo, id: &str) -> Result<(), String> {
+    let space = Workspace::open(&repo.plan(), &env(), std::time::Duration::ZERO);
+    let done = ItemChange::Status {
+        status: "done".into(),
+        cascade: false,
+        answers: vec![],
+        on: None,
+        assign: hark_core::change::request::Assign::AsItIs,
+    };
+    let request: Request = done.to(space.plan().get(id).unwrap().into());
+    match space.preview(&request) {
+        Ok(Reply::Done(_)) => Ok(()),
+        Ok(other) => panic!("{other:?}"),
+        Err(why) => Err(why.to_string()),
+    }
+}
+
+#[test]
+fn each_wait_on_each_day_in_each_place() {
+    // Today is Monday the 14th, and the work is a day's.
+    // (the wait, can it start, can it be finished, late, when likely done): on the item itself.
+    let own = [
+        ("event: {what: x}", false, false, false, None),
+        (
+            "event: {what: x, expected: 2026-12-10}",
+            false,
+            false,
+            true,
+            Some("2026-12-15"),
+        ),
+        (
+            "event: {what: x, expected: 2026-12-14}",
+            false,
+            false,
+            false,
+            Some("2026-12-15"),
+        ),
+        (
+            "event: {what: x, expected: 2026-12-16}",
+            false,
+            false,
+            false,
+            Some("2026-12-17"),
+        ),
+        (
+            "event: {what: x, expected: 2026-12-18}",
+            false,
+            false,
+            false,
+            Some("2026-12-21"),
+        ),
+        ("hold: {why: x}", false, false, false, None),
+        ("hold: {why: x, review: 2026-12-10}", false, false, false, None),
+        (
+            "hold: {why: x, until: 2026-12-10}",
+            true,
+            true,
+            false,
+            Some("2026-12-14"),
+        ),
+        (
+            "hold: {why: x, until: 2026-12-14}",
+            true,
+            true,
+            false,
+            Some("2026-12-14"),
+        ),
+        (
+            "hold: {why: x, until: 2026-12-16}",
+            false,
+            false,
+            false,
+            Some("2026-12-16"),
+        ),
+        (
+            "hold: {why: x, until: 2026-12-19}",
+            false,
+            false,
+            false,
+            Some("2026-12-21"),
+        ),
+        ("later: {what: x}", false, false, false, None),
+    ];
+    for (wait, starts, ends, late, day) in own {
+        let entry = format!("requires: [{wait}]");
+        let (repo, on) = plan(&[("T00001", &entry)]);
+        let item = on.get("T00001").unwrap();
+        assert_eq!(on.is_ready(item), starts, "{wait}");
+        assert_eq!(finish(&repo, "T00001").is_ok(), ends, "{wait}");
+        assert_eq!(on.waiting(item).iter().any(|w| on.is_late(w.wait)), late, "{wait}");
+        assert_eq!(likely(&on, "T00001").as_deref(), day, "{wait}");
+        assert_eq!(found(&on, "is:waiting").len(), usize::from(!starts), "{wait}");
+        assert_eq!(found(&on, "is:blocked").len(), usize::from(!starts), "{wait}");
+
+        // Above it, under a task or a decision: only a hold passes down, and work under it can be finished.
+        for kind in ["task", "decision"] {
+            let above = format!("kind: {kind}\nrequires: [{wait}]");
+            let (repo, under) = plan(&[("T00001", &above), ("T00002", "parent: T00001")]);
+            let is_held = wait.starts_with("hold") && !starts;
+            let said = format!("{wait} on a {kind}");
+            assert_eq!(under.is_ready(under.get("T00002").unwrap()), !is_held, "{said}");
+            assert_eq!(finish(&repo, "T00002"), Ok(()), "{said}");
+            let day = if is_held { day } else { Some("2026-12-14") };
+            assert_eq!(likely(&under, "T00002").as_deref(), day, "{said}");
+        }
+    }
+}
+
+#[test]
+fn an_event_delays_only_the_finish_of_what_its_on() {
+    let (_repo, plan) = plan(&[
+        (
+            "T00001",
+            "kind: milestone\nrequires: [event: {what: x, expected: 2026-12-23}]",
+        ),
+        ("T00002", "parent: T00001"),
+        ("T00003", "requires: [T00001]"),
+        ("T00004", "kind: milestone\nrequires: [event: {what: y}]"),
+        ("T00005", "parent: T00004"),
+        ("T00006", "requires: [T00004]"),
+        ("T00007", "requires: [T00005]"),
+    ]);
+    let day = |id| likely(&plan, id);
+    assert_eq!(day("T00002").as_deref(), Some("2026-12-14"));
+    assert_eq!(day("T00003").as_deref(), Some("2026-12-24"));
+    assert_eq!(day("T00005").as_deref(), Some("2026-12-14"));
+    assert_eq!((day("T00004"), day("T00006")), (None, None));
+    assert_eq!(day("T00007").as_deref(), Some("2026-12-15"));
+}
+
+#[test]
+fn a_decision_isnt_held_by_whats_under_it() {
+    let (_repo, plan) = plan(&[
+        ("T00001", "kind: decision"),
+        ("T00002", "parent: T00001\nrequires: [hold: {why: x}]"),
+        ("T00003", "requires: [T00001]"),
+        ("T00004", "kind: milestone"),
+        ("T00005", "parent: T00004\nrequires: [hold: {why: x}]"),
+    ]);
+    assert!(likely(&plan, "T00001").is_some() && likely(&plan, "T00003").is_some());
+    // As a milestone is.
+    assert_eq!(likely(&plan, "T00004"), None);
+}
+
+#[test]
+fn whats_on_hold_takes_nobodys_time() {
+    let (_repo, plan) = plan(&[
+        (
+            "T00001",
+            "assignees: [ana]\nrequires: [hold: {why: x}]\nestimate: {total: 4w}",
+        ),
+        ("T00002", "assignees: [ana]"),
+        (
+            "T00003",
+            "assignees: [ana]\nrequires: [hold: {why: x, until: 2026-12-21}]",
+        ),
+        ("T00004", "assignees: [ana]"),
+    ]);
+    let made = schedule::build(&plan, Workers::Assigned);
+    let day = |id: &str| made.likely(plan.get(id).unwrap().row).map(|d| d.to_string());
+    assert_eq!(day("T00002").as_deref(), Some("2026-12-14"));
+    assert_eq!(day("T00004").as_deref(), Some("2026-12-15"));
+    assert_eq!(day("T00003").as_deref(), Some("2026-12-21"));
+    assert_eq!(day("T00001"), None);
+}
+
+#[test]
+fn who_has_only_held_work_is_free_to_take_more() {
+    // Ana's four weeks are on hold, or follow what is, so the long one that nobody has is for ana, and not for ben.
+    for hers in ["requires: [hold: {why: x}]", "requires: [T00004]"] {
+        let (_repo, plan) = plan(&[
+            ("T00001", &format!("assignees: [ana]\n{hers}\nestimate: {{total: 4w}}")),
+            (
+                "T00002",
+                "assignees: [ben]\nrequires: [hold: {why: x, until: 2026-12-21}]",
+            ),
+            ("T00003", "estimate: {total: 4w}"),
+            ("T00004", "requires: [event: {what: x}]"),
+        ]);
+        let made = schedule::build(&plan, Workers::Assigned);
+        let day = made.likely(plan.get("T00002").unwrap().row).unwrap();
+        assert_eq!(day.to_string(), "2026-12-21", "{hers}");
+    }
+}
+
+#[test]
+fn a_loop_with_waits_in_it_is_still_worked_out() {
+    let (_repo, plan) = plan(&[
+        ("T00001", "requires: [T00002, hold: {why: x}]"),
+        ("T00002", "requires: [T00001]"),
+        (
+            "T00003",
+            "parent: T00004\nrequires: [event: {what: x, expected: 2026-12-16}]",
+        ),
+        ("T00004", "parent: T00003"),
+    ]);
+    schedule::build(&plan, Workers::Assigned);
+    assert!(plan.is_waiting(plan.get("T00001").unwrap()));
+}
+
+#[test]
+fn due_with_no_likely_date_is_at_risk_unless_its_shelved() {
+    let (_repo, plan) = plan(&[
+        ("T00001", "kind: milestone\ndue: 2027-01-08"),
+        ("T00002", "parent: T00001\nrequires: [hold: {why: x}]"),
+        ("T00003", "due: 2027-01-08\nrequires: [event: {what: x}]"),
+        ("T00004", "due: 2026-12-01\nrequires: [hold: {why: x}]"),
+        (
+            "T00005",
+            "due: 2026-12-01\nrequires: [hold: {why: x, until: 2026-12-16}]",
+        ),
+        (
+            "T00006",
+            "due: 2026-12-15\nrequires: [event: {what: x, expected: 2026-12-15}]",
+        ),
+    ]);
+    assert_eq!(found(&plan, "is:at-risk"), ["T00001", "T00003", "T00005", "T00006"]);
+    let (_repo, in_time) = self::plan(&[(
+        "T00001",
+        "due: 2026-12-16\nrequires: [event: {what: x, expected: 2026-12-15}]",
+    )]);
+    assert!(found(&in_time, "is:at-risk").is_empty());
+    assert_eq!(found(&plan, "is:overdue"), ["T00005"]);
+    let overdue: Vec<String> = plan
+        .work_lists(None, &Default::default())
+        .overdue
+        .iter()
+        .map(|i| i.id.to_string())
+        .collect();
+    assert_eq!(overdue, ["T00005"]);
+}
+
+#[test]
+fn work_that_waits_isnt_stale() {
+    let begun = "status: in-progress\nstarted: 2026-01-05\n";
+    let repo = Repo::with_git();
+    repo.git(&["commit", "-q", "--allow-empty", "-m", "Start"]).fine();
+    let (_repo, plan) = plan_in(
+        repo,
+        &[
+            ("T00001", begun),
+            ("T00002", &format!("{begun}requires: [event: {{what: x}}]")),
+            ("T00003", "requires: [hold: {why: x}]"),
+            ("T00004", &format!("{begun}parent: T00003")),
+        ],
+    );
+    let stale: Vec<String> = questions::stale(&plan).iter().map(ToString::to_string).collect();
+    assert_eq!(stale, ["T00001"]);
+}
+
+#[test]
+fn a_day_that_passes_never_fails_check() {
+    let done = "status: done\nstarted: 2026-01-05\nfinished: 2026-01-06\n";
+    let (_repo, plan) = plan(&[
+        ("T00001", "requires: [event: {what: x, expected: 2026-01-05}]"),
+        ("T00002", "requires: [hold: {why: x, until: 2026-01-05}]"),
+        (
+            "T00003",
+            &format!("{done}requires: [hold: {{why: x, until: 2026-01-05}}]"),
+        ),
+    ]);
+    assert_eq!(
+        (plan.full_report().errors().len(), plan.full_report().warnings().len()),
+        (0, 0)
+    );
+}
+
+#[test]
+fn standup_asks_after_whats_late_and_whats_to_review() {
+    let (_repo, plan) = plan(&[
+        ("T00001", "requires: [event: {what: x, expected: 2026-12-11}]"),
+        ("T00002", "requires: [event: {what: x, expected: 2026-12-14}]"),
+        ("T00003", "requires: [hold: {why: x, review: 2026-12-14}]"),
+        ("T00004", "requires: [hold: {why: x, review: 2026-12-15}]"),
+        ("T00005", "parent: T00003"),
+    ]);
+    let standup = Standup::new(&plan, None, None, &|_| true);
+    let again: Vec<String> = standup.look_again.iter().map(|i| i.id.to_string()).collect();
+    assert_eq!(again, ["T00001", "T00003"]);
+}
+
+#[test]
+fn since_says_what_changed_and_not_how_its_written() {
+    let repo = Repo::with_git();
+    let old = "requires: [hold: {why: budget, until: 2099-01-01}]";
+    let (repo, _) = plan_in(repo, &[("T00001", old), ("T00002", old)]);
+    repo.commit("Start");
+    let laid_out = "requires:\n  - hold:\n      until: '2099-01-01'\n      why: \"budget\"";
+    let place = |id| load(&repo.plan()).path(load(&repo.plan()).get(id).unwrap());
+    for (id, until) in [("T00001", "2099-01-01"), ("T00002", "2099-02-02")] {
+        let path = place(id);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let text = text.replace(old, &laid_out.replace("2099-01-01", until));
+        std::fs::write(&path, text).unwrap();
+    }
+    repo.commit("Change");
+    let said = repo
+        .run(&["review", "--against", "HEAD~1", "--format", "json"])
+        .fine()
+        .out;
+    assert!(!said.contains(r#""id": "T00001""#), "{said}");
+    assert!(said.contains(r#"hold \"budget\" until 2099-02-02"#), "{said}");
+}
+
+// -- the commands ----------------------------------------------------------------------------------
+
+const REQUIRES: &str = "\
+requires:
+  - T00002  # the first
+  # Ask ben.
+  - event:  # by post
+      what: parts
+      # they said
+      expected: 2099-03-03  # or so
+";
+
+fn entries(repo: &Repo) -> String {
+    let text = std::fs::read_to_string(load(&repo.plan()).path(load(&repo.plan()).get("T00001").unwrap())).unwrap();
+    let front = text.split("\n---\n").next().unwrap();
+    front
+        .find("requires:")
+        .map_or(String::new(), |n| front[n..].trim_end().to_owned() + "\n")
+}
+
+fn with(requires: &str) -> Repo {
+    let (repo, _) = plan(&[("T00001", requires), ("T00002", "")]);
+    repo
+}
+
+#[test]
+fn a_wait_is_added_changed_and_ended_leaving_the_rest() {
+    let repo = with(REQUIRES);
+    let said = repo
+        .run(&["require", "T1", "--hold", "it's \"on\": ice", "--review", "2099-01-01"])
+        .fine()
+        .out;
+    assert!(
+        said.contains("now waits for hold \"it's \"on\": ice\" to review 2099-01-01"),
+        "{said}"
+    );
+    let hold = "  - hold:\n      why: \"it's \\\"on\\\": ice\"\n      review: 2099-01-01\n";
+    assert_eq!(entries(&repo), format!("{REQUIRES}{hold}"));
+
+    repo.run(&["require", "T1", "--event", "parts", "--expected", "2099-04-04"])
+        .fine();
+    let moved = REQUIRES.replace("03-03", "04-04");
+    assert_eq!(entries(&repo), format!("{moved}{hold}"));
+    // The one that's there, with its day as it is.
+    assert!(
+        repo.run(&["require", "T1", "--event", "parts"])
+            .fine()
+            .out
+            .contains("no change")
+    );
+    repo.run(&["require", "T1", "--event", "parts", "--expected", "none"])
+        .fine();
+    let without = moved.replace("      expected: 2099-04-04  # or so\n", "");
+    assert_eq!(entries(&repo), format!("{without}{hold}"));
+
+    repo.run(&["unrequire", "T1", "--hold"]).fine();
+    assert_eq!(entries(&repo), without);
+    let said = repo.run(&["unrequire", "T1", "--event", "parts"]).fine().out;
+    assert!(said.contains("no longer waits for event \"parts\""), "{said}");
+    assert_eq!(entries(&repo), "requires:\n  - T00002  # the first\n");
+}
+
+#[test]
+fn a_mistake_is_refused_and_says_what_to_do() {
+    let repo = with("requires: [event: {what: a}, event: {what: b}]");
+    for (args, why) in [
+        (
+            &["unrequire", "T1", "--event"][..],
+            "T00001 has 2 events, so say which: event \"a\", event \"b\"",
+        ),
+        (
+            &["unrequire", "T1", "--event", "c"],
+            "doesn't wait for event \"c\"; it waits for event \"a\", event \"b\"",
+        ),
+        (&["unrequire", "T1", "--hold"], "doesn't wait for a hold"),
+        (&["unrequire", "--event", "T1"], "name the items before --event"),
+        (&["require", "T1", "--event", " "], "say what the event is for"),
+        (&["require", "T1", "--event", "c", "--expected", "soon"], "soon"),
+        (
+            &["require", "T1", "--hold", "c", "--until", "2020-01-01"],
+            "2020-01-01 has come",
+        ),
+        (
+            &["require", "T1", "--hold", "c", "--expected", "2099-01-01"],
+            "cannot be used with",
+        ),
+        (&["require", "T1", "--event", "c", "--hold", "d"], "cannot be used with"),
+        (&["status", "done", "T1"], "hark unrequire T00001 --event '…'"),
+    ] {
+        let did = repo.run(args);
+        assert_ne!(did.code, 0, "{args:?}: {}", did.out);
+        assert!(did.err.contains(why), "{args:?}: {}", did.err);
+    }
+}
+
+/// A project is paused with one command and resumed with another, and nothing under it is changed.
+#[test]
+fn a_project_is_paused_and_resumed() {
+    let (repo, _) = plan(&[
+        ("T00001", "kind: milestone"),
+        ("T00002", "parent: T00001"),
+        ("T00003", "parent: T00002"),
+        ("T00004", "parent: T00001\nstatus: in-progress\nstarted: 2026-01-05"),
+    ]);
+    let before = repo.files();
+    let next = || {
+        repo.run(&["list", "--where", "is:ready", "--format", "json"])
+            .fine()
+            .out
+    };
+    let ready = next();
+    assert!(ready.contains("T00003"), "{ready}");
+    let asked = repo.run(&["require", "T1", "--hold", "waiting on budget", "--dry-run"]);
+    assert!(asked.fine().out.contains("this holds 3 items, 1 in progress"));
+    assert_eq!(repo.files(), before);
+    let said = repo.run(&["require", "T1", "--hold", "waiting on budget"]).fine().out;
+    assert!(said.contains("T00001: this holds 3 items, 1 in progress"), "{said}");
+    assert!(!next().contains("T00003"));
+    let shown = repo.run(&["show", "T3"]).fine().out;
+    assert!(shown.contains("hold \"waiting on budget\" on T00001"), "{shown}");
+    let json = repo.run(&["show", "T3", "--format", "json"]).fine().out;
+    assert!(
+        json.contains("\"from\": \"T00001\"") && json.contains("\"late\": false"),
+        "{json}"
+    );
+    // It may be started all the same, and is told what holds it.
+    let said = repo.run(&["status", "in-progress", "T3", "--dry-run"]).fine();
+    assert!(said.out.contains("in-progress"), "{}", said.out);
+    repo.run(&["standup", "--team"]).fine();
+    let changed = repo.files().iter().zip(&before).filter(|(a, b)| a != b).count();
+    assert_eq!(changed, 1);
+    repo.run(&["unrequire", "T1", "--hold"]).fine();
+    assert_eq!(next(), ready);
+    assert_eq!(repo.files(), before);
+}

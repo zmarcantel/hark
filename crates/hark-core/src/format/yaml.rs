@@ -493,6 +493,11 @@ pub(crate) fn render_str(text: &str, in_list: bool) -> String {
     if simple && !looks_typed(text) {
         return text.to_owned();
     }
+    quoted(text)
+}
+
+/// Text in double quotes, whether or not it needs them.
+pub(crate) fn quoted(text: &str) -> String {
     let mut out = String::from('"');
     for c in text.chars() {
         match c {

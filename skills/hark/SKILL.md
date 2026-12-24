@@ -39,7 +39,7 @@ for a status change or a question, this page is enough.
 - **Write each relation once.** A child names its `parent`, and an item names what it `requires`. Never list an item's
   children or what it blocks anywhere: `show` works that out, and a second copy would drift.
 - **`require` means can't be finished before that's done** (or dropped), not "better after". Read the other way, it
-  *blocks*. Nothing passes down the tree: what's under the item doesn't wait. Preferences about order go in prose, in
+  *blocks*. Nothing passes down the tree: what's under the item doesn't wait, unless the item is on hold. Preferences about order go in prose, in
   the milestone or `.plan/README.md`. Otherwise "blocked" stops meaning blocked, and `next` can't be trusted.
 - **Never delete an item's file or rename it.** Ids are never reused, and links name the file. Drop it instead.
 - **Ids in full in files and commit messages** (`T00009`); in a command, `t9` or `9` will do.
@@ -79,7 +79,7 @@ on `list`, `search`, `next`, or `show` keeps only those fields, and implies `--f
 | `title:foo`, `text:foo` | The title only, or the body only |
 | `label:io` `status:todo` `kind:decision` `id:T00004` | As they say; `status:open` is todo or in-progress |
 | `in:T00001` | That item and everything under it |
-| `is:ready` `is:blocked` `is:open` `is:overdue` `is:at-risk` `is:over` `is:stale` | What the views work out. `over` is past its estimate; `stale` is in progress with no commit or change for 14 days (`--stale-days N`) |
+| `is:ready` `is:blocked` `is:open` `is:overdue` `is:at-risk` `is:over` `is:stale` `is:waiting` | What the views work out. `waiting` is held by an event or a hold, its own or one above it. `over` is past its estimate; `stale` is in progress with no commit or change for 14 days (`--stale-days N`) |
 | `due:<2027-02-01` `due:none` | By its own due date or one it inherits: `<`, `<=`, `>`, `>=`, or the date alone; `none` or `any` |
 | `impact:L` `impact:>=M` `impact:none` | By how much it matters, from XS to XL, compared likewise |
 | `estimate:>3d` `estimate:none` | Likewise; `none` is work nobody has sized |
@@ -110,6 +110,9 @@ matched and asks first unless given `--yes`; anywhere else it doesn't ask, so lo
 | `hark status todo\|in-progress\|done T00004 …` | Sets the status, and the `started` and `finished` dates, as today's. `in-progress` assigns an item nobody has to whoever runs it (whoever git's `user.email` is), or to nobody where `people.yml` has no one; and it says what the item still waits for. `--assign ana` gives it to someone else, and `--no-claim` to nobody. `done` is refused while anything it requires is open, or anything under it, unless that's finished in the same command. A decision is the exception: it may be settled whenever its answer is known. Rarely, `--on` a past day records when it really happened. |
 | `hark status done T00001 --cascade [--answer T00007='Postgres' …]` | Finishes everything under an item too. A decision among them needs its answer: in a terminal it asks; anywhere else it writes nothing and lists the decisions to answer with `--answer`. |
 | `hark require --on T00005[,T00006] T00011 …`, `hark unrequire --on T00005 T00011 …` | Adds or removes requirements, keeping the `- Requires:` line in step. |
+| `hark require T00004 --event "supplier delivers" [--expected 2027-03-03]` | Has items wait for something outside the plan. It delays the item, not what's under it, and ends only when someone says that it has happened. |
+| `hark require T00001 --hold "waiting on budget" [--until 2027-03-03] [--review 2027-02-01]` | Puts items on hold, with everything under them. It ends on `--until`, the first day that work may go on, or when it's lifted. `--review` is a day to look at it again, when `standup` says so. The same `--event` or `--hold` with another day changes that day; `none` takes it away. |
+| `hark unrequire T00004 --event "supplier delivers"`, `hark unrequire T00001 --hold` | The event has happened, or the hold is lifted. The text may be left out if the item has only one. The items come first. |
 | `hark move --to T00028 T00018 …`, `hark move --top T00018` | A new parent, or none. |
 | `hark drop "why" T00037 …` | Drops an item, recording why under `## Notes`. Refused while anything requires it, it has open children, or it's done. |
 | `hark drop --duplicate-of T00036 T00037 …` | Drops items that say again what T00036 does. Whatever required them requires T00036 instead. |
@@ -154,6 +157,11 @@ Several pieces of one task are its children (`--parent`): the parent is never re
 done before them. A goal with a test for when it's met is a milestone. A decision only groups what's under it, as
 pre-work: any kind of item, milestones included, may sit under one, and can be finished whenever its own requirements
 allow. Nothing under a decision is made to require it.
+
+**Waiting and pausing.** For something outside the plan, a delivery or someone's approval, use `--event`; to pause
+work, put a hold on the item above it all, and lift it to go on: nothing under it needs changing. Holding, lifting, and
+the days are the user's to decide. Never say that an event has happened because its day has passed: ask. In JSON, `waits`
+has each, with the item it's `from` and whether it's `late`.
 
 **A question.** When work turns up a question someone else has to answer, make a decision (`new --decision`) with the
 question, the options, and a recommendation, rather than burying it in a task. Make an item require it only if the item

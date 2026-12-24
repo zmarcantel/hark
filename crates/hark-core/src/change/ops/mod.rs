@@ -20,6 +20,7 @@ use crate::{
     format::parse::{label_problem, section_of},
     format::place::{Area, Place},
     format::units::{Duration, Estimate, UnitError, WorkWeek, parse_date},
+    format::wait::{Wait, WaitKind},
     people::{self, PEOPLE_FILE, Person, Unknown},
     plan::{Item, Plan, Row, relative},
     storage::Storage,
@@ -35,6 +36,7 @@ mod words;
 
 pub use fields::*;
 pub use new::*;
+pub use relations::NewWait;
 pub(crate) use relations::*;
 pub use status::*;
 pub use who::*;
@@ -68,8 +70,36 @@ pub enum EditError {
     /// An item can't be finished before what's under it.
     #[error("{id} can't be done before what's under it: {}", some(.under))]
     OpenBelow { id: ItemId, under: Vec<String> },
-    #[error("{id} can't be done before what it waits for: {}", some(.waiting))]
-    Waiting { id: ItemId, waiting: Vec<String> },
+    #[error("{id} can't be done before what it waits for: {}{}", some(.waiting), ends(.id, .events, .holds))]
+    Waiting {
+        id: ItemId,
+        waiting: Vec<String>,
+        events: usize,
+        holds: usize,
+    },
+    #[error("can't tell the entries of {0}'s 'requires' apart; edit the file: {NAME} edit {0}")]
+    UnreadableRequires(ItemId),
+    #[error("say what the {0} is for")]
+    NoWait(&'static str),
+    #[error("what's waited for {0}")]
+    WaitText(String),
+    #[error("{0} has come, so nothing would be held until then; give a later day, or none for no end")]
+    Passed(Date),
+    #[error("{0} is finished, so it can't wait for anything; set it back to todo first")]
+    WaitDone(ItemId),
+    #[error("{id} doesn't wait for {}{}", .kind.with(.text), others(.there))]
+    NotWaited {
+        id: ItemId,
+        kind: WaitKind,
+        text: String,
+        there: Vec<String>,
+    },
+    #[error("{id} has {} {kind}s, so say which: {}", .there.len(), some(.there))]
+    WhichWait {
+        id: ItemId,
+        kind: WaitKind,
+        there: Vec<String>,
+    },
     /// Decisions can't be finished without an answer, and only a person has those.
     #[error("{} {} with no answer recorded", text::join(.0, ", "), if .0.len() == 1 { "is a decision" } else { "are decisions" })]
     Unanswered(Vec<ItemId>),
@@ -181,6 +211,29 @@ pub fn words(typed: &str) -> Vec<String> {
 
 type Result<T, E = EditError> = std::result::Result<T, E>;
 
+/// How to end what's waited for besides items.
+fn ends(id: &ItemId, events: &usize, holds: &usize) -> String {
+    let said = |n: &usize, option: &str, when: &str| {
+        let which = if *n > 1 { " '…'" } else { "" };
+        (*n > 0).then(|| format!("\n  {when}: {NAME} unrequire {id} {option}{which}"))
+    };
+    [
+        said(events, "--event", "once it has happened"),
+        said(holds, "--hold", "to lift the hold"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+fn others(there: &[String]) -> String {
+    if there.is_empty() {
+        String::new()
+    } else {
+        format!("; it waits for {}", some(there))
+    }
+}
+
 /// The first few, and how many more.
 fn some(names: &[String]) -> String {
     const MOST: usize = 5;
@@ -266,11 +319,11 @@ fn set_requires(plan: &Plan, doc: &mut Doc, ids: Vec<String>) {
 }
 
 /// What an item requires once these are the ids in it, to say so.
-fn requires_now(item: &Item, ids: &[String]) -> String {
+fn requires_now(plan: &Plan, item: &Item, ids: &[String]) -> String {
     let all: Vec<String> = ids
         .iter()
         .cloned()
-        .chain(item.waits.iter().map(ToString::to_string))
+        .chain(plan.waits(item).map(ToString::to_string))
         .collect();
     match all.as_slice() {
         [] => format!("{}: requires nothing", item.id),

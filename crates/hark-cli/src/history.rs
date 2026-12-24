@@ -141,7 +141,10 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
         s.in_progress
             .iter()
             // One that only a branch has started is ready by the plan here, which isn't to be said of it.
-            .map(|i| line_without(&plan, i, "    ", &[Badge::State]).join(progress(i)))
+            .map(|i| {
+                let skip: &[Badge] = if i.status == Status::Todo { &[Badge::State] } else { &[] };
+                line_without(&plan, i, "    ", skip).join(progress(i))
+            })
             .collect::<Vec<_>>(),
     )];
     if !s.merged.is_empty() {
@@ -176,7 +179,11 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
         Some(day) if plan.is_overdue(p.item) => Line::plain("  ").with(Style::DIM, format!("likely done {day}")),
         Some(day) if p.at_risk => Line::plain("  ").with(Style::WRONG, format!("at risk: likely done {day}")),
         Some(day) => Line::plain("  ").with(Style::DIM, format!("on track: likely done {day}")),
-        None => Line::default(),
+        None => {
+            let style = if p.at_risk { Style::WRONG } else { Style::DIM };
+            let why = p.held_by.map(|on| format!(": {}", plan.with_no_day(on)));
+            Line::plain("  ").with(style, format!("no likely date{}", why.unwrap_or_default()))
+        }
     };
     if !s.due.is_empty() {
         sections.push((
@@ -186,6 +193,9 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
                 .map(|p| line_without(&plan, p.item, "    ", &[Badge::State]).join(met(p)))
                 .collect(),
         ));
+    }
+    if !s.look_again.is_empty() {
+        sections.push(("To look at again", plain(&s.look_again)));
     }
     let up_next = s
         .up_next

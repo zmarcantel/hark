@@ -12,10 +12,11 @@ use super::{
 };
 use hark_core::{
     change::Change,
-    change::ops::{self, Part, words},
+    change::ops::{self, NewWait, Part, words},
     change::request::{Done, ItemChange, Items, Question, Reply, Request, Who},
     config::Editor,
     format::item::{Impact, ItemId, Role, Status},
+    format::wait::WaitKind,
     keys::{Edit, Global},
     people::PEOPLE_FILE,
     plan::{Item, Plan},
@@ -89,8 +90,14 @@ fn on_item(state: &mut State, edit: Edit, plan: &Plan, item: &Item) {
                 state,
                 format!("{} requires", item.id),
                 "",
-                "One or more ids, like T00003 T00005.",
-                move |on| (!on.is_empty()).then(|| ItemChange::Require { on: on.into() }.to(items.clone())),
+                "Ids, like T00003 T00005; or 'event supplier delivers 2027-03-03', or 'hold no budget', each with a day or without.",
+                move |typed| {
+                    let change = match wait(typed) {
+                        Some(new) => ItemChange::Wait(new),
+                        None => ItemChange::Require { on: typed.into() },
+                    };
+                    (!typed.is_empty()).then(|| change.to(items.clone()))
+                },
             );
         }
         Edit::Unrequire => unrequire(state, plan, item),
@@ -440,28 +447,70 @@ fn new(state: &mut State, current: Option<ItemId>, top: bool, just_made: bool) {
 
 // -- what it needs ---------------------------------------------------------------------------------
 
+/// An event or a hold as it's typed: which, what it's for, and last its day, if it has one.
+fn wait(typed: &str) -> Option<NewWait> {
+    let (first, rest) = typed.split_once(char::is_whitespace).unwrap_or((typed, ""));
+    let kind = [WaitKind::Event, WaitKind::Hold]
+        .into_iter()
+        .find(|k| first.trim_end_matches(':').eq_ignore_ascii_case(k.word()))?;
+    let rest = rest.trim();
+    let (text, last) = rest.rsplit_once(char::is_whitespace).unwrap_or(("", rest));
+    let is_day = last.len() == 10 && last.bytes().all(|b| b.is_ascii_digit() || b == b'-');
+    let key = match kind {
+        WaitKind::Event => "expected",
+        WaitKind::Hold => "until",
+    };
+    let (text, days) = if is_day {
+        (text, vec![(key, last.to_owned())])
+    } else {
+        (rest, Vec::new())
+    };
+    Some(NewWait {
+        kind,
+        text: text.to_owned(),
+        days,
+    })
+}
+
+/// What can be taken from what an item requires.
+#[derive(Clone, PartialEq)]
+enum Needed {
+    Item(ItemId),
+    Wait(WaitKind, String),
+}
+
 fn unrequire(state: &mut State, plan: &Plan, item: &Item) {
     let (id, items) = (item.id.clone(), Items::from(item));
-    if item.requires.is_empty() {
+    let waits = item.waits.iter().filter_map(|w| {
+        let needed = Needed::Wait(w.kind()?, w.text().to_owned());
+        Some((needed, w.to_string()))
+    });
+    let waits: Vec<(Needed, String)> = waits.collect();
+    if item.requires.is_empty() && waits.is_empty() {
         return state.tell(format!("{id} requires nothing."));
     }
     let said = |r: &ItemId| {
         plan.get(r)
             .map_or_else(|| r.to_string(), |i| format!("{r}  {}", i.title))
     };
-    let options = item.requires.iter().map(|r| (r.clone(), said(r))).collect();
+    let options = item.requires.iter().map(|r| (Needed::Item(r.clone()), said(r)));
+    let options = options.chain(waits).collect();
     state.open(
         Pick::new(
             format!("Remove a requirement from {id}"),
             options,
             None,
             move |state, target| {
-                state.apply(
-                    &ItemChange::Unrequire {
-                        on: target.to_string().into(),
-                    }
-                    .to(items.clone()),
-                );
+                let change = match target {
+                    Needed::Item(id) => ItemChange::Unrequire {
+                        on: id.to_string().into(),
+                    },
+                    Needed::Wait(kind, text) => ItemChange::EndWait {
+                        kind,
+                        text: text.into(),
+                    },
+                };
+                state.apply(&change.to(items.clone()));
             },
         )
         .enter("removes it"),

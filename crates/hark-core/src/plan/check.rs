@@ -208,7 +208,7 @@ impl Plan {
                 );
                 report.error(part(), item.name(), why);
             }
-            for wait in &item.waits {
+            for wait in self.waits(item) {
                 let why = format!("marked done, but it still waits for {wait}");
                 // A hold may have ended by itself since.
                 let ends = wait.until().is_some();

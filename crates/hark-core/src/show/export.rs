@@ -8,7 +8,7 @@ use crate::{
     format::item::{Handle, Impact, ItemId, Kind, Status},
     format::units::Rollup,
     format::wait::Wait,
-    plan::{Item, Plan},
+    plan::{Item, Plan, waiting::Waiting},
 };
 
 #[derive(Debug, Serialize)]
@@ -52,7 +52,7 @@ pub struct ItemData<'p> {
     watchers: &'p [Handle],
     requires: Vec<&'p ItemId>,
     duplicate: Option<&'p ItemId>,
-    waits: Vec<WaitData<'p>>,
+    waits: Vec<Waited<'p>>,
     blocked_by: Vec<&'p ItemId>,
     ready: bool,
     impact: Option<Impact>,
@@ -67,7 +67,26 @@ pub struct ItemData<'p> {
     path: String,
 }
 
-/// What an item waits for that isn't an item, by its kind.
+/// What an item still waits for that isn't an item.
+#[derive(Debug, Serialize)]
+pub(crate) struct Waited<'p> {
+    #[serde(flatten)]
+    wait: WaitData<'p>,
+    /// The item that it's on: this one, or one above it that's on hold.
+    from: &'p ItemId,
+    late: bool,
+}
+
+pub(crate) fn waited<'p>(plan: &'p Plan, it: &'p Item) -> Vec<Waited<'p>> {
+    let data = |w: Waiting<'p>| Waited {
+        wait: w.wait.into(),
+        from: &w.on.id,
+        late: plan.is_late(w.wait),
+    };
+    plan.waiting(it).into_iter().map(data).collect()
+}
+
+/// What's waited for, by its kind.
 #[derive(Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 enum WaitData<'p> {
@@ -127,7 +146,7 @@ pub fn item<'p>(plan: &'p Plan, it: &'p Item) -> ItemData<'p> {
         assignees: &it.assignees,
         watchers: &it.watchers,
         requires: plan.requires(it).into_iter().map(|r| &r.id).collect(),
-        waits: it.waits.iter().map(WaitData::from).collect(),
+        waits: waited(plan, it),
         duplicate: it.duplicate.as_ref(),
         blocked_by: if it.status == Status::Todo {
             ids(plan.blockers(it))

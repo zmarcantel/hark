@@ -1,5 +1,7 @@
 //! Bars in working days from today. Open items only: done work is behind us.
 
+use std::borrow::Cow;
+
 use jiff::civil::Date;
 use ratatui::layout::Rect;
 
@@ -22,6 +24,7 @@ use hark_core::{
     plan::{Item, Plan, Row},
     show::render,
     show::style::{Line, Style},
+    text,
 };
 
 const LABEL: usize = 48;
@@ -36,6 +39,8 @@ pub struct Gantt {
     work: f64,
     /// Whether the schedule has more than that.
     is_part: bool,
+    /// How many of them have no likely date.
+    undated: usize,
     /// Columns of the chart scrolled past.
     across: usize,
     /// How far it can go.
@@ -60,6 +65,9 @@ impl Gantt {
         self.finish = bars.iter().map(|b| b.end).fold(0.0, f64::max);
         self.work = bars.iter().map(|b| b.end - b.start).sum();
         self.is_part = bars.len() < schedule.bars.len();
+        self.undated = items()
+            .filter(|(i, _)| i.is_open() && plan.is_leaf(i) && schedule.undated.contains_key(&i.row))
+            .count();
         self.schedule = Some(schedule);
     }
 }
@@ -68,7 +76,7 @@ impl Gantt {
 struct Run {
     from: usize,
     to: usize,
-    mark: &'static str,
+    mark: Cow<'static, str>,
     style: Drawn,
 }
 
@@ -95,7 +103,20 @@ impl Chart<'_> {
         let theme = &self.theme;
         let risky = self.schedule.at_risk.contains(&item.row);
         let mut out = Vec::new();
-        if let Some((start, end)) = self.schedule.extent(item.row) {
+        if let Some(on) = self.schedule.undated.get(&item.row) {
+            let plan = self.state.plan();
+            let why = plan.at(*on).map(|on| format!(": {}", plan.with_no_day(on)));
+            out.push(Run {
+                from: 0,
+                to: 1,
+                mark: format!("no likely date{}", why.unwrap_or_default()).into(),
+                style: if risky {
+                    theme.drawn(Style::WRONG)
+                } else {
+                    theme.faint()
+                },
+            });
+        } else if let Some((start, end)) = self.schedule.extent(item.row) {
             let from = whole(self.columns(start));
             let to = whole(self.columns(end).ceil()).max(from + 1);
             let bar = self.schedule.bars.get(&item.row);
@@ -113,6 +134,7 @@ impl Chart<'_> {
             if risky || item.estimate.as_ref().is_some_and(|e| e.over(&self.schedule.week)) {
                 style = theme.drawn(Style::WRONG);
             }
+            let mark = mark.into();
             out.push(Run { from, to, mark, style });
         }
         if let Some(due) = item.due {
@@ -134,7 +156,7 @@ impl Chart<'_> {
                 out.push(Run {
                     from: at,
                     to: at + 1,
-                    mark: "◆",
+                    mark: "◆".into(),
                     style,
                 });
             }
@@ -222,6 +244,13 @@ impl View for Gantt {
                 week.show(Hours(self.work))
             ))
             .with(Style::DIM, format!("   {w} workers, {i}/{o} zoom, ←→ scroll"));
+        let said = match self.undated {
+            0 => said,
+            n => said.with(
+                Style::WARNING,
+                format!("   {} with no likely date", text::count(n, "item")),
+            ),
+        };
         let mut legend = Line::plain("█ estimated  ")
             .with(Style::DIM, "░ not estimated (1 day)")
             .and("  ━ group  ");

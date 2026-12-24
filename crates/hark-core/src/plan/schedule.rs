@@ -7,6 +7,9 @@
 //! Assigned work waits for whoever has it, the first of them to be free, and nobody does two things at
 //! once. Work that nobody has goes to whoever is free first. A decision is its owner's, unless it's assigned.
 //!
+//! What waits for an event or a hold goes on from the day that's expected or said. With no such day it has no
+//! place here, nor does anything that follows it, and it takes nobody's time.
+//!
 //! Estimates are best effort. A leaf with an estimate takes what remains of it. A leaf without one
 //! takes a one-day placeholder, marked as such, so the chart shows that it is there without claiming to
 //! know its size.
@@ -22,7 +25,7 @@ use crate::{
     config::Workers,
     format::item::{Handle, Status},
     format::units::{Hours, WorkWeek},
-    plan::{Item, Plan, Row},
+    plan::{Item, Plan, Row, waiting},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -47,6 +50,8 @@ pub struct Schedule {
     /// The parents: their leaves' extent, and on to the end of what they require themselves.
     pub spans: HashMap<Row, (f64, f64)>,
     pub at_risk: HashSet<Row>,
+    /// What has no likely date, with the item whose event or hold is why.
+    pub undated: HashMap<Row, Row>,
 }
 
 /// What adding tenths of hours can leave over, in days: forty times 0.2 hours is a hair more than 8.
@@ -66,6 +71,12 @@ impl Schedule {
     fn day(&self, days: f64) -> Date {
         // From a float, which takes the nearest there is: past the year 9999 is as far.
         self.week.days_on(self.week.first_day(self.today), days as i64)
+    }
+
+    /// The day by which something is likely done; None if that can't be told.
+    pub fn likely(&self, row: Row) -> Option<Date> {
+        let (_, end) = self.extent(row).filter(|_| !self.undated.contains_key(&row))?;
+        Some(self.ends_on(end))
     }
 
     pub fn extent(&self, row: Row) -> Option<(f64, f64)> {
@@ -131,6 +142,40 @@ fn dependencies(plan: &Plan) -> BTreeMap<Node, HashSet<Node>> {
             && let Some(item) = plan.at(row).filter(|i| i.is_decision())
         {
             *needs = required(item);
+        }
+    }
+    out
+}
+
+/// What has no likely date: what waits with no day to go by, all that follows that, and what it's under. A decision may
+/// be settled before what's under it, so it isn't held by that, nor does it follow it any more.
+fn undated(plan: &Plan, needs: &mut BTreeMap<Node, HashSet<Node>>, never: &HashMap<Row, Row>) -> HashMap<Row, Row> {
+    let row = |n: &Node| match n {
+        Node::Leaf(row) | Node::Group(row) => *row,
+    };
+    let is_required = |by: Row, target: Row| plan.at(by).is_some_and(|i| i.required_rows.contains(&target));
+    let is_grouped = |by: Row| plan.at(by).is_some_and(|i| i.is_decision());
+    let mut out = never.clone();
+    if out.is_empty() {
+        return out;
+    }
+    let followers = dependents(needs);
+    let mut todo: Vec<Node> = needs.keys().filter(|n| never.contains_key(&row(n))).copied().collect();
+    while let Some(node) = todo.pop() {
+        let Some(cause) = out.get(&row(&node)).copied() else {
+            continue;
+        };
+        for next in followers.get(&node).into_iter().flatten() {
+            let by = row(next);
+            if (!is_grouped(by) || is_required(by, row(&node))) && !out.contains_key(&by) {
+                out.insert(by, cause);
+                todo.push(*next);
+            }
+        }
+    }
+    for (node, needed) in needs.iter_mut() {
+        if is_grouped(row(node)) && !out.contains_key(&row(node)) {
+            needed.retain(|n| !out.contains_key(&row(n)));
         }
     }
     out
@@ -294,6 +339,8 @@ struct Builder<'p> {
     times: Vec<(Node, f64, f64)>,
     ends: HashMap<Node, f64>,
     bars: HashMap<Row, Bar>,
+    /// The time from which each thing that waits can go on.
+    from: HashMap<Row, f64>,
     /// What must wait until a time, by that time.
     later: BinaryHeap<Reverse<(At, Priority)>>,
     unlimited: bool,
@@ -349,6 +396,8 @@ impl Builder<'_> {
             .filter_map(|n| self.ends.get(n))
             .copied()
             .fold(0.0, f64::max);
+        let (Node::Leaf(row) | Node::Group(row)) = node;
+        let earliest = self.from.get(&row).copied().unwrap_or_default().max(earliest);
         match node {
             // With no limit, only what someone has can have to wait for them.
             Node::Leaf(row) if self.duration(row).0 > 0.0 && (!self.unlimited || self.has.contains_key(&row)) => {
@@ -505,11 +554,26 @@ pub fn build(plan: &Plan, workers: Workers) -> Schedule {
     let leaves = open_leaves(plan);
     let people: HashMap<&Handle, usize> = assigned(&leaves).into_iter().zip(0..).collect();
     let workers = counted(workers, people.len());
-    let has = leaves.iter().filter(|i| !doers(i).is_empty()).map(|i| {
+    let mut needs = dependencies(plan);
+    let held = waiting::days(plan);
+    let undated = undated(plan, &mut needs, &held.never);
+    // What has no place here takes none of their time.
+    let has = leaves
+        .iter()
+        .filter(|i| !doers(i).is_empty() && !undated.contains_key(&i.row));
+    let has = has.map(|i| {
         let who: BTreeSet<usize> = doers(i).iter().filter_map(|a| people.get(a).copied()).collect();
         (i.row, who.into_iter().collect())
     });
-    let needs = dependencies(plan);
+    needs.retain(|n, _| {
+        let (Node::Leaf(row) | Node::Group(row)) = n;
+        !undated.contains_key(row)
+    });
+    let today = plan.week.first_day(plan.today);
+    let from = held.from.into_iter().map(|(row, day)| {
+        let days = plan.week.days_until(today, plan.week.first_day(day));
+        (row, days as f64 * plan.week.day().0)
+    });
     let rows = tree_rows(plan, None);
     let mut builder = Builder {
         plan,
@@ -520,6 +584,7 @@ pub fn build(plan: &Plan, workers: Workers) -> Schedule {
         times: Vec::with_capacity(needs.len()),
         ends: HashMap::with_capacity(needs.len()),
         bars: HashMap::with_capacity(leaves.len()),
+        from: from.collect(),
         later: BinaryHeap::new(),
         unlimited: workers == Workers::All,
         needs,
@@ -549,6 +614,7 @@ pub fn build(plan: &Plan, workers: Workers) -> Schedule {
         bars: builder.bars,
         spans: HashMap::new(),
         at_risk: HashSet::new(),
+        undated,
     };
     // Each leaf's extent, taken up through all that holds it.
     for leaf in &leaves {
@@ -561,14 +627,23 @@ pub fn build(plan: &Plan, workers: Workers) -> Schedule {
         }
     }
     out.spans.retain(|row, _| !out.bars.contains_key(row));
-    for (row, span) in &mut out.spans {
-        let end = builder.ends.get(&Node::Group(*row)).copied();
-        span.1 = end.map_or(span.1, |end| span.1.max(end));
+    for (node, end) in &builder.ends {
+        // With nothing under it that has a place here, it's only the moment that it's finished.
+        if let Node::Group(row) = node {
+            let span = out.spans.entry(*row).or_insert((*end, *end));
+            span.1 = span.1.max(*end);
+        }
     }
     for item in plan.items().filter(|i| i.is_open()) {
-        if let (Some((_, end)), Some((due, _))) = (out.extent(item.row), plan.effective_due(item))
-            && out.ends_on(end) > plan.week.last_day(due)
-        {
+        let Some((due, _)) = plan.effective_due(item) else {
+            continue;
+        };
+        let is_risky = if out.undated.contains_key(&item.row) {
+            !plan.is_shelved(item)
+        } else {
+            out.likely(item.row).is_some_and(|day| day > plan.week.last_day(due))
+        };
+        if is_risky {
             out.at_risk.insert(item.row);
         }
     }

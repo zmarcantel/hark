@@ -13,12 +13,13 @@ use crate::{
     change::archive::{self, ArchiveError, Moved},
     change::bulk::BulkError,
     change::edit,
-    change::ops::{self, EditError, NewEstimate, NewItem, NewPeople, Part, words},
+    change::ops::{self, EditError, NewEstimate, NewItem, NewPeople, NewWait, Part, words},
     change::renumber::{self, Move, RenumberError, Renumbering},
     change::workspace::{Made, Workspace},
     change::{Change, ChangeError},
     format::characters::is_line_end,
     format::item::{ItemId, Role, Status},
+    format::wait::WaitKind,
     people::Person,
     plan::query::{Query, QueryError},
     plan::report::Problem,
@@ -84,6 +85,13 @@ pub enum ItemChange<'a> {
     },
     Unrequire {
         on: Input<'a>,
+    },
+    /// Wait for an event, or put on hold; or change the days of one that's there.
+    Wait(NewWait),
+    /// An event has happened, or a hold is lifted. With no text, the only one of its kind.
+    EndWait {
+        kind: WaitKind,
+        text: Input<'a>,
     },
     /// Under another item, or at the top.
     Move {
@@ -439,6 +447,8 @@ fn each(plan: &Plan, items: &[&Item], change: &ItemChange<'_>) -> Worked<Change>
             let on = required(on)?;
             to_each(&|i| ops::unrequire(plan, i, &on))
         }
+        ItemChange::Wait(new) => to_each(&|i| ops::wait_for(plan, i, new)),
+        ItemChange::EndWait { kind, text } => to_each(&|i| ops::end_wait(plan, i, *kind, text)),
         ItemChange::Move { under } => {
             let under = under.as_deref().map(|u| ops::item(plan, u)).transpose()?;
             to_each(&|i| ops::move_under(plan, i, under))

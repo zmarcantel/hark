@@ -11,6 +11,7 @@ pub mod query;
 pub mod report;
 pub mod schedule;
 pub mod search;
+pub mod waiting;
 pub mod work;
 
 use std::{
@@ -336,6 +337,8 @@ fn duplicates(report: &mut Report, history: &dyn History, items: &[Item], double
 pub struct Progress {
     pub done: usize,
     pub work: usize,
+    /// How much of the work is held by an event or a hold.
+    pub waiting: usize,
     pub decided: usize,
     pub decisions: usize,
 }
@@ -351,7 +354,11 @@ impl fmt::Display for Progress {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let work = (self.work > 0).then(|| format!("{}/{} done", self.done, self.work));
         let decisions = (self.decisions > 0).then(|| format!("{}/{} decided", self.decided, self.decisions));
-        f.write_str(&crate::text::join(work.into_iter().chain(decisions), " · "))
+        let waiting = (self.waiting > 0).then(|| format!("{} waiting", self.waiting));
+        f.write_str(&crate::text::join(
+            work.into_iter().chain(waiting).chain(decisions),
+            " · ",
+        ))
     }
 }
 
@@ -841,6 +848,7 @@ impl Plan {
                 (out.decisions, out.decided) = (out.decisions + 1, out.decided + finished);
             } else {
                 (out.work, out.done) = (out.work + 1, out.done + finished);
+                out.waiting += usize::from(self.is_waiting(child));
             }
         }
         out
@@ -856,12 +864,12 @@ impl Plan {
 
     /// Whether something has to be done or to happen before an item can be.
     pub fn is_blocked(&self, item: &Item) -> bool {
-        !item.waits.is_empty() || !self.blockers(item).is_empty()
+        self.waits(item).next().is_some() || !self.blockers(item).is_empty() || self.is_on_hold(item)
     }
 
     /// Whether an item is itself the work to do: nothing right under it is open, whether or not there's
     /// anything there. What's ready, the steps and the schedule all go by this.
-    pub(crate) fn is_leaf(&self, item: &Item) -> bool {
+    pub fn is_leaf(&self, item: &Item) -> bool {
         !self.children(item).any(|c| c.is_open())
     }
 
@@ -907,8 +915,9 @@ impl Plan {
             .min_by_key(|(due, _)| *due)
     }
 
+    /// Not what's on hold with no day to end it, of which nothing is asked.
     pub fn is_overdue(&self, item: &Item) -> bool {
-        item.is_open() && self.effective_due(item).is_some_and(|(due, _)| due < self.today)
+        item.is_open() && self.effective_due(item).is_some_and(|(due, _)| due < self.today) && !self.is_shelved(item)
     }
 
     /// The handle of whoever is running hark, or why it can't tell.

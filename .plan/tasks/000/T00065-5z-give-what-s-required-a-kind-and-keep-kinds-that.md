@@ -2,11 +2,12 @@
 id: T00065
 title: Let an entry of requires be a mapping, beside plain ids
 kind: task
-status: in-progress
+status: done
 parent: T00035
 labels: [feature, core]
 assignees: [zach]
 started: 2026-12-24
+finished: 2026-12-24
 ---
 
 # T00065: Let an entry of requires be a mapping, beside plain ids

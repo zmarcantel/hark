@@ -235,7 +235,11 @@ impl Layer for ItemScreen {
         self.page.set(body.strip_prefix(&heading).unwrap_or(body));
         self.side.set(
             REQUIRES,
-            plan.requires(item).iter().map(|r| Row::Item(r.id.clone())).collect(),
+            plan.requires(item)
+                .iter()
+                .map(|r| Row::Item(r.id.clone()))
+                .chain((0..plan.waiting(item).len()).map(Row::Wait))
+                .collect(),
         );
         self.side.set(
             UNBLOCKS,
@@ -312,6 +316,11 @@ impl Layer for ItemScreen {
                     .iter()
                     .find(|c| c.sha == *sha)
                     .map(|c| Line::plain(render::mention_line(c, width >= DATED_FROM)).linked(&c.short))
+                    .unwrap_or_default(),
+                Row::Wait(n) => plan
+                    .waiting(item)
+                    .get(*n)
+                    .map(|w| render::waiting(plan, w, item))
                     .unwrap_or_default(),
                 Row::File(_) => Line::default(),
             });

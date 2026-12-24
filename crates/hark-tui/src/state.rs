@@ -19,7 +19,7 @@ use super::{
 use hark_core::{
     change::Change,
     change::request::{Items, Refused, Reply, Request},
-    change::tidy::tidy,
+    change::tidy::{self, tidy},
     change::workspace::{Loaded, Workspace},
     config::{Setting, Workers},
     editor::{self, EditorError, Written},
@@ -342,6 +342,7 @@ impl State {
     }
 
     pub fn new(read: Loaded, theme: Theme) -> State {
+        let tidied = read.tidied;
         let space = Workspace::new(read, EDIT_WAIT);
         let plan = Arc::clone(space.plan());
         let shown = space.generation();
@@ -376,8 +377,16 @@ impl State {
         for problem in state.keymap.problems(&state.plan().config) {
             state.say(MessageLevel::Warning, format!("Your config's {problem}."));
         }
+        state.say_tidied(tidied);
         state.look_back();
         state
+    }
+
+    /// Files changed that nobody asked to change: they show in `git status`.
+    fn say_tidied(&mut self, files: usize) {
+        if let Some(said) = tidy::said(files) {
+            self.tell(format!("hark {said}."));
+        }
     }
 
     // -- what's said ---------------------------------------------------------------------------
@@ -576,8 +585,8 @@ impl State {
             return;
         };
         self.spawn(Work::Reading, move |plan| {
-            let read = Loaded::reread(plan, changed);
-            tidy(&read.plan); // which is heard of in turn
+            let mut read = Loaded::reread(plan, changed);
+            read.tidied = tidy(&read.plan); // which is heard of in turn
             read.plan.full_report(); // which the screen asks for: better worked out here
             Found::Plan(Box::new(read))
         });
@@ -593,6 +602,9 @@ impl State {
     /// Take in what arrived, if it's for every screen. Gives back what's for one.
     pub fn arrived(&mut self, done: Done) -> Option<Found> {
         let current = Arc::ptr_eq(&done.plan, self.plan());
+        if let Found::Plan(read) = &done.found {
+            self.say_tidied(read.tidied);
+        }
         match done.found {
             Found::Failed(why) => self.error(format!("{}.", hark_core::text::capitalized(&why))),
             Found::Plan(read) if current => {

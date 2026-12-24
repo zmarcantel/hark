@@ -13,7 +13,7 @@ hark next --where 'label:cli or label:tui'
 | `title:cache`, `text:cache` | with it in the title, or in the text |
 | `label:cli`, `status:todo`, `kind:decision`, `id:T00004` | as they say |
 | `in:T00001` | that's this one, or anything under it |
-| `is:ready`, `is:blocked`, `is:open`, `is:overdue`, `is:at-risk`, `is:over`, `is:stale` | in that state |
+| `is:ready`, `is:blocked`, `is:open`, `is:overdue`, `is:at-risk`, `is:over`, `is:stale`, `is:waiting` | in that state |
 | `impact:<M`, `estimate:>=3d`, `due:<2027-01-31` | with less, more, or as much: `<`, `<=`, `>`, `>=`, or `=` |
 | `owner:ana`, `assignee:me`, `watcher:ana`, `mentions:ana`, `who:ana` | of a person; `who` is any of these |
 | `type:bug` | with that label from a [group](settings.md#groups-of-labels) |

@@ -295,15 +295,27 @@ requires:
 | `hold`  | we're choosing not to do it yet  | `why`     | `until`, `review` |
 
 `what` and `why` are one line of text: quote it, since a colon in it could otherwise end it. The rest are
-dates. An item is always written as its id alone. The item isn't ready, and can't be done, while it has an event or a
-hold. Only ids are in the body's `- Requires:` line.
+dates. An item is always written as its id alone, and only ids are in the body's `- Requires:` line. An item with an
+event or a hold isn't ready and can't be done, though it may be started and worked on.
+
+- **An event ends when someone takes it out,** and never by itself: a day that passes doesn't make it have happened. One
+  that hasn't come by the day after `expected` is late, and is shown as what's overdue is.
+- **A hold ends on `until`,** the first day that work may go on, or when someone takes it out. `review` is only a day to
+  look at it again, when its owner's `standup` says so.
+- **A hold is on everything under the item too,** at any depth, and an event isn't. Nothing is written on what's under
+  it. Work under a hold may still be finished.
+- **Likely dates count both.** Work goes on from a hold's `until`, or from the working day after an event's `expected`;
+  a late event is taken to come today. An event on a milestone delays the milestone and not the work under it. Without a
+  day to go by there's no likely date, nor for anything that requires the item or has it open under it, but for a
+  decision above it. What's held takes nobody's time.
 
 An entry that can't be read is kept as it's written, `check` fails and names it, and its item waits.
 
 ### Blocked, ready, and order
 
 - **Blocked:** a `todo` item that requires something not finished, or waits for an event or a hold. An item already in
-  progress isn't listed as blocked, but still can't be done until what it requires is.
+  progress isn't listed as blocked, but still can't be done until what it requires is. A `todo` item under one that's on
+  hold is blocked too.
 - **Ready:** a `todo` task that is not blocked and has no open children. A task with open children is never ready
   itself; its children are. Milestones and decisions are never "ready". `next` lists open decisions in a section of
   their own, with how many items each one holds up.
@@ -378,7 +390,8 @@ due: 2027-02-26
   someone. `gantt.workers` is how many people there are: `assigned`, unless it's set, for as many as have open work, or
   one.
 - **An item is at risk** when that schedule puts its finish after its effective due date, and **overdue** when it is open
-  and its effective due date has passed. Views show both in a warning style.
+  and its effective due date has passed. Views show both in a warning style. What has a due date and no likely date is
+  at risk, but for what's on hold with no `until`: that's neither at risk nor overdue.
 
 A date may be quoted or not, and has to be in that form.
 

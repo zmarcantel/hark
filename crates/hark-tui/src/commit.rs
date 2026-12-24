@@ -38,6 +38,8 @@ pub enum Row {
     Commit(String),
     /// Which of a commit's files.
     File(usize),
+    /// Which of the events and holds an item waits for.
+    Wait(usize),
 }
 
 pub struct CommitScreen {
@@ -219,7 +221,7 @@ impl Layer for CommitScreen {
                     .and_then(|s| s.files.get(*n))
                     .map(|f| file_line(f, width))
                     .unwrap_or_default(),
-                Row::Commit(_) => Line::default(),
+                Row::Commit(_) | Row::Wait(_) => Line::default(),
             });
     }
 

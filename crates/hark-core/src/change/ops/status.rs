@@ -116,9 +116,15 @@ pub(crate) fn set_statuses(
         }
         let waiting = plan.blockers(item).into_iter().filter(|r| !finishing(r));
         let waiting = waiting.map(|r| format!("{} ({})", r.id, state(r)));
-        let waiting: Vec<String> = waiting.chain(item.waits.iter().map(ToString::to_string)).collect();
+        let waiting: Vec<String> = waiting.chain(plan.waits(item).map(ToString::to_string)).collect();
         if !waiting.is_empty() {
-            return Err(EditError::Waiting { id: id(), waiting });
+            let many = |kind| plan.waits(item).filter(|w| w.kind() == Some(kind)).count();
+            return Err(EditError::Waiting {
+                id: id(),
+                waiting,
+                events: many(WaitKind::Event),
+                holds: many(WaitKind::Hold),
+            });
         }
     }
     let unanswered = going.iter().filter(|(i, s)| *s == Status::Done && i.is_decision());
@@ -142,7 +148,8 @@ pub(crate) fn set_statuses(
         .filter_map(|(item, _)| {
             let waiting = plan.blockers(item).into_iter().filter(|r| !finishing(r));
             let waiting = waiting.map(|r| format!("{} ({})", r.id, state(r)));
-            let waiting: Vec<String> = waiting.chain(item.waits.iter().map(ToString::to_string)).collect();
+            let held = plan.waiting(item);
+            let waiting: Vec<String> = waiting.chain(held.iter().map(|w| plan.told(w, item))).collect();
             (!waiting.is_empty()).then(|| format!("{} still waits for {}", item.id, text::join(&waiting, ", ")))
         });
     let hints: Vec<String> = change.hint.take().into_iter().chain(early).collect();
@@ -270,7 +277,7 @@ pub(crate) fn drop_duplicates(plan: &Plan, items: &[&Item], of: &Item) -> Result
             .map(|id| if is_one(&id) { of.id.to_string() } else { id })
             .filter(|id| *id != *item.id);
         let now = unique(now);
-        summary.push(requires_now(item, &now));
+        summary.push(requires_now(plan, item, &now));
         set_requires(plan, &mut doc, now);
         docs.push(doc);
     }

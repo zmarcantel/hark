@@ -2,11 +2,12 @@
 id: T0004B
 title: Let work wait for an event or a hold
 kind: task
-status: todo
+status: done
 parent: T00035
 labels: [feature, core]
 requires:
   - T00065
+finished: 2026-12-24
 ---
 
 # T0004B: Let work wait for an event or a hold

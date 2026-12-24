@@ -28,6 +28,7 @@ use crate::{
     format::ids::{Ids, id_in_path},
     format::item::ItemId,
     format::parse,
+    format::wait::Wait,
     format::yaml::{Map, Value},
     history::followed::Names,
     history::gitlog,
@@ -205,6 +206,9 @@ fn field_changes(old: Option<&Old>, new: Option<&Old>) -> Vec<FieldChange> {
         let is_list = |o: &Old| matches!(o.front.get(field), Some(Value::List(_)) | None | Some(Value::Null));
         let (added, removed) = if is_list(old) && is_list(new) {
             let (a, b) = (old.list(field), new.list(field));
+            if a == b {
+                continue; // only written otherwise
+            }
             (
                 b.iter().filter(|x| !a.contains(x)).cloned().collect(),
                 a.iter().filter(|x| !b.contains(x)).cloned().collect(),
@@ -370,7 +374,13 @@ impl Old {
 
     fn list(&self, field: &str) -> Vec<String> {
         match self.front.get(field) {
-            Some(Value::List(all)) => all.iter().map(|v| one_run(&v.to_string()).into_owned()).collect(),
+            Some(Value::List(all)) => {
+                let said = |v: &Value| match v {
+                    Value::Map(_) if field == Field::Requires.name() => Wait::read(v).0.to_string(),
+                    _ => one_run(&v.to_string()).into_owned(),
+                };
+                all.iter().map(said).collect()
+            }
             _ => Vec::new(),
         }
     }
