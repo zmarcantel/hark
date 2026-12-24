@@ -2,9 +2,10 @@
 id: T0006C
 title: Let the skill use a newer hark than its own
 kind: task
-status: todo
+status: done
 parent: T00060
 labels: [bug, skill]
+finished: 2026-12-24
 ---
 
 # T0006C: Let the skill use a newer hark than its own

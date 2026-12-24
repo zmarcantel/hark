@@ -111,17 +111,16 @@ fn an_installed_hark_is_run_when_it_can_stand_in() {
     let mut cases = vec![
         (version.clone(), "installed"),
         (format!("{major}.{minor}.{}", patch + 1), "installed"),
-        (
-            format!("{major}.{}.0", minor + 1),
-            if major == 0 { "own" } else { "installed" },
-        ),
-        (format!("{}.0.0", major + 1), "own"),
+        // A plan that has been migrated can only be read by a newer one than the skill's.
+        (format!("{major}.{}.0", minor + 1), "installed"),
+        (format!("{}.0.0", major + 1), "installed"),
         (format!("{major}.{minor}.{}-rc1", patch + 1), "own"),
         (format!("{version}.1"), "own"),
     ];
     if patch > 0 {
         cases.push((format!("{major}.{minor}.{}", patch - 1), "own"));
-    } else if minor > 0 {
+    }
+    if minor > 0 {
         cases.push((format!("{major}.{}.99", minor - 1), "own"));
     }
     for (said, ran) in cases {

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Runs the hark that's installed, if it's fit to stand in for the one this skill was released with: at
-# least that version, and compatible with it. Otherwise runs that one: the first time, it downloads
+# Runs the hark that's installed, if it's no older than the one this skill was released with: a plan that
+# has been migrated can only be read by a newer one. Otherwise runs that one: the first time, it downloads
 # that version's wheel from PyPI, as `wheels` beside this script names it, checks the wheel's sha256
 # against the one written there, and keeps the program from inside it in a cache. After that it only
 # runs it.
@@ -44,16 +44,12 @@ numbers() {
   [ $# -eq 3 ] && echo "$1 $2 $3"
 }
 
-# Whether version $1 can stand in for $2: the same major version (the same minor before 1.0), and no older.
+# Whether version $1 can stand in for $2: it's no older.
 fits() {
   have=$(numbers "$1") && want=$(numbers "$2") || return 1
   # shellcheck disable=SC2086 # six numbers
   set -- $have $want
-  if [ "$4" -eq 0 ]; then
-    [ "$1" -eq 0 ] && [ "$2" -eq "$5" ] && [ "$3" -ge "$6" ]
-  else
-    [ "$1" -eq "$4" ] && { [ "$2" -gt "$5" ] || { [ "$2" -eq "$5" ] && [ "$3" -ge "$6" ]; }; }
-  fi
+  [ "$1" -gt "$4" ] || { [ "$1" -eq "$4" ] && { [ "$2" -gt "$5" ] || { [ "$2" -eq "$5" ] && [ "$3" -ge "$6" ]; }; }; }
 }
 
 # The first hark on PATH that isn't inside the repository: a clone could have put a program of its own
