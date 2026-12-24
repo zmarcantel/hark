@@ -44,7 +44,7 @@ pub struct Schedule {
     pub workers: Workers,
     /// The leaves.
     pub bars: HashMap<Row, Bar>,
-    /// The parents: their leaves' extent.
+    /// The parents: their leaves' extent, and on to the end of what they require themselves.
     pub spans: HashMap<Row, (f64, f64)>,
     pub at_risk: HashSet<Row>,
 }
@@ -82,60 +82,86 @@ fn open_leaves(plan: &Plan) -> Vec<&Item> {
     plan.items().filter(|i| i.is_open() && plan.is_leaf(i)).collect()
 }
 
-/// The open leaves under an item; the item itself if it has none. Each item is visited once, so a cycle
-/// of parents, which `check` reports, ends too.
-fn leaves_under<'p>(plan: &'p Plan, item: &'p Item) -> Vec<&'p Item> {
-    let (mut out, mut seen, mut stack) = (Vec::new(), HashSet::new(), vec![item]);
-    while let Some(item) = stack.pop() {
-        if !seen.insert(item.row) {
-            continue;
-        }
-        if plan.is_leaf(item) {
-            out.push(item);
-        } else {
-            stack.extend(plan.children(item).filter(|c| c.is_open()));
-        }
-    }
-    out
-}
-
-/// What something waits for. A group stands for everything under a required parent being finished: what
-/// requires the parent waits for this one thing, and this for the parent's leaves. With each waiting
-/// for each, a milestone of 4,000 items that requires another like it had 16 million waits.
+/// What something waits for: a leaf being done, or a group being finished. A group is an open item with more under
+/// it that's open. It takes no time of its own: it's finished once what's under it is, and all that it requires itself.
+/// What's under it needn't wait for that.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 enum Node {
     Leaf(Row),
     Group(Row),
 }
 
-/// What each leaf must follow: leaves in view, and groups, which have entries of their own. Requiring
-/// a parent means waiting for everything under it. Requirements already done, or outside the view, are
-/// no constraint.
-fn dependencies(plan: &Plan, leaves: &[&Item]) -> BTreeMap<Node, HashSet<Node>> {
-    let inside: HashSet<Row> = leaves.iter().map(|i| i.row).collect();
-    let mut out: BTreeMap<Node, HashSet<Node>> = leaves.iter().map(|i| (Node::Leaf(i.row), HashSet::new())).collect();
-    let mut stands_for: HashMap<Row, Option<Node>> = HashMap::new();
-    for leaf in leaves {
-        for required in plan.requires(leaf) {
-            let node = *stands_for.entry(required.row).or_insert_with(|| {
-                if !required.is_open() {
-                    return None;
+fn node(plan: &Plan, item: &Item) -> Node {
+    if plan.is_leaf(item) {
+        Node::Leaf(item.row)
+    } else {
+        Node::Group(item.row)
+    }
+}
+
+/// What every open item must follow. Requirements already done are no constraint.
+fn dependencies(plan: &Plan) -> BTreeMap<Node, HashSet<Node>> {
+    let required = |item: &Item| -> HashSet<Node> {
+        let open = plan.requires(item).into_iter().filter(|r| r.is_open());
+        open.map(|r| node(plan, r)).collect()
+    };
+    let mut out = BTreeMap::new();
+    for item in plan.items().filter(|i| i.is_open()) {
+        let (at, mut needs) = (node(plan, item), required(item));
+        if let Node::Group(_) = at {
+            let mut under: Vec<&Item> = plan.children(item).filter(|c| c.is_open()).collect();
+            let mut seen = HashSet::new();
+            while let Some(child) = under.pop() {
+                if !seen.insert(child.row) {
+                    continue;
                 }
-                let under = leaves_under(plan, required)
-                    .into_iter()
-                    .filter(|i| inside.contains(&i.row));
-                let under: HashSet<Node> = under.map(|i| Node::Leaf(i.row)).collect();
-                if under.len() < 2 {
-                    return under.into_iter().next();
+                needs.insert(node(plan, child));
+                // It may be settled before what's under it is done, and this may not.
+                if child.is_decision() {
+                    under.extend(plan.children(child).filter(|c| c.is_open()));
                 }
-                let group = Node::Group(required.row);
-                out.insert(group, under);
-                Some(group)
-            });
-            if let (Some(node), Some(needs)) = (node, out.get_mut(&Node::Leaf(leaf.row))) {
-                needs.insert(node);
             }
         }
+        out.insert(at, needs);
+    }
+    // A decision is taken to come after what's under it, unless something there waits for the decision.
+    let (_, stuck) = in_turn(&out);
+    for at in stuck {
+        if let (Node::Group(row), Some(needs)) = (at, out.get_mut(&at))
+            && let Some(item) = plan.at(row).filter(|i| i.is_decision())
+        {
+            *needs = required(item);
+        }
+    }
+    out
+}
+
+/// Everything after all that it follows, and what never can be, as it's in a cycle or follows one.
+fn in_turn(needs: &BTreeMap<Node, HashSet<Node>>) -> (Vec<Node>, Vec<Node>) {
+    let mut waiting: HashMap<Node, usize> = needs.iter().map(|(n, needed)| (*n, needed.len())).collect();
+    let dependents = dependents(needs);
+    let mut order: Vec<Node> = needs.iter().filter(|(_, n)| n.is_empty()).map(|(n, _)| *n).collect();
+    let mut at = 0;
+    while let Some(node) = order.get(at).copied() {
+        at += 1;
+        for next in dependents.get(&node).into_iter().flatten() {
+            if let Some(waits) = waiting.get_mut(next) {
+                *waits -= 1;
+                if *waits == 0 {
+                    order.push(*next);
+                }
+            }
+        }
+    }
+    let stuck = needs.keys().filter(|n| waiting.get(n).is_some_and(|w| *w > 0));
+    (order, stuck.copied().collect())
+}
+
+/// What follows each thing itself.
+fn dependents(needs: &BTreeMap<Node, HashSet<Node>>) -> HashMap<Node, Vec<Node>> {
+    let mut out: HashMap<Node, Vec<Node>> = HashMap::new();
+    for (node, needed) in needs {
+        needed.iter().for_each(|n| out.entry(*n).or_default().push(*node));
     }
     out
 }
@@ -483,19 +509,13 @@ pub fn build(plan: &Plan, workers: Workers) -> Schedule {
         let who: BTreeSet<usize> = doers(i).iter().filter_map(|a| people.get(a).copied()).collect();
         (i.row, who.into_iter().collect())
     });
-    let needs = dependencies(plan, &leaves);
+    let needs = dependencies(plan);
     let rows = tree_rows(plan, None);
-    let mut dependents: HashMap<Node, Vec<Node>> = HashMap::new();
-    for (node, needed) in &needs {
-        needed
-            .iter()
-            .for_each(|n| dependents.entry(*n).or_default().push(*node));
-    }
     let mut builder = Builder {
         plan,
         has: has.collect(),
         waiting: needs.iter().map(|(n, needed)| (*n, needed.len())).collect(),
-        dependents,
+        dependents: dependents(&needs),
         position: rows.iter().enumerate().map(|(n, (row, _))| (*row, n)).collect(),
         times: Vec::with_capacity(needs.len()),
         ends: HashMap::with_capacity(needs.len()),
@@ -541,6 +561,10 @@ pub fn build(plan: &Plan, workers: Workers) -> Schedule {
         }
     }
     out.spans.retain(|row, _| !out.bars.contains_key(row));
+    for (row, span) in &mut out.spans {
+        let end = builder.ends.get(&Node::Group(*row)).copied();
+        span.1 = end.map_or(span.1, |end| span.1.max(end));
+    }
     for item in plan.items().filter(|i| i.is_open()) {
         if let (Some((_, end)), Some((due, _))) = (out.extent(item.row), plan.effective_due(item))
             && out.ends_on(end) > plan.week.last_day(due)
@@ -570,36 +594,20 @@ pub fn tree_rows(plan: &Plan, root: Option<&Item>) -> Vec<(Row, usize)> {
 /// The open leaves in columns by dependency depth: a leaf's level is one more than the deepest leaf it
 /// must follow. Order only; no time.
 pub fn levels(plan: &Plan) -> Vec<Vec<Row>> {
-    let leaves = open_leaves(plan);
-    let needs = dependencies(plan, &leaves);
+    let needs = dependencies(plan);
+    // The first level free after each.
+    let mut after: HashMap<Node, usize> = HashMap::new();
+    for node in in_turn(&needs).0 {
+        let needed = needs.get(&node).into_iter().flatten().filter_map(|n| after.get(n));
+        let at = needed.copied().max().unwrap_or(0);
+        after.insert(node, if let Node::Leaf(_) = node { at + 1 } else { at });
+    }
     let ranks = plan.ranks();
-    let mut sorted: Vec<Row> = leaves.iter().map(|i| i.row).collect();
+    let mut sorted: Vec<Row> = open_leaves(plan).iter().map(|i| i.row).collect();
     sorted.sort_by_key(|r| (ranks.get(r).copied().unwrap_or(usize::MAX), *r));
-    let mut level: HashMap<Row, usize> = HashMap::new();
-    let mut groups: HashMap<Row, usize> = HashMap::new();
     let mut columns: Vec<Vec<Row>> = Vec::new();
     for row in sorted {
-        let mut at = 0;
-        for need in needs.get(&Node::Leaf(row)).into_iter().flatten() {
-            let after = match need {
-                Node::Leaf(r) => level.get(r).copied().unwrap_or(0),
-                Node::Group(r) => *groups.entry(*r).or_insert_with(|| {
-                    let under = needs.get(need).into_iter().flatten();
-                    under
-                        .filter_map(|n| {
-                            if let Node::Leaf(r) = n {
-                                level.get(r).copied()
-                            } else {
-                                None
-                            }
-                        })
-                        .max()
-                        .unwrap_or(0)
-                }),
-            };
-            at = at.max(after + 1);
-        }
-        level.insert(row, at);
+        let at = after.get(&Node::Leaf(row)).map_or(0, |after| after - 1);
         if columns.len() <= at {
             columns.resize(at + 1, Vec::new());
         }

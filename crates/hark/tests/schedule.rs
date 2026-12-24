@@ -390,6 +390,78 @@ fn requiring_a_milestone_waits_for_all_of_it() {
     );
 }
 
+/// What a milestone requires itself holds it up from the start, and whatever waits for it, but not its own work.
+#[test]
+fn a_milestone_waits_for_what_it_requires_itself() {
+    let due = "due: 2027-01-05";
+    let made_with = |own: &str| {
+        let repo = Repo::new();
+        let task = |id: &str, days: &str, more: &str| {
+            let status = if more.contains("status:") { "" } else { "status: todo\n" };
+            repo.item(
+                id,
+                &format!("title: X\nkind: task\n{status}estimate: {{total: {days}}}\n{more}"),
+                "",
+            );
+        };
+        task("T00001", "20d", "assignees: [ana]");
+        // A release that requires it, in a larger one, with a launch after that.
+        repo.item(
+            "T00002",
+            &format!("title: R\nkind: milestone\nstatus: todo\nparent: T00004\nrequires: [T00001]\n{due}"),
+            "",
+        );
+        task("T00003", "1d", &format!("parent: T00002\nassignees: [ben]\n{own}"));
+        repo.item("T00004", &format!("title: L\nkind: milestone\nstatus: todo\n{due}"), "");
+        task("T00005", "1d", "requires: [T00002]\nassignees: [ben]");
+        load(&repo)
+    };
+    for own in ["", "status: done"] {
+        let plan = made_with(own);
+        for workers in [Workers::Assigned, Workers::All] {
+            let made = build(&plan, workers);
+            let row = |id: &str| plan.items().find(|i| i.id == *id).unwrap().row;
+            let end = |id: &str| made.extent(row(id)).unwrap().1;
+            assert_eq!((end("T00002"), end("T00004")), (160.0, 160.0), "{own} {workers:?}");
+            assert!(made.at_risk.contains(&row("T00002")) && made.at_risk.contains(&row("T00004")));
+            assert_eq!(made.bars[&row("T00005")].start, 160.0);
+            if own.is_empty() {
+                assert_eq!((made.bars[&row("T00003")].start, end("T00003")), (0.0, 8.0));
+            }
+        }
+        let last: Vec<_> = levels(&plan).pop().unwrap();
+        assert_eq!(last, [plan.items().find(|i| i.id == *"T00005").unwrap().row]);
+    }
+}
+
+/// What's under a decision may wait for it, directly or not. The decision doesn't wait for that then.
+#[test]
+fn work_under_a_decision_can_wait_for_it() {
+    for between in ["kind: task\nestimate: {total: 1d}", "kind: milestone"] {
+        let repo = Repo::new();
+        let front = |more: &str| format!("title: X\nstatus: todo\n{more}");
+        repo.item("T00001", &front("kind: decision"), "");
+        repo.item("T00002", &front(&format!("{between}\nrequires: [T00001]")), "");
+        repo.item(
+            "T00003",
+            &front("kind: task\nparent: T00001\nrequires: [T00002]\nestimate: {total: 1d}"),
+            "",
+        );
+        if between.contains("milestone") {
+            repo.item(
+                "T00004",
+                &front("kind: task\nparent: T00002\nestimate: {total: 1d}"),
+                "",
+            );
+        }
+        let plan = load(&repo);
+        let made = build(&plan, Workers::All);
+        let row = |id: &str| plan.items().find(|i| i.id == *id).unwrap().row;
+        assert_eq!(made.bars[&row("T00003")].start, 8.0, "{between}");
+        assert_eq!(made.extent(row("T00001")), Some((8.0, 16.0)));
+    }
+}
+
 #[test]
 fn at_risk_counts_working_days() {
     // Six working days from a Monday end the Monday after: the weekend between isn't work.

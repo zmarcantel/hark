@@ -2,9 +2,10 @@
 id: T00061
 title: Count what a milestone requires in its likely date
 kind: task
-status: todo
+status: done
 parent: T00060
 labels: [bug, core]
+finished: 2026-12-24
 ---
 
 # T00061: Count what a milestone requires in its likely date
