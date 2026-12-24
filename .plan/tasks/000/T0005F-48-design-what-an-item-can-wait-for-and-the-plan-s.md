@@ -30,9 +30,15 @@ One list, `requires`. Each entry is an id, or a mapping with one key, its kind.
 ```yaml
 requires:
   - T00005
-  - event: {what: "supplier delivers", expected: 2027-03-03}
-  - hold: {why: "embargo", until: 2027-03-03}
-  - hold: {why: "waiting on budget", review: 2027-02-01}
+  - event:
+      what: "supplier delivers"
+      expected: 2027-03-03
+  - hold:
+      why: "embargo"
+      until: 2027-03-03
+  - hold:
+      why: "waiting on budget"
+      review: 2027-02-01
 ```
 
 | Kind    | For                             | Ends when                              | Work under the item |
@@ -88,7 +94,7 @@ requires:
   entry of `requires` is an id or a mapping, and a third shape could join them.
 - **The shape is told by what's written,** never by trying each until one fits: text is an id, and a mapping is a wait, named by its key. So
   no entry can be two things, and a mistake can be named.
-- **One way to write each thing.** An item is always a plain id, and there's no `item:` key. A list of only ids is written as now.
+- **One way to write each thing.** An item is always a plain id, and there's no `item:` key. A list of only ids has a line for each too.
 - **v0 may break.** An older hark needn't read what a newer one writes. The release notes say how each field changed, well enough that
   an agent can change a plan by them, and there's no code to migrate one.
 - **At 1.0 the format is locked:** what's redundant goes, and plans say `format: 1` in `config.yml`. It's a number of its own, not
@@ -106,8 +112,10 @@ requires:
 - **Merging:** items as a set. Other kinds: new entries from both sides stay. One that both changed in different ways, or that one changed
   and the other removed, is a conflict, never two entries.
 - **Renumbering** changes ids that are entries, and never the text of a wait.
-- **Layout:** a list with a wait in it has an entry on each line, `what` and `why` always quoted, and untouched lines are left alone. A
-  comment belongs to the entry on its line, or the next one. The body's `- Requires:` line lists items only.
+- **Layout:** `requires` has an entry on each line, ids too, and nothing in braces, so that branches that change different ones can be
+  merged. `[a, b]` and `{a: b}` are read, and any command that reads the plan writes them out over lines, and says so. Not in a dry run, nor
+  while something else is changing the plan or git is partway through a merge or the like. `what` and `why` are always quoted when a command writes
+  them, and what's typed keeps its quotes. An entry with a mistake in it stays as it was typed. A comment belongs to the entry on its line, or the next one. The body's `- Requires:` line lists items only.
 - **Unknown text** is shown on one line, made harmless and cut short, and is never in a graph.
 - **`--format json`** gives each wait, its kind, and the item it comes from.
 

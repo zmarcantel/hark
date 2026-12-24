@@ -5,7 +5,8 @@ kind: task
 status: dropped
 parent: T00035
 labels: [feature, core]
-requires: [T0005F]
+requires:
+  - T0005F
 ---
 
 # T00064: Record the plan's format, and migrate older ones

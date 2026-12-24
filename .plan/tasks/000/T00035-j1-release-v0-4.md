@@ -3,7 +3,10 @@ id: T00035
 title: "Release: v0.4"
 kind: milestone
 status: todo
-requires: [T00028, T00053, T00060]
+requires:
+  - T00028
+  - T00053
+  - T00060
 ---
 
 # T00035: Release: v0.4

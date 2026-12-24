@@ -5,7 +5,8 @@ kind: task
 status: todo
 parent: T00062
 labels: [feature, tui]
-requires: [T00057]
+requires:
+  - T00057
 ---
 
 # T0005A: Show teams in the terminal UI

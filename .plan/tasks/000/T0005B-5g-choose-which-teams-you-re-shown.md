@@ -5,7 +5,8 @@ kind: task
 status: todo
 parent: T00062
 labels: [feature, core]
-requires: [T00058]
+requires:
+  - T00058
 ---
 
 # T0005B: Choose which teams you're shown

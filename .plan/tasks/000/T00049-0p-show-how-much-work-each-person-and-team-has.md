@@ -5,7 +5,9 @@ kind: task
 status: todo
 parent: T00050
 labels: [feature, cli, tui]
-requires: [T0004F, T00057]
+requires:
+  - T0004F
+  - T00057
 ---
 
 # T00049: Show how much work each person and team has

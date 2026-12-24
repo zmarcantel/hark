@@ -5,7 +5,9 @@ kind: task
 status: done
 parent: T00053
 labels: [docs]
-requires: [T00054, T00055]
+requires:
+  - T00054
+  - T00055
 finished: 2026-12-23
 ---
 

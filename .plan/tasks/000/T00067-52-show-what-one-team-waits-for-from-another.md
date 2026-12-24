@@ -5,7 +5,9 @@ kind: task
 status: todo
 parent: T00050
 labels: [feature, cli]
-requires: [T00057, T00059]
+requires:
+  - T00057
+  - T00059
 ---
 
 # T00067: Show what one team waits for from another

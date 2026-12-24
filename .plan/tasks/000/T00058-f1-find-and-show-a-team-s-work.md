@@ -5,7 +5,8 @@ kind: task
 status: todo
 parent: T00050
 labels: [feature, cli]
-requires: [T00057]
+requires:
+  - T00057
 ---
 
 # T00058: Find and show a team's work

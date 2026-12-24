@@ -5,7 +5,8 @@ kind: task
 status: todo
 parent: T00050
 labels: [feature, core]
-requires: [T00057]
+requires:
+  - T00057
 ---
 
 # T00068: Merge people.yml and teams.yml by field

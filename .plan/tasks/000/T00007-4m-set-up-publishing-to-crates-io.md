@@ -6,7 +6,9 @@ status: done
 parent: T00001
 labels: [release, chore]
 assignees: [zach]
-requires: [T00002, T00005]
+requires:
+  - T00002
+  - T00005
 finished: 2026-12-21
 ---
 

@@ -5,7 +5,8 @@ kind: task
 status: todo
 parent: T00035
 labels: [feature, core]
-requires: [T00065]
+requires:
+  - T00065
 ---
 
 # T0004B: Let work wait for an event or a hold

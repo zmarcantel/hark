@@ -5,7 +5,8 @@ kind: task
 status: todo
 parent: T00050
 labels: [feature, core]
-requires: [T00053]
+requires:
+  - T00053
 ---
 
 # T00057: Add teams: their file, and a field on items

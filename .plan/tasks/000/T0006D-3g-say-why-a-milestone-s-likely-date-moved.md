@@ -5,7 +5,8 @@ kind: task
 status: todo
 parent: T00035
 labels: [feature, cli]
-requires: [T0004B]
+requires:
+  - T0004B
 ---
 
 # T0006D: Say why a milestone's likely date moved

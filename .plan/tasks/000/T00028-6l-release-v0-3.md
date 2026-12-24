@@ -3,7 +3,8 @@ id: T00028
 title: "Release: v0.3"
 kind: milestone
 status: done
-requires: [T0000A]
+requires:
+  - T0000A
 finished: 2026-12-23
 ---
 

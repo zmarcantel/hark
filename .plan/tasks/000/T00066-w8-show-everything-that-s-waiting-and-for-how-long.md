@@ -5,7 +5,8 @@ kind: task
 status: todo
 parent: T00035
 labels: [feature, cli]
-requires: [T0004B]
+requires:
+  - T0004B
 ---
 
 # T00066: Show everything that's waiting, and for how long

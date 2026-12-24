@@ -5,7 +5,10 @@ kind: task
 status: todo
 parent: T00050
 labels: [feature, cli]
-requires: [T0004F, T00057, T0006D]
+requires:
+  - T0004F
+  - T00057
+  - T0006D
 ---
 
 # T00051: Say what happened while you were away

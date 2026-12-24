@@ -5,7 +5,8 @@ kind: task
 status: done
 parent: T00028
 labels: [tui, chore]
-requires: [T00029]
+requires:
+  - T00029
 started: 2026-12-22
 finished: 2026-12-22
 ---

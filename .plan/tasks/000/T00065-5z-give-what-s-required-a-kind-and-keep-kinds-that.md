@@ -15,7 +15,7 @@ started: 2026-12-24
 
 ## Scope
 
-- An entry is an id, or a mapping with one key, its kind. Both can be in one list. A plan with only ids is read and written as it is now.
+- An entry is an id, or a mapping with one key, its kind. Both can be in one list. Either has lines of its own, with nothing in braces, and what's written otherwise is put so when it's read.
 - Changing one entry without touching the others' lines or comments. Today some commands write the whole list anew, and would lose what isn't an id.
 - Merging by entry, and renumbering ids beside entries that aren't. `hark since` compares what entries mean, not how they're written.
 - What's a mistake, and fails `check` with the plan still read: the item waits, and its text is kept.
@@ -29,6 +29,6 @@ started: 2026-12-24
 
 ## Done when
 
-- An entry that isn't an id comes through every command that changes an item, and a merge, byte for byte.
+- An entry that isn't an id comes through every command that changes an item, and a merge, with its values and comments as they were.
 - An item with one that isn't known is never ready, and has no likely date.
-- No file of a plan with only ids changes, but where a command is asked to change it.
+- Reading a plan changes no more of a file than how its `requires` is laid out, and says so.
