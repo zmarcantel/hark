@@ -406,7 +406,20 @@ fn status(
             _ => ops::Taken::AsItIs,
         };
         let mut change = ops::set_statuses(plan, &wanted, &[], on, &taken)?;
-        let hints: Vec<String> = hint.into_iter().chain(change.hint).collect();
+        // Someone who starts what another is at should know it, as nothing else changes.
+        let me = plan.me().ok().filter(|_| matches!(assign, Assign::Starter));
+        let others = me.iter().flat_map(|me| {
+            let begun = items
+                .iter()
+                .filter(|i| status == Status::InProgress && i.status == status);
+            let having = begun.map(|i| (i, plan.doing(i)));
+            let theirs = having.filter(move |(_, who)| !who.is_empty() && !who.contains(&me));
+            theirs.map(|(i, who)| {
+                let has = if who.len() == 1 { "has" } else { "have" };
+                format!("{} is in progress already: {} {has} it", i.id, text::join(who, ", "))
+            })
+        });
+        let hints: Vec<String> = hint.into_iter().chain(others).chain(change.hint).collect();
         change.hint = (!hints.is_empty()).then(|| text::join(&hints, "\n"));
         return Ok(change);
     }

@@ -126,6 +126,7 @@ fn say_hint(c: &mut Context, change: &Change) -> Result<()> {
 pub(super) fn tell(c: &mut Context, change: &Change, warnings: &[Problem], dry_run: bool) -> Result<Outcome> {
     if change.is_empty() {
         c.out.dim("no change")?;
+        say_hint(c, change)?;
         return Ok(Outcome::Fine);
     }
     if dry_run {

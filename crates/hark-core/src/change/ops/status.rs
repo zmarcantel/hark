@@ -218,7 +218,13 @@ fn status_change(
         } else {
             who.join(", ")
         };
-        let who_now = format!("assigned to {named}");
+        let before = item.assignees.iter().filter(|h| !who.iter().any(|w| *w == h.as_str()));
+        let before: Vec<&str> = before.map(|h| h.as_str()).collect();
+        let who_now = if before.is_empty() {
+            format!("assigned to {named}")
+        } else {
+            format!("assigned to {named}, no longer to {}", before.join(", "))
+        };
         did = if item.status == status && !redated {
             who_now
         } else {

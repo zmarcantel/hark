@@ -65,6 +65,30 @@ fn whoever_starts_an_item_has_it() {
     assert_eq!(has(&repo, 3), "[ben]");
 }
 
+/// Taking an item from someone, or starting what they're at, is never done without a word.
+#[test]
+fn who_had_it_is_said() {
+    let repo = plan();
+    let start = |args: &[&str]| repo.run(&[&["status", "in-progress"], args].concat()).fine().out;
+    // Ben's, and begun by him.
+    let did = start(&["T4", "--assign", "ben"]);
+    assert!(did.starts_with("T00004: status todo → in-progress\n"), "{did}");
+    let did = start(&["T4"]);
+    assert!(
+        did.contains("no change") && did.contains("T00004 is in progress already: ben has it"),
+        "{did}"
+    );
+    assert_eq!(has(&repo, 4), "[ben]");
+    let did = start(&["T4", "--assign", "me"]);
+    assert!(did.contains("T00004: assigned to ana, no longer to ben"), "{did}");
+    assert_eq!(has(&repo, 4), "[ana]");
+    // Her own is no news to her.
+    assert_eq!(start(&["T4"]).trim(), "no change");
+    // Nor is anything lost by one who joins.
+    let did = start(&["T4", "--assign", "ana,ben"]);
+    assert!(did.contains("T00004: assigned to ana, ben\n"), "{did}");
+}
+
 #[test]
 fn only_starting_assigns() {
     let repo = plan();
