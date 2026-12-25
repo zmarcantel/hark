@@ -1119,7 +1119,7 @@ fn role_heading(role: Role) -> &'static str {
 
 pub(super) fn mine(c: &mut Context, args: &MineArgs) -> Result<Outcome> {
     let plan = c.valid_plan()?;
-    let handle = match &args.who {
+    let handle = match args.who.as_ref().or(args.also_who.as_ref()) {
         Some(who) => ops::person(&plan, who)?,
         None => plan.me().map_err(|why| CliError::Said(why.to_string()))?,
     };

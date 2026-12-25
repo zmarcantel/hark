@@ -742,6 +742,9 @@ pub const UNOWNED_SHOWN: usize = 5;
 pub struct MineArgs {
     /// A handle (default: you, from HARK_ME, me: in your config, or git's user.email)
     pub who: Option<String>,
+    /// The same, as `next` and the others take it
+    #[arg(long = "for", value_name = "HANDLE", conflicts_with = "who")]
+    pub also_who: Option<String>,
     /// Show N per section (default: 50)
     #[arg(short = 'n', long, value_name = "N")]
     pub count: Option<usize>,

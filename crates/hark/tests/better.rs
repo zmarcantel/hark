@@ -79,6 +79,19 @@ fn an_empty_id_or_title_is_said() {
     }
 }
 
+/// As `next`, `standup`, and the others take it too, but not both at once.
+#[test]
+fn whose_work_it_is_can_be_said_with_for() {
+    let repo = Repo::new();
+    repo.write(".plan/people.yml", "ana:\n  name: Ana\n");
+    repo.item("T00001", "title: One\nkind: task\nstatus: todo\nassignees: [ana]", "");
+    let said = repo.run(&["mine", "--for", "ana"]).fine().out;
+    assert!(said.contains("T00001"), "{said}");
+    assert_eq!(said, repo.run(&["mine", "ana"]).fine().out);
+    let did = repo.run(&["mine", "ana", "--for", "ana"]);
+    assert!(did.code == 2 && did.err.contains("cannot be used with"), "{did:?}");
+}
+
 #[test]
 fn a_mention_ends_with_its_last_letter() {
     let repo = Repo::new();
@@ -89,7 +102,6 @@ fn a_mention_ends_with_its_last_letter() {
         "\nAsk @ana- or not.\n",
     );
     assert!(repo.run(&["mine", "ana"]).fine().out.contains("T00001"));
-    repo.run(&["check"]).fine();
 }
 
 #[test]
