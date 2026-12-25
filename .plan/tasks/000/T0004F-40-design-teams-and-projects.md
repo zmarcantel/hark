@@ -41,7 +41,8 @@ nested ones. That tests the design, and isn't what real users said.
 - **`was` keeps a team's old names,** so that renaming or merging teams changes no items, and an old branch still means the
   right one.
 - **A wrong team is an error that `check` tells,** and never stops the plan being read.
-- **Your own config changes which teams you're shown,** and nobody's dates. A view that it changes says so.
+- **You can change which teams you're shown,** and nobody's dates. A view that it changes says so. It's kept for each clone, since
+  another project can have a team of the same name ([T0005B](T0005B-5g-choose-which-teams-you-re-shown.md)).
 
 ## Settled
 
