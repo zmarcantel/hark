@@ -1293,6 +1293,27 @@ fn whats_held_says_so_where_its_bar_would_be() {
         .press("6")
         .sees("no likely date: hold \"no budget\" on T00003")
         .sees("1 item with no likely date");
+    // When it's due is said there too: a marker would be in the middle of the words.
+    let day = jiff::ZonedDateTime::now()
+        .date()
+        .checked_add(jiff::Span::new().days(9))
+        .unwrap()
+        .to_string();
+    repo.run(&["due", &day, "T00003"]).fine();
+    let mut s = main(&repo);
+    s.press("6")
+        .sees(&format!("no likely date, due {day}: hold \"no budget\" on T00003"));
+    let row = |s: &Screen| {
+        s.lines()
+            .into_iter()
+            .find(|l| l.contains("no likely date, due"))
+            .unwrap()
+    };
+    assert!(!row(&s).contains('◆'), "{}", s.text());
+    // Cut where there's no room, and seen to be.
+    let mut narrow = Screen::with(&repo.plan(), &env(None), (90, 30));
+    narrow.press("6");
+    assert!(row(&narrow).trim_end().ends_with('…'), "{}", narrow.text());
 }
 
 #[test]

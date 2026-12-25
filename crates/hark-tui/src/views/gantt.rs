@@ -127,17 +127,21 @@ impl Chart<'_> {
         if let Some(on) = self.schedule.undated.get(&item.row) {
             let plan = self.state.plan();
             let why = plan.at(*on).map(|on| format!(": {}", plan.with_no_day(on)));
-            out.push(Run {
+            let due = item.due.map(|day| format!(", due {day}"));
+            let said = [due, why].into_iter().flatten().collect::<String>();
+            // No bar to be ahead or behind of: a marker would only be in the way of the words.
+            return vec![Run {
                 from: 0,
                 to: 1,
-                mark: format!("no likely date{}", why.unwrap_or_default()).into(),
+                mark: format!("no likely date{said}").into(),
                 style: if risky {
                     theme.drawn(Style::WRONG)
                 } else {
                     theme.faint()
                 },
-            });
-        } else if let Some((start, end)) = self.schedule.extent(item.row) {
+            }];
+        }
+        if let Some((start, end)) = self.schedule.extent(item.row) {
             let from = whole(self.columns(start));
             let to = whole(self.columns(end).ceil()).max(from + 1);
             let bar = self.schedule.bars.get(&item.row);
@@ -358,7 +362,9 @@ impl View for Gantt {
             for run in chart.runs(item) {
                 let (from, to) = (run.from.max(across), run.to.min(across + usize::from(bars.width)));
                 if let (Some(x), true) = (x_of(from), from < to) {
-                    canvas.text(x, y, bars.right() - x, &run.mark.repeat(to - from), run.style);
+                    let room = bars.right() - x;
+                    let said = text::fit(&run.mark.repeat(to - from), usize::from(room));
+                    canvas.text(x, y, room, &said, run.style);
                 }
             }
         }
