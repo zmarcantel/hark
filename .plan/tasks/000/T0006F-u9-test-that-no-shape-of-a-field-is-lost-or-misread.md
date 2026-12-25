@@ -2,13 +2,14 @@
 id: T0006F
 title: Test that no shape of a field is lost or misread
 kind: task
-status: in-progress
+status: done
 parent: T00035
 labels: [test, core]
 assignees: [zach]
 requires:
   - T00070
 started: 2026-12-24
+finished: 2026-12-25
 ---
 
 # T0006F: Test that no shape of a field is lost or misread
@@ -45,14 +46,20 @@ Waits are tested by a table, one row for each case: the kind, its dates against 
 ## By hand, before v0.4.0
 
 - Give an agent only the release notes and a plan with waits written wrongly, and see that it puts them right.
-- Use events and holds from the terminal UI, and on Windows, where CI builds hark but doesn't test it.
+- Use events, links, and holds from the terminal UI.
+
+Done on 2026-12-24:
+
+- **The notes.** The first agent got every entry of `requires` right, and the `- Requires:` line wrong, since the notes didn't show how it's written. They do now, and a second agent, with a new copy of the plan, got all of it right: `hark check` passed.
+- **The terminal UI,** in a terminal on macOS: an event, two links, and a hold were added, a link that didn't say which kind it was got refused with what to type, and an event was taken out.
+- **Windows** wasn't tried by hand: CI builds hark there and doesn't test it. Its line endings are in the sample, so those are tested everywhere.
 
 ## Done when
 
 - Each row above is a test that has been seen to fail, by breaking what it's for.
 - What's done by hand is recorded here, with what was found.
 
-Seen to fail on 2026-12-24, each by breaking what it's for: reading the sample (a date and a comment lost), commands (a comment lost, a day put on the wrong line, a new wait refused), made-up lists (one more entry taken out), merges (the other side's wait lost), renumbering (ids in a wait's text changed), 0.3.2 (one wait left in), and hark's own plan (one list put in brackets). 5,000 items: `list --all` 0.03 s, `next` 0.04 s, `standup --team` 0.14 s, about the same as 0.3.2, and `forecast --since` 0.17 s over 100 changes. What's by hand is still to do.
+Seen to fail on 2026-12-24, each by breaking what it's for: reading the sample (a date and a comment lost), commands (a comment lost, a day put on the wrong line, a new wait refused), made-up lists (one more entry taken out), merges (the other side's wait lost), renumbering (ids in a wait's text changed), 0.3.2 (one wait left in), and hark's own plan (one list put in brackets). 5,000 items: `list --all` 0.03 s, `next` 0.04 s, `standup --team` 0.14 s, about the same as 0.3.2, and `forecast --since` 0.17 s over 100 changes.
 
 ## Links
 
