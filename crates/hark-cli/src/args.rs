@@ -556,8 +556,10 @@ pub struct WaitingArgs {
     #[arg(long = "where", value_name = "QUERY")]
     pub query: Option<String>,
     /// Only what someone, or me, would be asked about, or that's on an item of theirs
-    #[arg(long = "for", value_name = "HANDLE")]
+    #[arg(long = "for", value_name = "HANDLE", conflicts_with_all = ["team", "everyone"])]
     pub who: Option<String>,
+    #[command(flatten)]
+    pub teams: ShownTeams,
     /// json is for scripts, and holds everything unless -n says
     #[arg(long, value_enum, default_value_t)]
     pub format: Format,

@@ -135,6 +135,33 @@ fn their_own_goes_first_when_its_more_pressing() {
 }
 
 #[test]
+fn of_what_is_overdue_already_the_longest_overdue_goes_first() {
+    let of = |own: &str, above: &str| {
+        let plan = plan(
+            "ux: {}\nux.mobile: {members: [ben]}\n",
+            &[
+                ("T00001", 8, &format!("teams: [ux]\ndue: {above}")),
+                ("T00002", 8, &format!("teams: [ux.mobile]\ndue: {own}")),
+            ],
+        );
+        starts(&plan).0
+    };
+    assert_eq!(
+        of("2026-12-11", "2026-12-04"),
+        want(&[("T00001", 0.0), ("T00002", 8.0)])
+    );
+    assert_eq!(
+        of("2026-12-04", "2026-12-11"),
+        want(&[("T00001", 8.0), ("T00002", 0.0)])
+    );
+    // Neither more than the other, so their own.
+    assert_eq!(
+        of("2026-12-11", "2026-12-11"),
+        want(&[("T00001", 8.0), ("T00002", 0.0)])
+    );
+}
+
+#[test]
 fn with_nobody_to_do_it_there_is_no_date_nor_for_what_follows() {
     let plan = plan(
         "ux: {leads: [ana], members: [ben]}\nux.web: {leads: [dan]}\n",

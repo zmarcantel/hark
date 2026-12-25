@@ -3,6 +3,7 @@
 //! Every relation is stored on one side only (`parent` on the child, `requires` on the dependent).
 //! Children, what an item blocks, order and roll-ups are all derived here.
 
+pub mod between;
 mod bodies;
 mod calendar;
 mod check;

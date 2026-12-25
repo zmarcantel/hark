@@ -2,12 +2,15 @@
 id: T00067
 title: Show what one team waits for from another
 kind: task
-status: todo
+status: done
 parent: T00050
 labels: [feature, cli]
+assignees: [zach]
 requires:
   - T00057
   - T00059
+started: 2026-12-25
+finished: 2026-12-25
 ---
 
 # T00067: Show what one team waits for from another

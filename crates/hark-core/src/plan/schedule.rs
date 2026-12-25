@@ -31,7 +31,7 @@ use rayon::prelude::*;
 use crate::{
     config::Workers,
     format::item::{Handle, Status},
-    format::units::{Hours, WorkWeek},
+    format::units::{Hours, WorkWeek, days_after},
     people::Person,
     plan::calendar::{self, Pace},
     plan::pools::{self, Choice, Pools, Reach},
@@ -710,39 +710,52 @@ fn crew<'p>(plan: &'p Plan, leaves: &[&'p Item], workers: Workers) -> BTreeSet<&
     out
 }
 
-/// The latest that each leaf can start for it, and what follows it, to be done by the dates that they're due.
+/// The latest, in hours from now, that each leaf can start for it, and what follows it, to be done by the dates that
+/// they're due; and for a group, that what it follows can be done.
 fn latest_starts(plan: &Plan, needs: &BTreeMap<Node, HashSet<Node>>, week: &WorkWeek) -> HashMap<Row, f64> {
     let today = week.first_day(plan.today);
     let due_by = |item: &Item| {
         let last = week.last_day(plan.effective_due(item)?.0);
         let days = if last < today {
-            0
+            1 - week.days_until(last, today)
         } else {
             week.days_until(today, last) + 1
         };
         Some(days as f64 * week.day().0)
     };
     let followers = dependents(needs);
-    let mut starts: HashMap<Node, f64> = HashMap::new();
+    let mut starts: HashMap<Row, f64> = HashMap::new();
     for node in in_turn(needs).0.into_iter().rev() {
         let (Node::Leaf(row) | Node::Group(row)) = node;
         let Some(item) = plan.at(row) else { continue };
         let after = followers.get(&node).into_iter().flatten();
-        let after = after.filter_map(|f| starts.get(f).copied());
+        let after = after.filter_map(|(Node::Leaf(f) | Node::Group(f))| starts.get(f).copied());
         if let Some(end) = after.chain(due_by(item)).reduce(f64::min) {
             let hours = if let Node::Leaf(_) = node {
                 duration(plan, item).0
             } else {
                 0.0
             };
-            starts.insert(node, end - hours);
+            starts.insert(row, end - hours);
         }
     }
-    let leaves = starts.into_iter().filter_map(|(node, start)| match node {
-        Node::Leaf(row) => Some((row, start)),
-        Node::Group(_) => None,
-    });
-    leaves.collect()
+    starts
+}
+
+/// The last day on which what each open item requires can be done, for it, and what follows it, to be done by the dates
+/// that they're due. Nothing for what no date hangs on.
+pub fn last_days(plan: &Plan) -> HashMap<Row, Date> {
+    let week = &plan.week;
+    let today = week.first_day(plan.today);
+    let day = |hours: f64| {
+        let days = (week.days_in(Hours(hours)) - DUST).ceil() as i64 - 1;
+        if days >= 0 {
+            return week.days_on(today, days);
+        }
+        (days..0).fold(today, |day, _| week.last_day(days_after(day, -1)))
+    };
+    let all = latest_starts(plan, &dependencies(plan), week);
+    all.into_iter().map(|(row, hours)| (row, day(hours))).collect()
 }
 
 /// Everyone who has open work, in order.

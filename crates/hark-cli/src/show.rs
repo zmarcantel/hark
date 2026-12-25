@@ -23,6 +23,7 @@ use hark_core::{
     history::questions,
     history::review,
     history::waits::{self, Waited},
+    plan::between::{self, Owed},
     plan::query::{Query, QueryError, check_label},
     plan::report::{Part, Report},
     plan::search::{In, Words},
@@ -698,6 +699,42 @@ pub(super) fn waiting(c: &mut Context, args: &WaitingArgs) -> Result<Outcome> {
     let mut all = waits::waited(&plan, &|i| wanted.contains(&i.row));
     all.retain(|w| who.as_ref().is_none_or(|who| waits::concerns(w, who)));
     let cap = args.cap.limit(NEXT_SHOWN, args.format);
+    if let Some(view) = shown_teams(&plan, &args.teams)? {
+        all.retain(|w| plan.is_of(w.on, &view.teams));
+        let between = between::between(&plan, &view, &|i| wanted.contains(&i.row));
+        if args.format == Format::Json {
+            #[derive(Serialize)]
+            struct Both<'p> {
+                teams: Vec<&'p str>,
+                from_others: Vec<between::OwedData<'p>>,
+                for_others: Vec<between::OwedData<'p>>,
+                outside: Vec<waits::WaitedData<'p>>,
+            }
+            c.out.json(&Both {
+                teams: view.names(),
+                from_others: between.from_others.iter().take(cap).map(Owed::data).collect(),
+                for_others: between.for_others.iter().take(cap).map(Owed::data).collect(),
+                outside: all.iter().take(cap).map(|w| w.data(&plan)).collect(),
+            })?;
+            return Ok(Outcome::Fine);
+        }
+        let names = view.names().join(" and ");
+        say_chosen(c, &view)?;
+        say_owed(
+            c,
+            &plan,
+            &format!("{names} waits for"),
+            "from",
+            &between.from_others,
+            cap,
+        )?;
+        c.out.blank()?;
+        say_owed(c, &plan, &format!("Waits for {names}"), "for", &between.for_others, cap)?;
+        if all.is_empty() {
+            return Ok(Outcome::Fine);
+        }
+        c.out.heading("From outside the plan", "")?;
+    }
     if args.format == Format::Json {
         let all: Vec<_> = all.iter().take(cap).map(|w| w.data(&plan)).collect();
         c.out.json(&all)?;
@@ -759,6 +796,57 @@ pub(super) fn workload(c: &mut Context, args: &WorkloadArgs) -> Result<Outcome> 
     }
     c.out.lines(show::workload::lines(&plan, &all))?;
     Ok(Outcome::Fine)
+}
+
+/// What's owed one way between teams. `way`: from or for the teams on the other side.
+fn say_owed(c: &mut Context, plan: &Plan, title: &str, way: &str, all: &[Owed<'_>], cap: usize) -> Result<()> {
+    c.out
+        .line(Line::styled(Style::BOLD, title).and(format!(" ({})", all.len())))?;
+    if all.is_empty() {
+        c.out.dim("    nothing")?;
+    }
+    for owed in all.iter().take(cap) {
+        let teams = if owed.teams.is_empty() {
+            "no team".to_owned()
+        } else {
+            owed.teams.join(", ")
+        };
+        let needed = match owed.needed_by {
+            Some(day) => format!("needed by {day}"),
+            None => "needed by no date".to_owned(),
+        };
+        let likely = match (owed.likely, owed.days_late()) {
+            (None, _) => ", no likely date".to_owned(),
+            (Some(day), None) => format!(", likely done {day}"),
+            (Some(day), Some(late)) => {
+                let late = text::count(usize::try_from(late).unwrap_or_default(), "day");
+                format!(", likely done {day}, {late} late")
+            }
+        };
+        let style = if owed.is_late() { Style::WRONG } else { Style::DIM };
+        let ids = id_ranges(
+            &plan.ids,
+            &owed.needed_for.iter().map(|i| i.id.clone()).collect::<Vec<_>>(),
+        );
+        c.out.line(
+            line_without(
+                plan,
+                owed.item,
+                "    ",
+                &[Badge::State, Badge::Due, Badge::Labels, Badge::Estimate],
+            )
+            .and(format!("  {way} "))
+            .with(Style::BOLD, teams)
+            .and("  ")
+            .with(style, format!("{needed}{likely}"))
+            .with(Style::DIM, format!("  for {ids}")),
+        )?;
+    }
+    if all.len() > cap {
+        let how = format!("{NAME} waiting --all, -n N for more, or narrow it with --where");
+        c.out.dim(format!("    and {} more: {how}", all.len() - cap))?;
+    }
+    Ok(())
 }
 
 pub(super) fn holds_up(n: usize) -> Line {
