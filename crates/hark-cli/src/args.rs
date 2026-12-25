@@ -255,7 +255,7 @@ pub enum Command {
     /// --new tells only what your work added since it left main (as the remote has it, after a fetch), or since the
     /// last commit on main itself, and exits 1 only for an error of its own.
     Check(CheckArgs),
-    /// What a branch changes in the plan since it left main: each item, field by field, and the problems it adds
+    /// What a branch changes in the plan since it left main: each item, person, and team, field by field, the settings, and the problems it adds
     Review(ReviewArgs),
     /// Bring a big plan's store up to date (the git hooks do, after a pull)
     Index {

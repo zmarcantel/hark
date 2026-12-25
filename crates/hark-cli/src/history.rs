@@ -536,13 +536,28 @@ pub(super) fn review(c: &mut Context, args: &ReviewArgs) -> Result<Outcome> {
     }
     let report = &review.changes;
     let short = |sha: &str| text::slice_to(sha, 7).to_owned();
+    let mut counts = vec![
+        text::count(report.commits.len(), "commit"),
+        text::count(report.changes.len(), "item"),
+    ];
+    let more = [("person", "people", &review.people), ("team", "teams", &review.teams)];
+    counts.extend(
+        more.iter()
+            .filter(|(.., all)| !all.is_empty())
+            .map(|(one, several, all)| {
+                let named = if all.len() == 1 { one } else { several };
+                format!("{} {named}", all.len())
+            }),
+    );
+    if !review.settings.is_empty() {
+        counts.push(text::count(review.settings.len(), "setting"));
+    }
     c.out.line(
         Line::styled(Style::BOLD, format!("{} ({})", review.branch, short(&review.commit))).and(format!(
-            ", since it left {} at {}: {}, {}",
+            ", since it left {} at {}: {}",
             review.against,
             short(&review.left_at),
-            text::count(report.commits.len(), "commit"),
-            text::count(report.changes.len(), "item")
+            counts.join(", ")
         )),
     )?;
     let cap = args.cap.limit(LIST_SHOWN, args.format);
@@ -581,6 +596,24 @@ pub(super) fn review(c: &mut Context, args: &ReviewArgs) -> Result<Outcome> {
             "  and {} more: {NAME} review --all, or -n N",
             report.changes.len() - cap
         ))?;
+    }
+    for (heading, all) in [("People", &review.people), ("Teams", &review.teams)] {
+        if !all.is_empty() {
+            c.out.heading(heading, "")?;
+        }
+        for one in all {
+            c.out.text(format!("  {:<12} {}", one.change.words(), one.name))?;
+            if !one.fields.is_empty() {
+                let said = text::join(one.fields.iter().map(since::FieldChange::words), "; ");
+                c.out.dim(format!("               {said}"))?;
+            }
+        }
+    }
+    if !review.settings.is_empty() {
+        c.out.heading("Settings", "")?;
+        for setting in &review.settings {
+            c.out.text(format!("  {}", setting.words()))?;
+        }
     }
     let added = &review.problems;
     if added.errors.is_empty() && added.warnings.is_empty() {

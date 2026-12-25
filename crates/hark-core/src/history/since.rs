@@ -29,7 +29,7 @@ use crate::{
     format::item::ItemId,
     format::parse,
     format::wait::Wait,
-    format::yaml::{Map, Value},
+    format::yaml::{self, Map, Value},
     history::followed::Names,
     history::gitlog,
     history::{Commit, History, HistoryError},
@@ -225,6 +225,90 @@ fn field_changes(old: Option<&Old>, new: Option<&Old>) -> Vec<FieldChange> {
         });
     }
     out
+}
+
+/// A person or a team that changed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EntryChanged {
+    pub name: String,
+    /// Added, removed, or edited.
+    pub change: Happened,
+    pub fields: Vec<FieldChange>,
+}
+
+/// A file of entries by name, or of settings, as a person wrote it. None if it can't be read, which is `check`'s to
+/// tell.
+fn mapping(text: &str) -> Option<Map> {
+    yaml::load(text).ok()?.to_map()
+}
+
+/// How each entry of two versions of a file differs, in the order the file has them. A team that `was` another by name is
+/// that one, renamed.
+pub(crate) fn entry_changes(was: &str, now: &str) -> Vec<EntryChanged> {
+    let read = |text: &str| -> Option<Vec<(String, Old)>> {
+        let named = mapping(text)?;
+        let each = named.iter().filter_map(|(name, entry)| {
+            let (front, body) = (entry.to_map().unwrap_or_default(), String::new());
+            Some((name.as_str()?.to_owned(), Old { front, body }))
+        });
+        Some(each.collect())
+    };
+    let Some((mut before, after)) = read(was).zip(read(now)) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (name, entry) in &after {
+        let is_new = |old: &String| !after.iter().any(|(n, _)| n == old);
+        let at = before.iter().position(|(n, _)| n == name).or_else(|| {
+            let names = entry.list("was");
+            before.iter().position(|(n, _)| names.contains(n) && is_new(n))
+        });
+        let old = at.map(|at| before.remove(at));
+        let mut fields = field_changes(old.as_ref().map(|(_, old)| old), Some(entry));
+        let change = if old.is_some() {
+            Happened::Edited
+        } else {
+            Happened::Added
+        };
+        if let Some((called, _)) = old.filter(|(called, _)| called != name) {
+            fields.retain(|f| f.field != "was");
+            let field = FieldChange {
+                field: "name".to_owned(),
+                was: called,
+                now: name.clone(),
+                added: Vec::new(),
+                removed: Vec::new(),
+            };
+            fields.insert(0, field);
+        }
+        if change == Happened::Added || !fields.is_empty() {
+            out.push(EntryChanged {
+                name: name.clone(),
+                change,
+                fields,
+            });
+        }
+    }
+    out.extend(before.into_iter().map(|(name, _)| EntryChanged {
+        name,
+        change: Happened::Removed,
+        fields: Vec::new(),
+    }));
+    out
+}
+
+/// How each setting of two versions of a file differs.
+pub(crate) fn setting_changes(was: &str, now: &str) -> Vec<FieldChange> {
+    let read = |text: &str| {
+        mapping(text).map(|front| Old {
+            front,
+            body: String::new(),
+        })
+    };
+    read(was)
+        .zip(read(now))
+        .map(|(was, now)| field_changes(Some(&was), Some(&now)))
+        .unwrap_or_default()
 }
 
 /// The parts of two bodies that differ, by heading, leaving out what follows from the fields.

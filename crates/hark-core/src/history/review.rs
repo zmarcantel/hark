@@ -4,12 +4,14 @@
 use thiserror::Error;
 
 use crate::{
-    config::OtherFormat,
+    config::{OtherFormat, REPO_FILES},
     history::HistoryError,
     history::questions,
     history::since::{self, SinceError},
-    plan::Plan,
+    people::PEOPLE_FILE,
     plan::report::{Problem, Report, new_errors},
+    plan::{Overlay, Plan},
+    teams::TEAMS_FILE,
     text,
 };
 
@@ -117,6 +119,11 @@ pub struct Review {
     pub against: String,
     pub left_at: String,
     pub changes: since::ChangesSince,
+    /// Who changed in people.yml, and which teams in teams.yml.
+    pub people: Vec<since::EntryChanged>,
+    pub teams: Vec<since::EntryChanged>,
+    /// The project's settings that changed.
+    pub settings: Vec<since::FieldChange>,
     pub problems: Added,
 }
 
@@ -133,12 +140,30 @@ pub fn review(plan: &Plan, branch: &str, against: Option<&str>) -> Result<Review
     let changes = since::every_change(plan, &left.at, &commit)?;
     let (before, after) = rayon::join(|| plan_at(plan, &left.at), || plan_at(plan, &commit));
     let problems = added(&problems(&before?), &problems(&after?));
+    let ends = (plan.history.plan_at(&left.at)?, plan.history.plan_at(&commit)?);
+    let text = |there: &Overlay, names: &[&str]| -> String {
+        let held = names.iter().find_map(|name| match there.get(*name) {
+            Some(held) => held.clone(),
+            None => plan.read(name).ok().flatten(),
+        });
+        held.map(|data| String::from_utf8_lossy(&data).into_owned())
+            .unwrap_or_default()
+    };
+    let both = |names: &[&str]| (text(&ends.0, names), text(&ends.1, names));
+    let entries = |name: &str| {
+        let (was, now) = both(&[name]);
+        since::entry_changes(&was, &now)
+    };
+    let (was, now) = both(&REPO_FILES);
     Ok(Review {
         branch,
         commit,
         against: left.name,
         left_at: left.at,
         changes,
+        people: entries(PEOPLE_FILE),
+        teams: entries(TEAMS_FILE),
+        settings: since::setting_changes(&was, &now),
         problems,
     })
 }

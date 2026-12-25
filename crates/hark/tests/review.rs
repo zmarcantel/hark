@@ -190,6 +190,65 @@ fn review_tells_each_item_a_branch_changes() {
     );
 }
 
+/// Who there is, who's in which team, and the settings are the plan's too.
+#[test]
+fn review_tells_who_and_what_else_changed() {
+    let repo = Repo::with_git();
+    repo.write(
+        ".plan/people.yml",
+        "ana:\n  name: Ana\nben:\n  name: Ben\ncy:\n  name: Cy\n",
+    );
+    repo.write(
+        ".plan/teams.yml",
+        "growth:\n  members:\n    - ana\nux:\n  members:\n    - ben\n",
+    );
+    repo.write(".plan/config.yml", "random_length: 0\nstale_days: 7\n");
+    repo.task("T00001");
+    repo.commit("Plan");
+    repo.git(&["switch", "-qc", "leaves"]);
+    repo.write(
+        ".plan/people.yml",
+        "ana:\n  name: Ana\nben:\n  name: Ben\n  left: 2999-01-31\ncy:\n  name: Cy\n",
+    );
+    repo.commit("Ben leaves");
+    let did = repo.run(&["review", "leaves", "--against", "main"]).fine().out;
+    assert!(did.contains(": 1 commit, 0 items, 1 person\n"), "{did}");
+    let ben = "\nPeople\n  edited       ben\n               left 2999-01-31\n";
+    assert!(did.contains(ben) && !did.contains("ana"), "{did}");
+
+    repo.write(
+        ".plan/people.yml",
+        "ana:\n  name: Ana\n  away:\n    - 2999-01-01..2999-01-05\nben:\n  name: Ben\n  left: 2999-01-31\ndi:\n  name: Di\n",
+    );
+    repo.write(
+        ".plan/teams.yml",
+        "ads:\n  members:\n    - ana\n  was:\n    - growth\nux:\n  members:\n    - ben\n    - di\n",
+    );
+    repo.write(".plan/config.yml", "random_length: 0\nstale_days: 9\n");
+    repo.commit("More");
+    repo.git(&["switch", "-q", "main"]);
+    let did = repo.run(&["review", "leaves"]).fine().out;
+    for said in [
+        "0 items, 4 people, 2 teams, 1 setting\n".to_owned(),
+        "edited       ana\n               away +2999-01-01..2999-01-05\n".to_owned(),
+        "added        di\n               name Di\n".to_owned(),
+        "removed      cy\n".to_owned(),
+        "\nTeams\n  edited       ads\n               name growth → ads\n".to_owned(),
+        "edited       ux\n               members +di\n".to_owned(),
+        "\nSettings\n  stale_days 7 → 9\n".to_owned(),
+    ] {
+        assert!(did.contains(&said), "{said}\n---\n{did}");
+    }
+    let (_, data) = json(&repo, &["review", "leaves"]);
+    assert_eq!(
+        data["people"][1],
+        json!({ "name": "ben", "change": "edited", "fields": [{ "field": "left", "was": "", "now": "2999-01-31" }] })
+    );
+    assert_eq!(data["teams"][0]["fields"][0]["now"], "ads");
+    assert_eq!(data["settings"][0]["field"], "stale_days");
+    assert_eq!(data["changes"]["changes"], json!([]));
+}
+
 /// What was wrong with the settings already isn't new because another setting changed.
 #[test]
 fn mistakes_in_settings_are_told_once() {
