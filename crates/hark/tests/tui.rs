@@ -2374,6 +2374,37 @@ fn people_from_the_palette() {
     assert!(s.app.messages().any(|(_, m)| m.contains("still named")), "{}", s.said());
 }
 
+/// Someone who has left can be edited, and isn't suggested for work.
+#[test]
+fn someone_who_leaves_is_suggested_no_more() {
+    let repo = people();
+    repo.write(
+        ".plan/people.yml",
+        "ana:\n  name: Ana\nzach:\n  name: Zach\n  emails: [zach@example.com]\n",
+    );
+    let mut s = main(&repo);
+    let edit = |s: &mut Screen, left: &str| {
+        command(s, "Edit a person");
+        s.say("an").press("tab enter").sees("Edit ana").sees("their last day");
+        s.press("shift+tab shift+tab").say(left).press("enter");
+    };
+    edit(&mut s, "2020-02-31");
+    s.sees("isn't a real date")
+        .press("ctrl+u")
+        .say("2020-02-28")
+        .press("enter");
+    let people = repo.read(".plan/people.yml");
+    assert!(
+        people.contains("ana:\n  name: Ana\n  left: 2020-02-28\nzach:"),
+        "{people}"
+    );
+    command(&mut s, "Edit a person");
+    s.say("an").sees("ana   Ana").press("escape");
+    let mut s = open(&repo, "T00003");
+    s.press("a").sees("Assignees of T00003").say("an").misses("ana   Ana");
+    s.press("ctrl+u").say("za").sees("zach   Zach");
+}
+
 /// What someone else changed in a person while their form was open is kept, or the form says so.
 #[test]
 fn a_person_changed_elsewhere_meanwhile_keeps_both() {

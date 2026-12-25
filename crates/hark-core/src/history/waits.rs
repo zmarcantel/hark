@@ -161,15 +161,16 @@ fn held_by(plan: &Plan, item: &Item, wait: &Wait) -> usize {
 }
 
 fn ask<'p>(plan: &'p Plan, item: &'p Item) -> Vec<&'p Handle> {
-    if let Some(owner) = &item.owner {
+    if let Some(owner) = plan.answering(item) {
         return vec![owner];
     }
-    if !item.assignees.is_empty() {
-        return item.assignees.iter().collect();
+    let doing = plan.doing(item);
+    if !doing.is_empty() {
+        return doing;
     }
     plan.ancestors(item)
         .into_iter()
-        .find_map(|a| a.owner.as_ref())
+        .find_map(|a| plan.answering(a))
         .into_iter()
         .collect()
 }

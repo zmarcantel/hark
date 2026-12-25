@@ -16,9 +16,15 @@ pub struct Choose {
     accept: Accept<Vec<String>>,
 }
 
-/// Everyone whose handle, name, or username starts like this, and who that is.
+/// Everyone who hasn't left whose handle, name, or username starts like this, and who that is.
 pub fn people_like(state: &State, start: &str) -> Vec<(String, String)> {
-    let found = state.plan().people.iter().flat_map(|p| p.like(start));
+    anyone_like(state, start, false)
+}
+
+fn anyone_like(state: &State, start: &str, gone_too: bool) -> Vec<(String, String)> {
+    let plan = state.plan();
+    let found = plan.people.iter().flat_map(|p| p.like(start));
+    let found = found.filter(|f| gone_too || !f.person.is_gone(plan.today));
     found.map(|f| (f.person.handle.clone(), f.hint())).collect()
 }
 
@@ -51,12 +57,15 @@ impl Choose {
         out
     }
 
-    pub fn enter(self, enter: &'static str) -> Choose {
-        Choose {
+    /// To do something about someone, who may have left.
+    pub fn enter(self, state: &State, enter: &'static str) -> Choose {
+        let mut out = Choose {
             enter: Some(enter),
-            feedback: Line::default(),
             ..self
-        }
+        };
+        out.look(state);
+        out.feedback = Line::default();
+        out
     }
 
     /// The word being typed, as a handle is written, and those before it.
@@ -84,7 +93,7 @@ impl Choose {
             found.push((ME.to_owned(), format!("you, {label}")));
         }
         found.extend(
-            people_like(state, &start)
+            anyone_like(state, &start, self.enter.is_some())
                 .into_iter()
                 .filter(|(h, _)| !there.contains(h)),
         );

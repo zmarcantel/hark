@@ -35,14 +35,24 @@ pub fn person(plan: &Plan, typed: &str) -> Result<Handle> {
     })
 }
 
-/// Those named, each once; or nobody.
-pub(crate) fn people_named(plan: &Plan, typed: &[String]) -> Result<Vec<Handle>> {
+/// Someone to give work to: not one who has left.
+pub(crate) fn worker(plan: &Plan, typed: &str) -> Result<Handle> {
+    let who = person(plan, typed)?;
+    let left = plan.people.as_ref().and_then(|p| p.get(&who)?.left);
+    match left.filter(|_| plan.is_gone(&who)) {
+        Some(day) => Err(EditError::Gone { who, day }),
+        None => Ok(who),
+    }
+}
+
+/// Those named to do something, each once; or nobody.
+pub(crate) fn workers_named(plan: &Plan, typed: &[String]) -> Result<Vec<Handle>> {
     if typed.iter().all(|h| is_nobody(plan, h)) {
         return Ok(Vec::new());
     }
     let mut out: Vec<Handle> = Vec::new();
     for one in typed {
-        let who = person(plan, one)?;
+        let who = worker(plan, one)?;
         if !out.contains(&who) {
             out.push(who);
         }
@@ -59,7 +69,13 @@ pub(super) fn is_nobody(plan: &Plan, typed: &str) -> bool {
 pub(crate) fn set_owner(plan: &Plan, item: &Item, typed: Option<&str>) -> Result<Change> {
     let owner = typed
         .filter(|t| !is_nobody(plan, t))
-        .map(|t| person(plan, t))
+        .map(|t| {
+            let is_theirs = |who: &Handle| item.owner.as_ref() == Some(who);
+            person(plan, t)
+                .ok()
+                .filter(is_theirs)
+                .map_or_else(|| worker(plan, t), Ok)
+        })
         .transpose()?;
     let mut doc = doc_to_change(plan, item)?;
     doc.set(Entry::Owner(owner.as_ref().map(ToString::to_string)));
@@ -87,14 +103,22 @@ pub(crate) fn set_people(plan: &Plan, item: &Item, role: Role, new: &NewPeople) 
             .map(|h| Ok(person(plan, h)?.to_string()))
             .collect::<Result<Vec<_>>>()
     };
+    // Someone who has left may stay on what they had, and is given nothing more.
+    let given = |typed: &[String]| {
+        let named = named(typed)?;
+        let there = doc.list(field);
+        let new = named.iter().filter(|h| role == Role::Assignee && !there.contains(h));
+        new.map(|h| worker(plan, h)).collect::<Result<Vec<_>>>()?;
+        Ok::<_, EditError>(named)
+    };
     let now = match new {
         NewPeople::Replace(all) if all.iter().all(|h| is_nobody(plan, h)) => Vec::new(),
-        NewPeople::Replace(all) => unique(named(all)?),
+        NewPeople::Replace(all) => unique(given(all)?),
         NewPeople::Change { add, remove } => {
             let current = doc.list(field);
             // Someone who's there can be taken off whether or not people.yml has them.
             let (known, others): (Vec<String>, Vec<String>) = remove.iter().cloned().partition(|h| current.contains(h));
-            let (add, remove) = (named(add)?, [known, named(&others)?].concat());
+            let (add, remove) = (given(add)?, [known, named(&others)?].concat());
             let kept = current.iter().filter(|h| !remove.contains(h));
             unique(
                 kept.cloned()
@@ -129,6 +153,7 @@ fn changed_person(now: &Person, was: &Person, person: &Person) -> Result<Person>
         name: field(&now.name, &was.name, &person.name).ok_or_else(|| clash("name"))?,
         emails: field(&now.emails, &was.emails, &person.emails).ok_or_else(|| clash("emails"))?,
         usernames: field(&now.usernames, &was.usernames, &person.usernames).ok_or_else(|| clash("username"))?,
+        left: field(&now.left, &was.left, &person.left).ok_or_else(|| clash("left"))?,
     })
 }
 
@@ -147,6 +172,7 @@ pub(crate) fn save_person(plan: &Plan, person: &Person, was: Option<&Person>) ->
         None => None,
     };
     let person = merged.as_ref().unwrap_or(person);
+    let old = was.and_then(|was| plan.people.as_ref()?.get(&was.handle));
     let was = was.map(|w| w.handle.as_str());
     let there = |handle: &str| plan.people.as_ref().is_some_and(|p| p.contains(handle));
     match was {
@@ -156,8 +182,7 @@ pub(crate) fn save_person(plan: &Plan, person: &Person, was: Option<&Person>) ->
         }
         _ => {}
     }
-    let entry = people::entry(person);
-    let mut change = people_change(&*plan.storage, was.unwrap_or(&person.handle), Some(&entry))?;
+    let mut change = people_change(&*plan.storage, |text| people::with_person(text, person, old))?;
     if let Some(was) = was.filter(|w| *w != person.handle) {
         let before = plan.storage.documents()?;
         let in_item = |place: &str| Place::from(place).area() != Area::Other;
@@ -196,16 +221,16 @@ pub(crate) fn remove_person(plan: &Plan, handle: &str) -> Result<Change> {
             teams,
         });
     }
-    people_change(&*plan.storage, handle, None)
+    people_change(&*plan.storage, |text| people::replace_entry(text, handle, None, &[]))
 }
 
-fn people_change(storage: &dyn Storage, handle: &str, entry: Option<&str>) -> Result<Change> {
+fn people_change(storage: &dyn Storage, edit: impl Fn(&str) -> String) -> Result<Change> {
     let before = storage.read(PEOPLE_FILE).map_err(DocError::File)?;
     let text = match &before {
         Some(data) => Text::decode(data).ok_or_else(|| DocError::NotText(PEOPLE_FILE.to_owned()))?,
         None => Text::default(),
     };
-    let after = text.holding(people::replace_entry(&text.text, handle, entry)).bytes();
+    let after = text.holding(edit(&text.text)).bytes();
     let file = crate::change::FileChange {
         before,
         after: Some(after),

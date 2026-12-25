@@ -244,11 +244,12 @@ impl Hook<'_> {
         let held = Disk::at(&self.root).hold(WAIT)?;
         let plan = self.plan();
         let wanted = changes(&plan, &wants)?;
-        let by = self.author(&plan)?;
+        let author = self.author(&plan)?;
+        let by = author.clone().filter(|who| !plan.is_gone(who));
         let Some(amended) = self.put_in_commit(&plan, &wanted, by.clone(), &held)? else {
             return Ok(());
         };
-        let starts = |item: &Item, to: Status| to == Status::InProgress && ops::is_free(item);
+        let starts = |item: &Item, to: Status| to == Status::InProgress && ops::is_free(&plan, item);
         let summary = text::join(
             wanted.iter().map(|(item, status)| match &by {
                 Some(who) if starts(item, *status) => format!("{} {status} and assigned to {who}", item.id),
@@ -257,8 +258,11 @@ impl Hook<'_> {
             ", ",
         );
         if by.is_none() && plan.people.is_some() && wanted.iter().any(|(i, to)| starts(i, *to)) {
-            let why = "assigned to nobody: no one in people.yml has the email of this commit's author";
-            self.say(Tone::Hint, why);
+            let why = match &author {
+                Some(who) => format!("people.yml says {who} has left"),
+                None => "no one in people.yml has the email of this commit's author".to_owned(),
+            };
+            self.say(Tone::Hint, format!("assigned to nobody: {why}"));
         }
         if amended {
             self.say(Tone::Done, format!("{summary}; added to this commit"));

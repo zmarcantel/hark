@@ -25,7 +25,7 @@ use hark_core::{
     format::item::Role,
     format::yaml::Value,
     keys::{Action, Keymap, default_key},
-    people::{ME, PEOPLE_FILE, Person, form, me_from, parse_form, parse_usernames},
+    people::{ME, PEOPLE_FILE, Person, form, me_from, parse_form, parse_left, parse_usernames},
     plan::report::Problem,
     show::style::{Line, Style},
     storage::{Indexed, index as index_plan},
@@ -276,7 +276,13 @@ pub(super) fn people(c: &mut Context, args: PeopleArgs) -> Result<Outcome> {
         });
         let counts = text::join(counts, ", ");
         let you = me.as_ref().is_some_and(|me| me.as_str() == person.handle);
+        let left = match person.left {
+            Some(day) if person.is_gone(plan.today) => format!("  left {day}"),
+            Some(day) => format!("  until {day}"),
+            None => String::new(),
+        };
         let row = Line::plain(person.label()).with(Style::GOOD, if you { "  (you)" } else { "" });
+        let row = row.with(Style::DIM, left);
         c.out.line(
             row.and("  ")
                 .with(Style::DIM, if counts.is_empty() { "nothing open" } else { &counts }),
@@ -322,13 +328,20 @@ fn change_people(c: &mut Context, action: PeopleAction, args: &PeopleArgs) -> Re
         }
     };
     let was = (action == PeopleAction::Edit).then(|| person.clone());
-    let given = args.name.is_some() || !args.email.is_empty() || !args.username.is_empty() || args.rename.is_some();
+    let given = args.name.is_some()
+        || !args.email.is_empty()
+        || !args.username.is_empty()
+        || args.rename.is_some()
+        || args.left.is_some();
     person.name = args.name.clone().unwrap_or(person.name);
     if !args.email.is_empty() {
         person.emails = words_in(&args.email);
     }
     if !args.username.is_empty() {
         person.usernames = parse_usernames(&args.username)?;
+    }
+    if let Some(day) = &args.left {
+        person.left = parse_left(day)?;
     }
     person.handle = args.rename.clone().unwrap_or(person.handle);
     let whole = action == PeopleAction::Add && args.me && !person.handle.is_empty() && !person.emails.is_empty();

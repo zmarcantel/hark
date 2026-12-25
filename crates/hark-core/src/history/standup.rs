@@ -121,7 +121,7 @@ impl<'p> Standup<'p> {
         let on_branches = plan.begun_on_branches();
         let under_way =
             |i: &Item| !i.is_milestone() && (i.status == Status::InProgress || on_branches.contains_key(&i.id));
-        let nobodys = |i: &Item| i.assignees.is_empty() && i.owner.is_none();
+        let nobodys = |i: &Item| plan.doing(i).is_empty() && plan.answering(i).is_none();
         let (mut in_progress, others): (Vec<&Item>, Vec<&Item>) = plan
             .in_order()
             .filter(|i| under_way(i) && wanted(i))
@@ -146,7 +146,7 @@ impl<'p> Standup<'p> {
             .filter(|i| plan.is_blocked(i))
             .map(|i| (i, plan.blockers(i)))
             .collect();
-        blocked.sort_by_key(|(i, _)| i.assignees.is_empty());
+        blocked.sort_by_key(|(i, _)| plan.doing(i).is_empty());
         // One that nobody has is owed by whoever could settle it.
         let owed = plan
             .in_order()
@@ -166,7 +166,7 @@ impl<'p> Standup<'p> {
                     ready.into_iter().partition(|r| !r.item.involves(who).is_empty());
                 yours
                     .into_iter()
-                    .chain(others.into_iter().filter(|r| r.item.assignees.is_empty()))
+                    .chain(others.into_iter().filter(|r| plan.doing(r.item).is_empty()))
                     .collect()
             }
         };

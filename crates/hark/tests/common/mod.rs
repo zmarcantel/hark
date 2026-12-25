@@ -222,7 +222,11 @@ impl Repo {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        running.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+        // One that's refused may be gone before it reads any.
+        match running.stdin.take().unwrap().write_all(text.as_bytes()) {
+            Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => panic!("{e}"),
+            _ => {}
+        }
         running.wait_with_output().unwrap().into()
     }
 

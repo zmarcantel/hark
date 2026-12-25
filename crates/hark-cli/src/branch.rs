@@ -151,7 +151,11 @@ fn claim(c: &mut Context, started_from: &Plan, item: &Item) -> Result<Outcome> {
     let mut waits = None;
     let clean = git::output(Some(&plan.root), &["status", "--porcelain", "--", &path]).is_ok_and(|s| s.is_empty());
     let failed = |why: String| CliError::Said(format!("the branch is ready, but {id} couldn't be claimed: {why}"));
-    if let Some(me) = me.as_ref().ok().filter(|me| !assignees.contains(me)) {
+    if let Some(me) = me
+        .as_ref()
+        .ok()
+        .filter(|me| !assignees.contains(me) && !plan.is_gone(me))
+    {
         let who = Who::Change {
             add: me.to_string().into(),
             remove: String::new().into(),

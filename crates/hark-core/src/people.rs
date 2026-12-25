@@ -19,6 +19,7 @@ use std::{
     fmt,
 };
 
+use jiff::civil::Date;
 use thiserror::Error;
 
 use crate::{
@@ -27,6 +28,7 @@ use crate::{
     format::characters::line_problem,
     format::item::Handle,
     format::parse,
+    format::units::{UnitError, parse_date, parse_date_field},
     format::yaml::{self, Value},
     history::{History, Identity},
     plan::report::{self, Severity},
@@ -50,7 +52,10 @@ fn meaning(word: &str) -> String {
     }
 }
 const ME_VARIABLE: &str = crate::variable!("ME");
-pub(crate) const FIELDS: [&str; 3] = ["name", "emails", "username"];
+pub(crate) const FIELDS: [&str; 4] = ["name", "emails", "username", "left"];
+/// Those that are written again whenever someone is changed. The others stay as the file has them unless they're what
+/// changed, since they may hold comments, or a mistake.
+const REWRITTEN: [&str; 3] = ["name", "emails", "username"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Person {
@@ -58,6 +63,8 @@ pub struct Person {
     pub name: String,
     pub emails: Vec<String>,
     pub usernames: Vec<Username>,
+    /// Their last day.
+    pub left: Option<Date>,
 }
 
 /// What someone is called in other software: in the one that's named, or, if none is, wherever they have a name.
@@ -208,6 +215,17 @@ impl Person {
         }
     }
 
+    /// Whether their last day is over.
+    pub fn is_gone(&self, today: Date) -> bool {
+        self.left.is_some_and(|last| last < today)
+    }
+
+    /// The fields that differ from another's, of those that stay as they're written.
+    fn changed_from(&self, was: &Person) -> Vec<&'static str> {
+        let all = [("left", self.left != was.left)];
+        all.into_iter().filter(|(_, is)| *is).map(|(field, _)| field).collect()
+    }
+
     pub(crate) fn has_email(&self, email: &str) -> bool {
         self.emails.iter().any(|e| e.to_lowercase() == email.to_lowercase())
     }
@@ -354,6 +372,7 @@ pub fn parse(text: &str) -> (People, Vec<(Severity, String)>) {
     let mut unknown = Vec::new();
     let mut people = People::default();
     let mut problems = Vec::new();
+    let mut slips = Vec::new();
     let data = match yaml::load(text) {
         Ok(data) => match data.to_map() {
             Some(map) => map,
@@ -414,6 +433,10 @@ pub fn parse(text: &str) -> (People, Vec<(Severity, String)>) {
             problems.push(format!("{handle}: {why}"));
             Vec::new()
         });
+        let left = given("left").and_then(|v| {
+            let day = parse_date_field(v, "left");
+            day.map_err(|why| slips.push(format!("{handle}: {why}"))).ok()
+        });
         for username in &usernames {
             let known = accounts.entry(username.name.to_lowercase()).or_default();
             if let Some((owner, other)) = known.iter().find(|(o, u)| *o != handle && u.is_also(username)) {
@@ -426,6 +449,7 @@ pub fn parse(text: &str) -> (People, Vec<(Severity, String)>) {
             usernames,
             handle,
             emails,
+            left,
         };
         problems.extend(
             person
@@ -435,7 +459,8 @@ pub fn parse(text: &str) -> (People, Vec<(Severity, String)>) {
         people.0.push(person);
     }
     let problems = problems.into_iter().map(|why| (Severity::Error, why));
-    (people, unknown.into_iter().chain(problems).collect())
+    let slips = slips.into_iter().map(|why| (Severity::Slip, why));
+    (people, unknown.into_iter().chain(slips).chain(problems).collect())
 }
 
 /// Two people with one username. If either doesn't say where it's theirs, saying so may be all it needs.
@@ -484,6 +509,7 @@ pub fn me_from(history: &dyn History, base: Person) -> Person {
             base.emails
         },
         usernames: base.usernames,
+        left: base.left,
     }
 }
 
@@ -539,7 +565,7 @@ pub enum PersonError {
     Yaml(#[from] yaml::YamlError),
     #[error("expected handle:, name:, emails:, and username: lines")]
     Shape,
-    #[error("unknown field '{0}'; fields are handle, name, emails, username")]
+    #[error("unknown field '{0}'; fields are handle, name, emails, username, left")]
     UnknownField(String),
     #[error("a handle is needed: what items call them, like ana")]
     NoHandle,
@@ -555,6 +581,8 @@ pub enum PersonError {
     Usernames,
     #[error("with several usernames, each has to say which service it's on, like github")]
     WhichService,
+    #[error(transparent)]
+    Date(#[from] UnitError),
     #[error("two usernames for {0}: one each")]
     ServiceTwice(String),
 }
@@ -566,6 +594,7 @@ const FORM_HELP: &str = concat!(
     crate::name!(),
     " knows who you are from git's user.email.\n",
     "# username: what they're called elsewhere, to find them by: ana, or {github: ana, slack: ana.r}.\n",
+    "# left: their last day, like 2027-02-26, for someone who has left or is going to.\n",
 );
 
 fn email_list(emails: &[String]) -> String {
@@ -583,13 +612,26 @@ pub fn form(person: &Person) -> String {
     } else {
         yaml::render_str(&person.name, false)
     };
-    format!(
+    let mut out = format!(
         "{FORM_HELP}\n{}\n{}\n{}\n{}\n",
         line("handle", person.handle.clone()),
         line("name", name),
         line("emails", email_list(&person.emails)),
         line("username", render_usernames(&person.usernames)),
-    )
+    );
+    if let Some(left) = person.left {
+        out += &format!("left: {left}\n");
+    }
+    out
+}
+
+/// A last day as typed: none for someone who's here.
+pub fn parse_left(typed: &str) -> Result<Option<Date>, PersonError> {
+    match typed.trim() {
+        "" => Ok(None),
+        none if none.eq_ignore_ascii_case(NOBODY) => Ok(None),
+        day => Ok(Some(parse_date(day)?)),
+    }
 }
 
 /// A person from a form, or None if it was emptied, which cancels.
@@ -603,7 +645,7 @@ pub fn parse_form(form: &str) -> Result<Option<Person>, PersonError> {
     let data = yaml::load(form)?;
     let data = data.as_map().ok_or(PersonError::Shape)?;
     if let Some(unknown) = data
-        .unknown_keys(&["handle", "name", "emails", "username"])
+        .unknown_keys(&["handle", "name", "emails", "username", "left"])
         .into_iter()
         .next()
     {
@@ -642,6 +684,10 @@ pub fn parse_form(form: &str) -> Result<Option<Person>, PersonError> {
         name: text("name").unwrap_or_default(),
         emails,
         usernames: usernames_in(data.get("username"))?,
+        left: match data.get("left") {
+            None | Some(Value::Null) => None,
+            Some(day) => Some(parse_date_field(day, "left")?),
+        },
     };
     let wrong = person.line_problems().next();
     match wrong {
@@ -661,8 +707,17 @@ pub(crate) fn check_handle(handle: &str) -> Result<(), PersonError> {
     }
 }
 
-/// A person's lines in people.yml.
-pub fn entry(person: &Person) -> String {
+/// `text` with someone in it as they are now, in place of who they were, if they were there.
+pub(crate) fn with_person(text: &str, person: &Person, was: Option<&Person>) -> String {
+    let nobody = Person::default();
+    let changed = person.changed_from(was.unwrap_or(&nobody));
+    let handle = &was.unwrap_or(person).handle;
+    let written: Vec<&str> = REWRITTEN.into_iter().chain(changed.iter().copied()).collect();
+    replace_entry(text, handle, Some(&entry(person, &changed)), &written)
+}
+
+/// A person's lines in people.yml, with these of the fields that otherwise stay as they're written.
+fn entry(person: &Person, with: &[&str]) -> String {
     let mut out = format!("{}:\n", yaml::render_str(&person.handle, false));
     if !person.name.is_empty() {
         out += &format!("  name: {}\n", yaml::render_str(&person.name, false));
@@ -673,12 +728,15 @@ pub fn entry(person: &Person) -> String {
     if !person.usernames.is_empty() {
         out += &format!("  username: {}\n", render_usernames(&person.usernames));
     }
+    if let Some(left) = person.left.filter(|_| with.contains(&"left")) {
+        out += &format!("  left: {left}\n");
+    }
     out
 }
 
 /// `text` with the entry for `handle` replaced by `new`, or removed if `new` is None, or `new` added
-/// at the end if there is no such entry. What the old one says that this hark doesn't know stays.
-pub(crate) fn replace_entry(text: &str, handle: &str, new: Option<&str>) -> String {
+/// at the end if there is no such entry. What the old one says stays, but for the fields that `new` is about.
+pub(crate) fn replace_entry(text: &str, handle: &str, new: Option<&str>, written: &[&str]) -> String {
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
     let starts = |line: &str| {
         !line.starts_with([' ', '\t', '#', '\n', '\r'])
@@ -710,18 +768,18 @@ pub(crate) fn replace_entry(text: &str, handle: &str, new: Option<&str>) -> Stri
     let end = start + 1 + held - blank;
     let before = lines.iter().take(start).copied();
     let old: Vec<&str> = lines.iter().take(end).skip(start).copied().collect();
-    let kept = new.map(|_| unknown_in(&old)).unwrap_or_default();
+    let kept = new.map(|_| others_in(&old, written)).unwrap_or_default();
     let after = lines.iter().skip(end).copied();
     before.chain(new).chain([kept.as_str()]).chain(after).collect()
 }
 
-/// The fields of an entry that aren't known, as it has them, to go under another.
-fn unknown_in(entry: &[&str]) -> String {
+/// The fields of an entry but for these, as it has them, to go under others.
+fn others_in(entry: &[&str], but: &[&str]) -> String {
     let read = |text: &str| yaml::load(text).ok()?.as_map()?.iter().next()?.1.to_map();
     let Some(all) = read(&entry.concat()) else {
         return String::new();
     };
-    let unknown = all.unknown_keys(&FIELDS);
+    let unknown = all.unknown_keys(but); // all that isn't one of them
     if unknown.is_empty() {
         return String::new();
     }
@@ -834,11 +892,14 @@ mod tests {
     fn entries_are_replaced_in_place() {
         let text = "# who\nana:\n  name: Ana\n\n# then\nbo:\n  name: Bo\n";
         assert_eq!(
-            replace_entry(text, "ana", Some("cy:\n")),
+            replace_entry(text, "ana", Some("cy:\n"), &REWRITTEN),
             "# who\ncy:\n\n# then\nbo:\n  name: Bo\n"
         );
-        assert_eq!(replace_entry(text, "bo", None), "# who\nana:\n  name: Ana\n\n# then\n");
-        assert_eq!(replace_entry("a:", "z", Some("z:\n")), "a:\nz:\n");
+        assert_eq!(
+            replace_entry(text, "bo", None, &REWRITTEN),
+            "# who\nana:\n  name: Ana\n\n# then\n"
+        );
+        assert_eq!(replace_entry("a:", "z", Some("z:\n"), &REWRITTEN), "a:\nz:\n");
     }
 
     #[test]
@@ -855,7 +916,7 @@ mod tests {
         ] {
             let text = format!("ana:\n{old}");
             assert_eq!(
-                replace_entry(&text, "ana", new),
+                replace_entry(&text, "ana", new, &REWRITTEN),
                 format!("ana:\n  name: Di\n{kept}"),
                 "{old}"
             );
@@ -864,11 +925,15 @@ mod tests {
             replace_entry(
                 "ana: {name: Ana, teams: [ux, 'a: b'], away: {to: ~}}\nbo:\n",
                 "ana",
-                new
+                new,
+                &REWRITTEN
             ),
             "ana:\n  name: Di\n  away: {to: null}\n  teams: [ux, \"a: b\"]\nbo:\n"
         );
-        assert_eq!(replace_entry("ana:\n  teams: [ux]\nbo:\n", "ana", None), "bo:\n");
+        assert_eq!(
+            replace_entry("ana:\n  teams: [ux]\nbo:\n", "ana", None, &REWRITTEN),
+            "bo:\n"
+        );
     }
 
     #[test]
@@ -885,9 +950,10 @@ mod tests {
             name: "Yes".into(),
             emails: vec!["a@b.c".into()],
             usernames: parse_usernames(&["git hub=1:30", "slack=no, #really"]).unwrap(),
+            left: parse_left("2027-01-29").unwrap(),
         };
         assert_eq!(parse_form(&form(&person)).unwrap().unwrap(), person);
         assert_eq!(parse_form("# x\n\n").unwrap(), None);
-        assert_eq!(parse(&entry(&person)).0.get("007").unwrap(), &person);
+        assert_eq!(parse(&with_person("", &person, None)).0.get("007").unwrap(), &person);
     }
 }

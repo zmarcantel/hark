@@ -8,7 +8,7 @@ use std::{
 use jiff::civil::Date;
 
 use super::{Item, Plan, Row, schedule::At};
-use crate::format::item::{Impact, ItemId, Role, Status};
+use crate::format::item::{Handle, Impact, ItemId, Role, Status};
 
 /// Items that are todo in the plan here, and have been begun on branches that aren't merged, with those branches.
 pub type Begun = BTreeMap<ItemId, Vec<String>>;
@@ -215,6 +215,22 @@ impl Plan {
             .find(|a| a.is_milestone())
             .filter(|m| item.is_decision() && m.is_open() && !waiting.iter().any(|w| w.row == m.row));
         waiting.len() + usize::from(above.is_some())
+    }
+
+    /// Whether someone's last day is over.
+    pub fn is_gone(&self, who: &str) -> bool {
+        let person = self.people.as_ref().and_then(|p| p.get(who));
+        person.is_some_and(|p| p.is_gone(self.today))
+    }
+
+    /// Who is doing an item: those it's assigned to who haven't left.
+    pub fn doing<'p>(&self, item: &'p Item) -> Vec<&'p Handle> {
+        item.assignees.iter().filter(|h| !self.is_gone(h)).collect()
+    }
+
+    /// Who answers for it, unless they've left.
+    pub fn answering<'p>(&self, item: &'p Item) -> Option<&'p Handle> {
+        item.owner.as_ref().filter(|o| !self.is_gone(o))
     }
 
     /// The items that involve someone, each under the first role that applies, in plan order. Open items

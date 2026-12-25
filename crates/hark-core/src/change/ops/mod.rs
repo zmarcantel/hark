@@ -167,6 +167,8 @@ pub enum EditError {
         meant: String,
         known: String,
     },
+    #[error("{who}'s last day was {day}; if they're back: {NAME} people edit {who} --left none")]
+    Gone { who: Handle, day: Date },
     #[error("people are either assignees or watchers")]
     NotPeople,
     #[error("a title is one non-empty line")]

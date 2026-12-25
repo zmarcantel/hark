@@ -4,6 +4,8 @@ use hark_core::{
     NAME,
     change::ops::TeamChange,
     change::request::Request,
+    format::item::Handle,
+    plan::Plan,
     show::style::{Line, Style},
     teams::{TEAMS_FILE, Team},
     text,
@@ -75,7 +77,7 @@ fn asked(action: &TeamsAction) -> (TeamChange, bool) {
 fn list(c: &mut Context) -> Result<Outcome> {
     let plan = c.plan()?;
     let all = plan.teams.iter().flat_map(|t| t.in_order());
-    let rows: Vec<Line> = all.map(row).collect();
+    let rows: Vec<Line> = all.map(|team| row(&plan, team)).collect();
     if rows.is_empty() {
         c.out.page(format!(
             "no teams are defined yet in .plan/{TEAMS_FILE}; to add one: {NAME} teams add ux --member ana"
@@ -86,12 +88,20 @@ fn list(c: &mut Context) -> Result<Outcome> {
     Ok(Outcome::Fine)
 }
 
-fn row(team: &Team) -> Line {
-    let some = |what: &str, all: Vec<&str>| (!all.is_empty()).then(|| format!("{what} {}", text::join(all, ", ")));
+fn row(plan: &Plan, team: &Team) -> Line {
+    let some = |what: &str, all: Vec<String>| (!all.is_empty()).then(|| format!("{what} {}", text::join(all, ", ")));
+    let person = |h: &Handle| {
+        if plan.is_gone(h) {
+            format!("{h} (left)")
+        } else {
+            h.to_string()
+        }
+    };
+    let people = |who: &[Handle]| who.iter().map(person).collect();
     let parts = [
-        some("led by", team.leads.iter().map(|h| h.as_str()).collect()),
-        some("members", team.members.iter().map(|h| h.as_str()).collect()),
-        some("was", team.was.iter().map(String::as_str).collect()),
+        some("led by", people(&team.leads)),
+        some("members", people(&team.members)),
+        some("was", team.was.clone()),
     ];
     let said = text::join(parts.into_iter().flatten(), "; ");
     let nobody = team.leads.is_empty() && team.members.is_empty();

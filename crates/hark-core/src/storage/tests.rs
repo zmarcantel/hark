@@ -103,7 +103,7 @@ fn every_change_is_the_same_in_each() {
         handle: "ana".into(),
         name: "Ana".into(),
         emails: vec!["ana@example.com".into()],
-        usernames: Vec::new(),
+        ..Person::default()
     };
     let body = Part::Body;
     let status = |id: &str, status: &str| {

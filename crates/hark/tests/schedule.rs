@@ -561,6 +561,38 @@ fn a_plan_says_which_days_are_worked() {
     assert!(made.at_risk.is_empty());
 }
 
+/// What only someone who has left has goes to whoever is free, and they're none of those there are.
+#[test]
+fn someone_who_has_left_does_nothing() {
+    let repo = Repo::new();
+    repo.write(
+        ".plan/people.yml",
+        "ana:\nsam: {left: 2026-12-11}\nkim: {left: 2026-12-14}\n",
+    );
+    for (id, who) in [
+        ("T00001", "sam"),
+        ("T00002", "ana"),
+        ("T00003", "sam, ana"),
+        ("T00004", "kim"),
+    ] {
+        let front = format!("title: A\nkind: task\nstatus: todo\nassignees: [{who}]\nestimate: {{total: 1d}}");
+        repo.item(id, &front, "");
+    }
+    let decision = "title: D\nkind: decision\nstatus: todo\nowner: ana\nassignees: [sam]\nestimate: {total: 1d}";
+    repo.item("T00005", decision, "");
+    let plan = load(&repo);
+    assert_eq!(workers(&plan), Workers::Limit(2));
+    let made = bars(&plan, &build(&plan, Workers::Assigned));
+    let total: f64 = made.values().map(|(start, end)| end - start).sum();
+    assert_eq!(total, 40.0);
+    // Its owner has the decision, after or before the two that only they can do.
+    let hers: Vec<f64> = ["T00002", "T00003", "T00005"].map(|id| made[id].0).to_vec();
+    assert!(
+        hers.iter().all(|a| hers.iter().filter(|b| a == *b).count() == 1),
+        "{made:?}"
+    );
+}
+
 /// Tenths of hours don't add up exactly in binary: forty times 0.2 is a hair more than a day's 8.
 #[test]
 fn tenths_of_hours_dont_spill_into_another_day() {

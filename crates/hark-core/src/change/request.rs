@@ -380,13 +380,17 @@ fn status(
             .into());
         }
         let wanted: Vec<(&Item, Status)> = items.iter().map(|i| (*i, status)).collect();
-        let starting = status == Status::InProgress && items.iter().any(|i| ops::is_free(i));
+        let starting = status == Status::InProgress && items.iter().any(|i| ops::is_free(plan, i));
         // Where nobody is in people.yml, nobody can have it, and that's no news.
         let has_people = plan.people.as_ref().is_some_and(|p| !p.is_empty());
         let mut hint = None;
         let taken = match assign {
-            Assign::Only(who) => ops::Taken::Only(ops::people_named(plan, &words(who))?),
+            Assign::Only(who) => ops::Taken::Only(ops::workers_named(plan, &words(who))?),
             Assign::Starter if starting && has_people => match plan.me() {
+                Ok(me) if plan.is_gone(&me) => {
+                    hint = Some(format!("assigned to nobody: people.yml says {me} has left"));
+                    ops::Taken::AsItIs
+                }
                 Ok(me) => ops::Taken::IfFree(me),
                 Err(why) => {
                     hint = Some(format!("assigned to nobody: {why}"));

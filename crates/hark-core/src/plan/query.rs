@@ -817,6 +817,9 @@ impl Matcher<'_> {
             Condition::Person(role, who) if who == NOBODY || who == ANYBODY => {
                 let has = match role {
                     None => item.named().next().is_some() || !item.mentions.is_empty(),
+                    // Open work of someone who has left is nobody's.
+                    Some(Role::Owner) if item.is_open() => plan.answering(item).is_some(),
+                    Some(Role::Assignee) if item.is_open() => !plan.doing(item).is_empty(),
                     Some(Role::Owner) => item.owner.is_some(),
                     Some(Role::Assignee) => !item.assignees.is_empty(),
                     Some(Role::Watcher) => !item.watchers.is_empty(),

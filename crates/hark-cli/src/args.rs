@@ -716,6 +716,9 @@ pub struct PeopleArgs {
     /// What they're called in other software, to find them by; the service may be left out if nobody else has that name. Repeat for several, each with its service; replaces them on edit
     #[arg(long, value_name = "[SERVICE=]NAME")]
     pub username: Vec<String>,
+    /// Their last day, like 2027-02-26, after which they're given no work; none for someone who's back
+    #[arg(long, value_name = "DATE")]
+    pub left: Option<String>,
     /// edit: a new handle, renamed everywhere it is used
     #[arg(long, value_name = "HANDLE")]
     pub rename: Option<String>,

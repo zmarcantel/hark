@@ -317,11 +317,11 @@ pub(crate) fn new_items(plan: &'_ Plan, all: &[NewItem]) -> Result<Change> {
         let impact = given(&new.impact).map(|i| impact_of(&i)).transpose()?.flatten();
         let total = given(&new.estimate).map(|e| estimate_of(&plan.week, &e)).transpose()?;
         let due = given(&new.due).map(|d| parse_date(d.trim())).transpose()?;
-        let owner = given(&new.owner).map(|o| person(plan, &o)).transpose()?;
+        let owner = given(&new.owner).map(|o| worker(plan, &o)).transpose()?;
         let assignees = unique(
             words(&new.assignees)
                 .iter()
-                .map(|h| Ok(person(plan, h)?.to_string()))
+                .map(|h| Ok(worker(plan, h)?.to_string()))
                 .collect::<Result<Vec<_>>>()?,
         );
 

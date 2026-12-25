@@ -1,6 +1,9 @@
 //! The checks that look beyond one file.
 
-use std::{collections::HashSet, path::Path};
+use std::{
+    collections::{BTreeSet, HashSet},
+    path::Path,
+};
 
 use rayon::prelude::*;
 
@@ -243,6 +246,26 @@ impl Plan {
                 format!("names {who}, who isn't in .plan/{PEOPLE_FILE}; add them there"),
             );
         }
+        if item.is_open() {
+            let role = |who: &Handle| {
+                if item.assignees.contains(who) {
+                    "is assigned to"
+                } else {
+                    "is owned by"
+                }
+            };
+            let doing = item.owner.iter().chain(&item.assignees);
+            let gone: BTreeSet<&Handle> = doing.filter(|w| self.is_gone(w)).collect();
+            for who in gone {
+                let left = self.people.as_ref().and_then(|p| p.get(who)?.left);
+                let day = left.map(|d| d.to_string()).unwrap_or_default();
+                report.warn(
+                    part(),
+                    item.name(),
+                    format!("{} {who}, whose last day was {day}", role(who)),
+                );
+            }
+        }
         if self.people.is_some() {
             for who in item.mentions.iter().filter(|w| !known(w)) {
                 report.warn(
@@ -276,7 +299,7 @@ impl Plan {
                 report.add(part(), Severity::Slip, item.name(), why);
             }
         }
-        let (Some(all), true) = (&self.teams, item.is_open() && !item.assignees.is_empty()) else {
+        let (Some(all), true) = (&self.teams, item.is_open() && !self.doing(item).is_empty()) else {
             return;
         };
         if !item.teams.is_empty() {

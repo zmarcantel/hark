@@ -17,9 +17,9 @@ pub(crate) enum Taken {
 
 impl Taken {
     /// Who is to have it, if that's to change.
-    fn of(&self, item: &Item) -> Option<Vec<String>> {
+    fn of(&self, plan: &Plan, item: &Item) -> Option<Vec<String>> {
         let now: Vec<String> = match self {
-            Taken::IfFree(who) if is_free(item) => vec![who.to_string()],
+            Taken::IfFree(who) if is_free(plan, item) && !plan.is_gone(who) => vec![who.to_string()],
             Taken::Only(all) if !item.is_milestone() => all.iter().map(ToString::to_string).collect(),
             _ => return None,
         };
@@ -28,8 +28,8 @@ impl Taken {
 }
 
 /// Whether starting an item would give it to whoever does.
-pub(crate) fn is_free(item: &Item) -> bool {
-    item.status != Status::InProgress && item.assignees.is_empty() && !item.is_milestone()
+pub(crate) fn is_free(plan: &Plan, item: &Item) -> bool {
+    item.status != Status::InProgress && plan.doing(item).is_empty() && !item.is_milestone()
 }
 
 /// Mark items done; with `cascade`, everything unfinished under them too. Refused as `Unanswered` for
@@ -212,7 +212,7 @@ fn status_change(
         Status::Done if redated => format!("finished {day}"),
         _ => format!("status {} → {status}", item.status),
     };
-    if let Some(who) = taken.of(item).filter(|_| status == Status::InProgress) {
+    if let Some(who) = taken.of(plan, item).filter(|_| status == Status::InProgress) {
         let named = if who.is_empty() {
             "nobody".to_owned()
         } else {

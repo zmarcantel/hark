@@ -312,12 +312,7 @@ fn save_person(state: &mut State, person: Person, was: Option<&Person>) -> bool 
 }
 
 fn add_person(state: &mut State, me: bool) {
-    let nobody = Person {
-        handle: String::new(),
-        name: String::new(),
-        emails: Vec::new(),
-        usernames: Vec::new(),
-    };
+    let nobody = Person::default();
     let (title, start) = if me {
         ("Add yourself", people::me_from(&*state.plan().history, nobody))
     } else {
@@ -340,7 +335,7 @@ fn pick(state: &mut State, prompt: &str, then: impl Fn(&mut State, String) + 'st
     let choose = Choose::new(state, prompt, &[], true, move |state, who| {
         who.into_iter().take(1).for_each(|h| then(state, h))
     })
-    .enter("goes on");
+    .enter(state, "goes on");
     state.open(choose);
 }
 

@@ -518,16 +518,18 @@ impl Builder<'_> {
 
 /// Whose time an item takes, any one of them: who it's assigned to, or for a decision that's assigned to
 /// nobody, its owner. Owning a task is answering for it, not doing it.
-fn doers(item: &Item) -> &[Handle] {
-    match &item.owner {
-        Some(owner) if item.is_decision() && item.assignees.is_empty() => std::slice::from_ref(owner),
-        _ => &item.assignees,
+/// Someone who has left does nothing.
+fn doers<'p>(plan: &Plan, item: &'p Item) -> Vec<&'p Handle> {
+    let doing = plan.doing(item);
+    if doing.is_empty() && item.is_decision() {
+        return plan.answering(item).into_iter().collect();
     }
+    doing
 }
 
 /// Everyone who has open work, in order.
-fn assigned<'p>(leaves: &[&'p Item]) -> BTreeSet<&'p Handle> {
-    leaves.iter().flat_map(|i| doers(i)).collect()
+fn assigned<'p>(plan: &Plan, leaves: &[&'p Item]) -> BTreeSet<&'p Handle> {
+    leaves.iter().flat_map(|i| doers(plan, i)).collect()
 }
 
 /// How many people there are, as a number or all.
@@ -541,7 +543,7 @@ fn counted(workers: Workers, assigned: usize) -> Workers {
 /// How many people the config says there are, as a number or all.
 pub fn workers(plan: &Plan) -> Workers {
     match plan.config.workers() {
-        Workers::Assigned => counted(Workers::Assigned, assigned(&open_leaves(plan)).len()),
+        Workers::Assigned => counted(Workers::Assigned, assigned(plan, &open_leaves(plan)).len()),
         said => said,
     }
 }
@@ -552,7 +554,7 @@ pub fn workers(plan: &Plan) -> Workers {
 /// be done by the same people.
 pub fn build(plan: &Plan, workers: Workers) -> Schedule {
     let leaves = open_leaves(plan);
-    let people: HashMap<&Handle, usize> = assigned(&leaves).into_iter().zip(0..).collect();
+    let people: HashMap<&Handle, usize> = assigned(plan, &leaves).into_iter().zip(0..).collect();
     let workers = counted(workers, people.len());
     let mut needs = dependencies(plan);
     let held = waiting::days(plan);
@@ -560,9 +562,9 @@ pub fn build(plan: &Plan, workers: Workers) -> Schedule {
     // What has no place here takes none of their time.
     let has = leaves
         .iter()
-        .filter(|i| !doers(i).is_empty() && !undated.contains_key(&i.row));
+        .filter(|i| !doers(plan, i).is_empty() && !undated.contains_key(&i.row));
     let has = has.map(|i| {
-        let who: BTreeSet<usize> = doers(i).iter().filter_map(|a| people.get(a).copied()).collect();
+        let who: BTreeSet<usize> = doers(plan, i).iter().filter_map(|a| people.get(*a).copied()).collect();
         (i.row, who.into_iter().collect())
     });
     needs.retain(|n, _| {

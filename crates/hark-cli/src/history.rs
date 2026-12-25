@@ -229,7 +229,7 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
         s.decisions
             .iter()
             .map(|(i, n)| {
-                let free = i.owner.is_none() && i.assignees.is_empty();
+                let free = plan.answering(i).is_none() && plan.doing(i).is_empty();
                 let free = if free { Line::dim("  no owner") } else { Line::default() };
                 line(&plan, i, "    ").join(free).join(holds_up(*n))
             })
