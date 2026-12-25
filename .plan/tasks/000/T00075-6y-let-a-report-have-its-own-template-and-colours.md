@@ -18,7 +18,7 @@ The report in a company's own look, or with something added or left out.
 - **Colours, a logo, and a title** as settings in `.plan/config.yml`, which is as far as most need to go.
 - **`--template FILE`,** which writes the final file, whatever that is: nothing is turned from Markdown into HTML. It may take the built-in one and replace only the sections it names, or be a whole one.
 - **`--print-template`** gives the built-in one, to begin from.
-- **A section that isn't in the built-in one is an error** that names those there are. Otherwise a section that we rename leaves out what someone wrote for it, and nobody is told.
+- **A section of one's own** can go inside any of ours, and be replaced by a template that builds on that one. One that has no place to go, as when it's misspelled or we've renamed ours, is an error, as Tera has it, and so is text outside of any.
 - **A field that isn't there is an error,** with the line, and not a gap.
 - **It's given only what the report may show,** so a template can't show a name that `--people` didn't ask for.
 - **It can't read a file or run a program, and is stopped if it goes on too long,** as it may have come with someone else's plan.
@@ -26,7 +26,11 @@ The report in a company's own look, or with something added or left out.
 
 ## Notes
 
-Three libraries were tried on this, with one section replaced in a page of three. MiniJinja is proposed: it's the only one of them that stopped a template that goes on for ever. Tera has no such limit, but does refuse a section that isn't there, which hark would have to do itself with MiniJinja. Handlebars can replace a section too, but a template that calls itself ends the program.
+The library is Tera, of three that were tried on this. By itself it refuses a section with no place to go, text that would be left out, and a field that isn't there, and says where each is. MiniJinja leaves out the first two and says nothing, which is the mistake that matters most here: a company's words gone from its report. Handlebars ends the program on a template that calls itself.
+
+Tera doesn't stop a template that goes on for ever, as MiniJinja can. So it's drawn on a thread of its own, and hark gives up on it after some seconds. What one could use up of memory in that time is still to be tried.
+
+It isn't quite Jinja: `default(value="none")`, and components in place of macros. The guide has to say so.
 
 ## Done when
 
