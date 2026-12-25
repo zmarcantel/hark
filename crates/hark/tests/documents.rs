@@ -25,6 +25,7 @@ const SETTINGS: &str = include_str!("../../../docs/guide/settings.md");
 const KEYS: &str = include_str!("../../../docs/guide/keys.md");
 const EDITOR: &str = include_str!("../../../docs/guide/editor.md");
 const GIT: &str = include_str!("../../../docs/guide/git.md");
+const PEOPLE: &str = include_str!("../../../docs/guide/people.md");
 
 /// Everything set as code: in backquotes, and the lines of fenced blocks.
 fn code(text: &str) -> Vec<String> {
@@ -99,6 +100,7 @@ fn the_documents_name_no_command_or_option_that_isnt_there() {
         ("keys.md", KEYS),
         ("editor.md", EDITOR),
         ("git.md", GIT),
+        ("people.md", PEOPLE),
     ] {
         for line in code(text) {
             let mut words = line.split_whitespace().skip_while(|w| *w != "hark").skip(1);

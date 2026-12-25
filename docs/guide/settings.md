@@ -115,7 +115,7 @@ gantt:
 
 ## Which teams you're shown
 
-`--team` shows the teams you're in. To see another as well, or leave one out with all below it, say so in the project:
+`--team` shows the [teams](people.md#teams) you're in. To see another as well, or leave one out with all below it, say so in the project:
 
 ```
 hark teams show +payments -ux.mobile.ios

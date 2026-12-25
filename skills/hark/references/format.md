@@ -479,7 +479,8 @@ due: 2027-02-26
 ```
 
 - **A due date is inherited downward.** An item's effective due date is the earliest of its own and every ancestor's.
-- **Scheduling counts working days only,** Monday to Friday. A due date on a weekend counts as the Friday before it.
+- **Scheduling counts working days only,** Monday to Friday unless `work.days` says otherwise, but for the days that
+  someone has of their own. A due date on another day counts as the working day before it.
   Holidays are not modelled.
 - **Scheduling goes by what `hark next` puts first.** Work in progress is finished first. Then, of what can start,
   whoever is free takes what `next` has at the top, whichever milestone it's under, but for `next` putting the

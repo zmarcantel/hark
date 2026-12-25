@@ -145,6 +145,9 @@ People who share a plan needn't all upgrade at once: from 0.3.1, hark warns of a
 out, and keeps it in the file. Versions before that refuse the whole plan, so have everyone on 0.3.1 or later before the
 plan uses anything newer.
 
+Before a plan uses teams, or says when people work, have everyone on 0.5 or later: older versions keep what they don't
+know, but leave it out of likely dates, so theirs won't match yours.
+
 Before an item waits for an event, a link, or a hold, have everyone on 0.4 or later: older versions can't show a plan
 with one in it. Until then, they read it as before.
 
@@ -219,7 +222,7 @@ ignores them.
   makes it longer, up to 8, or turns it off with 0.
 - **People** are in `.plan/people.yml`, under short handles that items name them by. hark knows you by git's email.
   `username: {github: anas, slack: ana.r}` says what someone is called elsewhere, so that typing any of their names
-  finds them.
+  finds them. `work`, `away`, and `left` say when someone works, for the [likely dates](docs/guide/people.md).
 - **Teams** are in `.plan/teams.yml`, one in another by name: `ux.mobile` is in `ux`. What's under an item has its teams.
 - **`.plan/README.md`** is the plan's prose: the reasoning behind the order, which no field can hold.
 
@@ -277,6 +280,8 @@ It's safe to look at a plan you cloned: nothing in a repository gets hark to run
 - **[Keys](docs/guide/keys.md)**: every key in the terminal UI, and how to change them.
 - **[Searching](docs/guide/search.md)**: how to write a search, for `/` and `--where`.
 - **[The body editor](docs/guide/editor.md)**: the one built in, which has a mode with vim's keys, or your own.
+- **[People, teams, and dates](docs/guide/people.md)**: who does what and when they work, how likely dates are worked
+  out, and what happened while you were away.
 - **[Git](docs/guide/git.md)**: the hooks, trailers in commit messages, merging, and CI.
 
 ## Developing
