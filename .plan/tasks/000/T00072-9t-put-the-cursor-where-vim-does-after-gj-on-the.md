@@ -2,9 +2,10 @@
 id: T00072
 title: Forget the column after 3J on the last line, as vim does
 kind: task
-status: todo
+status: done
 parent: T00062
 labels: [bug, tui]
+finished: 2026-12-25
 ---
 
 # T00072: Forget the column after 3J on the last line, as vim does
