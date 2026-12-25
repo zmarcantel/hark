@@ -30,7 +30,7 @@ use hark_core::{
     plan::query::{Query, QueryError},
     plan::report::{Problem, Report},
     plan::shown::View,
-    plan::{Item, Plan},
+    plan::{Begun, Item, Plan},
     teams::is_within,
     text,
 };
@@ -278,6 +278,8 @@ pub struct State {
     pub messages: Messages,
     /// Warnings from git's history, once they're worked out.
     pub questions: Report,
+    /// What branches had begun when that was, to say of items until it's looked at again.
+    begun: Begun,
     pub jobs: Jobs,
     pub commits: Commits,
     pub wants: Vec<Want>,
@@ -398,6 +400,7 @@ impl State {
             zoom: 2,
             messages: Messages::default(),
             questions: Report::default(),
+            begun: Begun::new(),
             jobs: Jobs::default(),
             commits: Commits::default(),
             wants: Vec::new(),
@@ -681,7 +684,12 @@ impl State {
     /// The warnings `check` takes from git. Until they arrive the last ones stand, so that the count
     /// doesn't flicker at every edit.
     fn look_back(&mut self) {
-        self.spawn(Work::Questions, |plan| Found::Questions(questions::report(plan)));
+        self.plan().recall_begun(self.begun.clone());
+        self.spawn(Work::Questions, |plan| {
+            let found = questions::report(plan);
+            plan.begun_on_branches(); // which each view says of an item, and draws only once it's here
+            Found::Questions(found)
+        });
     }
 
     /// The system said that these files changed.
@@ -732,6 +740,7 @@ impl State {
             Found::Hashes(found) => self.commits.learn(found),
             Found::Questions(found) if current => {
                 self.questions = found;
+                self.begun = self.plan().begun_on_branches().clone();
             }
             found @ Found::Archivable(_) => return Some(found),
             found if current => return Some(found),

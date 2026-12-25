@@ -83,6 +83,9 @@ pub struct ItemData<'p> {
     waits: Vec<Waited<'p>>,
     blocked_by: Vec<&'p ItemId>,
     ready: bool,
+    /// The branches it was begun on, if it's still to do here.
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    pub started_on: &'p [String],
     impact: Option<Impact>,
     estimate: Option<EstimateData<'p>>,
     children_estimate: Option<RollupData>,
@@ -201,6 +204,7 @@ pub fn item<'p>(plan: &'p Plan, it: &'p Item) -> ItemData<'p> {
             Vec::new()
         },
         ready: plan.is_ready(it),
+        started_on: plan.started_on(it),
         impact: it.impact,
         estimate: it.estimate.as_ref().map(|e| EstimateData {
             total: &e.raw_total,

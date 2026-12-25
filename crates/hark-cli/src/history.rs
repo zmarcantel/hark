@@ -783,6 +783,7 @@ pub(super) fn graph(c: &mut Context, args: &GraphArgs) -> Result<Outcome> {
         detail: args.detail || plan.config.flag(Setting::GraphDetail),
         direction: args.direction.unwrap_or(configured),
     };
+    plan.begun_on_branches();
     let graph = Graph::new(&plan, options, Theme::configured(shade, &plan.config), |i| {
         matcher.matches(i)
     });

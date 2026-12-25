@@ -2040,6 +2040,42 @@ fn it_counts_what_check_counts() {
         .sees("nothing has touched it");
 }
 
+/// As Now says it, once git has been read, and until it's been read again after a change.
+#[test]
+fn every_view_says_whats_begun_on_a_branch() {
+    let repo = Repo::with_git();
+    repo.write(".plan/people.yml", "ana: {name: Ana, emails: [ana@example.com]}\n");
+    for id in ["T00001", "T00002"] {
+        repo.item(
+            id,
+            &format!("title: Do {id}\nkind: task\nstatus: todo\nassignees: [ana]"),
+            "",
+        );
+    }
+    repo.commit("Plan");
+    repo.git(&["switch", "-qc", "ben/T00001-x"]);
+    repo.write("half.txt", "x");
+    repo.commit("Half");
+    repo.git(&["switch", "-q", "main"]);
+    let mut s = Screen::with(&repo.plan(), &env(Some("ana")), (120, 40));
+    let row = |s: &Screen, id: &str| s.lines().into_iter().find(|l| l.contains(&format!("Do {id}"))).unwrap();
+    for view in ["1", "3", "4"] {
+        s.press(view);
+        let on = row(&s, "T00001");
+        assert!(
+            on.contains("started on ben/T00001-x") && !on.contains("ready"),
+            "{view}: {}",
+            s.text()
+        );
+        assert!(row(&s, "T00002").contains("ready"), "{view}: {}", s.text());
+    }
+    // A narrow one says less of it.
+    let mut s = Screen::with(&repo.plan(), &env(Some("ana")), (44, 30));
+    s.press("3");
+    let on = row(&s, "T00001");
+    assert!(on.contains("branch") && !on.contains("ready"), "{}", s.text());
+}
+
 // -- people ---------------------------------------------------------------------------------------------
 
 fn people() -> Repo {

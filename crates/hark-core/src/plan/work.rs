@@ -78,8 +78,27 @@ fn rank(item: &Item, me: Option<&str>) -> u8 {
 
 impl Plan {
     /// The plan here hears of work on a branch only once that's merged, and until then would have it begun again.
-    /// Reads git.
-    pub fn begun_on_branches(&self) -> Begun {
+    /// Reads git, once.
+    pub fn begun_on_branches(&self) -> &Begun {
+        self.begun.get_or_init(|| self.read_begun())
+    }
+
+    /// The branches that an item was begun on, if it's still to do here, as far as that's been read: it never waits for
+    /// git.
+    pub fn started_on(&self, item: &Item) -> &[String] {
+        let known = self.begun.get().or_else(|| self.begun_before.get());
+        let on = known
+            .filter(|_| item.status == Status::Todo)
+            .and_then(|b| b.get(&item.id));
+        on.map(Vec::as_slice).unwrap_or_default()
+    }
+
+    /// What was begun when another plan was read, to go by until this one's is known.
+    pub fn recall_begun(&self, begun: Begun) {
+        let _ = self.begun_before.set(begun);
+    }
+
+    fn read_begun(&self) -> Begun {
         let mut out = Begun::new();
         let working = self
             .branches()

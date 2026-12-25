@@ -192,7 +192,10 @@ fn badges(plan: &Plan, item: &Item, skip: &[Badge]) -> Vec<(Badge, Line)> {
             let text = format!("blocked by {}", text::join(all, ", "));
             return Some(held(is_late, text));
         }
-        plan.is_ready(item).then(|| Line::styled(Style::READY, "ready"))
+        plan.is_ready(item).then(|| match plan.started_on(item) {
+            [] => Line::styled(Style::READY, "ready"),
+            on => started_on(on),
+        })
     });
     add(Badge::Impact, &|| item.impact.map(|i| Line::dim(format!("impact {i}"))));
     add(Badge::Estimate, &|| estimate_badge(plan, item));
@@ -300,7 +303,7 @@ pub fn fitted(plan: &Plan, item: &Item, width: usize, beside: Beside<'_>) -> Lin
         Shorter::Drop(Badge::Impact),
         Shorter::Drop(Badge::Estimate),
         Shorter::Due(Due::Short),
-        Shorter::Blocked,
+        Shorter::State,
     ] {
         if least + rest(&parts) <= room {
             break;
@@ -315,13 +318,13 @@ pub fn fitted(plan: &Plan, item: &Item, width: usize, beside: Beside<'_>) -> Lin
                     *due = new;
                 }
             }
-            Shorter::Blocked => {
-                if let Some((_, state)) = parts
-                    .iter_mut()
-                    .find(|(b, l)| *b == Badge::State && !plan.is_ready(item) && l.width() > 0)
-                {
+            Shorter::State => {
+                let state = parts.iter_mut().find(|(b, l)| *b == Badge::State && l.width() > 0);
+                if let Some((_, state)) = state {
                     let late = plan.waiting(item).iter().any(|w| plan.is_late(w.wait));
                     *state = match (item.status, late) {
+                        _ if plan.is_ready(item) && plan.started_on(item).is_empty() => continue,
+                        _ if plan.is_ready(item) => Line::styled(Style::UNDER_WAY, "branch"),
                         (_, true) => Line::styled(Style::WRONG, "late"),
                         (Status::Todo, _) => Line::styled(Style::STOPPED, "blocked"),
                         _ => Line::styled(Style::STOPPED, "waiting"),
@@ -388,7 +391,8 @@ fn blocked_briefly(plan: &Plan, item: &Item) -> Option<Line> {
 enum Shorter {
     Drop(Badge),
     Due(Due),
-    Blocked,
+    /// What stops it, or the branch it's on, in a word.
+    State,
 }
 
 /// The working days from `start` to `end`, counting both.

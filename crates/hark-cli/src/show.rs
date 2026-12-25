@@ -270,6 +270,7 @@ pub(super) fn list(c: &mut Context, args: &ListArgs) -> Result<Outcome> {
     } else {
         Vec::new()
     };
+    read_begun(&plan, walked.iter().map(|(i, _)| *i));
     // So many matches are shown, with whatever is above them; what's left is how many matches are.
     let cap = args.cap.limit(LIST_SHOWN, format);
     // Right after the last match shown, so that nothing above a match that isn't shown is.
@@ -354,6 +355,13 @@ pub(super) fn list(c: &mut Context, args: &ListArgs) -> Result<Outcome> {
     Ok(Outcome::Fine)
 }
 
+/// Read what branches have begun, which is said of an item in place of "ready", if any of these is to do.
+fn read_begun<'p>(plan: &Plan, mut items: impl Iterator<Item = &'p Item>) {
+    if items.any(|i| i.is_open()) {
+        plan.begun_on_branches();
+    }
+}
+
 fn json_if_fields(format: Format, fields: &[String]) -> Format {
     if fields.is_empty() { format } else { Format::Json }
 }
@@ -399,6 +407,7 @@ pub(super) fn search(c: &mut Context, args: &SearchArgs) -> Result<Outcome> {
         return Err(CliError::Said(format!("there's no word in '{typed}'")));
     }
     let hits = words.search(&plan, In::Everything, |i| wanted.contains(&i.row));
+    read_begun(&plan, hits.iter().filter_map(|h| plan.at(h.row)));
     let cap = args.cap.limit(FOUND_SHOWN, format);
     let more = hits.len().saturating_sub(cap);
     let shown = hits.iter().take(cap).filter_map(|h| Some((plan.at(h.row)?, h.near)));
@@ -463,7 +472,7 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
     // Your work first, when hark knows who you are: what's assigned to you, then what you own.
     let me = plan.people.as_ref().and_then(|_| plan.me().ok());
     let begun = plan.begun_on_branches();
-    let mut lists = plan.work_lists(who.as_ref().or(me.as_ref()).map(Handle::as_str), &begun);
+    let mut lists = plan.work_lists(who.as_ref().or(me.as_ref()).map(Handle::as_str), begun);
     if who.is_some() || teams.is_some() || args.query.is_some() || args.label.is_some() {
         let query = read_query(&plan, args.query.as_deref())?;
         let wanted = matching(&plan, &query, args.label.as_deref(), |i| {
@@ -541,9 +550,12 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
                     .started
                     .iter()
                     .take(cap)
-                    .map(|i| Started {
-                        item: export::item(&plan, i),
-                        started_on: begun.get(&i.id).map(Vec::as_slice).unwrap_or_default(),
+                    .map(|i| {
+                        // Said for each here, even with none.
+                        let mut item = export::item(&plan, i);
+                        item.started_on = &[];
+                        let started_on = begun.get(&i.id).map(Vec::as_slice).unwrap_or_default();
+                        Started { item, started_on }
                     })
                     .collect(),
                 ready: lists
@@ -917,6 +929,7 @@ fn commits(plan: &Plan, item: &Item) -> Vec<Mention> {
 fn item_json<'p>(plan: &'p Plan, item: &'p Item) -> Shown<'p> {
     let ids = |items: Vec<&'p Item>| items.into_iter().map(|i| &i.id).collect();
     let branches = plan.branches();
+    read_begun(plan, [item].into_iter());
     Shown {
         item: export::item(plan, item),
         archived: false,
@@ -940,6 +953,7 @@ fn show_item(c: &mut Context, plan: &Plan, item: &Item) -> Result<()> {
     let field = |name: &str, warn: bool, value: String| {
         Line::plain(format!("    {name}: ")).with(if warn { Style::WRONG } else { Style::PLAIN }, value)
     };
+    read_begun(plan, [item].into_iter());
     c.out.line(line(plan, item, ""))?;
     let path = export::path_in_repository(plan, &item.place);
     c.out
@@ -1079,6 +1093,7 @@ pub(super) fn mine(c: &mut Context, args: &MineArgs) -> Result<Outcome> {
         .cloned()
         .unwrap_or_default();
     let groups = plan.involving(&handle, args.all);
+    read_begun(&plan, groups.values().flatten().copied());
     let commits = plan.history.authored_by(&person.emails, args.days, COMMITS, &plan.zone);
     if groups.values().all(Vec::is_empty) && commits.is_empty() {
         c.out.text(format!(

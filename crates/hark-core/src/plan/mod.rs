@@ -192,6 +192,9 @@ pub struct Plan {
     /// For each item, the nearest one above it that requires anything.
     rollups: OnceLock<Vec<(Option<Rollup>, Rollup)>>,
     branches: OnceLock<Option<Branches>>,
+    /// What branches have begun, and that as it was in the plan before this one, until it's known.
+    begun: OnceLock<Begun>,
+    begun_before: OnceLock<Begun>,
     names: OnceLock<Names>,
     /// The bodies that were kept when a search first asked, here or in the plan this was made from: each
     /// holds while its file's stamp does.
@@ -727,6 +730,8 @@ impl Plan {
             turns: OnceLock::new(),
             rollups: OnceLock::new(),
             branches: OnceLock::new(),
+            begun: OnceLock::new(),
+            begun_before: OnceLock::new(),
             names: OnceLock::new(),
             bodies: OnceLock::new(),
             me: OnceLock::new(),

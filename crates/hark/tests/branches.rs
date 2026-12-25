@@ -555,3 +555,60 @@ fn a_branch_is_made_named_and_claimed() {
     let did = run(&["branch", "T1"]);
     assert!(did.code == 0 && head() == "wip/ana/T00001_x", "{did:?}");
 }
+
+/// Work begun on another branch isn't there to be begun again, whichever command says so.
+#[test]
+fn whats_begun_on_a_branch_isnt_called_ready() {
+    let repo = repo();
+    repo.run(&["people", "add", "ana", "--name", "Ana"]).fine();
+    repo.run(&["assign", "ana", "T1"]).fine();
+    repo.commit("Ana's");
+    repo.git(&["switch", "-q", "-c", "ben/T00001-editor"]);
+    repo.commit("Half of it");
+    repo.git(&["switch", "-q", "main"]);
+    let title = repo.run(&["show", "T1", "--fields", "title"]).fine().out;
+    let word = title.split('"').nth(3).unwrap();
+    for args in [&["list"][..], &["mine", "ana"], &["show", "T1"], &["search", word]] {
+        let did = repo.run(args).fine().out;
+        let line = did.lines().find(|l| l.contains("T00001")).unwrap();
+        assert!(
+            line.contains("started on ben/T00001-editor") && !line.contains("ready"),
+            "{args:?}: {did}"
+        );
+    }
+    let did = repo.run(&["list"]).fine().out;
+    assert!(
+        did.lines().any(|l| l.contains("T00002") && l.contains("ready")),
+        "{did}"
+    );
+    // It's drawn as what's in progress is.
+    let drawn = repo.run(&["graph"]).fine().out;
+    assert!(
+        drawn.contains("class T00001 inprogress") && drawn.contains("class T00002,"),
+        "{drawn}"
+    );
+
+    // What a search finds, and what scripts are told, stay as they are, with the branch said too.
+    for args in [
+        &["list", "--where", "is:ready", "--format", "json"][..],
+        &["search", word, "--format", "json"],
+    ] {
+        let said: serde_json::Value = serde_json::from_str(&repo.run(args).fine().out).unwrap();
+        let of = |id: &str| {
+            said["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|i| i["id"] == id)
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(of("T00001")["ready"], true);
+        assert_eq!(of("T00001")["started_on"], serde_json::json!(["ben/T00001-editor"]));
+        assert!(of("T00002").get("started_on").is_none());
+    }
+    let said = repo.run(&["show", "T1", "--format", "json"]).fine().out;
+    assert!(said.contains("\"started_on\""), "{said}");
+    let said = repo.run(&["next", "--everyone", "--format", "json"]).fine().out;
+    assert_eq!(said.matches("\"started_on\"").count(), 1, "{said}");
+}

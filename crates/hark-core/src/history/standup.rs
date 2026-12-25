@@ -135,7 +135,7 @@ impl<'p> Standup<'p> {
         let start = start.map_or_else(|| default_start(&plan.week, plan.today), str::to_owned);
         let mine = |it: &Item| wanted(it) && who.is_none_or(|who| !it.involves(who).is_empty());
         // Work on a branch is under way, though the plan here hears of it only once that's merged.
-        let on_branches = plan.begun_on_branches();
+        let on_branches = plan.begun_on_branches().clone();
         let under_way =
             |i: &Item| !i.is_milestone() && (i.status == Status::InProgress || on_branches.contains_key(&i.id));
         let nobodys = |i: &Item| plan.doing(i).is_empty() && plan.answering(i).is_none();

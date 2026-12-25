@@ -152,7 +152,7 @@ impl View for Now {
                     (made.at_risk, said.collect())
                 },
                 || {
-                    let begun = plan.begun_on_branches();
+                    let begun = plan.begun_on_branches().clone();
                     let stale = if started || !begun.is_empty() {
                         questions::stale(plan)
                     } else {
