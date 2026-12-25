@@ -4,6 +4,9 @@ title: Backlog
 kind: task
 status: todo
 labels: [planning]
+requires:
+  - hold:
+      why: "not planned for a release yet"
 ---
 
 # T00062: Backlog

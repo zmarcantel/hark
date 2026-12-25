@@ -53,4 +53,5 @@ person has, people who are part-time or away, what one team waits for from anoth
 ([T00051](tasks/000/T00051-y1-say-what-happened-while-you-were-away.md)), are built on them or go with them.
 
 **[The backlog](tasks/000/T00062-23-backlog.md) is what's wanted and in no version.** Something goes under a release when it's chosen
-for it, so that it isn't moved from each release to the next.
+for it, so that it isn't moved from each release to the next. It's on
+hold, so that `hark next` offers only what's in a release; what's chosen moves out from under the hold.
