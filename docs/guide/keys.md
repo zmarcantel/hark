@@ -55,6 +55,7 @@ A key with a name in the last column can be [changed](#changing-them), and that'
 | --- | --- | --- |
 | `[` / `]` | everything it needs / everything waiting on it | `needs`, `unblocks` |
 | click a link | open the item or the design doc it points to |  |
+| `y` | under Requires: copy the link's address, as a click does; enter opens it | `copy-link` |
 | `c` | in a design doc: its contents | `contents` |
 | escape | back |  |
 

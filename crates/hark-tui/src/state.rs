@@ -288,6 +288,8 @@ pub struct State {
     pub last_error: String,
     /// Opens a web page.
     pub browse: fn(&str) -> io::Result<()>,
+    /// Puts text on the clipboard.
+    pub copy: fn(&str) -> io::Result<()>,
     /// Has a text edited in the person's own editor.
     pub edit: fn(&str, &str, &str) -> Result<Written, EditorError>,
     frame: usize,
@@ -403,6 +405,7 @@ impl State {
             version: 1,
             last_error: String::new(),
             browse: hark_core::storage::platform::browse,
+            copy: hark_core::storage::platform::copy,
             edit: editor::run,
             frame: 0,
             passing: Passing::default(),

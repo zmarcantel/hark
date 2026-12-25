@@ -177,6 +177,75 @@ fn a_web_page_opens_outside_and_nothing_else_does() {
     assert!(!s.said().contains("asked for ../"), "{}", s.said());
 }
 
+fn no_clipboard(text: &str) -> std::io::Result<()> {
+    Err(std::io::Error::other(format!("given {text}")))
+}
+
+#[test]
+fn a_link_that_an_item_waits_for_is_copied_and_opened() {
+    let repo = plan();
+    let link = |n: u32| format!("  - link: {{url: 'https://github.com/acme/app/issues/{n}', what: a fix}}\n");
+    let front = "title: Follow up\nkind: task\nstatus: todo\nrequires:\n";
+    repo.item(
+        "T00006",
+        &format!("{front}  - event: {{what: parts}}\n{}{}", link(1453), link(1396)),
+        "",
+    );
+    let env = env(None);
+    let start = |copy: fn(&str) -> std::io::Result<()>| {
+        let app = App::new(Loaded::load(&repo.plan(), &env), DARK, None, Some("T00006".into()));
+        let app = app.with(no_browser, |_, _, _| panic!("no editor")).copying(copy);
+        Screen::started(app, (160, 50))
+    };
+    let (first, second) = (
+        "https://github.com/acme/app/issues/1453",
+        "https://github.com/acme/app/issues/1396",
+    );
+    // A click copies, and one more opens it.
+    let mut s = start(|_| Ok(()));
+    s.sees("Follow up  blocked by 2 links, 1 event");
+    s.click("app#1396");
+    assert_eq!(s.said(), format!("Copied {second}"));
+    s.click("app#1396");
+    assert!(s.said().contains(&format!("asked for {second}")), "{}", s.said());
+    // With the keyboard, from an event, which leads nowhere.
+    let mut s = start(no_clipboard);
+    s.press("tab y");
+    assert!(s.said().contains("Choose a link"), "{}", s.said());
+    s.press("enter down y");
+    assert!(s.said().contains(&format!("given {first}")), "{}", s.said());
+    s.press("enter");
+    assert!(s.said().contains(&format!("asked for {first}")), "{}", s.said());
+}
+
+/// Several things that an item waits for leave room for its title.
+#[test]
+fn what_blocks_an_item_is_brief_in_a_list() {
+    let repo = plan();
+    let link = |n: u32| format!("  - link: {{url: 'https://github.com/acme/app/issues/{n}', what: a long story}}\n");
+    let title = "A title that is long enough to have been cut short by all of that";
+    let set = |status: &str, requires: &str| {
+        let front = format!("title: {title}\nkind: task\nstatus: {status}\nrequires:\n{requires}");
+        repo.item("T00006", &front, "");
+    };
+    let sees = |text: &str| {
+        let mut s = main(&repo);
+        s.press("3").sees(title).sees(text);
+    };
+    set("todo", &link(1));
+    sees("blocked by github:acme/app#1 \"a long story\"");
+    set("todo", &(link(1) + &link(2)));
+    sees("blocked by 2 links");
+    set("in-progress", &(link(1) + &link(2)));
+    sees("waiting for 2 links");
+    let late = "  - event: {what: parts, expected: 2020-01-01}\n";
+    set(
+        "todo",
+        &format!("  - T00004\n{}{late}  - hold: {{why: money}}\n", link(1)),
+    );
+    sees("blocked by T00004, 1 link, 1 event, 1 hold (1 late)");
+}
+
 #[test]
 fn colon_goes_to_an_id() {
     let repo = plan();

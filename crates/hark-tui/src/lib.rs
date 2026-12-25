@@ -139,6 +139,12 @@ impl App {
         self
     }
 
+    /// How text is put on the clipboard: for a test.
+    pub fn copying(mut self, copy: fn(&str) -> io::Result<()>) -> App {
+        self.state.copy = copy;
+        self
+    }
+
     /// Where screenshots are saved: for a test.
     pub fn saving_pictures_in(mut self, directory: PathBuf) -> App {
         self.pictures = directory;

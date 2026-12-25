@@ -216,6 +216,10 @@ pub const EVERY_KEY: &[(&str, &[(Pressed, &str)])] = &[
                 "open the item or the design doc it points to",
             ),
             (
+                Pressed::For(&[Action::Detail(Detail::CopyLink)]),
+                "under Requires: copy the link's address, as a click does; enter opens it",
+            ),
+            (
                 Pressed::For(&[Action::Detail(Detail::Contents)]),
                 "in a design doc: its contents",
             ),

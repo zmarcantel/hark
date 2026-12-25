@@ -8,6 +8,14 @@ use hark_core::{
     format::ids::{has_scheme, split_any_name},
 };
 
+/// Put an address on the clipboard, and say so.
+pub fn copy(state: &mut State, address: &str) {
+    match (state.copy)(address) {
+        Ok(()) => state.tell(format!("Copied {address}")),
+        Err(e) => state.warn(format!("Can't copy {address}: {e}")),
+    }
+}
+
 /// Follow a link found in a file of this directory. One to an item opens it, one to a Markdown file opens
 /// that at its section, and a web or mail link goes to the browser. `go_to` is for a section of what's on
 /// screen already.

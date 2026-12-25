@@ -34,6 +34,7 @@ screen needs something these don't cover, settle it here first, and then draw it
 Blue and underlined means that a click takes you somewhere. Nothing else is underlined.
 
 - In text, that's every reference: an item, a commit, a document, or a web page.
+- Under an item's Requires, an address outside the plan: a click copies it, and enter opens it in the browser.
 - In a list whose rows open something, it's the id or the hash. A view that's all items turns this off: every row opens
   there, so marking each says nothing.
 - What's marked works, by mouse and by keyboard, and what leads nowhere isn't marked.

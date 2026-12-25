@@ -1,6 +1,6 @@
 //! One item, whole: what it says, and what's around it. And all it needs, or that waits for it.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, path::Path};
 
 use jiff::tz::TimeZone;
 use ratatui::layout::Rect;
@@ -11,7 +11,7 @@ use super::{
     frame::{EDITS, NEXT_LIST, Tell, frame},
     jobs::{Found, Work},
     keys::Key,
-    links::follow,
+    links::{copy, follow},
     list::{List, Section, Sections},
     markdown::Page,
     state::{Layer, Opened, State, Step, Wheel},
@@ -19,6 +19,7 @@ use super::{
 };
 use hark_core::{
     format::item::ItemId,
+    format::wait::Wait,
     history::{Branch, Mention},
     keys::{Action, Detail, Global, Look},
     plan::{Item, Plan},
@@ -146,7 +147,7 @@ fn link(id: &ItemId) -> Line {
 
 /// The lines above an item's text: itself, where it is, who's on it, and how it's going.
 fn about(plan: &Plan, item: &Item) -> Vec<Line> {
-    let mut out = vec![render::line_without(plan, item, "", &[Badge::People, Badge::Due])]; // said in full further down
+    let mut out = vec![render::heading(plan, item, &[Badge::People, Badge::Due])]; // said in full further down
     let mut trail = plan.ancestors(item);
     trail.reverse();
     if !trail.is_empty() {
@@ -194,6 +195,21 @@ fn about(plan: &Plan, item: &Item) -> Vec<Line> {
         out.push(line);
     }
     out
+}
+
+impl ItemScreen {
+    /// Where the link leads that's chosen at the side, if one is.
+    fn address(&self, state: &State) -> Option<String> {
+        let Some(Row::Wait(n)) = self.side.chosen().filter(|_| self.on_side) else {
+            return None;
+        };
+        let plan = state.plan();
+        let waiting = plan.waiting(plan.get(&self.id)?);
+        match waiting.get(*n)?.wait {
+            Wait::Link { url, .. } => Some(url.clone()),
+            _ => None,
+        }
+    }
 }
 
 impl Layer for ItemScreen {
@@ -327,7 +343,15 @@ impl Layer for ItemScreen {
                 Row::Wait(n) => plan
                     .waiting(item)
                     .get(*n)
-                    .map(|w| render::waiting(plan, w, item))
+                    .map(|w| {
+                        let line = render::waiting(plan, w, item);
+                        match w.wait {
+                            Wait::Link { url, .. } => {
+                                line.linked(plan.config.sites.short(url).unwrap_or_else(|| url.clone()))
+                            }
+                            _ => line,
+                        }
+                    })
                     .unwrap_or_default(),
                 Row::File(_) => Line::default(),
             });
@@ -337,11 +361,15 @@ impl Layer for ItemScreen {
         let mine = |a: Action| {
             matches!(
                 a,
-                Action::Detail(Detail::Needs) | Action::Detail(Detail::Unblocks) | Action::Look(Look::RootHere)
+                Action::Detail(Detail::Needs | Detail::Unblocks | Detail::CopyLink) | Action::Look(Look::RootHere)
             )
         };
         match state.keymap.action(key, mine) {
             Some(Action::Look(Look::RootHere)) => state.set_root(Some(self.id.clone())),
+            Some(Action::Detail(Detail::CopyLink)) => match self.address(state) {
+                Some(address) => copy(state, &address),
+                None => state.warn("Choose a link under Requires to copy its address."),
+            },
             Some(action) => state.open(Closure::new(&self.id, action == Action::Detail(Detail::Needs))),
             None => match key {
                 Key::ESCAPE | Key::BACKSPACE => return Step::Close,
@@ -356,7 +384,11 @@ impl Layer for ItemScreen {
                 Key::ENTER if self.on_side => match self.side.chosen() {
                     Some(Row::Item(id)) => state.open(ItemScreen::new(id)),
                     Some(Row::Commit(sha)) => state.open(CommitScreen::new(sha)),
-                    _ => {}
+                    _ => {
+                        if let Some(address) = self.address(state) {
+                            follow(state, Path::new(""), &address, |_| false);
+                        }
+                    }
                 },
                 _ if self.on_side && self.side.list().is_some_and(|l| l.moved(key)) => {}
                 _ if !self.on_side && self.page.moved(key) => {}
@@ -380,6 +412,8 @@ impl Layer for ItemScreen {
                 (self.on_side, self.side.focus) = (true, *list);
                 if self.side.list().is_some_and(|l| l.clicked(*row)) && already {
                     self.key(state, Key::ENTER);
+                } else if let Some(address) = self.address(state) {
+                    copy(state, &address);
                 }
             }
             _ => {}

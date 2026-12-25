@@ -7,7 +7,7 @@ use crate::{
     format::ids::Ids,
     format::item::{ItemId, Status},
     format::units::WorkWeek,
-    format::wait::Wait,
+    format::wait::{Wait, WaitKind},
     history::Mention,
     plan::waiting::Waiting,
     plan::work::Ready,
@@ -204,6 +204,23 @@ fn badges(plan: &Plan, item: &Item, skip: &[Badge]) -> Vec<(Badge, Line)> {
     out
 }
 
+/// The same, but of several things that stop it, only as much as leaves room for the rest.
+fn brief_badges(plan: &Plan, item: &Item, skip: &[Badge]) -> Vec<(Badge, Line)> {
+    let mut out = badges(plan, item, skip);
+    if let Some((_, state)) = out.iter_mut().find(|(b, _)| *b == Badge::State)
+        && let Some(brief) = blocked_briefly(plan, item)
+    {
+        *state = brief;
+    }
+    out
+}
+
+/// The item's id, title and badges, where what it waits for is listed further down.
+pub fn heading(plan: &Plan, item: &Item, skip: &[Badge]) -> Line {
+    let badges = brief_badges(plan, item, skip).into_iter();
+    badges.fold(head(item), |line, (_, badge)| line.and("  ").join(badge))
+}
+
 /// The item's id, title and badges, however long.
 pub fn line(plan: &Plan, item: &Item, indent: &str) -> Line {
     line_without(plan, item, indent, &[])
@@ -272,7 +289,7 @@ pub fn fitted(plan: &Plan, item: &Item, width: usize, beside: Beside<'_>) -> Lin
         .with(style, "  ");
     let lead_width = lead.width();
     let mut parts: Vec<(Badge, Line)> = beside.marks.into_iter().map(|m| (Badge::Mark, m)).collect();
-    parts.extend(badges(plan, item, beside.skip));
+    parts.extend(brief_badges(plan, item, beside.skip));
     let rest = |parts: &[(Badge, Line)]| parts.iter().map(|(_, p)| GAP + p.width()).sum::<usize>();
     let title = text::width(&item.shown());
     let least = lead_width + title.min(MIN_TITLE);
@@ -322,6 +339,49 @@ pub fn fitted(plan: &Plan, item: &Item, width: usize, beside: Beside<'_>) -> Lin
         Some(side) => out.pad(room).and(" ".repeat(GAP)).join(side.fit(side_width)),
         None => out,
     }
+}
+
+/// Ids named where several things stop an item.
+const NAMED: usize = 3;
+
+/// What stops an item, for a row that has other things to say: of several, the first few items by id, and how many there
+/// are of whatever else. None if that's no shorter.
+fn blocked_briefly(plan: &Plan, item: &Item) -> Option<Line> {
+    let waiting = plan.waiting(item);
+    let is_todo = item.status == Status::Todo;
+    let ids: Vec<String> = if is_todo {
+        plan.blockers(item).into_iter().map(|b| b.id.to_string()).collect()
+    } else {
+        Vec::new()
+    };
+    if ids.len() + waiting.len() < 2 || (waiting.is_empty() && ids.len() <= NAMED) {
+        return None;
+    }
+    let mut said: Vec<String> = ids.iter().take(NAMED).cloned().collect();
+    if ids.len() > NAMED {
+        said.push(format!("{} more", ids.len() - NAMED));
+    }
+    let count = |kind: Option<WaitKind>| waiting.iter().filter(|w| w.wait.kind() == kind).count();
+    for (kind, word) in [
+        (Some(WaitKind::Link), "link"),
+        (Some(WaitKind::Event), "event"),
+        (Some(WaitKind::Hold), "hold"),
+        (None, "unreadable entry"),
+    ] {
+        match count(kind) {
+            0 => {}
+            n if kind.is_none() && n > 1 => said.push(format!("{n} unreadable entries")),
+            n => said.push(text::count(n, word)),
+        }
+    }
+    let late = waiting.iter().filter(|w| plan.is_late(w.wait)).count();
+    let late_too = if late > 0 {
+        format!(" ({late} late)")
+    } else {
+        String::new()
+    };
+    let how = if is_todo { "blocked by" } else { "waiting for" };
+    Some(held(late > 0, format!("{how} {}{late_too}", text::join(said, ", "))))
 }
 
 /// A way to make a row shorter.

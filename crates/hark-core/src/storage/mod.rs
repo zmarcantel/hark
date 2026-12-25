@@ -26,7 +26,7 @@ pub mod files {
     };
 }
 pub mod platform {
-    pub use hark_files::platform::{STOPS, browse, is_hung_up, names, settle};
+    pub use hark_files::platform::{STOPS, browse, copy, is_hung_up, names, settle};
     pub(crate) use hark_files::platform::{make_runnable, open_directory, runnable, trace};
 }
 pub mod programs {

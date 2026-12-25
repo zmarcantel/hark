@@ -111,6 +111,7 @@ actions! {
         Needs: "needs", "[", "Needs";
         Unblocks: "unblocks", "]", "Unblocks";
         Contents: "contents", "c", "Contents";
+        CopyLink: "copy-link", "y", "Copy link";
     }
 }
 

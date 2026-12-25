@@ -27,6 +27,65 @@ fn start(command: &mut std::process::Command) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Put text on the clipboard. With no program for it here, or with the person at another machine, the terminal is asked
+/// to: most do as asked, but none says whether it did.
+pub fn copy(text: &str) -> std::io::Result<()> {
+    let is_far = ["SSH_CONNECTION", "SSH_TTY"]
+        .iter()
+        .any(|v| std::env::var_os(v).is_some());
+    let given = copiers()
+        .iter()
+        .filter(|_| !is_far)
+        .filter_map(|(program, args)| Some((crate::programs::found(program).ok()?, args)))
+        .any(|(program, args)| give(crate::programs::command(&program).args(*args), &copied(text)).is_ok());
+    if given {
+        return Ok(());
+    }
+    use std::io::Write;
+    let mut out = std::io::stdout();
+    write!(out, "\x1b]52;c;{}\x07", base64(text.as_bytes()))?;
+    out.flush()
+}
+
+/// Run a program with this as its input. One that isn't done in a second is left to it.
+fn give(command: &mut std::process::Command, input: &[u8]) -> std::io::Result<()> {
+    use std::{io::Write, process::Stdio, thread::sleep, time::Duration};
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    // Dropped here, which is what says that there's no more.
+    let written = child.stdin.take().map(|mut stdin| stdin.write_all(input));
+    for _ in 0..100 {
+        if let Some(status) = child.try_wait()? {
+            written.transpose()?;
+            return status
+                .success()
+                .then_some(())
+                .ok_or_else(|| std::io::Error::other(status.to_string()));
+        }
+        sleep(Duration::from_millis(10));
+    }
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for three in bytes.chunks(3) {
+        let whole = (0..3).fold(0, |n, i| n << 8 | usize::from(three.get(i).copied().unwrap_or(0)));
+        for digit in 0..4 {
+            let found = DIGITS
+                .get(whole >> (18 - 6 * digit) & 63)
+                .filter(|_| digit <= three.len());
+            out.push(found.map_or('=', |d| char::from(*d)));
+        }
+    }
+    out
+}
+
 #[cfg(unix)]
 mod unix {
     use std::{
@@ -88,6 +147,27 @@ mod unix {
             "xdg-open"
         };
         super::start(crate::programs::command(&crate::programs::found(program)?).arg(address))
+    }
+
+    /// The programs that put their input on the clipboard, the likeliest first.
+    pub(super) fn copiers() -> &'static [(&'static str, &'static [&'static str])] {
+        let has = |name| std::env::var_os(name).is_some_and(|v| !v.is_empty());
+        if cfg!(target_os = "macos") {
+            &[("/usr/bin/pbcopy", &[])]
+        } else if has("WAYLAND_DISPLAY") {
+            &[("wl-copy", &[])]
+        } else if has("DISPLAY") {
+            &[
+                ("xclip", &["-selection", "clipboard"]),
+                ("xsel", &["--clipboard", "--input"]),
+            ]
+        } else {
+            &[]
+        }
+    }
+
+    pub(super) fn copied(text: &str) -> Vec<u8> {
+        text.as_bytes().to_vec()
     }
 
     /// Whether there's nothing at the other end of the terminal that's drawn on any more. It may be a terminal still
@@ -164,9 +244,41 @@ mod windows {
         )
     }
 
+    pub(super) fn copiers() -> &'static [(&'static str, &'static [&'static str])] {
+        &[("clip", &[])]
+    }
+
+    /// As `clip` takes any text: with a mark in front that says how it's written.
+    pub(super) fn copied(text: &str) -> Vec<u8> {
+        "\u{feff}"
+            .encode_utf16()
+            .chain(text.encode_utf16())
+            .flat_map(u16::to_le_bytes)
+            .collect()
+    }
+
     pub fn is_hung_up() -> bool {
         false
     }
 
     pub const STOPS: [i32; 2] = [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM];
+}
+
+#[cfg(test)]
+mod tests {
+    use super::base64;
+
+    #[test]
+    fn base64_is_as_everyone_writes_it() {
+        for (text, want) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foob", "Zm9vYg=="),
+            ("é?>", "w6k/Pg=="),
+        ] {
+            assert_eq!(base64(text.as_bytes()), want);
+        }
+    }
 }
