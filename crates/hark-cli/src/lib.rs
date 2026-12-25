@@ -425,6 +425,7 @@ fn run(c: &mut Context, command: Option<Command>) -> Result<Outcome> {
         Command::Forecast(args) => history::forecast(c, &args),
         Command::Config { keys } => about::config(c, keys),
         Command::Mine(args) => show::mine(c, &args),
+        Command::Workload(args) => show::workload(c, &args),
         Command::People(args) => about::people(c, args),
         Command::Teams { action } => teams::teams(c, action.as_ref()),
         Command::Tui { item, root } => about::tui(c, item.as_deref(), root.as_deref()),

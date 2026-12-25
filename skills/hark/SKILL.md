@@ -65,6 +65,7 @@ for a status change or a question, this page is enough.
 | `hark branch [--all]` | Recent branches and the items each is for. |
 | `hark teams show [+TEAM \| -TEAM …]`, `hark teams show none`, `hark teams show --clear` | Which teams `--team` shows whoever runs it, besides those they're in: `+payments` adds one, `-ux.mobile.ios` leaves one out with all below it. Kept in git's config for the clone and its worktrees, never in the plan; it moves no dates. It's theirs to choose: only when asked. JSON has it as `teams_chosen`. |
 | `hark teams` | Every team in `.plan/teams.yml`, each under the one it's in, with who is in it, and how much open work has none. Likely dates keep a team's work to the team: what it has and nobody does goes to its members or those of teams below, who do their own team's first, unless what's above would be late. A team with nobody to do its work gives it no likely date. |
+| `hark workload [--for HANDLE \| --team [TEAM] \| --everyone] [--where Q]` | How much work each person has left, by milestone, with when that's due and when they're likely done; who has nothing open; and what nobody has. `--team` has what the teams have, how much of it is untaken, who is in them, and the teams right below. What several people have is shared out between them; what several teams have is under each, and once in the total. JSON has `hours`. |
 | `hark people [--team [TEAM] \| --everyone]` | Everyone in `.plan/people.yml`, or who is in a team: what involves each, which is you, and who is part-time, away, or gone. |
 | `hark config [--keys]` | Every setting, its value, and where it comes from; `--keys`, the TUI's keys. |
 
@@ -73,7 +74,7 @@ with no teams, it's everyone. It shows what those teams have themselves, then co
 below, and what's untaken in the one above. `standup --team` also lists what the team has that nobody has taken, with how
 long it has been in the plan: `untaken` in JSON, each with `added` and `days`, and the counts are `around`.
 
-**For a script, or to read many items at once**, `list`, `next`, `show`, `search`, `since`, `standup`, `waiting`, `forecast`, `check`,
+**For a script, or to read many items at once**, `list`, `next`, `show`, `search`, `since`, `standup`, `waiting`, `forecast`, `workload`, `check`,
 `review`, and `new` take `--format json`. `list`, `next`, and `show` give each item's fields with what the views work
 out (`blocked_by`, `ready`, `overdue`, its effective `due` and `due_from`, and `children_estimate`, its children's roll-up in hours,
 and a milestone's `elsewhere`: the same for the work it requires outside itself, never counted in the first). `--fields id,title,status`

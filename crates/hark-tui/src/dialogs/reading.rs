@@ -9,7 +9,7 @@ pub struct Reading {
     lines: Vec<(Line, Line)>,
     /// The room the first column takes.
     first: usize,
-    closes: Action,
+    closes: Option<Action>,
     offset: usize,
     height: usize,
     most: usize,
@@ -39,8 +39,19 @@ impl Reading {
         Reading::new(title, lines, 23, Action::Global(Global::Messages), 120, state)
     }
 
-    fn new(title: String, lines: Vec<(Line, Line)>, first: usize, closes: Action, wide: u16, state: &State) -> Reading {
-        let hint = format!("{} or escape closes", state.key_for(closes));
+    fn new(
+        title: String,
+        lines: Vec<(Line, Line)>,
+        first: usize,
+        closes: impl Into<Option<Action>>,
+        wide: u16,
+        state: &State,
+    ) -> Reading {
+        let closes = closes.into();
+        let hint = match closes {
+            Some(action) => format!("{} or escape closes", state.key_for(action)),
+            None => "escape closes".to_owned(),
+        };
         Reading {
             title,
             hint,
@@ -52,6 +63,20 @@ impl Reading {
             most: 0,
             wide,
         }
+    }
+
+    /// How much work everyone has, or the teams that are shown and who is in them.
+    pub fn workload(state: &State) -> Reading {
+        let plan = state.plan();
+        let view = state.view();
+        let all = workload(plan, view.as_ref(), None, &|_| true);
+        let lines = show::workload::lines(plan, &all);
+        let lines = lines.into_iter().map(|line| (Line::default(), line)).collect();
+        let title = view.map_or_else(
+            || "Workload".to_owned(),
+            |v| format!("Workload of {}", v.names().join(", ")),
+        );
+        Reading::new(title, lines, 0, None, 120, state)
     }
 
     /// Every key, with whatever it is now: your config's, or ours.
@@ -105,7 +130,7 @@ impl Layer for Reading {
     }
 
     fn key(&mut self, state: &mut State, key: Key) -> Step {
-        if key == Key::ESCAPE || state.keymap.action(key, |a| a == self.closes).is_some() {
+        if key == Key::ESCAPE || state.keymap.action(key, |a| Some(a) == self.closes).is_some() {
             return Step::Close;
         }
         let page = self.height.saturating_sub(1).max(1);

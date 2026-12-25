@@ -4,3 +4,4 @@ pub mod export;
 pub mod graph;
 pub mod render;
 pub mod style;
+pub mod workload;

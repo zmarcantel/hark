@@ -2252,6 +2252,7 @@ fn the_palette_lists_every_command() {
         "Add a team",
         "Edit a team",
         "Remove a team",
+        "Workload",
         "Change the theme",
         "Keys",
         "Save a screenshot",

@@ -29,6 +29,7 @@ use hark_core::{
     people::Unknown,
     plan::query::{Query, QueryError},
     plan::report::{Problem, Report},
+    plan::shown::View,
     plan::{Item, Plan},
     teams::is_within,
     text,
@@ -547,6 +548,17 @@ impl State {
             }
             _ => {}
         }
+    }
+
+    /// The teams that are shown; None for everyone.
+    pub fn view(&self) -> Option<View<'_>> {
+        let showing = self.showing.as_ref()?;
+        let teams = self.plan().teams.as_ref()?;
+        let named = showing.names.iter().filter_map(|name| teams.get(name)).collect();
+        Some(View {
+            teams: named,
+            ..View::default()
+        })
     }
 
     /// The team that's shown, in words.

@@ -2,12 +2,15 @@
 id: T00049
 title: Show how much work each person and team has
 kind: task
-status: todo
+status: done
 parent: T00050
 labels: [feature, cli, tui]
+assignees: [zach]
 requires:
   - T0004F
   - T00057
+started: 2026-12-25
+finished: 2026-12-25
 ---
 
 # T00049: Show how much work each person and team has

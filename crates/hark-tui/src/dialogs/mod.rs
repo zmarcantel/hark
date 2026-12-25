@@ -24,6 +24,8 @@ use hark_core::{
     people::ME,
     plan::query::completions,
     plan::report::{self, Problem},
+    plan::workload::workload,
+    show,
     show::style::{Line, Style},
     text,
 };

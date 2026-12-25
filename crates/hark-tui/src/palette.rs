@@ -37,7 +37,7 @@ pub fn commands(state: &State) -> Vec<Command> {
         state.plan().config.stale_days()
     );
     let theme = format!("Switch to the {} colours", state.theme.other().name);
-    let all: [Entry<'_>; 18] = [
+    let all: [Entry<'_>; 19] = [
         (
             "Install git hooks",
             "Commit trailers like Fixes: T00012 update the plan, and ids that collide after a pull are fixed",
@@ -94,6 +94,11 @@ pub fn commands(state: &State) -> Vec<Command> {
             "Remove a team",
             "Take a team out, or merge it into another with its people and items",
             remove_team,
+        ),
+        (
+            "Workload",
+            "How much work each person has left, or each team that's shown, by milestone",
+            |state| state.open(Reading::workload(state)),
         ),
         ("Find stale work", &stale, find_stale),
         ("Change the theme", &theme, |state| state.theme = state.theme.other()),

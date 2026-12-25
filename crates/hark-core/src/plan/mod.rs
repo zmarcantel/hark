@@ -18,6 +18,7 @@ pub mod shown;
 pub mod teamwork;
 pub mod waiting;
 pub mod work;
+pub mod workload;
 
 use std::{
     any::Any,

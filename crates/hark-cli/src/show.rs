@@ -8,7 +8,7 @@ use super::{
     CliError, Context, Outcome, Result,
     args::{
         CheckArgs, FOUND_SHOWN, Format, LIST_SHOWN, ListArgs, MineArgs, NEXT_SHOWN, NextArgs, SearchArgs, ShownTeams,
-        WaitingArgs,
+        WaitingArgs, WorkloadArgs,
     },
     item_named,
 };
@@ -28,7 +28,9 @@ use hark_core::{
     plan::search::{In, Words},
     plan::shown::{Chosen, SETTING, View, chosen_in},
     plan::teamwork::Around,
+    plan::workload,
     plan::{Item, Plan, Row},
+    show,
     show::export,
     show::render::{
         self, Badge, dates, id_ranges, line, line_without, mention_line, named, people_line, started_on, teams_line,
@@ -738,6 +740,24 @@ pub(super) fn waiting(c: &mut Context, args: &WaitingArgs) -> Result<Outcome> {
         c.out
             .dim("this clone's history is cut short, so some may have waited for longer")?;
     }
+    Ok(Outcome::Fine)
+}
+
+pub(super) fn workload(c: &mut Context, args: &WorkloadArgs) -> Result<Outcome> {
+    let plan = c.valid_plan()?;
+    let who = args.who.as_deref().map(|w| ops::person(&plan, w)).transpose()?;
+    let teams = shown_teams(&plan, &args.teams)?;
+    let query = read_query(&plan, args.query.as_deref())?;
+    let wanted = matching(&plan, &query, None, |_| true)?;
+    let all = workload::workload(&plan, teams.as_ref(), who.as_deref(), &|i| wanted.contains(&i.row));
+    if args.format == Format::Json {
+        c.out.json(&all)?;
+        return Ok(Outcome::Fine);
+    }
+    if let Some(view) = &teams {
+        say_chosen(c, view)?;
+    }
+    c.out.lines(show::workload::lines(&plan, &all))?;
     Ok(Outcome::Fine)
 }
 

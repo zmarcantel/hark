@@ -310,6 +310,10 @@ pub enum Command {
     },
     /// The open work that involves you, or someone else
     Mine(MineArgs),
+    /// How much work each person has left, or each team, by milestone, against when it's due
+    ///
+    /// What several people have is shared out evenly between them. What several teams have is under each, and once in the total.
+    Workload(WorkloadArgs),
     /// List, add, edit, or remove people in people.yml
     ///
     /// With no action, everyone and what involves them. add and edit take fields as flags; with none, they open a form in $VISUAL or $EDITOR, or read the form from stdin when it isn't a terminal.
@@ -555,6 +559,21 @@ pub struct WaitingArgs {
     #[arg(long = "for", value_name = "HANDLE")]
     pub who: Option<String>,
     /// json is for scripts, and holds everything unless -n says
+    #[arg(long, value_enum, default_value_t)]
+    pub format: Format,
+}
+
+#[derive(Debug, Args)]
+pub struct WorkloadArgs {
+    /// Only what someone, or me, has
+    #[arg(long = "for", value_name = "HANDLE", conflicts_with_all = ["team", "everyone"])]
+    pub who: Option<String>,
+    #[command(flatten)]
+    pub teams: ShownTeams,
+    /// Only of items matching a query, like 'in:T00001'
+    #[arg(long = "where", value_name = "QUERY")]
+    pub query: Option<String>,
+    /// json is for scripts, with times in hours
     #[arg(long, value_enum, default_value_t)]
     pub format: Format,
 }

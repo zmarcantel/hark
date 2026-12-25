@@ -692,7 +692,7 @@ impl Builder<'_> {
 /// Whose time an item takes, any one of them: who it's assigned to, or for a decision that's assigned to
 /// nobody, its owner. Owning a task is answering for it, not doing it.
 /// Someone who has left does nothing.
-fn doers<'p>(plan: &Plan, item: &'p Item) -> Vec<&'p Handle> {
+pub(super) fn doers<'p>(plan: &Plan, item: &'p Item) -> Vec<&'p Handle> {
     let doing = plan.doing(item);
     if doing.is_empty() && item.is_decision() {
         return plan.answering(item).into_iter().collect();
