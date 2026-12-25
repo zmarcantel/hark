@@ -328,6 +328,11 @@ fn a_pair_that_was_pushed_is_put_right_in_another_clone() {
                     && did.err.contains("commit what's staged before you push"),
                 "{did:?}"
             );
+            // It's put right already, so it isn't asked for again.
+            assert!(
+                !did.err.contains("breaks the plan") && !did.err.contains("hark renumber"),
+                "{did:?}"
+            );
         } else {
             let did = other(hark, &["check"]);
             assert!(

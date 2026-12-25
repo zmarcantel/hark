@@ -66,6 +66,14 @@ struct Reconcile {
     ids: Ids,
 }
 
+/// Where a plan is as it should be, once its ids are settled: in the last commit, or only staged, for the user to
+/// commit.
+#[derive(Clone, Copy)]
+enum Settled {
+    InCommit,
+    Staged,
+}
+
 /// What else says who keeps an id.
 struct Elsewhere {
     /// The main branch, as the remote has it, or as it is here if it isn't the one that's checked out.
@@ -213,9 +221,9 @@ impl Hook<'_> {
             return self.amended(before);
         }
         let onto = ask(&["rev-parse", &format!("{first}^")])?;
-        self.rebased(first, before, &olds, &news)?;
+        let at = self.rebased(first, before, &olds, &news)?;
         self.say_unfinished(&olds, &news)?;
-        self.say_broken("rebase", &[onto, before.clone()])
+        self.say_broken("rebase", at, &[onto, before.clone()])
     }
 
     /// The points of a branch before a rebase that tell what its commits meant: its end, and before that the
@@ -242,10 +250,10 @@ impl Hook<'_> {
         Ok((points, of))
     }
 
-    fn rebased(&mut self, first: &str, before: &str, olds: &[String], news: &[String]) -> Result<()> {
+    fn rebased(&mut self, first: &str, before: &str, olds: &[String], news: &[String]) -> Result<Settled> {
         let onto = ask(&["rev-parse", &format!("{first}^")])?;
         if is_settled("HEAD", &[before, &onto], &self.top)? {
-            return Ok(());
+            return Ok(Settled::InCommit);
         }
         let head = read_tree("HEAD", &self.top)?;
         let (points, of) = self.points(olds)?;
@@ -278,7 +286,7 @@ impl Hook<'_> {
         let why_not = match why_not {
             Some(why) => why,
             None => match self.rewrite_to(&onto, &commits, &from, &renumbering) {
-                Ok(None) => return Ok(()), // nothing speaks of it
+                Ok(None) => return Ok(Settled::InCommit), // nothing speaks of it
                 Ok(Some(before)) => {
                     let rewrote = text::count(commits.len(), "rebased commit");
                     self.say(
@@ -293,40 +301,46 @@ impl Hook<'_> {
                         Tone::Hint,
                         format!("to undo: git reset --keep {}", ask(&["rev-parse", "--short", &before])?),
                     );
-                    return Ok(());
+                    return Ok(Settled::InCommit);
                 }
                 Err(why) => format!("rewriting them failed: {why}"),
             },
         };
-        if self.stage(&found, &renumbering, false)?.is_some() {
-            let did = format!("{} upstream; {}", why(&found), describe(&found, &renumbering));
-            self.say(
-                Tone::Warn,
-                format!("{did}. The rebased commits are left alone, since {why_not}."),
-            );
-            self.say(
-                Tone::Hint,
-                "staged, not committed. Review with `git diff --cached`, then commit.",
-            );
+        if self.stage(&found, &renumbering, false)?.is_none() {
+            return Ok(Settled::InCommit);
         }
-        Ok(())
+        let did = format!("{} upstream; {}", why(&found), describe(&found, &renumbering));
+        self.say(
+            Tone::Warn,
+            format!("{did}. The rebased commits are left alone, since {why_not}."),
+        );
+        self.say(
+            Tone::Hint,
+            "staged, not committed. Review with `git diff --cached`, then commit.",
+        );
+        Ok(Settled::Staged)
     }
 
     /// After a merge or pull: settle its ids, then tell of what it broke. Two changes that are each fine can be
     /// wrong together, and git asks nobody before it makes the commit.
     pub(super) fn post_merge(&mut self, squash: bool) -> Result<()> {
-        self.settle_merge(squash)?;
+        let at = self.settle_merge(squash)?;
         // A squash is staged, and looked at when it's committed.
         let is_merge = !squash && git::succeeds(None, &["rev-parse", "--verify", "--quiet", "HEAD^2"]);
         if !is_merge || git_path("rebase-merge")?.is_dir() {
             return Ok(());
         }
-        self.say_broken("merge", &["HEAD^1".to_owned()])
+        self.say_broken("merge", at, &["HEAD^1".to_owned()])
     }
 
-    /// The errors that joining two sides made, which these didn't have.
-    fn say_broken(&mut self, what: &str, before: &[String]) -> Result<()> {
-        let broken = self.errors_added("HEAD", before)?;
+    /// The errors that joining two sides made, which these didn't have. What's been put right since, and is staged, isn't
+    /// told again.
+    fn say_broken(&mut self, what: &str, at: Settled, before: &[String]) -> Result<()> {
+        let rev = match at {
+            Settled::InCommit => "HEAD",
+            Settled::Staged => "",
+        };
+        let broken = self.errors_added(rev, before)?;
         if !broken.is_empty() {
             self.say(
                 Tone::Warn,
@@ -345,9 +359,9 @@ impl Hook<'_> {
 
     /// Make the merge commit again with any renumbering in it. After a squash, which
     /// makes none, it's staged with the rest.
-    fn settle_merge(&mut self, squash: bool) -> Result<()> {
+    fn settle_merge(&mut self, squash: bool) -> Result<Settled> {
         if git_path("rebase-merge")?.is_dir() {
-            return Ok(()); // a merge that a rebase makes again: it's looked at when that's done
+            return Ok(Settled::InCommit); // a merge that a rebase makes again: it's looked at when that's done
         }
         let (tip, parents) = if squash {
             let message = read_text(&git_path("SQUASH_MSG")?).unwrap_or_default();
@@ -374,10 +388,10 @@ impl Hook<'_> {
                     format!("two items share an id; renumber one with `{NAME} renumber <file>`"),
                 );
             }
-            return Ok(());
+            return Ok(Settled::InCommit);
         }
         if is_settled(&tip, &parents, &self.top)? {
-            return Ok(());
+            return Ok(Settled::InCommit);
         }
         let head = read_tree(&tip, &self.top)?;
         let base = match parents.as_slice() {
@@ -398,24 +412,27 @@ impl Hook<'_> {
         let found = self.reconciled(&head, sides)?;
         let renumbering = Renumbering::new(&head, &found.moves, Some(&found.sides));
         let Some(change) = self.stage(&found, &renumbering, squash)? else {
-            return Ok(());
+            return Ok(Settled::InCommit);
         };
         let done = format!("{}; {}", why(&found), describe(&found, &renumbering));
         if squash {
             self.say(Tone::Fixed, format!("{done}, staged with the rest."));
-            return Ok(());
+            return Ok(Settled::Staged);
         }
         match self.put_in_merge(&change, &parents) {
-            Ok(()) => self.say(Tone::Fixed, format!("{done}, in the merge commit.")),
+            Ok(()) => {
+                self.say(Tone::Fixed, format!("{done}, in the merge commit."));
+                Ok(Settled::InCommit)
+            }
             Err(why) => {
                 self.say(Tone::Fixed, format!("{done}, staged."));
                 self.say(
                     Tone::Warn,
                     format!("the merge commit still has the old ids ({why}): commit what's staged before you push"),
                 );
+                Ok(Settled::Staged)
             }
         }
-        Ok(())
     }
 
     /// Make the merge commit that was just made again, with this change too. `git commit --amend` is refused
