@@ -12,7 +12,7 @@ use super::{
         StandupArgs, UNOWNED_SHOWN,
     },
     item_named,
-    show::{after, holds_up, matching, names_of, read_query, say_around, shown_teams},
+    show::{after, holds_up, matching, read_query, say_around, say_chosen, shown_teams},
 };
 use hark_core::{
     NAME,
@@ -136,7 +136,9 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
     };
     let teams = shown_teams(&plan, &args.teams)?;
     let query = read_query(&plan, args.query.as_deref())?;
-    let wanted = matching(&plan, &query, None, |i| teams.as_ref().is_none_or(|t| plan.is_of(i, t)))?;
+    let wanted = matching(&plan, &query, None, |i| {
+        teams.as_ref().is_none_or(|v| plan.is_of(i, &v.teams))
+    })?;
     let mut s = Standup::new(&plan, args.start.as_deref(), who.as_deref(), &|i| {
         wanted.contains(&i.row)
     });
@@ -153,13 +155,16 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
     let has_teams = plan.teams.as_ref().is_some_and(|t| !t.is_empty());
     let whose = match (person, &s.teams) {
         (Some(p), _) => p.label(),
-        (None, Some(of)) => names_of(&of.teams).join(" and "),
+        (None, Some(of)) => of.view.names().join(" and "),
         (None, None) if has_teams => "everyone".to_owned(),
         (None, None) => "the team".to_owned(),
     };
     let whose = format!("Standup for {whose}");
     c.out
         .line(Line::styled(Style::BOLD, whose).and(format!(", since {}", s.since_words())))?;
+    if let Some(of) = &s.teams {
+        say_chosen(c, &of.view)?;
+    }
     if let Some(why) = unknown {
         c.out.dim(format!(
             "{}'s, because {why}. --for HANDLE gives one person's.",

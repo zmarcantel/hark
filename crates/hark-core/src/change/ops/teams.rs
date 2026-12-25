@@ -1,6 +1,7 @@
 //! Which teams have an item, and the teams file.
 
 use super::*;
+use crate::plan::shown::{Chosen, View};
 use crate::teams::{self, Lines, TEAMS_FILE, Team, Teams, is_within, moved};
 
 /// A change to the teams there are, as it was typed. Handles and names may be several, apart by spaces or commas.
@@ -63,7 +64,7 @@ fn there(plan: &Plan) -> Result<Option<&Teams>> {
 
 /// The teams to show someone work for: those named, with commas or spaces between, or theirs if none is. None for
 /// everyone's, as in a plan that has no teams.
-pub fn teams_shown<'p>(plan: &'p Plan, typed: &str) -> Result<Option<Vec<&'p Team>>> {
+pub fn teams_shown<'p>(plan: &'p Plan, typed: &str) -> Result<Option<View<'p>>> {
     let named = words(typed);
     if !named.is_empty() {
         let mut out: Vec<&Team> = Vec::new();
@@ -73,16 +74,31 @@ pub fn teams_shown<'p>(plan: &'p Plan, typed: &str) -> Result<Option<Vec<&'p Tea
                 out.push(one);
             }
         }
-        return Ok(Some(out));
+        let chosen = Chosen::default(); // which is for when none is named
+        return Ok(Some(View { teams: out, chosen }));
     }
     if plan.teams.as_ref().is_none_or(Teams::is_empty) {
         return Ok(None);
     }
-    let me = plan.me().map_err(EditError::Me)?;
-    match plan.teams_with(&me) {
-        none if none.is_empty() => Err(EditError::InNoTeam(me)),
-        some => Ok(Some(some)),
+    let me = plan.me();
+    let view = plan.view_of(me.as_ref().ok().map(Handle::as_str));
+    if !view.teams.is_empty() {
+        return Ok(Some(view));
     }
+    let me = me.map_err(EditError::Me)?;
+    Err(if view.chosen.is_empty() || plan.teams_with(&me).is_empty() {
+        EditError::InNoTeam(me)
+    } else {
+        EditError::NoneShown(view.chosen.to_string())
+    })
+}
+
+/// Which teams to show, as typed: `+ads -ux.mobile`. All of them have to be in the plan.
+pub fn chosen_teams(plan: &Plan, typed: &str) -> Result<Chosen> {
+    for word in words(typed) {
+        team(plan, word.trim_start_matches(['+', '-']))?;
+    }
+    Ok(Chosen::read(plan, typed))
 }
 
 /// Those named, each once, by their names now; or none.

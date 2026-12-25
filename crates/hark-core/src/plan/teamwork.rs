@@ -6,7 +6,7 @@
 use jiff::civil::Date;
 use serde::Serialize;
 
-use super::{Item, Plan};
+use super::{Item, Plan, shown::View};
 use crate::{
     format::units::days_between,
     history::gitlog::date_of,
@@ -69,21 +69,32 @@ impl Plan {
         item.is_open() && !item.is_milestone() && self.is_leaf(item) && !is_taken
     }
 
-    pub fn around(&self, teams: &[&Team]) -> Around {
+    pub fn around(&self, view: &View<'_>) -> Around {
+        let teams = &view.teams;
         let mut below: Vec<&Team> = Vec::new();
         let mut above: Vec<&Team> = Vec::new();
         let is_shown = |team: &Team| teams.iter().any(|t| t.name == team.name);
         for team in self.teams.iter().flat_map(|t| t.in_order()) {
             let is_under = |t: &&Team| team.parent() == Some(t.name.as_str());
-            if teams.iter().any(is_under) && !is_shown(team) {
+            if teams.iter().any(is_under) && !is_shown(team) && !view.leaves_out(&team.name) {
                 below.push(team);
             }
-            if teams.iter().any(|t| t.parent() == Some(team.name.as_str())) && !is_shown(team) {
+            if teams.iter().any(|t| t.parent() == Some(team.name.as_str()))
+                && !is_shown(team)
+                && !view.leaves_out(&team.name)
+            {
                 above.push(team);
             }
         }
         let level = |team: &Team, is_in: &dyn Fn(&str) -> bool| {
-            let has = |i: &&Item| i.is_open() && self.teams_of(i).teams.iter().any(|t| is_in(&t.name));
+            let has = |i: &&Item| {
+                i.is_open()
+                    && self
+                        .teams_of(i)
+                        .teams
+                        .iter()
+                        .any(|t| is_in(&t.name) && !view.leaves_out(&t.name))
+            };
             let has: Vec<&Item> = self
                 .items()
                 .filter(has)

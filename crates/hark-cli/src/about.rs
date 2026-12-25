@@ -12,7 +12,7 @@ use super::{
     CliError, Context, Outcome, Result,
     args::{InitArgs, PeopleAction, PeopleArgs},
     edit::{ask_for, edit_until, look, tell},
-    show::shown_teams,
+    show::{say_chosen, shown_teams},
     term::{ask, interactive, words_in},
 };
 use hark_core::{
@@ -264,9 +264,12 @@ pub(super) fn people(c: &mut Context, args: PeopleArgs) -> Result<Outcome> {
     };
     let me = plan.me().ok();
     let teams = shown_teams(&plan, &args.teams)?;
-    let is_shown = |p: &&Person| teams.as_ref().is_none_or(|t| t.iter().any(|t| t.has(&p.handle)));
+    let is_shown = |p: &&Person| teams.as_ref().is_none_or(|v| v.teams.iter().any(|t| t.has(&p.handle)));
     let mut all: Vec<&Person> = people.iter().filter(is_shown).collect();
     all.sort_by(|a, b| a.handle.cmp(&b.handle));
+    if let Some(view) = &teams {
+        say_chosen(c, view)?;
+    }
     for person in all {
         let groups = plan.involving(&person.handle, false);
         let words = [

@@ -42,7 +42,7 @@ pub use relations::NewWait;
 pub(crate) use relations::*;
 pub use status::*;
 pub(crate) use teams::*;
-pub use teams::{TeamChange, teams_shown};
+pub use teams::{TeamChange, chosen_teams, teams_shown};
 pub use who::*;
 pub use words::*;
 
@@ -181,6 +181,10 @@ pub enum EditError {
     Gone { who: Handle, day: Date },
     #[error("{0} is in no team; --team NAME is for one, and --everyone for all")]
     InNoTeam(Handle),
+    #[error(
+        "none of your teams is shown, by `{NAME} teams show`, which says {0}; --team NAME is for one, and --everyone for all"
+    )]
+    NoneShown(String),
     #[error("people are either assignees or watchers")]
     NotPeople,
     #[error("a title is one non-empty line")]

@@ -30,11 +30,11 @@ use crate::{
     format::units::{WorkWeek, days_after, days_between},
     history::questions,
     history::since::{self, ChangesSince, since},
+    plan::shown::{View, chosen_in},
     plan::teamwork::{Around, Untaken},
     plan::work::Ready,
     plan::{Item, Plan, schedule},
     show::export,
-    teams::Team,
 };
 
 const UP_NEXT: usize = 5;
@@ -75,7 +75,7 @@ pub struct Standup<'p> {
 /// What a standup for some teams has besides.
 #[derive(Debug)]
 pub struct OfTeams<'p> {
-    pub teams: Vec<&'p Team>,
+    pub view: View<'p>,
     /// What they have that nobody has taken, the longest there first, but for what a branch has started.
     pub untaken: Vec<Untaken<'p>>,
     pub around: Around,
@@ -221,12 +221,12 @@ impl<'p> Standup<'p> {
     }
 
     /// The same, with what there is for some teams besides. `wanted` as for `new`.
-    pub fn of(self, teams: Vec<&'p Team>, wanted: &dyn Fn(&Item) -> bool) -> Standup<'p> {
+    pub fn of(self, view: View<'p>, wanted: &dyn Fn(&Item) -> bool) -> Standup<'p> {
         let mut untaken = self.plan.untaken(wanted);
         untaken.retain(|u| !self.branches.contains_key(&u.item.id));
         let teams = OfTeams {
-            around: self.plan.around(&teams),
-            teams,
+            around: self.plan.around(&view),
+            view,
             untaken,
         };
         Standup {
@@ -329,10 +329,8 @@ impl<'p> Standup<'p> {
                 })
                 .collect(),
             up_next: self.up_next.iter().map(|r| brief(r.item)).collect(),
-            teams: self
-                .teams
-                .as_ref()
-                .map(|of| of.teams.iter().map(|t| t.name.as_str()).collect()),
+            teams: self.teams.as_ref().map(|of| of.view.names()),
+            teams_chosen: chosen_in(self.teams.as_ref().map(|of| &of.view)),
             untaken: self.teams.as_ref().map(|of| {
                 let each = of.untaken.iter().map(|u| Left {
                     item: brief(u.item),
@@ -366,6 +364,8 @@ pub struct StandupData<'s> {
     up_next: Vec<Brief<'s>>,
     /// Null, as are those that follow, unless it's for some teams.
     teams: Option<Vec<&'s str>>,
+    /// What `hark teams show` has, if that's why it's those.
+    teams_chosen: Option<String>,
     untaken: Option<Vec<Left<'s>>>,
     around: Option<&'s Around>,
 }

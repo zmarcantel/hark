@@ -792,6 +792,18 @@ pub enum TeamsAction {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Say or choose which teams --team shows you, besides those you're in
+    ///
+    /// Kept in git's config as hark.teams, for this clone and all its worktrees. It moves no dates, and views that it changes say so.
+    #[command(after_help = format!("For example: {NAME} teams show +payments -ux.mobile.ios"))]
+    Show {
+        /// +TEAM to show one you aren't in, -TEAM to leave one out with all below it; instead of what was chosen before. none for only the teams you're in
+        #[arg(value_name = "+TEAM|-TEAM", allow_hyphen_values = true, conflicts_with = "clear")]
+        teams: Vec<String>,
+        /// Choose nothing in this clone, and go by what it shares with others, if anything
+        #[arg(long)]
+        clear: bool,
+    },
     /// Take a team out, or merge it into another
     ///
     /// Refused while an item has it or a team is below it, unless it's merged.

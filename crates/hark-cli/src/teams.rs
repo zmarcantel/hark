@@ -2,9 +2,10 @@
 
 use hark_core::{
     NAME,
-    change::ops::TeamChange,
+    change::ops::{self, TeamChange},
     change::request::Request,
     format::item::Handle,
+    plan::shown::Chosen,
     plan::{Item, Plan},
     show::style::{Line, Style},
     teams::{TEAMS_FILE, Team},
@@ -15,13 +16,19 @@ use super::{
     Context, Outcome, Result,
     args::TeamsAction,
     edit::{ask_for, open, tell},
+    show::say_unknown,
 };
 
 pub(super) fn teams(c: &mut Context, action: Option<&TeamsAction>) -> Result<Outcome> {
     let Some(action) = action else {
         return list(c);
     };
-    let (change, dry_run) = asked(action);
+    if let TeamsAction::Show { teams, clear } = action {
+        return show(c, &teams.join(" "), *clear);
+    }
+    let Some((change, dry_run)) = asked(action) else {
+        return Ok(Outcome::Fine);
+    };
     let mut space = open(c, dry_run)?;
     let Some(done) = ask_for(c, &mut space, Request::Team(change), dry_run)? else {
         return Ok(Outcome::Wrong);
@@ -29,8 +36,9 @@ pub(super) fn teams(c: &mut Context, action: Option<&TeamsAction>) -> Result<Out
     tell(c, &done.change, &done.warnings, dry_run)
 }
 
-fn asked(action: &TeamsAction) -> (TeamChange, bool) {
-    match action {
+fn asked(action: &TeamsAction) -> Option<(TeamChange, bool)> {
+    let asked = match action {
+        TeamsAction::Show { .. } => return None,
         TeamsAction::Add {
             name,
             member,
@@ -70,7 +78,45 @@ fn asked(action: &TeamsAction) -> (TeamChange, bool) {
             };
             (change, *dry_run)
         }
+    };
+    Some(asked)
+}
+
+/// Which teams someone is shown: say, or choose.
+fn show(c: &mut Context, typed: &str, clear: bool) -> Result<Outcome> {
+    let plan = c.valid_plan()?;
+    if clear {
+        plan.choose(None)?;
+    } else if typed.eq_ignore_ascii_case("none") {
+        plan.choose(Some(&Chosen::default()))?;
+    } else if !typed.trim().is_empty() {
+        plan.choose(Some(&ops::chosen_teams(&plan, typed)?))?;
     }
+    let me = plan.me().ok();
+    let view = plan.view_of(me.as_deref());
+    let place = if plan.is_chosen_here() {
+        "in this clone, and its worktrees"
+    } else {
+        "in git's config, for this clone and others"
+    };
+    c.out.text(match (view.chosen.is_empty(), plan.is_chosen_here()) {
+        (false, _) => format!("{}  {place}", view.chosen),
+        (true, true) => format!("only the teams you're in, {place}"),
+        (true, false) => format!("only the teams you're in; to choose: {NAME} teams show +TEAM -TEAM"),
+    })?;
+    if clear && !view.chosen.is_empty() {
+        c.out
+            .dim(format!("to go by none of that here: {NAME} teams show none"))?;
+    }
+    say_unknown(c, &view.chosen)?;
+    let names = view.names();
+    let names = if names.is_empty() {
+        "none".to_owned()
+    } else {
+        names.join(", ")
+    };
+    c.out.dim(format!("shown by --team: {names}"))?;
+    Ok(Outcome::Fine)
 }
 
 /// Every team, under the one it's in, with who is in it.

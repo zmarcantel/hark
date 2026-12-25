@@ -170,6 +170,10 @@ impl History for Git {
         }
     }
 
+    fn setting(&self, name: &str) -> Option<String> {
+        ask(&self.root, &["config", "--get", name]).ok()
+    }
+
     /// Of git's config files, found without running git.
     fn mark(&self, env: &Env) -> Mark {
         let time = |path: PathBuf| -> Option<(PathBuf, SystemTime)> {

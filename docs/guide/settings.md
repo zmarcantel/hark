@@ -113,6 +113,45 @@ gantt:
 
 `tui.editor` has [a page of its own](editor.md), and so have [the keys](keys.md#changing-them).
 
+## Which teams you're shown
+
+`--team` shows the teams you're in. To see another as well, or leave one out with all below it, say so in the project:
+
+```
+hark teams show +payments -ux.mobile.ios
+```
+
+That isn't in either file. Yours is for every project, and two projects can each have a team `payments` when you want to see
+only one of them. So it's in git's config, as `hark.teams`, and never committed:
+
+| | Your own file | `hark teams show` |
+| --- | --- | --- |
+| Worktrees of one clone | share it | share it |
+| Several clones of one project | share it | each has its own, unless you share it as below |
+| Other projects | share it | have their own |
+
+`hark teams show` says what's chosen and which teams that comes to, `hark teams show none` has only the teams you're in,
+and `hark teams show --clear` takes out what this clone has. It moves no dates.
+
+To choose once for every clone of a project, tell git to go by where they're cloned from (git 2.36 or later):
+
+```ini
+# ~/.gitconfig
+[includeIf "hasconfig:remote.*.url:https://github.com/acme/app.git"]
+    path = ~/.config/git/acme-app
+[includeIf "hasconfig:remote.*.url:git@github.com:acme/app.git"]
+    path = ~/.config/git/acme-app
+```
+
+```ini
+# ~/.config/git/acme-app
+[hark]
+    teams = +payments -ux.mobile.ios
+```
+
+The address has to be as `git remote -v` shows it, so there's one for `https://` and one for `git@`. A clone's own choice
+comes before the shared one. hark reads what git says, and never writes to `~/.gitconfig`.
+
 ## Groups of labels
 
 A project can say that some labels go together, and that an item has at most one of each set:

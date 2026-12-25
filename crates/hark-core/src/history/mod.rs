@@ -51,6 +51,9 @@ pub trait History: fmt::Debug + Send + Sync {
     /// Who's asking, as what they do here is signed.
     fn me(&self) -> Identity;
 
+    /// What's kept beside history for this copy of the plan, or for several, under a name such as `hark.teams`.
+    fn setting(&self, name: &str) -> Option<String>;
+
     /// Another when something that `me` goes by has changed.
     fn mark(&self, env: &Env) -> Mark;
 
@@ -354,6 +357,10 @@ fn none<T>() -> Result<T> {
 impl History for Nothing {
     fn me(&self) -> Identity {
         Identity::default()
+    }
+
+    fn setting(&self, _name: &str) -> Option<String> {
+        None
     }
 
     fn mark(&self, _env: &Env) -> Mark {

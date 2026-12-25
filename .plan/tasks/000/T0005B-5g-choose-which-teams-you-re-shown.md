@@ -2,11 +2,14 @@
 id: T0005B
 title: Choose which teams you're shown
 kind: task
-status: todo
+status: done
 parent: T00050
 labels: [feature, core]
+assignees: [zach]
 requires:
   - T00058
+started: 2026-12-25
+finished: 2026-12-25
 ---
 
 # T0005B: Choose which teams you're shown

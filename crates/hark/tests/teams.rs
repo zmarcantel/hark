@@ -604,3 +604,163 @@ fn work_with_no_team_is_told_of_with_the_teams() {
     let said = repo.run(&["teams"]).fine().out;
     assert!(!said.contains("no team"), "{said}");
 }
+
+// -- which teams are shown ------------------------------------------------------------------------
+
+/// What `next --team` has for someone, and how it says so.
+fn next_of(repo: &Repo, who: &str) -> serde_json::Value {
+    serde_json::from_str(&as_someone(repo, who, "next --team --format json").fine().out).unwrap()
+}
+
+fn with_work_in_git() -> Repo {
+    let repo = with_work();
+    repo.git(&["init", "-q"]).fine();
+    repo.git(&["add", ".plan"]).fine();
+    repo.git(&["commit", "-qm", "Plan"]).fine();
+    repo
+}
+
+#[test]
+fn a_team_can_be_shown_or_left_out() {
+    let repo = with_work_in_git();
+    let show = |who: &str, more: &str| as_someone(&repo, who, format!("teams show {more}").trim_end());
+    let said = show("dana", "").fine().out;
+    assert!(
+        said.contains("only the teams you're in") && said.contains("by --team: ux\n"),
+        "{said}"
+    );
+    let said = show("dana", "+growth -ux.mobile").fine().out;
+    assert!(said.starts_with("+ads -ux.mobile  in this clone"), "{said}");
+    let next = next_of(&repo, "dana");
+    assert_eq!(next["teams"], serde_json::json!(["ads", "ux"]));
+    assert_eq!(next["teams_chosen"], "+ads -ux.mobile");
+    assert_eq!(next["around"], serde_json::json!({"below": [], "above": []}));
+    for command in ["next --team", "standup --team", "people --team"] {
+        let said = as_someone(&repo, "dana", command).fine().out;
+        assert!(
+            said.contains("by `hark teams show`: +ads -ux.mobile"),
+            "{command}: {said}"
+        );
+    }
+    // Not when one is named, or for everyone.
+    for command in ["next --team ux", "next --everyone", "next", "standup"] {
+        let said = as_someone(&repo, "dana", command).fine().out;
+        assert!(!said.contains("teams show"), "{command}: {said}");
+    }
+    // Someone in no team can be shown one, and someone in one, none.
+    assert_eq!(next_of(&repo, "sam")["teams"], serde_json::json!(["ads"]));
+    let none = as_someone(&repo, "kim", "next --team").code;
+    assert_eq!(none, 0);
+    show("kim", "-ux").fine();
+    let none = as_someone(&repo, "kim", "next --team");
+    assert!(
+        none.code != 0 && none.err.contains("none of your teams is shown"),
+        "{none:?}"
+    );
+    // What's nearest to a team counts, and it's all said anew each time.
+    show("kim", "-ux +ux.mobile").fine();
+    assert_eq!(next_of(&repo, "kim")["teams"], serde_json::json!(["ux.mobile"]));
+    show("kim", "--clear").fine();
+    show("kim", "--clear").fine();
+    assert_eq!(next_of(&repo, "kim")["teams_chosen"], serde_json::Value::Null);
+    assert_eq!(repo.git(&["status", "--porcelain", ".plan"]).fine().out, "");
+}
+
+#[test]
+fn a_team_that_isnt_there_is_refused_and_one_thats_gone_passed_over() {
+    let repo = with_work_in_git();
+    let wrong = repo.run(&["teams", "show", "+ad"]);
+    assert!(
+        wrong.code != 0 && wrong.err.contains("maybe you meant ads?"),
+        "{wrong:?}"
+    );
+    assert!(!repo.git(&["config", "--list"]).out.contains("hark.teams"));
+    repo.run(&["teams", "show", "+ads", "-ux.mobile"]).fine();
+    runs(&repo, &["teams edit ads --rename promo"]);
+    assert_eq!(next_of(&repo, "dana")["teams_chosen"], "+promo -ux.mobile");
+    repo.write(TEAMS, "ux:\n  leads:\n    - dana\n");
+    let did = as_someone(&repo, "dana", "next --team").fine();
+    assert!(did.err.contains("passed over: ads, ux.mobile"), "{did:?}");
+    assert!(did.out.contains("What ux has"), "{did:?}");
+}
+
+#[test]
+fn no_date_goes_by_which_teams_are_shown() {
+    let repo = with_work_in_git();
+    let dates = || repo.run(&["forecast", "T00001", "--format", "json"]).fine().out;
+    let before = dates();
+    repo.run(&["teams", "show", "-ux", "+ads"]).fine();
+    assert_eq!(dates(), before);
+}
+
+/// As the guide to settings says.
+#[test]
+fn worktrees_share_whats_shown_and_clones_can() {
+    let repo = with_work_in_git();
+    let origin = repo.path("origin.git");
+    let origin = origin.to_str().unwrap();
+    repo.git(&["clone", "-q", "--bare", ".", origin]).fine();
+    let clone = |name: &str| {
+        repo.git(&["clone", "-q", origin, name]).fine();
+        repo.path(name)
+    };
+    let (one, two, other) = (clone("one"), clone("two"), clone("other"));
+    let at = |place: &std::path::Path, line: &str| {
+        let mut hark = repo.hark(&line.split(' ').collect::<Vec<_>>());
+        common::Did::from(hark.current_dir(place).env("HARK_ME", "dana").output().unwrap())
+    };
+    at(&one, "teams show +ads").fine();
+    repo.git(&["-C", "one", "worktree", "add", "-q", "../tree"]).fine();
+    let tree = repo.path("tree");
+    assert!(at(&tree, "teams show").fine().out.starts_with("+ads  in this clone"));
+    assert!(at(&two, "teams show").fine().out.starts_with("only the teams"));
+    // From a worktree it's the clone's too.
+    at(&tree, "teams show +ads -ux.mobile").fine();
+    assert!(
+        at(&one, "teams show")
+            .fine()
+            .out
+            .starts_with("+ads -ux.mobile  in this clone")
+    );
+
+    for (name, address) in [
+        ("one", "https://github.com/acme/app.git"),
+        ("two", "git@github.com:acme/app.git"),
+        ("other", "https://github.com/acme/other.git"),
+    ] {
+        repo.git(&["-C", name, "remote", "set-url", "origin", address]).fine();
+    }
+    let shared = repo.path("acme-app");
+    let mut global = repo.read("gitconfig");
+    for address in ["https://github.com/acme/app.git", "git@github.com:acme/app.git"] {
+        let path = shared.to_str().unwrap().replace('\\', "/");
+        global += &format!("[includeIf \"hasconfig:remote.*.url:{address}\"]\n\tpath = {path}\n");
+    }
+    repo.write("gitconfig", &global);
+    repo.write("acme-app", "[hark]\n\tteams = -ux.mobile\n");
+    assert!(
+        at(&two, "teams show")
+            .fine()
+            .out
+            .starts_with("-ux.mobile  in git's config")
+    );
+    assert!(at(&other, "teams show").fine().out.starts_with("only the teams"));
+    assert!(
+        at(&one, "teams show")
+            .fine()
+            .out
+            .starts_with("+ads -ux.mobile  in this clone")
+    );
+    let said = at(&one, "teams show --clear").fine().out;
+    assert!(
+        said.starts_with("-ux.mobile  in git's config") && said.contains("teams show none"),
+        "{said}"
+    );
+    assert!(
+        at(&one, "teams show none")
+            .fine()
+            .out
+            .starts_with("only the teams you're in, in this clone")
+    );
+    assert_eq!(repo.read("gitconfig"), global);
+}
