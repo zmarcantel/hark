@@ -181,11 +181,76 @@ fn what_it_needs_elsewhere_counts_and_so_does_others_work() {
         &causes,
         &[
             "1w later: 7 days went by",
-            "1w later: the rest of the plan, its settings, and who there is",
+            "1w later: the rest of the plan",
             "1d later: T00002 T00002: estimate 1d → 2d",
             "nothing: T00001 T00001: requires T00005",
             "1d later: T00005 T00005: added, 1d",
         ],
+    );
+}
+
+/// Someone's days are told of by who it is, apart from the rest of the plan.
+#[test]
+fn whose_days_moved_it_is_said() {
+    let items = [
+        ("T00001", "kind: milestone"),
+        ("T00002", "parent: T00001\nassignees: [ben]\nestimate: {total: 3d}"),
+        ("T00003", "assignees: [ana]"),
+    ];
+    let with = |ben: &str| PEOPLE.replace("ben@example.com]\n", &format!("ben@example.com]\n{ben}"));
+    let days = "1w later: 7 days went by";
+    for (ben, said) in [
+        (
+            "  away: [2026-12-14..2026-12-15]\n",
+            "2d later: ben is away 2026-12-14..2026-12-15",
+        ),
+        ("  work: {hours_per_day: 4}\n", "3d later: ben works 4h a day"),
+        (
+            "  left: 2026-12-14\n",
+            "1d later: ben leaves after 2026-12-14; their open work goes to others",
+        ),
+        (
+            "  left: 2026-12-10\n",
+            "1d later: ben left after 2026-12-10; their open work goes to others",
+        ),
+    ] {
+        let repo = planned(&items);
+        repo.write(".plan/people.yml", &with(ben));
+        has(&told(&repo, "T00001").1, &[days, said]);
+    }
+    // Days that are over are nothing, and other work is said to be that.
+    let repo = planned(&items);
+    repo.write(".plan/people.yml", &with("  away: [2026-12-08]\n"));
+    has(&told(&repo, "T00001").1, &[days]);
+    put(&repo, "T00004", "assignees: [ben]\nstatus: in-progress");
+    has(&told(&repo, "T00001").1, &[days, "1d later: the rest of the plan"]);
+    // Teams and settings each by themselves.
+    let repo = planned(&items);
+    repo.write(".plan/config.yml", "random_length: 0\nwork: {days: [mon, tue]}\n");
+    let causes = told(&repo, "T00001").1;
+    assert!(
+        causes.iter().any(|c| c.ends_with("later: settings: work.days")),
+        "{causes:?}"
+    );
+}
+
+/// Less time that makes something sooner needs a word.
+#[test]
+fn less_time_that_makes_it_sooner_says_why() {
+    let repo = planned(&[
+        ("T00001", "kind: milestone"),
+        ("T00002", "assignees: [ana]\nimpact: XL\nestimate: {total: 3d}"),
+        ("T00003", "parent: T00001\nassignees: [ana]\nestimate: {total: 1d}"),
+    ]);
+    repo.write(
+        ".plan/people.yml",
+        &PEOPLE.replace("ana@example.com]\n", "ana@example.com]\n  left: 2026-12-15\n"),
+    );
+    let causes = told(&repo, "T00001").1;
+    let said = "ana leaves after 2026-12-15; their open work goes to others; work was shared out differently";
+    assert!(
+        causes.iter().any(|c| c.contains("sooner: ") && c.ends_with(said)),
+        "{causes:?}"
     );
 }
 

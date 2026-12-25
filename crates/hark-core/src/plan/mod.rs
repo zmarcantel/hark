@@ -226,6 +226,14 @@ impl Source {
     }
 }
 
+/// What a plan has besides its items.
+#[derive(Debug, Clone)]
+pub(crate) struct Who {
+    pub people: Option<People>,
+    pub teams: Option<Teams>,
+    pub config: Config,
+}
+
 /// What the plan's directory itself holds, besides items.
 struct Inputs {
     config: Config,
@@ -530,6 +538,20 @@ impl Plan {
     /// This plan with these items instead of its own, each by the name of its file, on a day. Only to work out what
     /// follows from them: it has none of their files.
     pub(crate) fn with_records(&self, records: &BTreeMap<String, Arc<Record>>, today: Date) -> Plan {
+        self.with_others(records, &self.who(), today)
+    }
+
+    /// Who there is, and the settings.
+    pub(crate) fn who(&self) -> Who {
+        Who {
+            people: self.people.clone(),
+            teams: self.teams.clone(),
+            config: self.config.clone(),
+        }
+    }
+
+    /// The same as `with_records`, with other people, teams, and settings too.
+    pub(crate) fn with_others(&self, records: &BTreeMap<String, Arc<Record>>, who: &Who, today: Date) -> Plan {
         let mut files = Files::new(false);
         for (name, record) in records {
             let facts = Facts {
@@ -544,10 +566,10 @@ impl Plan {
             files.tasks.insert(name.clone(), file);
         }
         let inputs = Inputs {
-            config: self.config.clone(),
+            config: who.config.clone(),
             settings: self.config.repo_path.as_deref().map(name_of),
-            people: self.people.clone(),
-            teams: self.teams.clone(),
+            people: who.people.clone(),
+            teams: who.teams.clone(),
             report: Report::default(),
             readable: true,
         };

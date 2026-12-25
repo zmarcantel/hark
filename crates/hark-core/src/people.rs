@@ -405,6 +405,15 @@ impl People {
         found.map(|p| Handle::from(p.handle.as_str()))
     }
 
+    /// With this person as they are here, in place of who has their handle.
+    pub(crate) fn with(mut self, person: Person) -> People {
+        match self.0.iter_mut().find(|p| p.handle == person.handle) {
+            Some(there) => *there = person,
+            None => self.0.push(person),
+        }
+        self
+    }
+
     pub fn contains(&self, handle: &str) -> bool {
         self.get(handle).is_some()
     }

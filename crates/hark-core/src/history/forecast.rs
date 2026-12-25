@@ -3,8 +3,9 @@
 //! What moved it is found by going from the plan as it was to the plan as it is one change at a time, and laying out
 //! each plan on the way. So what each did adds up to the whole, and a change that only filled a gap moved nothing.
 //! First the days that went by, with what was left then. Then waits that ended, work done, new estimates, and so on,
-//! with new waits last: with no day to go by, one would hide what the others did. All that the item doesn't need goes
-//! together at the end: other work can move it too, as it takes the same people's time.
+//! with new waits last: with no day to go by, one would hide what the others did. After what it needs come the days that
+//! each person works, the teams, and the settings. All the items it doesn't need go together at the end: other work can
+//! move it too, as it takes the same people's time.
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
@@ -16,15 +17,17 @@ use rayon::prelude::*;
 use serde::Serialize;
 
 use crate::{
+    config::Setting,
     format::characters::one_run,
     format::item::{Handle, ItemId, Record, Status},
-    format::units::{Estimate, Hours, days_between},
+    format::units::{Estimate, Hours, WorkWeek, days_between},
     format::wait::Wait,
     history::followed::Names,
     history::review::{self, ReviewError},
     history::since::{self, SinceError},
     history::waits,
-    plan::{Item, Plan, schedule},
+    people::{Person, Work},
+    plan::{Item, Plan, Who, schedule},
     text,
 };
 
@@ -121,16 +124,14 @@ pub struct Forecast {
 /// Each item's record, by the name of its file.
 type Records = BTreeMap<String, Arc<Record>>;
 
-/// When an item is done in a plan, and that in working hours from a day, to measure by.
-fn done(plan: &Plan, id: &ItemId, from: Date) -> (Done, Option<f64>) {
+/// When an item is done in a plan, and that in working hours from a day, to measure by: those of a `week`, as two plans
+/// can have others.
+fn done(plan: &Plan, id: &ItemId, from: Date, week: &WorkWeek) -> (Done, Option<f64>) {
     let Some(item) = plan.get(id) else {
         return (Done::Unknown, None);
     };
-    let until = |day: Date| {
-        plan.week
-            .days_until(plan.week.first_day(from), plan.week.first_day(day)) as f64
-    };
-    let hours = |days: f64| days * plan.week.day().0;
+    let until = |day: Date| week.days_until(week.first_day(from), week.first_day(day)) as f64;
+    let hours = |days: f64| days * week.day().0;
     match item.status {
         Status::Done => {
             let day = item.finished;
@@ -146,7 +147,7 @@ fn done(plan: &Plan, id: &ItemId, from: Date) -> (Done, Option<f64>) {
     }
     match (laid_out.likely(item.row), laid_out.extent(item.row)) {
         (Some(day), Some((_, end))) => {
-            let end = laid_out.in_hours_of(&plan.week, end);
+            let end = laid_out.in_hours_of(week, end);
             (Done::Likely { day }, Some(hours(until(plan.today)) + end))
         }
         _ => (Done::Unknown, None),
@@ -158,7 +159,7 @@ pub fn forecast(plan: &Plan, item: &Item, since: Option<&str>) -> Result<Forecas
     Ok(Forecast {
         id: item.id.clone(),
         title: item.title.clone(),
-        done: done(plan, &item.id, plan.today).0,
+        done: done(plan, &item.id, plan.today, &plan.week).0,
         late_for: {
             let made = schedule::build(plan, plan.config.workers());
             let whose = schedule::at_risk_for(plan, &made).remove(&item.row);
@@ -236,26 +237,29 @@ fn moved_by(Then { there, was, day, then }: &Then<'_>, plan: &Plan, id: &ItemId)
     concerns.extend(needed(plan, id));
 
     let steps = steps(plan, &was, &is, &concerns);
+    let others = others(there, plan);
     let mut on_the_way = was;
-    let mut plans = vec![on_the_way.clone()]; // with the days gone by, and nothing else
+    let who = Arc::new(there.who());
+    let mut plans = vec![(on_the_way.clone(), Arc::clone(&who))]; // with the days gone by, and nothing else
     for step in &steps {
         match &step.now {
             Some(record) => drop(on_the_way.insert(step.name.clone(), Arc::clone(record))),
             None => drop(on_the_way.remove(&step.name)),
         }
-        plans.push(on_the_way.clone());
+        plans.push((on_the_way.clone(), Arc::clone(&who)));
     }
+    plans.extend(others.iter().map(|o| (on_the_way.clone(), Arc::clone(&o.now))));
     let each: Vec<Option<f64>> = plans
         .par_iter()
-        .map(|records| {
-            let (is, at) = done(&there.with_records(records, plan.today), id, day);
+        .map(|(records, who)| {
+            let (is, at) = done(&there.with_others(records, who, plan.today), id, day, &plan.week);
             // What's in a loop halfway needn't be at the end: the next that can be told has what this did.
             (is != Done::Unknown).then_some(at.unwrap_or(f64::INFINITY))
         })
         .collect();
 
-    let (first, start) = done(then, id, day);
-    let (last, end) = done(plan, id, day);
+    let (first, start) = done(then, id, day, &plan.week);
+    let (last, end) = done(plan, id, day, &plan.week);
     out.done = Some(first.clone());
     out.moved_hours = start.zip(end).map(|(a, b)| b - a);
 
@@ -263,11 +267,20 @@ fn moved_by(Then { there, was, day, then }: &Then<'_>, plan: &Plan, id: &ItemId)
     let passed = usize::try_from(days_between(day, plan.today)).unwrap_or_default();
     told.push((None, format!("{} went by", text::count(passed, "day"))));
     told.extend(steps.iter().map(|s| (Some(s), s.change.clone())));
-    told.push((None, "the rest of the plan, its settings, and who there is".to_owned()));
+    told.extend(others.iter().map(|o| (None, o.change.clone())));
+    told.push((None, "the rest of the plan".to_owned()));
     let known = |is: &Done, at: Option<f64>| (*is != Done::Unknown).then_some(at.unwrap_or(f64::INFINITY));
     let mut at = known(&first, start);
-    for ((step, change), next) in told.into_iter().zip(each.into_iter().chain([known(&last, end)])) {
+    let ends = each.into_iter().chain([known(&last, end)]);
+    for (n, ((step, mut change), next)) in told.into_iter().zip(ends).enumerate() {
         let effect = at.zip(next).and_then(|(a, b)| effect(a, b));
+        let is_less = n
+            .checked_sub(steps.len() + 1)
+            .and_then(|n| others.get(n))
+            .is_some_and(|o| o.is_less);
+        if is_less && matches!(effect, Some(Effect::MovedHours(by)) if by < 0.0) {
+            change.push_str("; work was shared out differently");
+        }
         at = next.or(at);
         let item = step.map(|s| &s.of);
         if item.is_some() || effect.is_some() {
@@ -334,6 +347,97 @@ fn needed(plan: &Plan, id: &ItemId) -> HashSet<ItemId> {
     let must: Vec<&Item> = plan.must_be_done(item).into_iter().filter_map(|r| plan.at(r)).collect();
     let holding = must.iter().flat_map(|i| plan.holds_above(i)).map(|w| w.on);
     must.iter().copied().chain(holding).map(|i| i.id.clone()).collect()
+}
+
+/// A change to who there is, or to the settings.
+struct Other {
+    now: Arc<Who>,
+    change: String,
+    /// Whether there's only less time for the work than there was.
+    is_less: bool,
+}
+
+/// Each person whose days changed, then the teams, then the settings.
+fn others(there: &Plan, here: &Plan) -> Vec<Other> {
+    let mut now = there.who();
+    let mut out = Vec::new();
+    let nobody = Person::default();
+    for person in here.people.iter().flat_map(|p| p.iter()) {
+        let was = there.people.as_ref().and_then(|p| p.get(&person.handle));
+        if let Some((change, is_less)) = days_changed(here, was.unwrap_or(&nobody), person) {
+            now.people = Some(now.people.unwrap_or_default().with(person.clone()));
+            out.push(Other {
+                now: Arc::new(now.clone()),
+                change,
+                is_less,
+            });
+        }
+    }
+    let mut then = |now: &Who, change: String| {
+        out.push(Other {
+            now: Arc::new(now.clone()),
+            change,
+            is_less: false,
+        });
+    };
+    now.people.clone_from(&here.people);
+    if now.teams != here.teams {
+        now.teams.clone_from(&here.teams);
+        then(&now, "who is in which team".to_owned());
+    }
+    let differs = |s: &&Setting| there.config.value(**s) != here.config.value(**s);
+    let settings: Vec<&str> = Setting::ALL.iter().filter(differs).map(|s| s.name()).collect();
+    // With another prefix, every item is another.
+    if !settings.is_empty() && there.config.id_prefix() == here.config.id_prefix() {
+        now.config.clone_from(&here.config);
+        then(&now, format!("settings: {}", settings.join(", ")));
+    }
+    out
+}
+
+/// What changed of when someone works, from today on, and whether it's only less than it was.
+fn days_changed(plan: &Plan, was: &Person, is: &Person) -> Option<(String, bool)> {
+    let who = &is.handle;
+    let differ = |a: &Person, b: &Person| {
+        let new = a.away.iter().filter(|d| d.last >= plan.today && !b.away.contains(d));
+        text::join(new, ", ")
+    };
+    let (more, fewer) = (differ(is, was), differ(was, is));
+    let mut said = Vec::new();
+    if !more.is_empty() {
+        said.push(format!("{who} is away {more}"));
+    }
+    if !fewer.is_empty() {
+        said.push(format!("{who} is no longer away {fewer}"));
+    }
+    if was.work != is.work {
+        said.push(if is.work == Work::default() {
+            format!("{who} works the project's days")
+        } else {
+            format!("{who} works {}", is.work)
+        });
+    }
+    let mut goes = false;
+    if was.left != is.left {
+        said.push(match is.left {
+            None => format!("{who} is no longer leaving"),
+            Some(last) => {
+                goes = was.left.is_none_or(|before| last < before);
+                let leaves = if is.is_gone(plan.today) { "left" } else { "leaves" };
+                let has_some = plan
+                    .items()
+                    .any(|i| i.is_open() && i.assignees.iter().any(|h| h.as_str() == who));
+                let then = if goes && has_some {
+                    "; their open work goes to others"
+                } else {
+                    ""
+                };
+                format!("{who} {leaves} after {last}{then}")
+            }
+        });
+    }
+    let is_less = fewer.is_empty() && was.work == is.work && (goes || was.left == is.left);
+    (!said.is_empty()).then(|| (said.join("; "), is_less))
 }
 
 /// One change to one item: its record from here on, or none if it's gone.
