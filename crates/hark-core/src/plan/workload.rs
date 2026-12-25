@@ -81,6 +81,10 @@ pub struct Work {
 pub struct OfPerson {
     pub handle: String,
     pub name: String,
+    /// Their last day, if they're leaving or have left.
+    pub left: Option<Date>,
+    /// Some of it is likely done only after that, by them or by whoever takes it on.
+    pub runs_past_left: bool,
     #[serde(flatten)]
     pub work: Work,
 }
@@ -202,8 +206,12 @@ pub fn workload(plan: &Plan, view: Option<&View<'_>>, who: Option<&str>, wanted:
     }
     let of_person = |person: &Person| {
         let items = theirs.get(person.handle.as_str()).cloned().unwrap_or_default();
+        let work = work(plan, &made, items.into_iter());
+        let last = work.by_milestone.iter().filter_map(|part| part.likely).max();
         OfPerson {
-            work: work(plan, &made, items.into_iter()),
+            left: person.left,
+            runs_past_left: person.left.zip(last).is_some_and(|(left, last)| last > left),
+            work,
             name: person.name.clone(),
             handle: person.handle.clone(),
         }

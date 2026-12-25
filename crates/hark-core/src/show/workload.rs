@@ -1,9 +1,11 @@
 //! How much work each person and team has, as lines to read.
 
+use jiff::civil::Date;
+
 use crate::{
     plan::{
         Plan,
-        workload::{Load, Part, Work, Workload},
+        workload::{Load, OfPerson, Part, Work, Workload},
     },
     show::style::{Line, Style},
     text,
@@ -31,13 +33,17 @@ pub fn lines(plan: &Plan, all: &Workload) -> Vec<Line> {
             "" => person.handle.clone(),
             name => format!("{name} ({})", person.handle),
         };
-        block(named(&who, &person.work.load), &person.work);
+        block(named(&who, &person.work.load).join(leaving(plan, person)), &person.work);
     }
     if let Some(work) = all.nobodys.as_ref().filter(|w| w.load.items > 0) {
         let head = Line::styled(Style::WARNING.strong(), "Nobody");
         block(head.and(format!("  {}", said(plan, &work.load))), work);
     }
-    let idle = all.people.iter().filter(|p| p.work.load.items == 0).map(|p| &p.handle);
+    let idle = all.people.iter().filter(|p| p.work.load.items == 0);
+    let idle = idle.map(|p| match p.left {
+        Some(day) => format!("{} ({} after {day})", p.handle, leaves(plan, day)),
+        None => p.handle.clone(),
+    });
     let idle = text::join(idle, ", ");
     if !idle.is_empty() {
         out.push(Line::default());
@@ -71,6 +77,23 @@ fn said(plan: &Plan, load: &Load) -> String {
     match load.describe(plan).as_str() {
         "" => format!("{}, with nothing left to do", text::count(load.items, "item")),
         said => said.to_owned(),
+    }
+}
+
+fn leaves(plan: &Plan, day: Date) -> &'static str {
+    if day < plan.today { "left" } else { "leaves" }
+}
+
+/// `leaves after 2027-01-08, before all of it is likely done`
+fn leaving(plan: &Plan, person: &OfPerson) -> Line {
+    let Some(day) = person.left else {
+        return Line::default();
+    };
+    let said = format!("{} after {day}", leaves(plan, day));
+    if person.runs_past_left {
+        Line::plain("  ").with(Style::WARNING, format!("{said}, before all of it is likely done"))
+    } else {
+        Line::plain("  ").with(Style::DIM, said)
     }
 }
 

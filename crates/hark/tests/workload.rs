@@ -131,6 +131,36 @@ fn what_several_teams_have_is_under_each_and_once_in_the_total() {
     assert_eq!(all["nobodys"], Value::Null);
 }
 
+/// Someone who's leaving is said to be, and it stands out if their work goes on after that.
+#[test]
+fn who_is_leaving_is_said_beside_their_work() {
+    let repo = plan();
+    let soon = jiff::ZonedDateTime::now()
+        .date()
+        .checked_add(jiff::Span::new().days(3))
+        .unwrap();
+    let who =
+        format!("ana:\n  name: Ana\n  left: {soon}\nben:\n  name: Ben\n  left: 2999-01-31\ncat:\n  left: 2999-02-28\n");
+    repo.write(".plan/people.yml", &who);
+    let all = of(&repo, "");
+    let left = |n: usize| {
+        (
+            all["people"][n]["left"].clone(),
+            all["people"][n]["runs_past_left"].clone(),
+        )
+    };
+    assert_eq!(left(0), (json!(soon.to_string()), json!(true)));
+    assert_eq!(left(1), (json!("2999-01-31"), json!(false)));
+    let said = repo.run(&["workload"]).fine().out;
+    for text in [
+        format!("Ana (ana)  4d left · 1 not estimated  leaves after {soon}, before all of it is likely done\n"),
+        "1 decision  leaves after 2999-01-31\n".to_owned(),
+        "Nothing open: cat (leaves after 2999-02-28)".to_owned(),
+    ] {
+        assert!(said.contains(&text), "{text}: {said}");
+    }
+}
+
 #[test]
 fn one_person_or_one_milestone() {
     let repo = plan();
