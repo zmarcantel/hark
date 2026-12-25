@@ -171,6 +171,8 @@ struct Listed<'p> {
 struct Page<'p> {
     items: Vec<Listed<'p>>,
     more: usize,
+    /// How many match below the levels that `--depth` shows.
+    deeper: usize,
     archived: Vec<Archived<'p>>,
 }
 
@@ -260,7 +262,12 @@ pub(super) fn list(c: &mut Context, args: &ListArgs) -> Result<Outcome> {
         Some(root) => vec![item_named(&plan, root)?],
         None => plan.roots_in_order().collect(),
     };
+    let matches = |walked: &[(&Item, usize)]| walked.iter().filter(|(i, _)| matched.contains(&i.row)).count();
+    let all = args
+        .depth
+        .map(|_| matches(&plan.walk(start.clone(), None, |i| shown.contains(&i.row))));
     let mut walked = plan.walk(start, args.depth, |i| shown.contains(&i.row));
+    let deeper = all.map_or(0, |all| all.saturating_sub(matches(&walked)));
     if format == Format::Json && !args.parents {
         // A script that takes every id it's given should have asked for each.
         walked.retain(|(i, _)| matched.contains(&i.row));
@@ -308,6 +315,7 @@ pub(super) fn list(c: &mut Context, args: &ListArgs) -> Result<Outcome> {
             &Page {
                 items,
                 more: hidden,
+                deeper,
                 archived,
             },
         )?;
@@ -338,6 +346,19 @@ pub(super) fn list(c: &mut Context, args: &ListArgs) -> Result<Outcome> {
         c.out.dim(format!(
             "and {hidden} more: {NAME} list --all, -n N for more, or narrow it with --where or an item"
         ))?;
+    }
+    if let Some(depth) = args
+        .depth
+        .filter(|_| deeper > 0 && (args.query.is_some() || args.label.is_some()))
+    {
+        c.out.blank()?;
+        let (matches, are) = if deeper == 1 {
+            ("match", "is")
+        } else {
+            ("matches", "are")
+        };
+        c.out
+            .dim(format!("{deeper} {matches} {are} deeper than --depth {depth}"))?;
     }
     if let Some(first) = archived.first() {
         if gap && hidden == 0 {

@@ -304,6 +304,23 @@ fn a_list_is_narrowed_by_its_options() {
     );
     assert_eq!(shown(&["--depth", "1"]), ["T00001", "T00006", "T00007"]);
     assert_eq!(shown(&["T1", "--depth", "1"]), ["T00001"]);
+    // What matches further down is told of, where it's a search and not an overview.
+    let told = repo
+        .run(&["list", "--label", "IO", "--open", "--depth", "1"])
+        .fine()
+        .out;
+    assert!(
+        told.contains("T00001") && told.contains("\n1 match is deeper than --depth 1\n"),
+        "{told}"
+    );
+    assert!(!repo.run(&["list", "--depth", "1"]).fine().out.contains("deeper"));
+    let told = repo
+        .run(&["list", "--where", "label:io", "--depth", "1", "--format", "json"])
+        .fine()
+        .out;
+    let told: serde_json::Value = serde_json::from_str(&told).unwrap();
+    assert_eq!((&told["more"], &told["items"]), (&0.into(), &serde_json::json!([])));
+    assert!(told["deeper"].as_u64() > Some(0), "{told}");
     assert_eq!(shown(&["T3"]), ["T00003"]);
     assert_eq!(shown(&["T1", "-n", "2"]).len(), 2);
     let cut = repo.run(&["list", "-n", "2"]).fine().out;
