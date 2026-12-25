@@ -286,3 +286,51 @@ fn nothing_goes_to_another_team() {
         }
     }
 }
+
+#[test]
+fn the_same_plan_is_laid_out_the_same_each_time() {
+    // Shares of a third add up to a little more or less by the order they're added in, which is enough to give
+    // something to someone else, of those with as much to do.
+    let of_teams = [
+        "teams: [org.a]",
+        "teams: [org.b]",
+        "teams: [org]",
+        "teams: [org.a, org.b]",
+    ];
+    let of_people = [
+        "assignees: [ana, ben, cat]",
+        "assignees: [ben, cat, dan]",
+        "assignees: [ana, ben, dan]",
+        "",
+    ];
+    let teams = "org: {}\norg.a: {members: [ana, ben, cat]}\norg.b: {members: [dan, eve, fay]}\n";
+    let people = "ana: {}\nben: {}\ncat: {}\ndan: {}\neve: {}\nfay: {}\n";
+    let ids: Vec<String> = (1..=60).map(|n| format!("T{n:05X}")).collect();
+    let mut seed = 7_u32;
+    let mut random = |below: u32| {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+        (seed >> 16) % below
+    };
+    for (teams, whose) in [(teams, of_teams), ("", of_people)].repeat(15) {
+        let made: Vec<(u32, String)> = (0..60_u32)
+            .map(|n| {
+                let whose = whose[random(4) as usize];
+                let after = match random(3) {
+                    0 if n > 0 => format!("\nrequires: [{}]", ids[random(n) as usize]),
+                    _ => String::new(),
+                };
+                (1 + random(7), format!("{whose}{after}"))
+            })
+            .collect();
+        let items = ids
+            .iter()
+            .zip(&made)
+            .map(|(id, (hours, more))| (id.as_str(), *hours, more.trim()));
+        let plan = with_people(people, teams, &items.collect::<Vec<_>>());
+        let first = starts(&plan);
+        assert_eq!(first.0.len(), 60);
+        for _ in 0..8 {
+            assert_eq!(starts(&plan), first, "with teams: {}", !teams.is_empty());
+        }
+    }
+}

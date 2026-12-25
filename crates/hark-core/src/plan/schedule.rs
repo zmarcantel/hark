@@ -382,8 +382,9 @@ impl Crew {
 
 struct Builder<'p> {
     plan: &'p Plan,
-    /// Who has each leaf that someone has, by their place in the crew.
-    has: HashMap<Row, Vec<usize>>,
+    /// Who has each leaf that someone has, by their place in the crew. In order: shares added up in another come to a
+    /// little more or less, and whoever has the least left to do is then someone else.
+    has: BTreeMap<Row, Vec<usize>>,
     /// Who may do what a team has and nobody does.
     reach: Reach,
     /// What a team has that nobody there will be left to do.

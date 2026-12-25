@@ -6,7 +6,7 @@
 
 use std::{
     cmp::Reverse,
-    collections::{BTreeSet, BinaryHeap, HashMap},
+    collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap},
 };
 
 use super::{
@@ -21,8 +21,8 @@ use crate::{
 /// Who may take what, by their places in the crew.
 #[derive(Debug, Default)]
 pub(super) struct Reach {
-    /// The teams that have each leaf.
-    of: HashMap<Row, Vec<usize>>,
+    /// The teams that have each leaf. In order, as each person's share of them is added up.
+    of: BTreeMap<Row, Vec<usize>>,
     /// The members of each team, and of it with all below it.
     members: Vec<Vec<usize>>,
     people: Vec<Vec<usize>>,
