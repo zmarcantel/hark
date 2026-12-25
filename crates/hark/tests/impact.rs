@@ -154,6 +154,30 @@ fn of_two_that_matter_the_same_the_smaller_is_first() {
     assert_eq!(listed(&repo, &["next"]), [3, 2, 4, 1, 6, 5]);
 }
 
+/// What `--help` says of an item with none is what's done, in the tree and in what's next.
+#[test]
+fn one_with_none_counts_as_m() {
+    let repo = plan(&[
+        (1, "impact: S"),
+        (2, ""),
+        (3, "impact: M\nestimate: {total: 1d}"),
+        (4, "impact: L"),
+    ]);
+    assert_eq!(listed(&repo, &["list"]), [4, 3, 2, 1]);
+    assert_eq!(listed(&repo, &["next"]), [4, 3, 2, 1]);
+    let help = |command: &str| {
+        let said = repo.run(&[command, "--help"]).fine().out;
+        said.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let said = help("impact");
+    assert!(
+        said.contains("One with none counts as M, and comes after those that say M and have an estimate.")
+            && !said.contains("come last"),
+        "{said}"
+    );
+    assert!(help("next").contains("No impact counts as M."));
+}
+
 #[test]
 fn next_is_by_impact_before_dates() {
     let repo = plan(&[

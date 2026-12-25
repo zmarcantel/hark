@@ -413,11 +413,11 @@ never changes what an item waits for.
 - **Ready:** a `todo` task that is not blocked and has no open children. A task with open children is never ready
   itself; its children are. Milestones and decisions are never "ready". `next` lists open decisions in a section of
   their own, with how many items each one holds up.
-- **Order:** a topological sort of every item, following requirements. A parent comes after all of its descendants,
-  but for a decision. Where nothing forces an order, the greater `impact` comes first; then, of two with the same, the
-  one with less left of its estimate; then the order the items were created in stands. An item with no impact
-  counts as `M`, and comes after those that say so. What requires what always decides first, so a plan with no impacts
-  is in the order of its ids.
+- **Order:** a topological sort of every item, following requirements. A parent comes after all of its descendants, but
+  for a decision. Where nothing forces an order, the greater `impact` comes first; then, of two with the same, the one
+  with less left of its estimate; then the order the items were created in stands. An item with no impact counts as
+  `M`, and comes after those that say so and have an estimate. What requires what always decides first, so a plan with
+  no impacts is in the order of its ids.
 - **What to start next** is another order, which `hark next` gives. An item's *gravity* is the greatest impact among
   itself and all that waits for it, directly or further along, then half as much of the next greatest, a quarter of the
   one after, and so on, where each impact is worth twice the one below. So one big thing gives all its weight, and many

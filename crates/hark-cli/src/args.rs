@@ -157,7 +157,8 @@ pub enum EachCommand {
     /// Set how much items matter: XS, S, M, L, or XL; none removes it
     ///
     /// Of items where neither waits for the other, the greater impact comes first; then, of two with the same, the one
-    /// with less left of its estimate. Those with none come last.
+    /// with less left of its estimate. One with none counts as M, and comes after those that say M and have an estimate.
+    /// `next` weighs what waits for an item too.
     #[command(after_help = format!("For example: {}", example::IMPACT))]
     Impact {
         #[command(flatten)]
