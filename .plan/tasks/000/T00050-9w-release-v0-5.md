@@ -2,9 +2,10 @@
 id: T00050
 title: "Release: v0.5"
 kind: milestone
-status: todo
+status: done
 requires:
   - T00035
+finished: 2026-12-25
 ---
 
 # T00050: Release: v0.5
