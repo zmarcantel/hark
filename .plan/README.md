@@ -41,7 +41,9 @@ common, one of which loses edits in a merge, and it's the first version that sto
 **[v0.4](tasks/000/T00035-j1-release-v0-4.md) lets work wait for more than another item:** something that has to happen outside the plan, or a
 hold, until a day or until someone lifts it. In [its design](tasks/000/T0005F-48-design-what-an-item-can-wait-for-and-the-plan-s.md) an entry
 of `requires` can be an id or a wait, so plans stay as they are, and nothing has to be migrated. Until 1.0 the format may
-break, and is then locked. It's before teams because work that's on hold still takes people's time today, which makes
+break, and is then locked. A pull request or an issue in another project can be waited for too
+([T00070](tasks/000/T00070-3e-let-an-item-wait-for-a-pull-request-or-an-issue.md)): how it's written comes now, so that the format needn't change
+again for hark to follow its status later. It's before teams because work that's on hold still takes people's time today, which makes
 every date wrong.
 
 **[v0.5](tasks/000/T00050-9w-release-v0-5.md) is about who does the work.** Teams come first

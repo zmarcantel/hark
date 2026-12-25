@@ -6,6 +6,8 @@ status: in-progress
 parent: T00035
 labels: [test, core]
 assignees: [zach]
+requires:
+  - T00070
 started: 2026-12-24
 ---
 
@@ -51,3 +53,7 @@ Waits are tested by a table, one row for each case: the kind, its dates against 
 - What's done by hand is recorded here, with what was found.
 
 Seen to fail on 2026-12-24, each by breaking what it's for: reading the sample (a date and a comment lost), commands (a comment lost, a day put on the wrong line, a new wait refused), made-up lists (one more entry taken out), merges (the other side's wait lost), renumbering (ids in a wait's text changed), 0.3.2 (one wait left in), and hark's own plan (one list put in brackets). 5,000 items: `list --all` 0.03 s, `next` 0.04 s, `standup --team` 0.14 s, about the same as 0.3.2, and `forecast --since` 0.17 s over 100 changes. What's by hand is still to do.
+
+## Links
+
+- Requires: [T00070: Let an item wait for a pull request or an issue elsewhere](T00070-3e-let-an-item-wait-for-a-pull-request-or-an-issue.md)
