@@ -117,7 +117,7 @@ fn what_nobody_has_is_left_to_whoever_is_through_sooner() {
         assert_eq!(got["T00004"].0, 8.0, "{teams}{got:?}");
     }
     // Nor when it would be late.
-    let got = laid("t: {members: [ana, bo]}\n", "", &tasks("due: 2026-12-17"));
+    let got = laid("t: {members: [ana, bo]}\n", "", &tasks("requires: [T00001]\ndue: 2026-12-17"));
     assert_eq!(got["T00004"], (8.0, 32.0), "{got:?}");
 }
 
