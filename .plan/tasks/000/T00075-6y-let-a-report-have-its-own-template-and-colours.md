@@ -16,7 +16,7 @@ The report in a company's own look, or with something added or left out.
 ## Scope
 
 - **Colours, a logo, and a title** as settings in `.plan/config.yml`, which is as far as most need to go.
-- **`--template N`,** a path, or a name in `.plan/templates/reports/`: `acme` is `acme.html` there for a report in HTML. They have a folder of their own, as a report in Markdown would otherwise be among the templates for new items. It writes the final file, whatever that is: nothing is turned from Markdown into HTML. It may take the built-in one and replace only the sections it names, or be a whole one.
+- **`--template N`,** a path, or a name in `.plan/templates/reports/`: `acme` is `acme.html` there for a report in HTML. Those for new items are in `tasks/` beside it. It writes the final file, whatever that is: nothing is turned from Markdown into HTML. It may take the built-in one and replace only the sections it names, or be a whole one.
 - **`--print-template`** gives the built-in one, to begin from.
 - **A section of one's own** can go inside any of ours, and be replaced by a template that builds on that one. One that has no place to go, as when it's misspelled or we've renamed ours, is an error, as Tera has it, and so is text outside of any.
 - **A field that isn't there is an error,** with the line, and not a gap.
