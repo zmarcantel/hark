@@ -94,7 +94,7 @@ pub fn waited<'p>(plan: &'p Plan, wanted: &dyn Fn(&Item) -> bool) -> Vec<Waited<
 }
 
 /// What makes two waits the same: not their days.
-fn key(wait: &Wait) -> String {
+pub(super) fn key(wait: &Wait) -> String {
     match wait.kind() {
         Some(kind) => format!("{kind} {}", wait.text().trim()),
         None => wait.text().to_owned(),

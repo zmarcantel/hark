@@ -2,11 +2,12 @@
 id: T0006D
 title: Say why a milestone's likely date moved
 kind: task
-status: todo
+status: done
 parent: T00035
 labels: [feature, cli]
 requires:
   - T0004B
+finished: 2026-12-24
 ---
 
 # T0006D: Say why a milestone's likely date moved

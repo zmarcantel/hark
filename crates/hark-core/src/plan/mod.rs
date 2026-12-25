@@ -40,7 +40,7 @@ use crate::{
     format::docs::DocLink,
     format::ids::{Ids, reads_like_a_hash, words_of},
     format::item::{ById, Handle, ItemId, Kind, Record, Status},
-    format::parse,
+    format::parse::{self, Facts},
     format::place::Place,
     format::place::{TASKS, TASKS_IN},
     format::units::{Rollup, WorkWeek},
@@ -460,6 +460,42 @@ impl Plan {
         let mut plan = Plan::relate(self.source(), &self.env, inputs, files, self.kept);
         plan.bodies = self.bodies.clone();
         plan
+    }
+
+    /// Each item as its file says, by the file's name.
+    pub(crate) fn records(&self) -> BTreeMap<String, Arc<Record>> {
+        let read = self.items.iter().map(|i| (i.name().to_owned(), Arc::clone(&i.record)));
+        read.collect()
+    }
+
+    /// This plan with these items instead of its own, each by the name of its file, on a day. Only to work out what
+    /// follows from them: it has none of their files.
+    pub(crate) fn with_records(&self, records: &BTreeMap<String, Arc<Record>>, today: Date) -> Plan {
+        let mut files = Files::new(false);
+        for (name, record) in records {
+            let facts = Facts {
+                item: Some(Arc::clone(record)),
+                ..Facts::default()
+            };
+            let file = TaskFile {
+                bucket: self.ids.bucket(&record.id).to_owned(),
+                facts: Arc::new(facts),
+                stamp: None,
+            };
+            files.tasks.insert(name.clone(), file);
+        }
+        let inputs = Inputs {
+            config: self.config.clone(),
+            settings: self.config.repo_path.as_deref().map(name_of),
+            people: self.people.clone(),
+            report: Report::default(),
+            readable: true,
+        };
+        let env = Arc::new(Env {
+            today: Some(today),
+            ..Env::clone(&self.env)
+        });
+        Plan::relate(self.source(), &env, inputs, files, Kept::default())
     }
 
     /// This plan with what's in these files now: only they are read. For a watcher that's told which

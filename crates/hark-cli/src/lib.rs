@@ -421,6 +421,7 @@ fn run(c: &mut Context, command: Option<Command>) -> Result<Outcome> {
         Command::New(args) => edit::new(c, args),
         Command::Standup(args) => history::standup(c, &args),
         Command::Waiting(args) => show::waiting(c, &args),
+        Command::Forecast(args) => history::forecast(c, &args),
         Command::Config { keys } => about::config(c, keys),
         Command::Mine(args) => show::mine(c, &args),
         Command::People(args) => about::people(c, args),

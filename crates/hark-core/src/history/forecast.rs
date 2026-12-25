@@ -1,0 +1,460 @@
+//! When something is likely done, when it was likely done at some point before, and what moved it.
+//!
+//! What moved it is found by going from the plan as it was to the plan as it is one change at a time, and laying out
+//! each plan on the way. So what each did adds up to the whole, and a change that only filled a gap moved nothing.
+//! First the days that went by, with what was left then. Then waits that ended, work done, new estimates, and so on,
+//! with new waits last: with no day to go by, one would hide what the others did. All that the item doesn't need goes
+//! together at the end: other work can move it too, as it takes the same people's time.
+
+use std::{
+    collections::{BTreeMap, BTreeSet, HashSet},
+    sync::Arc,
+};
+
+use jiff::civil::Date;
+use rayon::prelude::*;
+use serde::Serialize;
+
+use crate::{
+    format::characters::one_run,
+    format::item::{ItemId, Record, Status},
+    format::units::{Estimate, Hours, days_between},
+    format::wait::Wait,
+    history::followed::Names,
+    history::review::{self, ReviewError},
+    history::since::{self, SinceError},
+    history::waits,
+    plan::{Item, Plan, schedule},
+    text,
+};
+
+/// When something is done, as its plan has it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+pub enum Done {
+    Likely {
+        day: Date,
+    },
+    Finished {
+        day: Option<Date>,
+    },
+    /// It waits with no day to go by: for what.
+    Waiting {
+        why: String,
+    },
+    Dropped,
+    /// It can't be worked out, as for what's in a loop.
+    Unknown,
+}
+
+impl Done {
+    pub fn words(&self) -> String {
+        match self {
+            Done::Likely { day } => day.to_string(),
+            Done::Finished { day: Some(day) } => format!("finished {day}"),
+            Done::Finished { day: None } => "finished".to_owned(),
+            Done::Waiting { why } => format!("no likely date: {why}"),
+            Done::Dropped => "dropped".to_owned(),
+            Done::Unknown => "no likely date: it can't be worked out".to_owned(),
+        }
+    }
+}
+
+/// What a change did to when something is done.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Effect {
+    /// By so many working hours: later, or sooner if it's less than none.
+    MovedHours(f64),
+    /// There's no telling any more.
+    LostDate,
+    GainedDate,
+}
+
+/// One change, and what it did.
+#[derive(Debug, Clone, Serialize)]
+pub struct Cause {
+    /// None for what isn't about one item.
+    pub item: Option<ItemId>,
+    pub title: Option<String>,
+    pub change: String,
+    pub effect: Option<Effect>,
+}
+
+impl Cause {
+    /// `T00004 Print: estimate 3d → 5d`
+    pub fn words(&self) -> String {
+        match (&self.item, &self.title) {
+            (Some(id), Some(title)) => format!("{id} {}: {}", one_run(title), self.change),
+            _ => self.change.clone(),
+        }
+    }
+}
+
+/// The plan at the point that's compared with.
+#[derive(Debug, Clone, Serialize)]
+pub struct Before {
+    /// As it was given.
+    pub since: String,
+    pub day: Date,
+    /// None if the item wasn't there.
+    pub done: Option<Done>,
+    /// Of `causes` together, in working hours. None unless there's a day at both ends.
+    pub moved_hours: Option<f64>,
+    /// What did the most first, then what did nothing.
+    pub causes: Vec<Cause>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Forecast {
+    pub id: ItemId,
+    pub title: String,
+    pub done: Done,
+    pub before: Option<Before>,
+}
+
+/// Each item's record, by the name of its file.
+type Records = BTreeMap<String, Arc<Record>>;
+
+/// When an item is done in a plan, and that in working hours from a day, to measure by.
+fn done(plan: &Plan, id: &ItemId, from: Date) -> (Done, Option<f64>) {
+    let Some(item) = plan.get(id) else {
+        return (Done::Unknown, None);
+    };
+    let until = |day: Date| {
+        plan.week
+            .days_until(plan.week.first_day(from), plan.week.first_day(day)) as f64
+    };
+    let hours = |days: f64| days * plan.week.day().0;
+    match item.status {
+        Status::Done => {
+            let day = item.finished;
+            return (Done::Finished { day }, Some(hours(until(day.unwrap_or(plan.today)))));
+        }
+        Status::Dropped => return (Done::Dropped, None),
+        _ => {}
+    }
+    let laid_out = schedule::build(plan, plan.config.workers());
+    if let Some(on) = laid_out.undated.get(&item.row).and_then(|r| plan.at(*r)) {
+        let why = plan.with_no_day(on);
+        return (Done::Waiting { why }, None);
+    }
+    match (laid_out.likely(item.row), laid_out.extent(item.row)) {
+        (Some(day), Some((_, end))) => (Done::Likely { day }, Some(hours(until(plan.today)) + end)),
+        _ => (Done::Unknown, None),
+    }
+}
+
+/// When something is likely done; and with a point to compare with, when it was then, and what moved it since.
+pub fn forecast(plan: &Plan, item: &Item, since: Option<&str>) -> Result<Forecast, ReviewError> {
+    Ok(Forecast {
+        id: item.id.clone(),
+        title: item.title.clone(),
+        done: done(plan, &item.id, plan.today).0,
+        before: since.map(|point| before(plan, &item.id, point)).transpose()?,
+    })
+}
+
+/// The day that a point in history stands for: the one it names, or its commit's.
+fn day_of(plan: &Plan, given: &str, point: &str) -> Result<Date, ReviewError> {
+    if let Some(day) = since::day_named(given, &plan.zone) {
+        return Ok(day);
+    }
+    let commit = plan.history.commit(point, plan.known())?;
+    Ok(commit.and_then(|c| c.date.parse().ok()).unwrap_or(plan.today))
+}
+
+fn before(plan: &Plan, id: &ItemId, given: &str) -> Result<Before, ReviewError> {
+    let tags = plan.config.text(crate::config::Setting::Releases);
+    let point = since::resolve(&*plan.history, given, tags, &plan.zone)?
+        .ok_or_else(|| SinceError::NoCommit(format!("before {given}")))?;
+    let day = day_of(plan, given, &point)?.min(plan.today);
+    let there = review::plan_at(plan, &point)?;
+    let (was, is) = (renamed(&there, plan), plan.records());
+
+    let then = there.with_records(&was, day);
+    let mut out = Before {
+        since: given.to_owned(),
+        day,
+        done: None,
+        moved_hours: None,
+        causes: Vec::new(),
+    };
+    if then.get(id).is_none() {
+        return Ok(out);
+    }
+    let mut concerns = needed(&then, id);
+    concerns.extend(needed(plan, id));
+
+    let steps = steps(plan, &was, &is, &concerns);
+    let mut on_the_way = was;
+    let mut plans = vec![on_the_way.clone()]; // with the days gone by, and nothing else
+    for step in &steps {
+        match &step.now {
+            Some(record) => drop(on_the_way.insert(step.name.clone(), Arc::clone(record))),
+            None => drop(on_the_way.remove(&step.name)),
+        }
+        plans.push(on_the_way.clone());
+    }
+    let each: Vec<Option<f64>> = plans
+        .par_iter()
+        .map(|records| {
+            let (is, at) = done(&there.with_records(records, plan.today), id, day);
+            // What's in a loop halfway needn't be at the end: the next that can be told has what this did.
+            (is != Done::Unknown).then_some(at.unwrap_or(f64::INFINITY))
+        })
+        .collect();
+
+    let (first, start) = done(&then, id, day);
+    let (last, end) = done(plan, id, day);
+    out.done = Some(first.clone());
+    out.moved_hours = start.zip(end).map(|(a, b)| b - a);
+
+    let mut told: Vec<(Option<&Step>, String)> = Vec::new();
+    let passed = usize::try_from(days_between(day, plan.today)).unwrap_or_default();
+    told.push((None, format!("{} went by", text::count(passed, "day"))));
+    told.extend(steps.iter().map(|s| (Some(s), s.change.clone())));
+    told.push((None, "the rest of the plan, its settings, and who there is".to_owned()));
+    let known = |is: &Done, at: Option<f64>| (*is != Done::Unknown).then_some(at.unwrap_or(f64::INFINITY));
+    let mut at = known(&first, start);
+    for ((step, change), next) in told.into_iter().zip(each.into_iter().chain([known(&last, end)])) {
+        let effect = at.zip(next).and_then(|(a, b)| effect(a, b));
+        at = next.or(at);
+        let item = step.map(|s| &s.of);
+        if item.is_some() || effect.is_some() {
+            out.causes.push(Cause {
+                item: item.map(|r| r.id.clone()),
+                title: item.map(|r| r.title.clone()),
+                change,
+                effect,
+            });
+        }
+    }
+    out.causes.sort_by(|a, b| weight(b).total_cmp(&weight(a)));
+    Ok(out)
+}
+
+/// Less than this is only what adding tenths leaves over.
+const DUST: f64 = 1e-6;
+
+fn effect(was: f64, is: f64) -> Option<Effect> {
+    match (was.is_finite(), is.is_finite()) {
+        (true, true) => Some(is - was).filter(|by| by.abs() > DUST).map(Effect::MovedHours),
+        (true, false) => Some(Effect::LostDate),
+        (false, true) => Some(Effect::GainedDate),
+        (false, false) => None,
+    }
+}
+
+fn weight(cause: &Cause) -> f64 {
+    match cause.effect {
+        Some(Effect::MovedHours(by)) => by.abs(),
+        Some(Effect::LostDate | Effect::GainedDate) => f64::INFINITY,
+        None => 0.0,
+    }
+}
+
+/// A plan's items as they were, under the ids and the file names that they have now.
+fn renamed(there: &Plan, here: &Plan) -> Records {
+    let (was, is) = (there.records(), here.records());
+    let mut ids = Names::new(&here.ids, is.keys().map(String::as_str)).followed(was.keys().map(String::as_str));
+    let places = |records: &Records| records.keys().map(|n| (n.clone(), String::new())).collect();
+    ids.extend(since::lowered(&here.ids, &places(&was), &places(&is)));
+    ids.retain(|a, b| a != b);
+    if ids.is_empty() {
+        return was;
+    }
+    let now = |id: &ItemId| ids.get(id).unwrap_or(id).clone();
+    let one = |(name, record): (String, Arc<Record>)| {
+        let mut record = Record::clone(&record);
+        record.id = now(&record.id);
+        record.parent = record.parent.as_ref().map(now);
+        record.requires = record.requires.iter().map(now).collect();
+        let name = here.get(&record.id).map_or(name, |i| i.name().to_owned());
+        (name, Arc::new(record))
+    };
+    was.into_iter().map(one).collect()
+}
+
+/// All that has to do with when an item is done: what's under it, what they need, and what holds any of it.
+fn needed(plan: &Plan, id: &ItemId) -> HashSet<ItemId> {
+    let Some(item) = plan.get(id) else {
+        return HashSet::new();
+    };
+    let must: Vec<&Item> = plan.must_be_done(item).into_iter().filter_map(|r| plan.at(r)).collect();
+    let holding = must.iter().flat_map(|i| plan.holds_above(i)).map(|w| w.on);
+    must.iter().copied().chain(holding).map(|i| i.id.clone()).collect()
+}
+
+/// One change to one item: its record from here on, or none if it's gone.
+struct Step {
+    /// When it's its turn.
+    turn: Turn,
+    name: String,
+    of: Arc<Record>,
+    now: Option<Arc<Record>>,
+    change: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Turn {
+    WaitEnded,
+    Gone,
+    Status,
+    Estimate,
+    Requires,
+    Parent,
+    People,
+    Impact,
+    Added,
+    Wait,
+}
+
+/// Each change to what an item needs, in turn. An item has several if several of its fields changed.
+fn steps(plan: &Plan, was: &Records, is: &Records, concerns: &HashSet<ItemId>) -> Vec<Step> {
+    let names: BTreeSet<&String> = was.keys().chain(is.keys()).collect();
+    let mut out: Vec<Step> = Vec::new();
+    for name in names {
+        let of = match (is.get(name), was.get(name)) {
+            (Some(record), _) | (None, Some(record)) if concerns.contains(&record.id) => record,
+            _ => continue,
+        };
+        let mut push = |turn: Turn, now: Option<&Record>, change: String| {
+            out.push(Step {
+                turn,
+                name: name.clone(),
+                of: Arc::clone(of),
+                now: now.map(|r| Arc::new(r.clone())),
+                change,
+            });
+        };
+        match (was.get(name), is.get(name)) {
+            (Some(was), Some(is)) => changes(was, is, &mut push),
+            (None, Some(is)) => {
+                let bare = Record {
+                    waits: Vec::new(),
+                    ..Record::clone(is)
+                };
+                let size = is.estimate.as_ref().map(|e| format!(", {}", e.raw_total));
+                let size = size.unwrap_or_else(|| if is.is_open() { ", not estimated" } else { "" }.to_owned());
+                let finished = match is.status {
+                    Status::Done => " and finished",
+                    Status::Dropped => " and dropped",
+                    _ => "",
+                };
+                push(Turn::Added, Some(&bare), format!("added{finished}{size}"));
+                waits_added(&bare, is, &mut push);
+            }
+            (Some(was), None) => {
+                let is_archived = plan.archived().contains_key(&was.id);
+                let change = match (is_archived, was.is_open()) {
+                    (true, true) => "over, and archived",
+                    (true, false) => "archived",
+                    (false, _) => "removed",
+                };
+                push(Turn::Gone, None, change.to_owned());
+            }
+            (None, None) => {}
+        }
+    }
+    out.sort_by_key(|s| s.turn); // and by name, of those with the same turn
+    out
+}
+
+/// What waits a record gained, or that another day is given for.
+fn waits_added(was: &Record, is: &Record, push: &mut impl FnMut(Turn, Option<&Record>, String)) {
+    let had = |wait: &Wait| was.waits.iter().find(|w| waits::key(w) == waits::key(wait));
+    let new = is.waits.iter().filter_map(|w| match had(w) {
+        None => Some(format!("waits for {w}")),
+        Some(old) if old != w => Some(format!("{old}, now {w}")),
+        Some(_) => None,
+    });
+    let new = text::join(new, ", ");
+    if !new.is_empty() {
+        push(Turn::Wait, Some(is), new);
+    }
+}
+
+fn changes(was: &Record, is: &Record, push: &mut impl FnMut(Turn, Option<&Record>, String)) {
+    let mut at = was.clone();
+    let keys: HashSet<String> = is.waits.iter().map(waits::key).collect();
+    let (kept, ended): (Vec<Wait>, Vec<Wait>) = was.waits.iter().cloned().partition(|w| keys.contains(&waits::key(w)));
+    if !ended.is_empty() {
+        at.waits = kept;
+        let ended = text::join(ended.iter(), ", ");
+        push(Turn::WaitEnded, Some(&at), format!("no longer waits for {ended}"));
+    }
+    if was.status != is.status {
+        (at.status, at.started, at.finished) = (is.status, is.started, is.finished);
+        push(Turn::Status, Some(&at), format!("{} → {}", was.status, is.status));
+    }
+    if was.estimate != is.estimate {
+        at.estimate.clone_from(&is.estimate);
+        // What's left goes to nothing with the work, and that's told of already.
+        let of = |e: &Option<Estimate>| e.as_ref().map_or_else(|| "none".to_owned(), said);
+        push(
+            Turn::Estimate,
+            Some(&at),
+            format!("estimate {} → {}", of(&was.estimate), of(&is.estimate)),
+        );
+    }
+    if was.requires != is.requires {
+        at.requires.clone_from(&is.requires);
+        let more = is.requires.iter().filter(|r| !was.requires.contains(r));
+        let less = was.requires.iter().filter(|r| !is.requires.contains(r));
+        let more = more.map(|r| format!("requires {r}"));
+        let said = text::join(more.chain(less.map(|r| format!("no longer requires {r}"))), ", ");
+        push(Turn::Requires, Some(&at), said);
+    }
+    if was.parent != is.parent || was.kind != is.kind {
+        (at.parent, at.kind) = (is.parent.clone(), is.kind);
+        let said = match &is.parent {
+            _ if was.parent == is.parent => format!("now a {}", is.kind),
+            Some(to) => format!("moved to {to}"),
+            None => "moved to the top".to_owned(),
+        };
+        push(Turn::Parent, Some(&at), said);
+    }
+    if was.assignees != is.assignees || was.owner != is.owner && is.is_decision() {
+        at.assignees.clone_from(&is.assignees);
+        at.owner.clone_from(&is.owner);
+        let who = if is.assignees.is_empty() {
+            is.owner.as_slice()
+        } else {
+            &is.assignees
+        };
+        let who = text::join(who.iter().map(|h| format!("@{h}")), " ");
+        let who = if who.is_empty() { "nobody" } else { &who };
+        push(Turn::People, Some(&at), format!("now with {who}"));
+    }
+    if was.impact != is.impact {
+        at.impact = is.impact;
+        let of = |i: Option<crate::format::item::Impact>| i.map_or_else(|| "none".to_owned(), |i| i.to_string());
+        push(
+            Turn::Impact,
+            Some(&at),
+            format!("impact {} → {}", of(was.impact), of(is.impact)),
+        );
+    }
+    waits_added(was, is, push);
+}
+
+/// `3d`, or `1d left of 3d`.
+fn said(estimate: &Estimate) -> String {
+    match &estimate.raw_remaining {
+        Some(left) => format!("{left} left of {}", estimate.raw_total),
+        None => estimate.raw_total.clone(),
+    }
+}
+
+/// An effect in words: `3d later`.
+pub fn effect_words(plan: &Plan, effect: Effect) -> String {
+    match effect {
+        Effect::MovedHours(by) => {
+            let way = if by > 0.0 { "later" } else { "sooner" };
+            format!("{} {way}", plan.week.show(Hours(by.abs())))
+        }
+        Effect::LostDate => "no date".to_owned(),
+        Effect::GainedDate => "a date".to_owned(),
+    }
+}

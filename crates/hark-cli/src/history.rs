@@ -8,8 +8,8 @@ use std::{
 use super::{
     CliError, Context, Outcome, Result,
     args::{
-        Format, GraphArgs, GraphFormat, HookAction, LIST_SHOWN, ReviewArgs, STANDUP_SHOWN, SinceArgs, StandupArgs,
-        UNOWNED_SHOWN,
+        ForecastArgs, Format, GraphArgs, GraphFormat, HookAction, LIST_SHOWN, ReviewArgs, STANDUP_SHOWN, SinceArgs,
+        StandupArgs, UNOWNED_SHOWN,
     },
     item_named,
     show::{after, holds_up, matching, read_query},
@@ -20,6 +20,7 @@ use hark_core::{
     config::Setting,
     format::item::Status,
     git,
+    history::forecast::{self, Cause, Done, Effect},
     history::review,
     history::since::{self, Amount},
     history::standup::{Promise, Standup},
@@ -47,6 +48,72 @@ pub(super) fn since(c: &mut Context, args: &SinceArgs) -> Result<Outcome> {
         n => Amount::Lines(n),
     };
     c.out.page(report.as_text(amount).trim_end_matches('\n'))?;
+    Ok(Outcome::Fine)
+}
+
+pub(super) fn forecast(c: &mut Context, args: &ForecastArgs) -> Result<Outcome> {
+    let plan = c.valid_plan()?;
+    let item = item_named(&plan, &args.item)?;
+    let told = forecast::forecast(&plan, item, args.since.as_deref())?;
+    if args.format == Format::Json {
+        c.out.json(&told)?;
+        return Ok(Outcome::Fine);
+    }
+    c.out.line(line(&plan, item, ""))?;
+    let is = if let Done::Likely { day } = &told.done {
+        format!("likely done {day}")
+    } else {
+        told.done.words()
+    };
+    c.out.line(Line::plain("    ").with(Style::BOLD, is))?;
+    let Some(before) = &told.before else {
+        return Ok(Outcome::Fine);
+    };
+    let day = before.day.to_string();
+    let point = if day == before.since {
+        day
+    } else {
+        format!("{} ({day})", before.since)
+    };
+    let Some(was) = &before.done else {
+        c.out.dim(format!("    it wasn't in the plan at {point}"))?;
+        return Ok(Outcome::Fine);
+    };
+    let moved = match before.moved_hours.map(Effect::MovedHours) {
+        Some(Effect::MovedHours(by)) if by.abs() < 0.005 => "  no change".to_owned(),
+        Some(by) => format!("  now {}", forecast::effect_words(&plan, by)),
+        None => String::new(),
+    };
+    c.out
+        .line(Line::plain(format!("    at {point}: {}", was.words())).and(moved))?;
+    let (moved, still): (Vec<&Cause>, Vec<&Cause>) = before.causes.iter().partition(|m| m.effect.is_some());
+    if !moved.is_empty() {
+        c.out.heading("What moved it", "")?;
+    }
+    let cap = args.cap.limit(LIST_SHOWN, args.format);
+    let said = |m: &Cause| m.effect.map(|e| forecast::effect_words(&plan, e)).unwrap_or_default();
+    let widest = moved.iter().take(cap).map(|m| text::width(&said(m))).max().unwrap_or(0);
+    for cause in moved.iter().take(cap) {
+        let effect = said(cause);
+        let style = match cause.effect {
+            Some(Effect::MovedHours(by)) if by < 0.0 => Style::DIM,
+            Some(Effect::GainedDate) => Style::DIM,
+            _ => Style::WARNING,
+        };
+        let indent = " ".repeat(4 + widest - text::width(&effect));
+        let row = Line::plain(indent).with(style, effect);
+        c.out.line(row.and(format!("  {}", cause.words())))?;
+    }
+    if moved.len() > cap {
+        c.out
+            .dim(format!("    and {} more: --all, or -n N", moved.len() - cap))?;
+    }
+    if !still.is_empty() {
+        let count = text::count(still.len(), "other change");
+        c.out.dim(format!(
+            "    {count} to what it needs moved nothing; --format json has them"
+        ))?;
+    }
     Ok(Outcome::Fine)
 }
 

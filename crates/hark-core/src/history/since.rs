@@ -306,6 +306,15 @@ fn length_of_time(spec: &str) -> Option<SignedDuration> {
     number.checked_mul(unit).and_then(SignedDuration::try_from_hours)
 }
 
+/// The day that a start names itself, as a date or a time before now.
+pub(super) fn day_named(spec: &str, zone: &TimeZone) -> Option<Date> {
+    if let Some(length) = length_of_time(spec) {
+        let then = Timestamp::now().saturating_sub(length).unwrap_or(Timestamp::MIN);
+        return Some(gitlog::date_of(then, zone));
+    }
+    spec.parse().ok().filter(|_| spec.len() == 10)
+}
+
 /// A point for where a range starts or ends. None means before the first.
 pub(crate) fn resolve(
     history: &dyn History,
@@ -670,7 +679,11 @@ fn report(
 /// Items that someone gave a lower id than they had, each by that one: a merge only ever gives a higher one, which
 /// `Names` follows. An item is known by how its file's name goes on, if just one file at each end goes on so, and
 /// the item that has the lower id wasn't there already.
-fn lowered(ids: &Ids, start: &BTreeMap<String, String>, end: &BTreeMap<String, String>) -> HashMap<ItemId, ItemId> {
+pub(super) fn lowered(
+    ids: &Ids,
+    start: &BTreeMap<String, String>,
+    end: &BTreeMap<String, String>,
+) -> HashMap<ItemId, ItemId> {
     let by_slug = |files: &BTreeMap<String, String>| {
         let mut out: HashMap<String, Vec<ItemId>> = HashMap::new();
         for path in files.keys().filter(|p| id_in_path(p).is_some()) {

@@ -102,6 +102,23 @@ impl Plan {
         Some(out)
     }
 
+    /// All that has to be done before an item is, and the item: what's under it, what any of that requires, and so on.
+    /// What finished work required isn't followed.
+    pub(crate) fn must_be_done(&self, item: &Item) -> HashSet<Row> {
+        let mut out = HashSet::new();
+        let mut todo = vec![item];
+        while let Some(next) = todo.pop() {
+            if !out.insert(next.row) || !next.is_open() {
+                continue;
+            }
+            todo.extend(self.requires(next));
+            if !next.is_decision() || next.row == item.row {
+                todo.extend(self.descendants(next).into_iter().filter_map(|r| self.at(r)));
+            }
+        }
+        out
+    }
+
     /// How far along one item is, by itself.
     pub(super) fn alone(&self, item: &Item) -> Progress {
         let finished = usize::from(item.status == Status::Done);

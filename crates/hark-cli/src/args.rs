@@ -277,6 +277,10 @@ pub enum Command {
     ///
     /// The oldest first, by when git first had it. What an item waits for from other items isn't here: list says that.
     Waiting(WaitingArgs),
+    /// When an item is likely done, and with --since, when it was likely done then, and what moved it
+    ///
+    /// Each change to what it needs is made in turn to the plan as it was, to see what that does: so what they did adds up. Times are working time, as in estimates.
+    Forecast(ForecastArgs),
     /// The settings in effect, and where each comes from
     Config {
         /// The TUI actions you can bind, and their keys
@@ -521,6 +525,20 @@ pub struct WaitingArgs {
     #[arg(long = "for", value_name = "HANDLE")]
     pub who: Option<String>,
     /// json is for scripts, and holds everything unless -n says
+    #[arg(long, value_enum, default_value_t)]
+    pub format: Format,
+}
+
+#[derive(Debug, Args)]
+pub struct ForecastArgs {
+    /// A milestone, or any other item
+    pub item: String,
+    /// What to compare with: a tag, branch, or commit; a date like 2027-02-26; a time like 2w or 14d; last-release or previous-release
+    #[arg(long, value_name = "FROM")]
+    pub since: Option<String>,
+    #[command(flatten)]
+    pub cap: Cap,
+    /// json holds everything, with what moved nothing too
     #[arg(long, value_enum, default_value_t)]
     pub format: Format,
 }

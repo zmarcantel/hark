@@ -62,6 +62,15 @@ impl Names {
         }
     }
 
+    /// The id that each item has here, by the one it has where these are its files, for those that are here.
+    pub(crate) fn followed<'n>(&self, there: impl IntoIterator<Item = &'n str>) -> HashMap<ItemId, ItemId> {
+        let one = |name: &str| {
+            let (id, _) = self.ids.as_ref()?.split_name(name)?;
+            Some((id.into(), self.id_of(name)?))
+        };
+        there.into_iter().filter_map(one).collect()
+    }
+
     /// The item here that an id meant where these files had it. An id that no file had there, as that of an
     /// item made on another branch, means what it does here; and so does that of a file that's gone, unless
     /// another item has it now.

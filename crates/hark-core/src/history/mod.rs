@@ -6,6 +6,7 @@
 
 pub mod branches;
 pub mod followed;
+pub mod forecast;
 mod git;
 pub(crate) mod gitlog;
 pub mod merged;
