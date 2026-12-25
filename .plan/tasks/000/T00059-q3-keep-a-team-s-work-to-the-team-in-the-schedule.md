@@ -2,11 +2,14 @@
 id: T00059
 title: Keep a team's work to the team in the schedule
 kind: task
-status: todo
+status: done
 parent: T00050
 labels: [feature, core]
+assignees: [zach]
 requires:
   - T00057
+started: 2026-12-25
+finished: 2026-12-25
 ---
 
 # T00059: Keep a team's work to the team in the schedule

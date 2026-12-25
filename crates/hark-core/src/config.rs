@@ -206,7 +206,7 @@ settings! {
     BranchesWindowDays: "branches.window_days", Both, "branches with no commit in this many days are taken as abandoned, and not read";
     BranchesTrailer: "branches.trailer", Both, "offer trailers for the current branch's items in the commit message editor";
     BranchesPattern: "branches.pattern", Both, concat!("the name `", crate::name!(), " branch` gives a branch: {me} is your handle, {id} the item's id, {slug} its file's slug");
-    GanttWorkers: "gantt.workers", Both, "how many people there are, for the Gantt chart and what's at risk: a number, assigned for as many as have open work, or all for as many as the work allows";
+    GanttWorkers: "gantt.workers", Both, "how many people there are, for the Gantt chart and what's at risk: a number, assigned for as many as have open work or are members of a team, or all for as many as the work allows";
     GraphDirection: "graph.direction", Both, "TB, top to bottom, or LR, left to right";
     GraphDetail: "graph.detail", Both, "draw every arrow between items, not boxes";
     GraphTheme: "graph.theme", Both, "light, or dark: which set of colours to draw with";

@@ -119,8 +119,13 @@ impl Plan {
         }
     }
 
-    /// What an item waits for with no day to go by, in words, and that it's on that item.
+    /// Why an item has no likely date, in words: what it waits for with no day to go by, or that its team has nobody to
+    /// do it.
     pub fn with_no_day(&self, on: &Item) -> String {
+        if self.waits(on).all(|w| self.free_on(w).is_some()) {
+            let teams = self.teams_of(on).teams.into_iter().map(|t| t.name.as_str());
+            return format!("nobody in {} to do {}", text::join(teams, " or "), on.id);
+        }
         let waits = self
             .waits(on)
             .filter(|w| self.free_on(w).is_none())

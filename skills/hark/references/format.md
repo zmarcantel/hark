@@ -481,8 +481,11 @@ due: 2027-02-26
   Holidays are not modelled.
 - **Scheduling follows who has the work.** Nobody does two things at once. What several people have goes to whichever of
   them is free first, and what nobody has to whoever is. A decision takes its owner's time, unless it's assigned to
-  someone. `gantt.workers` is how many people there are: `assigned`, unless it's set, for as many as have open work, or
-  one.
+  someone. `gantt.workers` is how many people there are: `assigned`, unless it's set, for as many as have open work or
+  are members of a team, or one.
+- **A team's work stays with the team.** What it has and nobody does goes to one of its members, or of a team below it.
+  Each does their own team's first, then a level up at a time, but for what would be late by then. Leads aren't given
+  work for leading. With nobody there to do it there's no likely date, nor for anything that requires it.
 - **An item is at risk** when that schedule puts its finish after its effective due date, and **overdue** when it is open
   and its effective due date has passed. Views show both in a warning style. What has a due date and no likely date is
   at risk, but for what's on hold with no `until`: that's neither at risk nor overdue.

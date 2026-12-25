@@ -5,7 +5,7 @@ use hark_core::{
     change::ops::TeamChange,
     change::request::Request,
     format::item::Handle,
-    plan::Plan,
+    plan::{Item, Plan},
     show::style::{Line, Style},
     teams::{TEAMS_FILE, Team},
     text,
@@ -85,6 +85,15 @@ fn list(c: &mut Context) -> Result<Outcome> {
         return Ok(Outcome::Fine);
     }
     c.out.lines(rows)?;
+    let has_none = |i: &&Item| i.is_open() && plan.is_leaf(i) && plan.teams_of(i).teams.is_empty();
+    let none = plan.items().filter(has_none).count();
+    if none > 0 {
+        let none = text::count(none, "open item");
+        c.out.blank()?;
+        c.out.dim(format!(
+            "{none} with no team, for whoever is free: {NAME} list --where team:none"
+        ))?;
+    }
     Ok(Outcome::Fine)
 }
 

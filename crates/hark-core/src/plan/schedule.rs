@@ -5,7 +5,9 @@
 //! counting the plan's working days from today.
 //!
 //! Assigned work waits for whoever has it, the first of them to be free, and nobody does two things at
-//! once. Work that nobody has goes to whoever is free first. A decision is its owner's, unless it's assigned.
+//! once. Work that nobody has goes to whoever is free first, or if a team has it, to whoever that team has: see `pools`.
+//! With nobody there to do it, it has no place here, nor has what follows it. A decision is its owner's, unless it's
+//! assigned.
 //!
 //! People may work other days than the project does, or fewer hours, or be away: see `calendar`. Who leaves begins
 //! nothing that they wouldn't have done by their last day.
@@ -32,6 +34,7 @@ use crate::{
     format::units::{Hours, WorkWeek},
     people::Person,
     plan::calendar::{self, Pace},
+    plan::pools::{self, Choice, Pools, Reach},
     plan::{Item, Plan, Row, waiting},
     text,
 };
@@ -59,7 +62,7 @@ pub struct Schedule {
     /// The parents: their leaves' extent, and on to the end of what they require themselves.
     pub spans: HashMap<Row, (f64, f64)>,
     pub at_risk: HashSet<Row>,
-    /// What has no likely date, with the item whose event or hold is why.
+    /// What has no likely date, with the item that's why: it waits with no day to go by, or nobody is there to do it.
     pub undated: HashMap<Row, Row>,
 }
 
@@ -267,14 +270,15 @@ impl Ord for At {
 }
 
 /// Work already in progress goes first, then the order the tree is shown in.
-type Priority = (bool, usize, Row);
+pub(super) type Priority = (bool, usize, Row);
 
-/// Someone with open work assigned to them.
+/// Someone with open work assigned to them, or a member of a team.
 struct Worker {
     is_free: bool,
     /// They work at this time.
     is_on: bool,
-    /// The hours of assigned work they have left to start, with what's shared counted by the share.
+    /// The hours of work left to start that they have, or that their own team has and nobody does, with what's shared
+    /// counted by the share.
     owed: f64,
     /// What of theirs can start. Work that several have is in each one's, and stays there once one has begun it.
     ready: BinaryHeap<Reverse<Priority>>,
@@ -285,8 +289,10 @@ struct Worker {
 /// Who there is to do the work, and what each could do now.
 struct Crew {
     people: Vec<Worker>,
-    /// What can start that nobody has.
+    /// What can start that nobody has, nor any team.
     unassigned: BinaryHeap<Reverse<Priority>>,
+    /// What can start that nobody has, but a team does.
+    pools: Pools,
     /// The spare ones work at this time.
     is_on: bool,
     /// Who won't do what's theirs, as they'd have left before it's done.
@@ -308,18 +314,24 @@ impl Crew {
     }
 
     /// The next thing to start, and which person does it, or None for one of the spare ones. Nothing, if
-    /// all that's ready waits for someone.
+    /// all that's ready waits for someone. `end`: when someone would have done something they begin now, or None if
+    /// they'd have left.
     fn next(
         &mut self,
-        has: &HashMap<Row, Vec<usize>>,
+        reach: &Reach,
         begun: &HashMap<Row, Bar>,
-        is_there: impl Fn(usize, Row) -> bool,
+        end: impl Fn(usize, Row) -> Option<f64>,
     ) -> Option<(Row, Option<usize>)> {
         if self.room == 0 {
             return None;
         }
-        let mut first: Option<Priority> = None;
-        for person in self.people.iter_mut().filter(|p| p.is_free && p.is_on) {
+        self.pools.clear(|row| begun.contains_key(&row));
+        // In order, and for one thing that several could do, whose own team has it, then who has the least left to do.
+        let mut first: Option<(Choice, At, usize)> = None;
+        for (who, person) in self.people.iter_mut().enumerate() {
+            if !person.is_free || !person.is_on {
+                continue;
+            }
             while person
                 .ready
                 .peek()
@@ -328,20 +340,22 @@ impl Crew {
                 person.ready.pop();
             }
             let theirs = person.ready.peek().map(|Reverse(p)| *p);
-            first = first.into_iter().chain(theirs).min();
+            let choice = self.pools.choice(reach, who, theirs, |row| end(who, row));
+            let choice = choice.map(|choice| (choice, At(person.owed), who));
+            first = first.into_iter().chain(choice).min();
         }
         let unassigned = self.unassigned.peek().map(|Reverse(p)| *p);
         let is_spare = self.spare > 0 && self.is_on;
-        let anyone = unassigned.and_then(|(_, _, row)| self.freest(0..self.people.len(), |who| is_there(who, row)));
+        let anyone =
+            unassigned.and_then(|(_, _, row)| self.freest(0..self.people.len(), |who| end(who, row).is_some()));
         if let Some(priority) = unassigned
             && (is_spare || anyone.is_some())
-            && first.is_none_or(|f| priority < f)
+            && first.is_none_or(|((f, _), ..)| priority < f)
         {
             self.unassigned.pop();
             return Some((priority.2, if is_spare { None } else { anyone }));
         }
-        let (_, _, row) = first?;
-        let who = self.freest(has.get(&row)?.iter().copied(), |who| !self.cannot.contains(&(row, who)))?;
+        let (((_, _, row), _), _, who) = first?;
         Some((row, Some(who)))
     }
 
@@ -370,6 +384,10 @@ struct Builder<'p> {
     plan: &'p Plan,
     /// Who has each leaf that someone has, by their place in the crew.
     has: HashMap<Row, Vec<usize>>,
+    /// Who may do what a team has and nobody does.
+    reach: Reach,
+    /// What a team has that nobody there will be left to do.
+    nobodys: HashSet<Row>,
     /// The days each person works, and those of anyone else.
     paces: Vec<Pace>,
     anyone: Pace,
@@ -479,6 +497,14 @@ impl Builder<'_> {
                 }
             }
         }
+        let is_open = |row: &Row| !self.has.contains_key(row) && self.needs.contains_key(&Node::Leaf(*row));
+        for row in self.reach.rows().filter(is_open) {
+            let who = self.reach.whose(row);
+            for person in &who {
+                let share = self.share(row, who.len());
+                owed.get_mut(*person).into_iter().for_each(|owed| *owed += share);
+            }
+        }
         // More people than leaves have nothing to do.
         let room = match workers {
             Workers::Limit(n) => n.clamp(1, self.needs.len().max(1)),
@@ -494,6 +520,7 @@ impl Builder<'_> {
         Crew {
             people: owed.into_iter().map(person).collect(),
             unassigned: BinaryHeap::new(),
+            pools: Pools::new(&self.reach),
             is_on: true,
             cannot: HashSet::new(),
             spare: room.saturating_sub(people),
@@ -506,10 +533,20 @@ impl Builder<'_> {
         self.duration(row).0 / f64::from(u32::try_from(among).unwrap_or(u32::MAX))
     }
 
-    /// Who is there at a time, and what those who are leaving won't get done, which is then for anyone if nobody else
-    /// has it.
-    fn attend(&self, crew: &mut Crew, now: f64) {
+    /// What can start that nobody has: for its team, or for anyone if it has none.
+    fn offer(&self, crew: &mut Crew, priority: Priority) {
+        if self.reach.has(priority.2) {
+            crew.pools.push(&self.reach, priority);
+        } else {
+            crew.unassigned.push(Reverse(priority));
+        }
+    }
+
+    /// Who is there at a time, and what those who are leaving won't get done, which is then for its team or for anyone
+    /// if nobody else has it.
+    fn attend(&mut self, crew: &mut Crew, now: f64) {
         crew.is_on = self.anyone.is_on(now);
+        let mut open = Vec::new();
         for (who, (person, pace)) in crew.people.iter_mut().zip(&self.paces).enumerate() {
             person.is_on = pace.is_on(now);
             if !pace.is_leaving() {
@@ -525,9 +562,24 @@ impl Builder<'_> {
                 crew.cannot.insert((row, who));
                 let mut having = self.has.get(&row).into_iter().flatten();
                 if having.all(|who| crew.cannot.contains(&(row, *who))) {
-                    crew.unassigned.push(Reverse(priority));
+                    open.push(priority);
                 }
             }
+        }
+        open.into_iter().for_each(|priority| self.offer(crew, priority));
+        // What nobody in its team will be there to finish is in the way of the rest.
+        while self.paces.iter().any(Pace::is_leaving) {
+            let is_over = |row: &Row| {
+                let mut who = self.reach.who_may(*row);
+                !self.bars.contains_key(row) && !who.any(|who| self.end(*row, Some(who), now).is_some())
+            };
+            let over: Vec<Row> = crew.pools.first().filter(is_over).collect();
+            if over.is_empty() {
+                break;
+            }
+            self.nobodys.extend(over);
+            crew.pools
+                .clear(|row| self.nobodys.contains(&row) || self.bars.contains_key(&row));
         }
     }
 
@@ -536,10 +588,14 @@ impl Builder<'_> {
     fn back(&self, crew: &Crew, now: f64) -> Option<At> {
         let is_left = !crew.unassigned.is_empty();
         let has_some = |p: &Worker| p.ready.iter().any(|Reverse((_, _, row))| !self.bars.contains_key(row));
-        let away = crew.people.iter().zip(&self.paces);
-        let away = away.filter(|(p, _)| p.is_free && !p.is_on && (is_left || has_some(p)));
+        let may_take = |who: usize| {
+            let is_theirs = |row: Row| !self.bars.contains_key(&row) && self.end(row, Some(who), now).is_some();
+            crew.pools.is_any_for(&self.reach, who, is_theirs)
+        };
+        let away = crew.people.iter().zip(&self.paces).enumerate();
+        let away = away.filter(|(who, (p, _))| p.is_free && !p.is_on && (is_left || has_some(p) || may_take(*who)));
         let spare = (crew.spare > 0 && !crew.is_on && is_left).then_some(&self.anyone);
-        let back = away.map(|(_, pace)| pace).chain(spare);
+        let back = away.map(|(_, (_, pace))| pace).chain(spare);
         let back = back.filter_map(|pace| pace.on_from(now));
         back.filter(|at| *at > now).map(At).min()
     }
@@ -561,7 +617,7 @@ impl Builder<'_> {
             {
                 self.later.pop();
                 match self.has.get(&priority.2) {
-                    None => crew.unassigned.push(Reverse(priority)),
+                    None => self.offer(&mut crew, priority),
                     Some(who) => {
                         for who in who {
                             let person = crew.people.get_mut(*who);
@@ -571,12 +627,11 @@ impl Builder<'_> {
                 }
             }
             self.attend(&mut crew, now.0);
-            while let Some((row, who)) = crew.next(&self.has, &self.bars, |who, row| {
-                self.end(row, Some(who), now.0).is_some()
-            }) {
-                let had = self.has.get(&row).map_or(&[][..], Vec::as_slice);
+            while let Some((row, who)) = crew.next(&self.reach, &self.bars, |who, row| self.end(row, Some(who), now.0))
+            {
+                let had = self.has.get(&row).cloned().unwrap_or_else(|| self.reach.whose(row));
                 let share = self.share(row, had.len().max(1));
-                for person in had {
+                for person in &had {
                     crew.people.get_mut(*person).into_iter().for_each(|p| p.owed -= share);
                 }
                 if let Some(before) = crew.begin(row, who) {
@@ -645,6 +700,51 @@ fn doers<'p>(plan: &Plan, item: &'p Item) -> Vec<&'p Handle> {
     doing
 }
 
+/// Everyone who has open work or could be given some, in order. With as many people as the work allows, what a team has
+/// needs none of its own.
+fn crew<'p>(plan: &'p Plan, leaves: &[&'p Item], workers: Workers) -> BTreeSet<&'p Handle> {
+    let mut out = assigned(plan, leaves);
+    if workers != Workers::All {
+        out.extend(pools::members(plan));
+    }
+    out
+}
+
+/// The latest that each leaf can start for it, and what follows it, to be done by the dates that they're due.
+fn latest_starts(plan: &Plan, needs: &BTreeMap<Node, HashSet<Node>>, week: &WorkWeek) -> HashMap<Row, f64> {
+    let today = week.first_day(plan.today);
+    let due_by = |item: &Item| {
+        let last = week.last_day(plan.effective_due(item)?.0);
+        let days = if last < today {
+            0
+        } else {
+            week.days_until(today, last) + 1
+        };
+        Some(days as f64 * week.day().0)
+    };
+    let followers = dependents(needs);
+    let mut starts: HashMap<Node, f64> = HashMap::new();
+    for node in in_turn(needs).0.into_iter().rev() {
+        let (Node::Leaf(row) | Node::Group(row)) = node;
+        let Some(item) = plan.at(row) else { continue };
+        let after = followers.get(&node).into_iter().flatten();
+        let after = after.filter_map(|f| starts.get(f).copied());
+        if let Some(end) = after.chain(due_by(item)).reduce(f64::min) {
+            let hours = if let Node::Leaf(_) = node {
+                duration(plan, item).0
+            } else {
+                0.0
+            };
+            starts.insert(node, end - hours);
+        }
+    }
+    let leaves = starts.into_iter().filter_map(|(node, start)| match node {
+        Node::Leaf(row) => Some((row, start)),
+        Node::Group(_) => None,
+    });
+    leaves.collect()
+}
+
 /// Everyone who has open work, in order.
 fn assigned<'p>(plan: &Plan, leaves: &[&'p Item]) -> BTreeSet<&'p Handle> {
     leaves.iter().flat_map(|i| doers(plan, i)).collect()
@@ -661,7 +761,10 @@ fn counted(workers: Workers, assigned: usize) -> Workers {
 /// How many people the config says there are, as a number or all.
 pub fn workers(plan: &Plan) -> Workers {
     match plan.config.workers() {
-        Workers::Assigned => counted(Workers::Assigned, assigned(plan, &open_leaves(plan)).len()),
+        Workers::Assigned => counted(
+            Workers::Assigned,
+            crew(plan, &open_leaves(plan), Workers::Assigned).len(),
+        ),
         said => said,
     }
 }
@@ -676,8 +779,27 @@ pub fn build(plan: &Plan, workers: Workers) -> Schedule {
 
 /// With some of those who work other than as the project does taken to work as it does.
 fn built(plan: &Plan, workers: Workers, is_apart: impl Fn(&Handle) -> bool) -> Schedule {
+    let mut nobodys = HashSet::new();
+    loop {
+        let (out, more) = laid(plan, workers, &is_apart, &nobodys);
+        // Who could have done it leaves first, which can be told only by laying the rest out: then it's out from the
+        // start, with what follows it.
+        if more.is_empty() {
+            return out;
+        }
+        nobodys.extend(more);
+    }
+}
+
+/// The schedule without some leaves that nobody is there to do, and any more of those that it finds.
+fn laid(
+    plan: &Plan,
+    workers: Workers,
+    is_apart: impl Fn(&Handle) -> bool,
+    nobodys: &HashSet<Row>,
+) -> (Schedule, HashSet<Row>) {
     let leaves = open_leaves(plan);
-    let names = assigned(plan, &leaves);
+    let names = crew(plan, &leaves, workers);
     let theirs = |who: &Handle| plan.people.as_ref()?.get(who).filter(|_| is_apart(who));
     let theirs: Vec<Option<&Person>> = names.iter().map(|who| theirs(who)).collect();
     // The days that go by here are all those on which anyone works.
@@ -687,7 +809,16 @@ fn built(plan: &Plan, workers: Workers, is_apart: impl Fn(&Handle) -> bool) -> S
     let people: HashMap<&Handle, usize> = names.into_iter().zip(0..).collect();
     let workers = counted(workers, people.len());
     let mut needs = dependencies(plan);
-    let held = waiting::days(plan);
+    let mut held = waiting::days(plan);
+    let limited = leaves.iter().copied().filter(|_| workers != Workers::All);
+    let mut reach = Reach::new(plan, &people, limited);
+    let is_nobodys = |i: &&&Item| {
+        let is_open = doers(plan, i).is_empty() && reach.has(i.row) && duration(plan, i).0 > 0.0;
+        nobodys.contains(&i.row) || is_open && reach.who_may(i.row).next().is_none()
+    };
+    for item in leaves.iter().filter(is_nobodys) {
+        held.never.entry(item.row).or_insert(item.row);
+    }
     let undated = undated(plan, &mut needs, &held.never);
     // What has no place here takes none of their time.
     let has = leaves
@@ -701,6 +832,9 @@ fn built(plan: &Plan, workers: Workers, is_apart: impl Fn(&Handle) -> bool) -> S
         let (Node::Leaf(row) | Node::Group(row)) = n;
         !undated.contains_key(row)
     });
+    if !reach.is_empty() {
+        reach.latest = latest_starts(plan, &needs, &week);
+    }
     let today = week.first_day(plan.today);
     let from = held.from.into_iter().map(|(row, day)| {
         let days = week.days_until(today, week.first_day(day));
@@ -710,6 +844,8 @@ fn built(plan: &Plan, workers: Workers, is_apart: impl Fn(&Handle) -> bool) -> S
     let mut builder = Builder {
         plan,
         has: has.collect(),
+        reach,
+        nobodys: HashSet::new(),
         paces: theirs.iter().map(|p| pace(*p)).collect(),
         anyone: pace(None),
         by: HashMap::new(),
@@ -782,16 +918,16 @@ fn built(plan: &Plan, workers: Workers, is_apart: impl Fn(&Handle) -> bool) -> S
             out.at_risk.insert(item.row);
         }
     }
-    out
+    (out, builder.nobodys)
 }
 
-/// Who has open work and works other than as the project does: part-time, away for some days, or until their last.
-fn apart(plan: &Plan) -> Vec<&Handle> {
+/// Who has open work, or could be given some, and works other than as the project does: part-time, away for some days, or until their last.
+fn apart(plan: &Plan, workers: Workers) -> Vec<&Handle> {
     let is_apart = |who: &&Handle| {
         let person = plan.people.as_ref().and_then(|p| p.get(who));
         person.is_some_and(|p| calendar::is_apart(p, &plan.week, plan.today))
     };
-    assigned(plan, &open_leaves(plan))
+    crew(plan, &open_leaves(plan), workers)
         .into_iter()
         .filter(is_apart)
         .collect()
@@ -800,7 +936,7 @@ fn apart(plan: &Plan) -> Vec<&Handle> {
 /// What's at risk only because of the days that someone doesn't work, and whose: it wouldn't be if they worked as the
 /// project does. If it takes several of them, all.
 pub fn at_risk_for<'p>(plan: &'p Plan, made: &Schedule) -> HashMap<Row, Vec<&'p Handle>> {
-    let apart = apart(plan);
+    let apart = apart(plan, made.workers);
     if apart.is_empty() || made.at_risk.is_empty() {
         return HashMap::new();
     }

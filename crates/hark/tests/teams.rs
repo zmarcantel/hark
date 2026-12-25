@@ -591,3 +591,16 @@ fn with_no_teams_a_teams_view_is_everyones() {
         assert_eq!(team, all, "{command}");
     }
 }
+
+#[test]
+fn work_with_no_team_is_told_of_with_the_teams() {
+    let repo = with_work();
+    let said = repo.run(&["teams"]).fine().out;
+    assert!(
+        said.contains("1 open item with no team") && said.contains("team:none"),
+        "{said}"
+    );
+    repo.run(&["assign", "--teams", "ads", "T00006"]).fine();
+    let said = repo.run(&["teams"]).fine().out;
+    assert!(!said.contains("no team"), "{said}");
+}

@@ -9,6 +9,7 @@ mod check;
 mod elsewhere;
 mod listing;
 mod order;
+mod pools;
 pub mod query;
 pub mod report;
 pub mod schedule;

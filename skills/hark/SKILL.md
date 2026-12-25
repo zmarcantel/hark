@@ -63,7 +63,7 @@ for a status change or a question, this page is enough.
 | `hark check [--new \| --against BRANCH]` | Checks every file and link; exits 1 on errors. `--new` fails only for what your work added since it left main: run it after a pull. |
 | `hark graph [T00001] [--all] [--where Q] [--detail] [--direction TB\|LR] [--theme light\|dark] [--format F] [-o FILE] [--renderer mermaid\|graphviz\|auto]` | The dependency graph. Mermaid by default, which GitHub renders; `-o plan.md` writes a fenced block; `.svg`, `.png`, or `.pdf` need Graphviz's `dot` or Mermaid's `mmdc`, and `.dot` and `.mmd` need nothing. Past 300 items it warns: give an item or `--where`. |
 | `hark branch [--all]` | Recent branches and the items each is for. |
-| `hark teams` | Every team in `.plan/teams.yml`, each under the one it's in, with who is in it. |
+| `hark teams` | Every team in `.plan/teams.yml`, each under the one it's in, with who is in it, and how much open work has none. Likely dates keep a team's work to the team: what it has and nobody does goes to its members or those of teams below, who do their own team's first, unless what's above would be late. A team with nobody to do its work gives it no likely date. |
 | `hark people [--team [TEAM] \| --everyone]` | Everyone in `.plan/people.yml`, or who is in a team: what involves each, which is you, and who is part-time, away, or gone. |
 | `hark config [--keys]` | Every setting, its value, and where it comes from; `--keys`, the TUI's keys. |
 
