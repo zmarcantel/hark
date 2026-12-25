@@ -164,7 +164,7 @@
 <text x="302.4" y="176" fill="#7ecb5f" textLength="201.6" xml:space="preserve">◐ T00005  Listen offline</text>
 <text x="520.8" y="176" fill="#a0a7ae" textLength="92.4" xml:space="preserve">1w3d/2w1d ·</text>
 <text x="613.2" y="176" fill="#a0a7ae" textLength="92.4" xml:space="preserve"> 1 decision</text>
-<text x="722.4" y="176" fill="#a0a7ae" textLength="117.6" xml:space="preserve">due 2027-01-10</text>
+<text x="722.4" y="176" fill="#a0a7ae" textLength="117.6" xml:space="preserve">due 2027-01-12</text>
 <text x="856.8" y="176" fill="#b49aff" textLength="33.6" xml:space="preserve">@ana</text>
 <text x="907.2" y="176" fill="#a0a7ae" textLength="58.8" xml:space="preserve">offline</text>
 <text x="0.0" y="194" fill="#e0e0e0" textLength="260.4" xml:space="preserve">   release                     </text>
@@ -212,7 +212,7 @@
 <text x="310.8" y="284" fill="#e0e0e0" textLength="361.2" xml:space="preserve"> T0000B  Feed fetches time out on slow hos…</text>
 <text x="688.8" y="284" fill="#58d1eb" textLength="42.0" xml:space="preserve">ready</text>
 <text x="747.6" y="284" fill="#a0a7ae" textLength="42.0" xml:space="preserve">4h/4h</text>
-<text x="806.4" y="284" fill="#ff8096" font-weight="bold" textLength="151.2" xml:space="preserve">overdue 2026-12-21</text>
+<text x="806.4" y="284" fill="#ff8096" font-weight="bold" textLength="151.2" xml:space="preserve">overdue 2026-12-23</text>
 <text x="974.4" y="284" fill="#b49aff" textLength="33.6" xml:space="preserve">@ben</text>
 <text x="0.0" y="302" fill="#e0e0e0" textLength="260.4" xml:space="preserve">   in-progress                 </text>
 <text x="260.4" y="302" fill="#a0a7ae" textLength="16.8" xml:space="preserve"> 3</text>
@@ -221,7 +221,7 @@
 <text x="310.8" y="302" fill="#e0e0e0" textLength="168.0" xml:space="preserve"> T0000C  Phone app  </text>
 <text x="478.8" y="302" fill="#a0a7ae" textLength="92.4" xml:space="preserve">2w1d/2w1d ·</text>
 <text x="571.2" y="302" fill="#a0a7ae" textLength="92.4" xml:space="preserve"> 1 decision</text>
-<text x="680.4" y="302" fill="#a0a7ae" textLength="117.6" xml:space="preserve">due 2027-02-16</text>
+<text x="680.4" y="302" fill="#a0a7ae" textLength="117.6" xml:space="preserve">due 2027-02-18</text>
 <text x="814.8" y="302" fill="#b49aff" textLength="33.6" xml:space="preserve">@chi</text>
 <text x="865.2" y="302" fill="#a0a7ae" textLength="50.4" xml:space="preserve">mobile</text>
 <text x="0.0" y="320" fill="#e0e0e0" textLength="260.4" xml:space="preserve">   done                        </text>

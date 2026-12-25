@@ -1,12 +1,14 @@
 //! Work on hark that isn't hark: the README's pictures, and how long a big plan takes. `cargo xtask`
 //! runs it (see `.cargo/config.toml`); `cargo test` and `cargo build` leave it be.
 //!
-//! - `cargo xtask media`: the README's pictures and the TUI's tour, in docs/images, from a made-up project, and
-//!   the plugin's icon. Needs python3, rsvg-convert, and ffmpeg.
+//! - `cargo xtask media`: the README's pictures and its clips, in docs/images, from a made-up project, and the
+//!   plugin's icon; `cargo xtask tour` makes the clips alone. Needs python3, rsvg-convert, and ffmpeg.
 //! - `cargo xtask screens PLAN`: every screen of the TUI over a plan, in target/screens. KEYS instead gives
 //!   the keys to press, with a comma between pictures, SIZE the size, and OUT where to.
 //! - `cargo xtask commands PLAN [COMMAND,...]`: what commands print, as pictures.
 //! - `cargo xtask times PLAN`: how long the TUI takes over a plan, step by step. Build with --release.
+
+mod tour;
 
 use std::{
     env::{args, var},
@@ -37,6 +39,7 @@ fn main() -> Done {
     let directory = || given.get(1).map(PathBuf::from).ok_or("which plan? Name its directory");
     match given.first().map(String::as_str) {
         Some("media") => media(),
+        Some("tour") => clips(),
         Some("screens") => screens(&directory()?.join(".plan")),
         Some("commands") => {
             let list = given.get(2).map_or("next,show T00006,check", String::as_str);
@@ -50,7 +53,7 @@ fn main() -> Done {
         }
         Some("times") => times(&directory()?.join(".plan")),
         _ => {
-            eprintln!("cargo xtask media | screens PLAN | commands PLAN [COMMAND,...] | times PLAN");
+            eprintln!("cargo xtask media | tour | screens PLAN | commands PLAN [COMMAND,...] | times PLAN");
             std::process::exit(2);
         }
     }
@@ -73,7 +76,8 @@ fn hark(release: bool) -> Done<PathBuf> {
         return Err("hark didn't build".into());
     }
     let profile = if release { "release" } else { "debug" };
-    Ok(top()?.join("target").join(profile).join("hark"))
+    let built = var("CARGO_TARGET_DIR").map_or(top()?.join("target"), PathBuf::from);
+    Ok(built.join(profile).join("hark"))
 }
 
 fn run(program: &str, args: &[&str]) -> Done {
@@ -87,19 +91,34 @@ fn run(program: &str, args: &[&str]) -> Done {
 
 // -- the README's pictures ------------------------------------------------------------------------
 
+/// The clips alone.
+fn clips() -> Done {
+    let hark = hark(true)?;
+    let scratch = Scratch::new()?;
+    let project = driftwood(&hark, scratch.path())?;
+    tour::tour(&hark, &project, &out_or(top()?.join("docs/images"))?, scratch.path())
+}
+
+/// Driftwood, a made-up podcast player with a lived-in plan.
+fn driftwood(hark: &Path, scratch: &Path) -> Done<PathBuf> {
+    let project = scratch.join("driftwood");
+    let made = Command::new("python3")
+        .arg(top()?.join("docs/media/demo.py"))
+        .arg(&project)
+        .env("HARK", hark)
+        .status()?;
+    if made.success() {
+        Ok(project)
+    } else {
+        Err("the made-up project wasn't made".into())
+    }
+}
+
 /// The README's pictures, from Driftwood, a made-up podcast player with a lived-in plan.
 fn media() -> Done {
     let hark = hark(true)?;
     let scratch = Scratch::new()?;
-    let project = scratch.path().join("driftwood");
-    let made = Command::new("python3")
-        .arg(top()?.join("docs/media/demo.py"))
-        .arg(&project)
-        .env("HARK", &hark)
-        .status()?;
-    if !made.success() {
-        return Err("the made-up project wasn't made".into());
-    }
+    let project = driftwood(&hark, scratch.path())?;
     let images = out_or(top()?.join("docs/images"))?;
     // The plugin's icon, which has to be a PNG.
     let icon = |path: &str| top().map(|t| t.join(path).display().to_string());
@@ -127,135 +146,9 @@ fn media() -> Done {
     shot("gantt", "6")?;
     shot("browse", "4")?;
     shot("item", ": 7 enter")?;
-    tour(&project, &who, &images, scratch.path())?;
+    tour::tour(&hark, &project, &images, scratch.path())?;
     println!("pictures in {}", images.display());
     Ok(())
-}
-
-/// A walk through the TUI as a GIF: a few seconds on each screen.
-fn tour(project: &Path, who: &std::sync::Arc<hark_core::config::Env>, images: &Path, scratch: &Path) -> Done {
-    // What's pressed, and how long what it shows stays, in tenths of a second.
-    let steps: [(&str, u32); 11] = [
-        ("1", 25),
-        ("2", 25),
-        ("3", 25),
-        ("/ o f f l i n e", 20),
-        ("enter", 25),
-        ("4", 25),
-        ("6", 30),
-        ("3", 10),
-        (": 6 enter", 30),
-        // To its commits, and into the one that started it.
-        ("shift+tab down", 12),
-        ("enter", 30),
-    ];
-    // A flurry of vim's keys in an item's body: five seconds of it at most.
-    let vim: [(&str, u32); 14] = [
-        ("e", 8),
-        ("j j", 3),
-        ("w w", 3),
-        ("d w", 4),
-        ("c w", 3),
-        ("r a n g e s", 4),
-        ("escape", 2),
-        ("V j", 5),
-        ("y", 2),
-        ("p", 4),
-        ("u", 3),
-        ("d d", 3),
-        (".", 2),
-        (": w q", 4),
-    ];
-    let last: [(&str, u32); 3] = [("escape escape 2", 15), (": e enter", 20), ("s", 30)];
-    let frames = scratch.join("frames");
-    let start = |who| {
-        Screen::started(
-            App::new(Loaded::load(&project.join(".plan"), who), DARK, None, None),
-            (120, 32),
-        )
-    };
-    let settings = scratch.join("hark.yml");
-    write_own(&settings, b"tui: {editor: vim}\n")?;
-    let vims = std::sync::Arc::new(hark_core::config::Env {
-        config: Some(settings),
-        ..(**who).clone()
-    });
-    let (mut plain, mut edited) = (start(who), start(&vims));
-    edited.press(": 7 enter");
-    let all = steps
-        .iter()
-        .map(|step| (step, false))
-        .chain(vim.iter().map(|step| (step, true)))
-        .chain(last.iter().map(|step| (step, false)));
-    let mut list = String::new();
-    let mut many = 0;
-    for (n, ((keys, tenths), in_vim)) in all.enumerate() {
-        many = n + 1;
-        let s = if in_vim { &mut edited } else { &mut plain };
-        s.press(keys);
-        if in_vim {
-            call_out(s, keys);
-        }
-        let svg = frames.join(format!("{n:02}.svg"));
-        let png = frames.join(format!("{n:02}.png"));
-        write_own(&svg, s.picture(&DARK).as_bytes())?;
-        run(
-            "rsvg-convert",
-            &["-w", "1200", &svg.to_string_lossy(), "-o", &png.to_string_lossy()],
-        )?;
-        list += &format!("file '{}'\nduration {}\n", png.display(), f64::from(*tenths) / 10.0);
-    }
-    // The last frame again, as ffmpeg's concat wants, so that its duration counts.
-    list += &format!(
-        "file '{}'\n",
-        frames.join(format!("{:02}.png", many.max(1) - 1)).display()
-    );
-    let listed = frames.join("list.txt");
-    write_own(&listed, list.as_bytes())?;
-    let gif = images.join("tour.gif");
-    run(
-        "ffmpeg",
-        &[
-            "-loglevel",
-            "error",
-            "-y",
-            "-f",
-            "concat",
-            "-safe",
-            "0",
-            "-i",
-            &listed.to_string_lossy(),
-            "-vf",
-            "split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none",
-            &gif.to_string_lossy(),
-        ],
-    )
-}
-
-/// Say over the body editor that it takes vim's keys, and which were just pressed; and show the cursor, which
-/// is the terminal's own while typing.
-fn call_out(s: &mut Screen, keys: &str) {
-    if let Some(cursor) = s.typing {
-        s.buffer
-            .set_style(Rect::new(cursor.x, cursor.y, 1, 1), DARK.behind(Behind::Cursor));
-    }
-    let pressed: String = keys.split(' ').map(|k| if k == "escape" { "esc" } else { k }).collect();
-    let lines = [
-        String::new(),
-        "  Prefer vim's keys?".to_owned(),
-        "  Set tui.editor: vim".to_owned(),
-        String::new(),
-        format!("  {pressed}"),
-        String::new(),
-    ];
-    let wide: u16 = 34;
-    let x = s.buffer.area.width.saturating_sub(wide + 4);
-    for (y, line) in (18..).zip(&lines) {
-        let bold = if y == 22 { DARK.chosen() } else { DARK.heading(false) };
-        let style = DARK.choice(true, false, false).patch(bold);
-        s.buffer
-            .set_string(x, y, format!("{line:<0$}", usize::from(wide)), style);
-    }
 }
 
 // -- pictures of what commands print --------------------------------------------------------------

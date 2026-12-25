@@ -17,6 +17,8 @@ at risk, who's doing what, and what has gone stale. It also checks that the plan
 People use it from the command line or a terminal UI. Coding agents use it through a skill that teaches them the
 same commands and the rules that keep a plan trustworthy. There's no server, no account, and nothing to sync.
 
+<p align="center"><img src="https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tour-start.gif" alt="hark init starts a plan, hark new adds two tasks, one requires the other, and a commit that says Fixes: T1 finishes the first, so the second is next"></p>
+
 ## Why hark
 
 - **The plan lives with the code.** A branch carries its plan changes, a pull request shows them in its diff, and
@@ -29,7 +31,13 @@ same commands and the rules that keep a plan trustworthy. There's no server, no 
 - **Checked like code.** `hark check` catches dangling references, cycles, and impossible statuses or dates. A change
   that would make the plan worse is refused and writes nothing, and the git hooks refuse commits that would break it.
 - **Your commits move the plan.** A `Fixes: T00012` trailer marks an item done as you commit. `hark standup` and
-  `hark since` turn the history into status reports.
+  `hark since` turn the history into status reports, and `hark catchup` says what happened while you were away.
+- **Merges put themselves right.** Two people can change one item, or both make "the next" one, on two branches. With
+  the git hooks, items merge field by field, one of two that share an id gets another, and every link follows it.
+- **Dates that know who's here.** Likely dates come from estimates, what waits for what, and when each person works or
+  is away. When one moves, `hark forecast --since` says why: whose leave, which new work, or whose late delivery.
+- **From one person to many teams.** Leave out everything you don't need: people, estimates, dates. When you need them,
+  teams can hold other teams, and `hark workload` shows who has too much.
 - **Agents are first-class users.** The skill tells an agent when to look at the plan and how to change it: which
   questions are decisions for a person, why a preference isn't a requirement, and never to mark your decisions done
   for you.
@@ -38,23 +46,10 @@ same commands and the rules that keep a plan trustworthy. There's no server, no 
 
 ## A look around
 
-`hark next` lists what's in progress, what can start, and the decisions holding work up:
-
-![hark next](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/cli-next.svg)
-
-`hark show` gives one item: where it sits, what it waits on, what it unblocks, the commits that name it, and its
-text:
-
-![hark show](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/cli-show.svg)
-
-`hark check` validates every file, and says what deserves a look, like work nobody has touched in two weeks:
-
-![hark check](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/cli-check.svg)
-
 `hark` on its own opens the terminal UI. Its views share one search, edits happen in place, and it follows the
 files as you or an agent change them:
 
-<p align="center"><img src="https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tour.gif" alt="A tour of hark's terminal UI: For me, Now, Outline, search, Browse, Gantt, an item, one of its commits, vim's keys in the body editor, and a status change"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tour-look.gif" alt="The terminal UI: the whole plan as a tree, a search, an item's page, an edit of its body with vim's keys, and the item finished, which makes the next one ready"></p>
 
 `?` lists every key, and `ctrl+p` every command. A few to start with: `/` searches every view, `:` and an id goes to
 an item, `n` makes a new one, `s` sets its status, `u` undoes your last change (on an item's page, the last one to
@@ -66,6 +61,28 @@ Up close:
 |---|---|
 | ![Outline](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tui-outline.svg) **Outline**: the whole tree, with roll-ups, and finished branches folded (`,` opens them) | ![Gantt](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tui-gantt.svg) **Gantt**: a schedule from estimates and requirements |
 | ![Browse](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tui-browse.svg) **Browse**: search with facets | ![An item](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tui-item.svg) **An item**: its body, what it unblocks, and its commits |
+
+Give work an estimate, and hark works out when it's likely to be done, around people's days away and whatever you're
+waiting on outside the plan, such as someone else's pull request:
+
+<p align="center"><img src="https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tour-dates.gif" alt="A Gantt chart, a forecast that turns late when Ben is away, a wait on a GitHub issue that moves it again, and hark waiting, which lists it"></p>
+
+Your coding agent works from the same plan. You talk to it as you would anyway, and it runs hark:
+
+<p align="center"><img src="https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tour-agent.gif" alt="A conversation: asked what's next, the agent runs hark next and offers to take a task; it asks which format to keep, records the answer in the plan, and commits the finished work"></p>
+
+On the command line, `hark next` lists what's in progress, what can start, and the decisions holding work up:
+
+![hark next](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/cli-next.svg)
+
+`hark show` gives one item: where it sits, what it waits on, what it unblocks, the commits that name it, and its
+text:
+
+![hark show](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/cli-show.svg)
+
+`hark check` validates every file, and says what deserves a look, like work nobody has touched in two weeks:
+
+![hark check](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/cli-check.svg)
 
 ## Install
 

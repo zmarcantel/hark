@@ -8,8 +8,8 @@
 <text x="42.0" y="68" fill="#a0a7ae" textLength="604.8" xml:space="preserve">task, in-progress, .plan/tasks/000/T00006-download-queue-with-retries.md</text>
 <text x="0.0" y="86" fill="#e0e0e0" textLength="856.8" xml:space="preserve">     in: T00005 Listen offline                                                                        </text>
 <text x="0.0" y="104" fill="#e0e0e0" textLength="856.8" xml:space="preserve">     estimate: 1d left of 3d                                                                          </text>
-<text x="0.0" y="122" fill="#e0e0e0" textLength="856.8" xml:space="preserve">     due: 2027-01-10 (from T00005)                                                                    </text>
-<text x="42.0" y="140" fill="#a0a7ae" textLength="151.2" xml:space="preserve">started 2026-12-17</text>
+<text x="0.0" y="122" fill="#e0e0e0" textLength="856.8" xml:space="preserve">     due: 2027-01-12 (from T00005)                                                                    </text>
+<text x="42.0" y="140" fill="#a0a7ae" textLength="151.2" xml:space="preserve">started 2026-12-19</text>
 <text x="0.0" y="158" fill="#e0e0e0" textLength="856.8" xml:space="preserve">     people: owner ana; assigned ana; mentions @ben                                                   </text>
 <text x="8.4" y="194" fill="#e0e0e0" font-weight="bold" textLength="50.4" xml:space="preserve">Blocks</text>
 <text x="0.0" y="212" fill="#e0e0e0" textLength="50.4" xml:space="preserve">     ○</text>
@@ -25,8 +25,8 @@
 <text x="672.0" y="230" fill="#b49aff" textLength="33.6" xml:space="preserve">@chi</text>
 <text x="722.4" y="230" fill="#a0a7ae" textLength="126.0" xml:space="preserve">offline storage</text>
 <text x="8.4" y="266" fill="#e0e0e0" font-weight="bold" textLength="58.8" xml:space="preserve">Commits</text>
-<text x="0.0" y="284" fill="#e0e0e0" textLength="856.8" xml:space="preserve">     833fd1a  2026-12-22  Refs: Retry downloads with jitter                                           </text>
-<text x="0.0" y="302" fill="#e0e0e0" textLength="856.8" xml:space="preserve">     5d76573  2026-12-17  Starts: Persistent download queue                                           </text>
+<text x="0.0" y="284" fill="#e0e0e0" textLength="856.8" xml:space="preserve">     b79191c  2026-12-24  Refs: Retry downloads with jitter                                           </text>
+<text x="0.0" y="302" fill="#e0e0e0" textLength="856.8" xml:space="preserve">     03ee73b  2026-12-19  Starts: Persistent download queue                                           </text>
 <text x="8.4" y="338" fill="#e0e0e0" font-weight="bold" textLength="33.6" xml:space="preserve">Text</text>
 <text x="8.4" y="356" fill="#a0a7ae" textLength="16.8" xml:space="preserve">│ </text>
 <text x="25.2" y="356" fill="#e0e0e0" textLength="831.6" xml:space="preserve">A persistent queue that survives restarts, retries with jitter, and never downloads an episode     </text>
