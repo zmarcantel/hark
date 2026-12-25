@@ -2,13 +2,16 @@
 id: T00051
 title: Say what happened while you were away
 kind: task
-status: todo
+status: done
 parent: T00050
 labels: [feature, cli]
+assignees: [zach]
 requires:
   - T0004F
   - T00057
   - T0006D
+started: 2026-12-25
+finished: 2026-12-25
 ---
 
 # T00051: Say what happened while you were away

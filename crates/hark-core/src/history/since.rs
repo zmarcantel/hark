@@ -306,13 +306,18 @@ fn length_of_time(spec: &str) -> Option<SignedDuration> {
     number.checked_mul(unit).and_then(SignedDuration::try_from_hours)
 }
 
+/// When a start names itself, as a date or a time before now.
+pub(super) fn time_named(spec: &str, zone: &TimeZone) -> Option<Timestamp> {
+    if let Some(length) = length_of_time(spec) {
+        return Some(Timestamp::now().saturating_sub(length).unwrap_or(Timestamp::MIN));
+    }
+    let day = spec.parse().ok().filter(|_| spec.len() == 10)?;
+    Some(gitlog::start_of(day, zone))
+}
+
 /// The day that a start names itself, as a date or a time before now.
 pub(super) fn day_named(spec: &str, zone: &TimeZone) -> Option<Date> {
-    if let Some(length) = length_of_time(spec) {
-        let then = Timestamp::now().saturating_sub(length).unwrap_or(Timestamp::MIN);
-        return Some(gitlog::date_of(then, zone));
-    }
-    spec.parse().ok().filter(|_| spec.len() == 10)
+    time_named(spec, zone).map(|time| gitlog::date_of(time, zone))
 }
 
 /// A point for where a range starts or ends. None means before the first.

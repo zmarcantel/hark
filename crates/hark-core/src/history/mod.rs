@@ -5,6 +5,7 @@
 //! whoever uses git. `Nothing` is for a plan with no history, which is asked the same and has no answers.
 
 pub mod branches;
+pub mod catchup;
 pub mod followed;
 pub mod forecast;
 mod git;
@@ -67,6 +68,16 @@ pub trait History: fmt::Debug + Send + Sync {
 
     /// What was done under any of these emails in the last so many days, newest first.
     fn authored_by(&self, emails: &[String], days: u32, limit: usize, zone: &TimeZone) -> Vec<Mention>;
+
+    /// When anything was committed under any of these emails, on any branch, newest first.
+    fn times_of(&self, emails: &[String]) -> Vec<Timestamp>;
+
+    /// The last that a branch, whose last point is `last`, had at a time, as far as was known here: not what was made
+    /// by then and came to it later. None if it had nothing.
+    fn held_before(&self, branch: &str, last: &str, time: Timestamp) -> Result<Option<String>>;
+
+    /// When a remote's branch was last asked for. None for one that's only here, or if that can't be told.
+    fn fetched(&self, branch: &str) -> Option<Timestamp>;
 
     /// Items that anything was done to since a time, or whose files hold what isn't in history yet. None if
     /// that can't be told.
@@ -377,6 +388,18 @@ impl History for Nothing {
 
     fn authored_by(&self, _emails: &[String], _days: u32, _limit: usize, _zone: &TimeZone) -> Vec<Mention> {
         Vec::new()
+    }
+
+    fn times_of(&self, _emails: &[String]) -> Vec<Timestamp> {
+        Vec::new()
+    }
+
+    fn held_before(&self, _branch: &str, _last: &str, _time: Timestamp) -> Result<Option<String>> {
+        none()
+    }
+
+    fn fetched(&self, _branch: &str) -> Option<Timestamp> {
+        None
     }
 
     fn active_since(&self, _time: Timestamp, _known: Known<'_>) -> Option<HashSet<ItemId>> {

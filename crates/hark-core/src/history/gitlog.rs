@@ -890,6 +890,23 @@ pub(crate) fn authored(root: &Path, zone: &TimeZone, emails: &[String], days: u3
     found.collect()
 }
 
+/// When each commit by any of these emails was made, on any branch, newest first.
+pub(crate) fn times_of(root: &Path, emails: &[String]) -> Vec<Timestamp> {
+    if emails.is_empty() {
+        return Vec::new();
+    }
+    let options = "log --branches --remotes --regexp-ignore-case --fixed-strings --format=%at";
+    let mut args: Vec<String> = options.split(' ').map(str::to_owned).collect();
+    args.extend(emails.iter().map(|e| format!("--author=<{e}>")));
+    args.push("HEAD".to_owned());
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let out = git::output(Some(root), &args).unwrap_or_default();
+    let read = |line: &str| Timestamp::from_second(line.trim().parse().ok()?).ok();
+    let mut out: Vec<Timestamp> = out.lines().filter_map(read).collect();
+    out.sort_unstable_by(|a, b| b.cmp(a));
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

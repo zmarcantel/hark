@@ -149,6 +149,33 @@ impl Git {
     }
 }
 
+impl Git {
+    /// What a branch had in this clone, and from when, newest first, as far back as git keeps that.
+    fn held_here(&self, branch: &str) -> Vec<(String, Timestamp)> {
+        let log = |name: &str| -> Vec<(String, Timestamp)> {
+            let args = ["log", "-g", "--date=unix", "--format=%H %gd", name, "--"];
+            let out = ask(&self.root, &args).unwrap_or_default();
+            let read = |line: &str| {
+                let (sha, at) = line.split_once(' ')?;
+                let (_, at) = at.trim_end_matches('}').rsplit_once('{')?;
+                Some((sha.to_owned(), Timestamp::from_second(at.parse().ok()?).ok()?))
+            };
+            out.lines().filter_map(read).collect()
+        };
+        let mut out = log(branch);
+        // What a clone began with is only in the log of the remote's default branch.
+        if let Some((remote, _)) = branch.split_once('/') {
+            let head = format!("refs/remotes/{remote}/HEAD");
+            let is_it = ask(&self.root, &["symbolic-ref", "--quiet", &head]);
+            if is_it.is_ok_and(|to| to == format!("refs/remotes/{branch}")) {
+                out.extend(log(&head));
+                out.sort_by_key(|(_, at)| std::cmp::Reverse(*at));
+            }
+        }
+        out
+    }
+}
+
 impl History for Git {
     fn me(&self) -> Identity {
         let all = git::output(
@@ -197,6 +224,47 @@ impl History for Git {
 
     fn authored_by(&self, emails: &[String], days: u32, limit: usize, zone: &TimeZone) -> Vec<Mention> {
         gitlog::authored(&self.root, zone, emails, days, limit)
+    }
+
+    fn times_of(&self, emails: &[String]) -> Vec<Timestamp> {
+        gitlog::times_of(&self.root, emails)
+    }
+
+    fn held_before(&self, branch: &str, last: &str, time: Timestamp) -> Result<Option<String>> {
+        self.within()?;
+        let before = format!("--before={}", gitlog::for_git(time));
+        // Not one from a branch that was merged since: this one didn't have it yet.
+        let made = ask(&self.root, &["rev-list", "-1", "--first-parent", &before, last])?;
+        if made.is_empty() {
+            return Ok(None);
+        }
+        // One made by then may have come later, with no merge to say when. What this clone had is known, for a while.
+        let had = self.held_here(branch).into_iter().find(|(_, at)| *at <= time);
+        match had {
+            Some((had, _)) => Ok(self.merge_base(&made, &had)?.or(Some(made))),
+            None => Ok(Some(made)),
+        }
+    }
+
+    fn fetched(&self, branch: &str) -> Option<Timestamp> {
+        let name = format!("refs/remotes/{branch}");
+        ask(&self.root, &["rev-parse", "--verify", "--quiet", &name]).ok()?;
+        // A worktree has one of its own.
+        let places = ["--git-common-dir", "--git-dir"].iter().filter_map(|which| {
+            let dir = ask(&self.root, &["rev-parse", which]).ok()?;
+            let at = self
+                .root
+                .join(dir)
+                .join("FETCH_HEAD")
+                .metadata()
+                .ok()?
+                .modified()
+                .ok()?;
+            Timestamp::try_from(at).ok()
+        });
+        // A clone fetches without saying so there.
+        let logged = self.held_here(branch).into_iter().map(|(_, at)| at).next();
+        places.chain(logged).max()
     }
 
     fn active_since(&self, time: Timestamp, known: Known<'_>) -> Option<HashSet<ItemId>> {

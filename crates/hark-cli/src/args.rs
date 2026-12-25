@@ -298,6 +298,10 @@ pub enum Command {
     ///
     /// The oldest first, by when git first had it. What an item waits for from other items isn't here: list says that.
     Waiting(WaitingArgs),
+    /// What happened while you were away: to what's yours, what was finished and decided, what's blocked now, and what moved
+    ///
+    /// It compares main as you last had it before your latest break, of three working days or more, with main as it was last fetched. It's about your work and your teams', and other teams' only where yours waits for it.
+    Catchup(CatchupArgs),
     /// When an item is likely done, and with --since, when it was likely done then, and what moved it
     ///
     /// Each change to what it needs is made in turn to the plan as it was, to see what that does: so what they did adds up. Times are working time, as in estimates.
@@ -576,6 +580,26 @@ pub struct WorkloadArgs {
     #[arg(long = "where", value_name = "QUERY")]
     pub query: Option<String>,
     /// json is for scripts, with times in hours
+    #[arg(long, value_enum, default_value_t)]
+    pub format: Format,
+}
+
+#[derive(Debug, Args)]
+pub struct CatchupArgs {
+    /// Only a milestone, or anything else with work under it: all of that and all it needs, whoever has it
+    #[arg(value_name = "ID")]
+    pub item: Option<String>,
+    /// From when, like since's FROM (default: your last commit before your latest break, or the first day you were away)
+    #[arg(long = "since", value_name = "FROM")]
+    pub start: Option<String>,
+    /// For someone else who was away
+    #[arg(long = "for", value_name = "HANDLE")]
+    pub who: Option<String>,
+    #[command(flatten)]
+    pub teams: ShownTeams,
+    #[command(flatten)]
+    pub cap: Cap,
+    /// json is for scripts, and holds everything unless -n says
     #[arg(long, value_enum, default_value_t)]
     pub format: Format,
 }

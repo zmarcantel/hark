@@ -79,6 +79,9 @@ pub struct Cause {
     pub title: Option<String>,
     pub change: String,
     pub effect: Option<Effect>,
+    /// Whether it's about what an item waits for from outside the plan.
+    #[serde(skip)]
+    pub is_wait: bool,
 }
 
 impl Cause {
@@ -170,8 +173,7 @@ fn day_of(plan: &Plan, given: &str, point: &str) -> Result<Date, ReviewError> {
     if let Some(day) = since::day_named(given, &plan.zone) {
         return Ok(day);
     }
-    let commit = plan.history.commit(point, plan.known())?;
-    Ok(commit.and_then(|c| c.date.parse().ok()).unwrap_or(plan.today))
+    review::day_of(plan, point)
 }
 
 fn before(plan: &Plan, id: &ItemId, given: &str) -> Result<Before, ReviewError> {
@@ -180,20 +182,57 @@ fn before(plan: &Plan, id: &ItemId, given: &str) -> Result<Before, ReviewError> 
         .ok_or_else(|| SinceError::NoCommit(format!("before {given}")))?;
     let day = day_of(plan, given, &point)?.min(plan.today);
     let there = review::plan_at(plan, &point)?;
-    let (was, is) = (renamed(&there, plan), plan.records());
-
-    let then = there.with_records(&was, day);
-    let mut out = Before {
+    let before = Then::new(&there, plan, day).before(plan, id);
+    Ok(Before {
         since: given.to_owned(),
+        ..before
+    })
+}
+
+/// A plan as it was, to compare one with that came of it.
+pub(crate) struct Then<'t> {
+    there: &'t Plan,
+    was: Records,
+    day: Date,
+    then: Plan,
+}
+
+impl<'t> Then<'t> {
+    /// `there`: the plan as it was, under the ids of that time. `day`: which it's laid out on.
+    pub fn new(there: &'t Plan, now: &Plan, day: Date) -> Then<'t> {
+        let was = renamed(there, now);
+        Then {
+            then: there.with_records(&was, day),
+            there,
+            was,
+            day,
+        }
+    }
+
+    /// It, under the ids that its items have now, on that day. It has none of their text.
+    pub fn plan(&self) -> &Plan {
+        &self.then
+    }
+
+    /// When an item was likely done then, and what moved that since.
+    pub fn before(&self, plan: &Plan, id: &ItemId) -> Before {
+        moved_by(self, plan, id)
+    }
+}
+
+fn moved_by(Then { there, was, day, then }: &Then<'_>, plan: &Plan, id: &ItemId) -> Before {
+    let (day, was, is) = (*day, was.clone(), plan.records());
+    let mut out = Before {
+        since: day.to_string(),
         day,
         done: None,
         moved_hours: None,
         causes: Vec::new(),
     };
     if then.get(id).is_none() {
-        return Ok(out);
+        return out;
     }
-    let mut concerns = needed(&then, id);
+    let mut concerns = needed(then, id);
     concerns.extend(needed(plan, id));
 
     let steps = steps(plan, &was, &is, &concerns);
@@ -215,7 +254,7 @@ fn before(plan: &Plan, id: &ItemId, given: &str) -> Result<Before, ReviewError> 
         })
         .collect();
 
-    let (first, start) = done(&then, id, day);
+    let (first, start) = done(then, id, day);
     let (last, end) = done(plan, id, day);
     out.done = Some(first.clone());
     out.moved_hours = start.zip(end).map(|(a, b)| b - a);
@@ -237,11 +276,12 @@ fn before(plan: &Plan, id: &ItemId, given: &str) -> Result<Before, ReviewError> 
                 title: item.map(|r| r.title.clone()),
                 change,
                 effect,
+                is_wait: step.is_some_and(|s| matches!(s.turn, Turn::Wait | Turn::WaitEnded)),
             });
         }
     }
     out.causes.sort_by(|a, b| weight(b).total_cmp(&weight(a)));
-    Ok(out)
+    out
 }
 
 /// Less than this is only what adding tenths leaves over.

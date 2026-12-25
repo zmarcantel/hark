@@ -68,6 +68,12 @@ pub fn left(plan: &Plan, from: &str, against: Option<&str>) -> Result<Left> {
     Ok(Left { name, at })
 }
 
+/// The day of a commit; today's, if that can't be told.
+pub(crate) fn day_of(plan: &Plan, commit: &str) -> Result<jiff::civil::Date> {
+    let commit = plan.history.commit(commit, plan.known())?;
+    Ok(commit.and_then(|c| c.date.parse().ok()).unwrap_or(plan.today))
+}
+
 /// The plan as it was at a point.
 pub fn plan_at(plan: &Plan, point: &str) -> Result<Plan> {
     let there = plan.with_overlay(&plan.history.plan_at(point)?);

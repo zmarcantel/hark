@@ -1,0 +1,355 @@
+//! `hark catchup`: what happened while someone was away.
+#![allow(
+    clippy::disallowed_methods,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+
+mod common;
+
+use std::sync::Arc;
+
+use common::Repo;
+use hark_core::{
+    config::Env,
+    format::item::ItemId,
+    history::catchup::{Asked, Catchup, CatchupError, catchup, change_words},
+};
+use jiff::civil::{Date, date};
+
+/// ana's last commit is on a Friday, and she's back ten days later, on a Monday.
+const BACK: Date = date(2026, 12, 21);
+
+const PEOPLE: &str = "ana:\n  name: Ana\n  emails: [ana@example.com]\nben:\n  name: Ben\n  emails: [ben@example.com]\n";
+const TEAMS: &str = "ux:\n  members:\n    - ana\nads:\n  members:\n    - ben\n";
+
+/// An item, with more frontmatter, and more of a body.
+fn put(repo: &Repo, id: &str, more: &str, body: &str) {
+    let required = more
+        .lines()
+        .find_map(|l| l.strip_prefix("requires: [")?.strip_suffix(']'));
+    let links = required.map(|all| {
+        let all: Vec<String> = all.split(", ").map(|i| format!("[{i}]({i}-x.md)")).collect();
+        format!("\n## Links\n\n- Requires: {}\n", all.join(", "))
+    });
+    let or = |key: &str, value: &str| {
+        let is_there = more.lines().any(|l| l.starts_with(key));
+        if is_there {
+            String::new()
+        } else {
+            format!("{key} {value}\n")
+        }
+    };
+    let front = format!(
+        "title: Item {id}\n{}{}{more}",
+        or("kind:", "task"),
+        or("status:", "todo")
+    );
+    repo.item(id, front.trim_end(), &format!("{body}{}", links.unwrap_or_default()));
+}
+
+fn at(repo: &Repo, who: &str, day: &str, args: &[&str]) {
+    let time = format!("{day}T12:00:00");
+    let mut git = repo.command("git");
+    git.args([
+        "-c",
+        &format!("user.name={who}"),
+        "-c",
+        &format!("user.email={who}@example.com"),
+    ]);
+    git.args(args);
+    git.env("GIT_COMMITTER_DATE", &time).env("GIT_AUTHOR_DATE", &time);
+    let did = git.output().unwrap();
+    assert!(did.status.success(), "{args:?}: {did:?}");
+}
+
+fn commit(repo: &Repo, who: &str, day: &str, message: &str) {
+    repo.git(&["add", "-A"]);
+    at(
+        repo,
+        who,
+        day,
+        &["commit", "-q", "--no-verify", "--allow-empty", "-m", message],
+    );
+}
+
+fn asked(repo: &Repo, asked: &Asked<'_>) -> Result<Catchup, CatchupError> {
+    let env = Arc::new(Env::default());
+    let mut plan = hark_core::plan::Plan::load(&repo.plan(), &env);
+    plan.today = BACK;
+    catchup(&plan, asked)
+}
+
+fn for_ana<'a>() -> Asked<'a> {
+    Asked {
+        who: Some("ana"),
+        teams: Some(vec!["ux".to_owned()]),
+        explain: 10,
+        ..Asked::default()
+    }
+}
+
+const EST: &str = "estimate: {total: 1d}\n";
+
+/// ana's, her team's, what that waits for, and what's nothing to do with her.
+fn plan() -> Repo {
+    let repo = Repo::with_git();
+    repo.write(".plan/people.yml", PEOPLE);
+    repo.write(".plan/teams.yml", TEAMS);
+    put(&repo, "T00001", "kind: milestone\nteams: [ux]\n", "");
+    put(
+        &repo,
+        "T00002",
+        &format!("parent: T00001\nassignees: [ana]\n{EST}"),
+        "\nInk.\n",
+    );
+    put(
+        &repo,
+        "T00003",
+        &format!("parent: T00001\nrequires: [T00005]\n{EST}"),
+        "",
+    );
+    put(&repo, "T00004", &format!("parent: T00001\ndue: 2026-12-18\n{EST}"), "");
+    put(&repo, "T00005", &format!("teams: [ads]\n{EST}"), "");
+    put(&repo, "T00006", &format!("teams: [ads]\n{EST}"), "");
+    put(&repo, "T00007", "kind: decision\nparent: T00001\n", "");
+    put(&repo, "T00008", &format!("teams: [ads]\n{EST}"), "");
+    commit(&repo, "ben", "2026-12-07", "Start");
+    commit(&repo, "ana", "2026-12-11", "The last before she leaves");
+    repo
+}
+
+fn ids<'a>(all: impl IntoIterator<Item = &'a ItemId>) -> Vec<String> {
+    all.into_iter().map(ToString::to_string).collect()
+}
+
+#[test]
+fn it_tells_of_theirs_and_their_teams_and_what_that_waited_for() {
+    let repo = plan();
+    put(
+        &repo,
+        "T00002",
+        &format!("parent: T00001\nassignees: [ana]\nimpact: L\n{EST}"),
+        "\nInk.\n\n@ana, which?\n",
+    );
+    put(
+        &repo,
+        "T00005",
+        &format!("teams: [ads]\nstatus: done\nassignees: [ben]\n{EST}"),
+        "",
+    );
+    put(&repo, "T00006", &format!("teams: [ads]\nstatus: done\n{EST}"), "");
+    put(
+        &repo,
+        "T00007",
+        "kind: decision\nstatus: done\nparent: T00001\n",
+        "\n## Outcome\n\nBlue,\nby far.\n\nAt length.\n",
+    );
+    put(
+        &repo,
+        "T00004",
+        "parent: T00001\ndue: 2026-12-22\nrequires: [T00008]\nestimate: {total: 5d}\n",
+        "",
+    );
+    put(&repo, "T00009", "parent: T00001\n", "");
+    put(&repo, "T0000A", "teams: [ads]\n", "\nFor @ana to know.\n");
+    commit(&repo, "ben", "2026-12-16", "Much");
+    // Back, and at work: it's still that break.
+    commit(&repo, "ana", "2026-12-21", "Back");
+
+    let told = asked(&repo, &for_ana()).unwrap();
+    assert_eq!(told.since.words, "December 11, ana's last commit before a 9-day break");
+    assert_eq!(ids(told.yours.iter().map(|y| &y.change.id)), ["T0000A", "T00002"]);
+    assert_eq!(told.yours[0].mentions, ["For @ana to know."]);
+    assert_eq!(told.yours[1].mentions, ["@ana, which?"]);
+    assert_eq!(change_words(&told.yours[1].change), "impact L, new text");
+    assert_eq!(
+        ids(told.finished.iter().map(|f| &f.change.id)),
+        ["T00005"],
+        "not T00006, nothing to do with her"
+    );
+    assert_eq!(ids(&told.finished[0].was_holding), ["T00003"]);
+    assert_eq!(told.finished[0].change.credits, ["ben"]);
+    assert_eq!(told.decisions[0].outcome, "Blue, by far.");
+    assert_eq!(ids(told.blocked.iter().map(|b| &b.id)), ["T00004"]);
+    assert_eq!(told.blocked[0].waits_for, ["T00008 Item T00008"]);
+    assert_eq!(told.due_changed[0].was.as_deref(), Some("2026-12-18"));
+    assert_eq!(told.due_changed[0].now.as_deref(), Some("2026-12-22"));
+    assert_eq!(ids(told.added.iter().map(|a| &a.id)), ["T00009"]);
+    let moved = told.moved.iter().find(|m| *m.id == *"T00004").unwrap();
+    assert!(moved.newly_at_risk && moved.was < moved.likely);
+    let why: Vec<String> = moved.told(9).into_iter().map(|c| c.words()).collect();
+    assert!(
+        why.contains(&"T00004 Item T00004: estimate 1d → 5d".to_owned()),
+        "{why:?}"
+    );
+}
+
+#[test]
+fn waits_are_always_among_the_reasons() {
+    let repo = plan();
+    let front = "parent: T00001\ndue: 2026-12-18\nrequires:\n  - event: The ink comes\n    expected: 2026-12-28\nestimate: {total: 1d}\n";
+    put(&repo, "T00004", front, "");
+    repo.git(&["add", "-A"]);
+    commit(&repo, "ben", "2026-12-16", "Wait");
+    let told = asked(&repo, &for_ana()).unwrap();
+    let moved = told.moved.iter().find(|m| *m.id == *"T00004").unwrap();
+    let why: Vec<String> = moved.told(0).into_iter().map(|c| c.words()).collect();
+    assert_eq!(why.len(), 1);
+    assert!(
+        why[0].contains("waits for") && why[0].contains("The ink comes"),
+        "{why:?}"
+    );
+    assert!(told.blocked[0].waits_for[0].contains("The ink comes"));
+}
+
+#[test]
+fn what_landed_since_is_there_though_it_was_committed_before() {
+    for is_merge in [true, false] {
+        let repo = plan();
+        repo.git(&["checkout", "-q", "-b", "side", "HEAD~1"]);
+        if !is_merge {
+            repo.git(&["reset", "-q", "--hard", "main"]);
+        }
+        put(&repo, "T00005", "teams: [ads]\nstatus: done\n", "");
+        commit(
+            &repo,
+            "ben",
+            if is_merge { "2026-12-10" } else { "2026-12-11" },
+            "Done before she left",
+        );
+        repo.git(&["checkout", "-q", "main"]);
+        let how = if is_merge { "--no-ff" } else { "--ff-only" };
+        at(&repo, "ben", "2026-12-15", &["merge", "-q", how, "-m", "Merge", "side"]);
+        let told = asked(&repo, &for_ana()).unwrap();
+        assert_eq!(
+            ids(told.finished.iter().map(|f| &f.change.id)),
+            ["T00005"],
+            "merge: {is_merge}"
+        );
+    }
+}
+
+#[test]
+fn it_reads_main_and_not_the_checkout() {
+    let repo = plan();
+    repo.git(&["branch", "old"]);
+    put(&repo, "T00005", "teams: [ads]\nstatus: done\n", "");
+    commit(&repo, "ben", "2026-12-16", "Done");
+    repo.git(&["checkout", "-q", "old"]);
+    // And what isn't on main, or isn't committed, isn't told.
+    put(&repo, "T00003", "parent: T00001\nstatus: done\n", "");
+    let told = asked(&repo, &for_ana()).unwrap();
+    assert_eq!(ids(told.finished.iter().map(|f| &f.change.id)), ["T00005"]);
+    assert_eq!(told.until.name, "main");
+}
+
+#[test]
+fn a_milestone_has_all_its_work_whoever_does_it() {
+    let repo = plan();
+    put(&repo, "T0000B", "kind: milestone\nteams: [ads]\n", "");
+    put(&repo, "T0000C", "parent: T0000B\nrequires: [T00008]\n", "");
+    commit(&repo, "ana", "2026-12-11", "Another milestone");
+    put(&repo, "T00008", "teams: [ads]\nstatus: done\n", "");
+    put(&repo, "T00006", "teams: [ads]\nstatus: done\n", "");
+    put(
+        &repo,
+        "T0000C",
+        "parent: T0000B\nstatus: done\nrequires: [T00008]\n",
+        "",
+    );
+    commit(&repo, "ben", "2026-12-16", "Done");
+    let id = ItemId::from("T0000B");
+    let of = Asked {
+        milestone: Some(&id),
+        ..for_ana()
+    };
+    let told = asked(&repo, &of).unwrap();
+    assert_eq!(ids(told.finished.iter().map(|f| &f.change.id)), ["T00008", "T0000C"]);
+    assert!(asked(&repo, &for_ana()).unwrap().finished.is_empty());
+}
+
+#[test]
+fn with_no_break_it_asks_and_a_start_can_be_given() {
+    let repo = plan();
+    commit(&repo, "ana", "2026-12-16", "One");
+    commit(&repo, "ben", "2026-12-18", "Two");
+    let ana = |since| Asked { since, ..for_ana() };
+    // From the 11th to the 16th are two working days, and then two more until she's back.
+    let why = asked(&repo, &ana(None)).unwrap_err().to_string();
+    assert!(why.contains("--since"), "{why}");
+    assert_eq!(
+        asked(&repo, &ana(Some("2026-12-14"))).unwrap().since.day,
+        date(2026, 12, 14)
+    );
+    assert_eq!(
+        asked(&repo, &ana(Some("HEAD~2"))).unwrap().since.day,
+        date(2026, 12, 11)
+    );
+    let why = asked(&repo, &ana(Some("2020-01-01"))).unwrap_err().to_string();
+    assert_eq!(why, "main has nothing from before 2020-01-01");
+    assert!(asked(&repo, &ana(Some("nonsense"))).is_err());
+    // Nor is there anything to go by for someone unknown.
+    let nobody = Asked {
+        unknown: Some("no email".to_owned()),
+        ..Asked::default()
+    };
+    assert!(asked(&repo, &nobody).unwrap_err().to_string().contains("no email"));
+    // The days they gave do.
+    repo.write(
+        ".plan/people.yml",
+        &PEOPLE.replacen("  emails", "  away:\n    - 2026-12-14..2026-12-18\n  emails", 1),
+    );
+    let told = asked(&repo, &ana(None)).unwrap();
+    assert_eq!(told.since.words, "December 14, the first of ana's 5 days away");
+}
+
+#[test]
+fn it_is_said_and_given_to_scripts() {
+    let repo = plan();
+    put(&repo, "T00005", "teams: [ads]\nstatus: done\n", "");
+    put(
+        &repo,
+        "T00002",
+        "parent: T00001\nassignees: [ana]\nstatus: done\n",
+        "\nInk.\n",
+    );
+    commit(&repo, "ben", "2026-12-16", "Done");
+    let line = ["catchup", "--since", "2026-12-14"];
+    let said = repo.run(&line).fine().out;
+    for text in [
+        "What happened since 2026-12-14",
+        "up to main",
+        "about ux",
+        "Yours",
+        "finished",
+        "Finished",
+        "T00003 waited for it",
+    ] {
+        assert!(said.contains(text), "{text}: {said}");
+    }
+    assert!(!said.contains("Added"), "{said}");
+    let json = repo.run(&[&line[..], &["--format", "json"]].concat()).fine().out;
+    let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(json["for"], "ana");
+    assert_eq!(json["teams"], serde_json::json!(["ux"]));
+    assert_eq!(json["finished"][0]["id"], "T00005");
+    let whole = repo.run(&["catchup", "--since", "2026-12-14", "--everyone"]).fine().out;
+    assert!(!whole.contains("about"), "{whole}");
+    // From a clone: main as it was fetched.
+    let clone = repo.path("clone");
+    repo.git(&["clone", "-q", ".", "clone"]);
+    let mut there = repo.hark(&line);
+    let there = there.current_dir(&clone).output().unwrap();
+    let there = String::from_utf8(there.stdout).unwrap();
+    assert!(
+        there.contains("up to origin/main, last fetched") && there.contains("T00005"),
+        "{there}"
+    );
+    // What's as it was says so.
+    repo.commit("Today");
+    repo.git(&["tag", "now"]);
+    let none = repo.run(&["catchup", "--since", "now"]).fine().out;
+    assert!(none.contains("Nothing"), "{none}");
+}

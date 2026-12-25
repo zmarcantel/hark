@@ -8,8 +8,8 @@ use std::{
 use super::{
     CliError, Context, Outcome, Result,
     args::{
-        ForecastArgs, Format, GraphArgs, GraphFormat, HookAction, LIST_SHOWN, ReviewArgs, STANDUP_SHOWN, SinceArgs,
-        StandupArgs, UNOWNED_SHOWN,
+        CatchupArgs, ForecastArgs, Format, GraphArgs, GraphFormat, HookAction, LIST_SHOWN, ReviewArgs, STANDUP_SHOWN,
+        SinceArgs, StandupArgs, UNOWNED_SHOWN,
     },
     item_named,
     show::{after, holds_up, matching, read_query, say_around, say_chosen, shown_teams},
@@ -20,13 +20,14 @@ use hark_core::{
     config::Setting,
     format::item::Status,
     git,
+    history::catchup::{self, Asked, Moved},
     history::forecast::{self, Cause, Done, Effect},
     history::review,
     history::since::{self, Amount},
     history::standup::{Promise, Standup},
     hooks::{self, Event, Marks, Tone, Verdict},
     plan::teamwork::Untaken,
-    plan::{Item, schedule},
+    plan::{Item, Plan, schedule},
     show::graph::{CROWDED, Choice, Direction, Graph, Options, Shade, Theme},
     show::render::{Badge, line, line_without, started_on, turn},
     show::style::{Line, Style},
@@ -121,6 +122,196 @@ pub(super) fn forecast(c: &mut Context, args: &ForecastArgs) -> Result<Outcome> 
         ))?;
     }
     Ok(Outcome::Fine)
+}
+
+pub(super) fn catchup(c: &mut Context, args: &CatchupArgs) -> Result<Outcome> {
+    let plan = c.valid_plan()?;
+    let (who, unknown) = match &args.who {
+        Some(who) => (Some(ops::person(&plan, who)?), None),
+        None => match plan.me() {
+            Ok(me) => (Some(me), None),
+            Err(why) => (None, Some(why.to_string())),
+        },
+    };
+    let has_teams = plan.teams.as_ref().is_some_and(|t| !t.is_empty());
+    let teams = match (shown_teams(&plan, &args.teams)?, &who) {
+        (Some(view), _) => Some(view.names().into_iter().map(str::to_owned).collect::<Vec<_>>()),
+        (None, Some(who)) if has_teams && !args.teams.everyone => {
+            Some(plan.teams_with(who).iter().map(|t| t.name.clone()).collect())
+        }
+        _ => None,
+    };
+    let milestone = args.item.as_deref().map(|id| item_named(&plan, id)).transpose()?;
+    let cap = args.cap.limit(STANDUP_SHOWN, args.format);
+    let mut told = catchup::catchup(
+        &plan,
+        &Asked {
+            since: args.start.as_deref(),
+            who: who.as_deref(),
+            unknown,
+            teams,
+            milestone: milestone.map(|i| &i.id),
+            explain: cap.min(STANDUP_SHOWN),
+        },
+    )?;
+    if args.format == Format::Json {
+        told.cut_to(cap);
+        c.out.json(&told)?;
+        return Ok(Outcome::Fine);
+    }
+    let is_me = plan.me().is_ok_and(|me| Some(&me) == who.as_ref());
+    c.out
+        .line(Line::styled(Style::BOLD, "What happened").and(format!(" since {}", told.since.words)))?;
+    let until = &told.until;
+    match (until.fetched, until.days_old) {
+        (Some(day), Some(days)) => c.out.line(Line::styled(
+            Style::WARNING,
+            format!(
+                "up to {}, last fetched {day}, {days} days ago: run `git fetch` for the rest",
+                until.name
+            ),
+        ))?,
+        (Some(day), None) => c.out.dim(format!("up to {}, last fetched {day}", until.name))?,
+        _ => c.out.dim(format!("up to {}", until.name))?,
+    }
+    let about = match (&told.milestone, &told.teams) {
+        (Some(id), _) => format!("about {id} and what it needs, whoever has it"),
+        (None, Some(teams)) if !teams.is_empty() => format!("about {}, and what they need", teams.join(", ")),
+        (None, Some(_)) => "about what's yours, and what that needs: you're in no team".to_owned(),
+        (None, None) => String::new(),
+    };
+    if !about.is_empty() {
+        c.out.dim(about)?;
+    }
+
+    let by = |credits: &[String]| {
+        let by = text::join(credits.iter().map(|h| format!("@{h}")), " ");
+        if by.is_empty() {
+            Line::default()
+        } else {
+            Line::plain("  ").with(Style::PERSON, by)
+        }
+    };
+    let whose = match &who {
+        Some(who) if !is_me => format!("{who}'s"),
+        _ => "Yours".to_owned(),
+    };
+    let named = |id: &str, title: &str| Line::plain(format!("    {id}  {title}"));
+    let yours = told.yours.iter().map(|y| {
+        let head = named(&y.change.id, &y.change.title);
+        let mut rows = vec![
+            head.with(Style::DIM, format!("  {}", catchup::change_words(&y.change)))
+                .join(by(&y.change.credits)),
+        ];
+        rows.extend(
+            y.mentions
+                .iter()
+                .map(|m| Line::plain("        ").with(Style::DIM, "│ ").and(m)),
+        );
+        rows
+    });
+    let finished = told.finished.iter().map(|f| {
+        let head = named(&f.change.id, &f.change.title);
+        let kind = if f.change.kind == "milestone" {
+            "  milestone"
+        } else {
+            ""
+        };
+        let held = if f.was_holding.is_empty() {
+            String::new()
+        } else {
+            format!("  {} waited for it", text::join(&f.was_holding, ", "))
+        };
+        vec![
+            head.with(Style::GOOD, kind)
+                .with(Style::DIM, held)
+                .join(by(&f.change.credits)),
+        ]
+    });
+    let decided = told.decisions.iter().map(|d| {
+        let outcome = if d.outcome.is_empty() {
+            "it doesn't say what to"
+        } else {
+            &d.outcome
+        };
+        vec![
+            named(&d.id, &d.title).join(by(&d.credits)),
+            Line::plain(format!("        {outcome}")),
+        ]
+    });
+    let blocked = told.blocked.iter().map(|b| {
+        let on = text::join(&b.waits_for, ", ");
+        vec![named(&b.id, &b.title).with(Style::STOPPED, format!("  waits for {on}"))]
+    });
+    let none = || "none".to_owned();
+    let due = told.due_changed.iter().map(|d| {
+        let (was, now) = (d.was.clone().unwrap_or_else(none), d.now.clone().unwrap_or_else(none));
+        vec![named(&d.id, &d.title).and(format!("  due {was} → {now}"))]
+    });
+    let moved = told.moved.iter().map(|m| moved_lines(&plan, m));
+    let plain = |all: &[since::Changed]| -> Vec<Vec<Line>> {
+        let one = |change: &since::Changed| vec![named(&change.id, &change.title).join(by(&change.credits))];
+        all.iter().map(one).collect()
+    };
+    let sections: Vec<(&str, Vec<Vec<Line>>)> = vec![
+        (&whose, yours.collect()),
+        ("Finished", finished.collect()),
+        ("Decided", decided.collect()),
+        ("Blocked now, and weren't", blocked.collect()),
+        ("Due on another day", due.collect()),
+        ("Likely done on another day", moved.collect()),
+        ("Added", plain(&told.added)),
+        ("Dropped", plain(&told.dropped)),
+    ];
+    if sections.iter().all(|(_, all)| all.is_empty()) {
+        c.out.blank()?;
+        c.out.line(Line::plain("Nothing that has to do with it changed."))?;
+    }
+    for (title, all) in sections.into_iter().filter(|(_, all)| !all.is_empty()) {
+        c.out.heading(title, "")?;
+        let more = all.len().saturating_sub(cap);
+        c.out.lines(all.into_iter().take(cap).flatten())?;
+        if more > 0 {
+            c.out.dim(format!("    and {more} more: --all, or -n N"))?;
+        }
+    }
+    Ok(Outcome::Fine)
+}
+
+fn likely(day: Option<impl std::fmt::Display>) -> String {
+    day.map_or_else(|| "no likely date".to_owned(), |d| d.to_string())
+}
+
+/// What moved, from when to when, and then why.
+fn moved_lines(plan: &Plan, moved: &Moved) -> Vec<Line> {
+    let days = if moved.was == moved.likely {
+        format!("  {} as before", likely(moved.likely))
+    } else {
+        format!("  {} → {}", likely(moved.was), likely(moved.likely))
+    };
+    let due = moved.due.map(|d| format!(", due {d}")).unwrap_or_default();
+    let risk = match (moved.newly_at_risk, moved.at_risk) {
+        (true, _) => ", newly at risk",
+        (_, true) => ", at risk as before",
+        _ => "",
+    };
+    let style = if moved.at_risk { Style::WRONG } else { Style::DIM };
+    let head = Line::plain(format!("    {}  {}", moved.id, moved.title));
+    let mut out = vec![head.and(days).and(due).with(style, risk)];
+    if moved.why.is_none() {
+        out.push(Line::dim(format!(
+            "        for why, {NAME} forecast {} --since …",
+            moved.id
+        )));
+    }
+    out.extend(moved.told(3).into_iter().map(|cause| {
+        let effect = cause.effect.map(|e| forecast::effect_words(plan, e));
+        let effect = effect.unwrap_or_else(|| "no change".to_owned());
+        Line::plain("        ")
+            .with(Style::WARNING, effect)
+            .and(format!("  {}", cause.words()))
+    }));
+    out
 }
 
 pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
