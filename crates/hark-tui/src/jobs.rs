@@ -72,6 +72,8 @@ pub enum Found {
     Schedule {
         schedule: Box<Schedule>,
         shown: Vec<(Row, usize)>,
+        /// The leaves that the time it takes is of.
+        counted: BTreeSet<Row>,
     },
     /// What archived files link to: each item with its places in documents.
     ArchivedLinks(Vec<(ItemId, Vec<(PathBuf, String)>)>),

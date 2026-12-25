@@ -636,6 +636,47 @@ fn a_due_date_never_hides_a_one_day_bar() {
     assert!(cell.bg != s.buffer[(u16::try_from(at + 3).unwrap(), 30)].bg || cell.modifier.contains(Modifier::REVERSED)); // filled, as the bar is
 }
 
+/// What's above it counts the work of what was searched for, shown or not, and nothing that's only there for context.
+#[test]
+fn the_gantts_finish_is_of_what_was_searched_for() {
+    let repo = Repo::new();
+    let task = |id: &str, more: &str| {
+        repo.item(id, &format!("title: I {id}\nkind: task\nstatus: todo\n{more}"), "");
+    };
+    repo.item("T00001", "title: M\nkind: milestone\nstatus: todo", "");
+    task("T00002", "parent: T00001\nestimate: {total: 2d}");
+    task("T00003", "parent: T00001");
+    task("T00004", "parent: T00003\nestimate: {total: 3d}\nlabels: [ink]");
+    let finish = |search: &str| {
+        let mut s = main(&repo);
+        if !search.is_empty() {
+            s.press("/").say(search).press("enter");
+        }
+        s.press("6");
+        let line = s
+            .lines()
+            .into_iter()
+            .find(|l| l.contains("finishes "))
+            .unwrap_or_else(|| panic!("{}", s.text()));
+        line.split("finishes ")
+            .nth(1)
+            .unwrap()
+            .split("   ")
+            .next()
+            .unwrap()
+            .trim()
+            .to_owned()
+    };
+    let all = finish("");
+    assert!(all.ends_with(", 1w from now, for 1w of work"), "{all}");
+    assert_eq!(finish("kind:milestone"), all);
+    assert_eq!(finish("id:T00003"), finish("label:ink"));
+    let one = finish("label:ink");
+    assert!(one.contains("for 3d of work among the rest of the plan"), "{one}");
+    let one = finish("id:T00002");
+    assert!(one.contains(", 2d from now, for 2d of work among"), "{one}");
+}
+
 /// "Feb 0" isn't a day, and "Feb 1" is another one.
 #[test]
 fn the_gantts_dates_are_whole_or_left_out() {

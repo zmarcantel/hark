@@ -1,6 +1,9 @@
 //! Bars in working days from today. Open items only: done work is behind us.
 
-use std::borrow::Cow;
+use std::{
+    borrow::Cow,
+    collections::{BTreeSet, HashSet},
+};
 
 use jiff::civil::Date;
 use ratatui::layout::Rect;
@@ -34,7 +37,7 @@ pub struct Gantt {
     list: List<ItemId>,
     depths: Vec<usize>,
     schedule: Option<Schedule>,
-    /// Of what's shown: the hours until it's all finished, and the hours of work in it.
+    /// Of what was searched for, with what's under it: the hours until it's all finished, and the hours of work in it.
     finish: f64,
     work: f64,
     /// Whether the schedule has more than that.
@@ -47,27 +50,41 @@ pub struct Gantt {
     wide: usize,
 }
 
-/// Open items that are to be shown, with whatever holds them for context, and how deep each is.
-fn shown(plan: &Plan, root: Option<&Item>, wanted: impl IntoIterator<Item = Row>) -> Vec<(Row, usize)> {
-    let shown = plan.with_ancestors(wanted, |_| true);
-    schedule::tree_rows(plan, root)
-        .into_iter()
-        .filter(|(r, _)| shown.contains(r))
-        .collect()
+/// Open items that are to be shown, with whatever holds them for context, and how deep each is; and the leaves that
+/// are what was wanted, or part of it: not what's there for context, and those under a match though they aren't shown.
+fn shown(plan: &Plan, root: Option<&Item>, wanted: &[Row]) -> (Vec<(Row, usize)>, BTreeSet<Row>) {
+    let shown = plan.with_ancestors(wanted.iter().copied(), |_| true);
+    let all = schedule::tree_rows(plan, root);
+    let there: HashSet<Row> = all.iter().map(|(r, _)| *r).collect();
+    let mut counted = BTreeSet::new();
+    let mut todo: Vec<&Item> = wanted
+        .iter()
+        .filter(|r| there.contains(r))
+        .filter_map(|r| plan.at(*r))
+        .collect();
+    let mut seen = HashSet::new();
+    while let Some(item) = todo.pop() {
+        if !seen.insert(item.row) {
+            continue;
+        }
+        if item.is_open() && plan.is_leaf(item) {
+            counted.insert(item.row);
+        }
+        todo.extend(plan.children(item));
+    }
+    (all.into_iter().filter(|(r, _)| shown.contains(r)).collect(), counted)
 }
 
 impl Gantt {
-    fn show(&mut self, plan: &Plan, schedule: Schedule, rows: &[(Row, usize)]) {
+    fn show(&mut self, plan: &Plan, schedule: Schedule, rows: &[(Row, usize)], counted: &BTreeSet<Row>) {
         let items = || rows.iter().filter_map(|(r, depth)| plan.at(*r).map(|i| (i, *depth)));
         self.list.set(items().map(|(i, _)| i.id.clone()).collect());
         self.depths = items().map(|(_, depth)| depth).collect();
-        let bars: Vec<&Bar> = rows.iter().filter_map(|(r, _)| schedule.bars.get(r)).collect();
+        let bars: Vec<&Bar> = counted.iter().filter_map(|r| schedule.bars.get(r)).collect();
         self.finish = bars.iter().map(|b| b.end).fold(0.0, f64::max);
         self.work = bars.iter().map(|b| b.end - b.start).sum();
         self.is_part = bars.len() < schedule.bars.len();
-        self.undated = items()
-            .filter(|(i, _)| i.is_open() && plan.is_leaf(i) && schedule.undated.contains_key(&i.row))
-            .count();
+        self.undated = counted.iter().filter(|r| schedule.undated.contains_key(r)).count();
         self.schedule = Some(schedule);
     }
 }
@@ -191,19 +208,28 @@ impl View for Gantt {
         let workers = state.workers();
         if state.plan().len() < BIG {
             let schedule = schedule::build(state.plan(), workers);
-            let shown = shown(state.plan(), state.root_item(), wanted);
-            return self.show(state.plan(), schedule, &shown);
+            let (rows, counted) = shown(state.plan(), state.root_item(), &wanted);
+            return self.show(state.plan(), schedule, &rows, &counted);
         }
         let root = state.root.clone();
-        state.spawn(Work::Schedule, move |plan| Found::Schedule {
-            schedule: Box::new(schedule::build(plan, workers)),
-            shown: shown(plan, root.and_then(|r| plan.get(&r)), wanted),
+        state.spawn(Work::Schedule, move |plan| {
+            let (shown, counted) = shown(plan, root.and_then(|r| plan.get(&r)), &wanted);
+            Found::Schedule {
+                schedule: Box::new(schedule::build(plan, workers)),
+                shown,
+                counted,
+            }
         });
     }
 
     fn arrived(&mut self, state: &mut State, found: &Found) {
-        if let Found::Schedule { schedule, shown } = found {
-            self.show(state.plan(), Schedule::clone(schedule), shown);
+        if let Found::Schedule {
+            schedule,
+            shown,
+            counted,
+        } = found
+        {
+            self.show(state.plan(), Schedule::clone(schedule), shown, counted);
         }
     }
 
