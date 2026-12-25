@@ -1,0 +1,424 @@
+{
+  "items": [
+    {
+      "id": "T00005",
+      "title": "Which paper?",
+      "kind": "decision",
+      "status": "todo",
+      "parent": null,
+      "labels": [],
+      "owner": "ben",
+      "assignees": [],
+      "watchers": [],
+      "requires": [],
+      "duplicate": null,
+      "waits": [
+        {
+          "kind": "event",
+          "what": "samples",
+          "expected": null,
+          "from": "T00005",
+          "late": false
+        }
+      ],
+      "blocked_by": [],
+      "ready": false,
+      "impact": null,
+      "estimate": null,
+      "children_estimate": null,
+      "elsewhere": null,
+      "due": null,
+      "due_from": null,
+      "overdue": false,
+      "started": null,
+      "finished": null,
+      "children": [],
+      "path": ".plan/tasks/000/T00005-which-paper.md",
+      "depth": 0,
+      "matches": true
+    },
+    {
+      "id": "T00007",
+      "title": "Design",
+      "kind": "task",
+      "status": "done",
+      "parent": null,
+      "labels": [],
+      "owner": null,
+      "assignees": [
+        "ben"
+      ],
+      "watchers": [],
+      "requires": [],
+      "duplicate": null,
+      "waits": [],
+      "blocked_by": [],
+      "ready": false,
+      "impact": null,
+      "estimate": {
+        "total": "1d",
+        "total_hours": 8.0,
+        "left_hours": 0.0,
+        "over": false
+      },
+      "children_estimate": null,
+      "elsewhere": null,
+      "due": null,
+      "due_from": null,
+      "overdue": false,
+      "started": "2026-01-02",
+      "finished": "2026-01-04",
+      "children": [],
+      "path": ".plan/tasks/000/T00007-design.md",
+      "depth": 0,
+      "matches": true
+    },
+    {
+      "id": "T00008",
+      "title": "Print",
+      "kind": "task",
+      "status": "in-progress",
+      "parent": null,
+      "labels": [
+        "io"
+      ],
+      "owner": null,
+      "assignees": [
+        "ana"
+      ],
+      "watchers": [],
+      "requires": [],
+      "duplicate": null,
+      "waits": [],
+      "blocked_by": [],
+      "ready": false,
+      "impact": null,
+      "estimate": null,
+      "children_estimate": null,
+      "elsewhere": null,
+      "due": "2098-01-01",
+      "due_from": "T00008",
+      "overdue": false,
+      "started": "2026-01-05",
+      "finished": null,
+      "children": [],
+      "path": ".plan/tasks/000/T00008-print.md",
+      "depth": 0,
+      "matches": true
+    },
+    {
+      "id": "T00001",
+      "title": "Launch",
+      "kind": "milestone",
+      "status": "todo",
+      "parent": null,
+      "labels": [],
+      "owner": "ana",
+      "assignees": [],
+      "watchers": [],
+      "requires": [
+        "T00007",
+        "T00008"
+      ],
+      "duplicate": null,
+      "waits": [
+        {
+          "kind": "event",
+          "what": "Press, and radio",
+          "expected": "2099-03-03",
+          "from": "T00001",
+          "late": false
+        }
+      ],
+      "blocked_by": [
+        "T00008"
+      ],
+      "ready": false,
+      "impact": null,
+      "estimate": null,
+      "children_estimate": {
+        "total_hours": 56.0,
+        "left_hours": 44.0,
+        "waiting_hours": 44.0,
+        "unestimated": 1,
+        "decisions": 0
+      },
+      "elsewhere": {
+        "items": [
+          "T00007",
+          "T00008"
+        ],
+        "total_hours": 8.0,
+        "left_hours": 0.0,
+        "waiting_hours": 0.0,
+        "unestimated": 1,
+        "decisions": 0,
+        "work": 2,
+        "done": 1,
+        "decided": 0
+      },
+      "due": "2099-04-01",
+      "due_from": "T00001",
+      "overdue": false,
+      "started": null,
+      "finished": null,
+      "children": [
+        "T00004",
+        "T00002",
+        "T00003"
+      ],
+      "path": ".plan/tasks/000/T00001-launch.md",
+      "depth": 0,
+      "matches": true
+    },
+    {
+      "id": "T00004",
+      "title": "Dashes at the edge",
+      "kind": "task",
+      "status": "todo",
+      "parent": "T00001",
+      "labels": [],
+      "owner": null,
+      "assignees": [],
+      "watchers": [
+        "ben"
+      ],
+      "requires": [
+        "T00008"
+      ],
+      "duplicate": null,
+      "waits": [
+        {
+          "kind": "hold",
+          "why": "no money this year",
+          "until": null,
+          "review": "2099-01-01",
+          "from": "T00004",
+          "late": false
+        },
+        {
+          "kind": "event",
+          "what": "rain",
+          "expected": null,
+          "from": "T00004",
+          "late": false
+        }
+      ],
+      "blocked_by": [
+        "T00008"
+      ],
+      "ready": false,
+      "impact": "XL",
+      "estimate": {
+        "total": "1w",
+        "total_hours": 40.0,
+        "left_hours": 40.0,
+        "over": false
+      },
+      "children_estimate": null,
+      "elsewhere": null,
+      "due": "2099-04-01",
+      "due_from": "T00001",
+      "overdue": false,
+      "started": null,
+      "finished": null,
+      "children": [],
+      "path": ".plan/tasks/000/T00004-dash.md",
+      "depth": 1,
+      "matches": true
+    },
+    {
+      "id": "T00002",
+      "title": "Windows: \"line endings\"",
+      "kind": "task",
+      "status": "todo",
+      "parent": "T00001",
+      "labels": [
+        "io",
+        "net"
+      ],
+      "owner": null,
+      "assignees": [],
+      "watchers": [],
+      "requires": [
+        "T00007"
+      ],
+      "duplicate": null,
+      "waits": [
+        {
+          "kind": "event",
+          "what": "the \"supplier\", T00008",
+          "expected": "2020-01-01",
+          "from": "T00002",
+          "late": true
+        },
+        {
+          "kind": "hold",
+          "why": "embargo",
+          "until": "2099-05-01",
+          "review": null,
+          "from": "T00002",
+          "late": false
+        }
+      ],
+      "blocked_by": [],
+      "ready": false,
+      "impact": null,
+      "estimate": {
+        "total": "2d",
+        "total_hours": 16.0,
+        "left_hours": 4.0,
+        "over": false
+      },
+      "children_estimate": null,
+      "elsewhere": null,
+      "due": "2099-04-01",
+      "due_from": "T00001",
+      "overdue": false,
+      "started": null,
+      "finished": null,
+      "children": [],
+      "path": ".plan/tasks/000/T00002-windows.md",
+      "depth": 1,
+      "matches": true
+    },
+    {
+      "id": "T00003",
+      "title": "Mistakes",
+      "kind": "task",
+      "status": "todo",
+      "parent": "T00001",
+      "labels": [],
+      "owner": null,
+      "assignees": [
+        "ana",
+        "ben"
+      ],
+      "watchers": [],
+      "requires": [
+        "T00007"
+      ],
+      "duplicate": null,
+      "waits": [
+        {
+          "kind": "unread",
+          "text": "{evnt: {what: parts}}",
+          "from": "T00003",
+          "late": false
+        },
+        {
+          "kind": "unread",
+          "text": "[T00008]",
+          "from": "T00003",
+          "late": false
+        },
+        {
+          "kind": "unread",
+          "text": "{event: {what: Acme, Inc: null}}",
+          "from": "T00003",
+          "late": false
+        },
+        {
+          "kind": "unread",
+          "text": "{hold: {why: soon, until: soon}}",
+          "from": "T00003",
+          "late": false
+        }
+      ],
+      "blocked_by": [],
+      "ready": false,
+      "impact": null,
+      "estimate": null,
+      "children_estimate": null,
+      "elsewhere": null,
+      "due": "2099-04-01",
+      "due_from": "T00001",
+      "overdue": false,
+      "started": null,
+      "finished": null,
+      "children": [],
+      "path": ".plan/tasks/000/T00003-mistakes.md",
+      "depth": 1,
+      "matches": true
+    },
+    {
+      "id": "T00006",
+      "title": "Print it",
+      "kind": "task",
+      "status": "dropped",
+      "parent": null,
+      "labels": [],
+      "owner": null,
+      "assignees": [],
+      "watchers": [],
+      "requires": [],
+      "duplicate": "T00008",
+      "waits": [],
+      "blocked_by": [],
+      "ready": false,
+      "impact": null,
+      "estimate": null,
+      "children_estimate": null,
+      "elsewhere": null,
+      "due": null,
+      "due_from": null,
+      "overdue": false,
+      "started": null,
+      "finished": "2026-01-05",
+      "children": [],
+      "path": ".plan/tasks/000/T00006-again.md",
+      "depth": 0,
+      "matches": true
+    }
+  ],
+  "check": {
+    "ok": false,
+    "against": null,
+    "errors": [
+      {
+        "severity": "error",
+        "file": "T00003-mistakes.md",
+        "item": "T00003",
+        "message": "requires entry '{evnt: {what: parts}}' is of a kind that isn't known; it's event or hold; did you mean event?"
+      },
+      {
+        "severity": "error",
+        "file": "T00003-mistakes.md",
+        "item": "T00003",
+        "message": "requires entry '[T00008]' is neither an id nor a wait, which is 'event:' or 'hold:' with what it's for on the lines under it"
+      },
+      {
+        "severity": "error",
+        "file": "T00003-mistakes.md",
+        "item": "T00003",
+        "message": "requires entry '{event: {what: Acme, Inc: null}}' has 'Inc' with no value; text with a comma in it has to be quoted"
+      },
+      {
+        "severity": "error",
+        "file": "T00003-mistakes.md",
+        "item": "T00003",
+        "message": "requires entry '{hold: {why: soon, until: soon}}' 'until' must be a date like 2027-02-26, not 'soon'"
+      }
+    ],
+    "warnings": [
+      {
+        "severity": "warning",
+        "file": "T00002-windows.md",
+        "item": "T00002",
+        "message": "unknown field 'zebras'; a newer hark may know it"
+      },
+      {
+        "severity": "warning",
+        "file": "people.yml",
+        "item": null,
+        "message": "ben: unknown field 'zebras'; a newer hark may know it"
+      },
+      {
+        "severity": "warning",
+        "file": "config.yml",
+        "item": null,
+        "message": "unknown setting 'zebras'; a newer hark may know it (`hark config` lists them)"
+      }
+    ]
+  }
+}

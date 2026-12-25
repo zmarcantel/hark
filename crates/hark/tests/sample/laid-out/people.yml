@@ -1,0 +1,9 @@
+ana:
+  name: Ana
+  emails: [ana@example.com]
+ben:  # on the design
+  name: Ben
+  emails:
+    - ben@example.com
+    - b@example.org
+  zebras: [ux.mobile]

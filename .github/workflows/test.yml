@@ -70,6 +70,16 @@ jobs:
       - name: Install vim
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install --yes vim
+      # The last hark that knew only ids in `requires`: a plan with only ids has to be the same to it. It's pinned to
+      # this version for good.
+      - name: Fetch hark 0.3.2
+        if: runner.os == 'Linux'
+        run: |
+          echo "hark-tasks==0.3.2 --hash=sha256:03e474922a91d91b481acf63cc9ba2c0a65ad17f26b836aae2e9efe43e2cff98" > "$RUNNER_TEMP/old.txt"
+          python3 -m venv "$RUNNER_TEMP/old"
+          "$RUNNER_TEMP/old/bin/pip" install --require-hashes --only-binary :all: -r "$RUNNER_TEMP/old.txt"
+          "$RUNNER_TEMP/old/bin/hark" --version
+          echo "HARK_BEFORE_WAITS=$RUNNER_TEMP/old/bin/hark" >> "$GITHUB_ENV"
       - run: cargo nextest run --workspace --locked --no-fail-fast
       - run: cargo test --workspace --doc --locked
 

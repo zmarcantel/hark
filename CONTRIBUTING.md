@@ -64,7 +64,9 @@ a `format` that it doesn't know: no command shows or changes such a plan, and th
 change it. `OtherFormat` in `crates/hark-core/src/config.rs` is what tells.
 
 A change goes in the [format](skills/hark/references/format.md), with tests in `crates/hark/tests/newer.rs` for what isn't
-known, and in `crates/hark/tests/waits.rs` for the shapes in `requires`.
+known, and in `crates/hark/tests/waits.rs` for the shapes in `requires`. Each shape of a field is also in the sample plan
+in `crates/hark/tests/sample`, which `shapes.rs` puts through every command that writes: `SAMPLE=new cargo test --test
+shapes` writes again what's kept beside it.
 
 ## Commit messages
 
