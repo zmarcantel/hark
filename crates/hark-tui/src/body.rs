@@ -105,6 +105,27 @@ fn editing(item: &Item) -> String {
     format!("Editing {}: {}", item.id, item.title)
 }
 
+/// A body to edit, and the line to begin on: the first after its heading, or an empty one put there for that if there's
+/// nothing or another heading.
+fn with_place(body: &str) -> (String, usize) {
+    let lines: Vec<&str> = body.split('\n').collect();
+    let is_heading = |line: Option<&&str>| line.is_some_and(|l| l.starts_with('#'));
+    if !is_heading(lines.first()) {
+        return (body.to_owned(), 0);
+    }
+    let first = (1..lines.len()).find(|n| lines.get(*n).is_some_and(|l| !l.trim().is_empty()));
+    match first {
+        Some(line) if !is_heading(lines.get(line)) => (body.to_owned(), line),
+        _ => {
+            let (heading, rest) = body.split_once('\n').unwrap_or((body, ""));
+            (format!("{heading}{PLACE}{}", rest.trim_start_matches('\n')), 2)
+        }
+    }
+}
+
+/// What's between a heading and the next with an empty line to type on.
+const PLACE: &str = "\n\n\n\n";
+
 impl BodyEditor {
     pub fn open(state: &mut State, id: &ItemId) {
         let Some(item) = state.plan().get(id) else {
@@ -115,12 +136,14 @@ impl BodyEditor {
             Err(why) => return state.error(format!("Can't edit {id}: {why}")),
         };
         let vim = state.plan().config.editor() == Editor::Vim;
+        let (shown, line) = with_place(&was);
         // As in vim, what ends the last line isn't another line.
         let text = Typed::lines(if vim {
-            was.strip_suffix('\n').unwrap_or(&was)
+            shown.strip_suffix('\n').unwrap_or(&shown)
         } else {
-            &was
+            &shown
         });
+        let text = text.starting_at(line);
         let text = text.with_copied(state.copied.clone());
         let editor = BodyEditor {
             id: id.clone(),
@@ -138,7 +161,17 @@ impl BodyEditor {
 
     /// The body as it's typed, as `was` has it.
     fn typed(&self) -> String {
-        self.now(&format!("{}\n", self.area.text().trim_matches('\n')))
+        let text = format!("{}\n", self.area.text().trim_matches('\n'));
+        // The place to type, if nothing was typed there.
+        let text = match text.split_once('\n') {
+            Some((heading, rest)) if self.was.lines().next() == Some(heading) && text.contains(PLACE) => rest
+                .strip_prefix(PLACE.get(1..).unwrap_or_default())
+                .filter(|rest| rest.starts_with('#'))
+                .map(|rest| format!("{heading}\n\n{rest}")),
+            _ => None,
+        }
+        .unwrap_or(text);
+        self.now(&text)
     }
 
     /// A text of the body's with the heading that goes with its id now.
@@ -146,7 +179,10 @@ impl BodyEditor {
         match &self.heading {
             Some((before, now)) => text
                 .split('\n')
-                .map(|l| if l == before { now } else { l })
+                .map(|l| {
+                    l.strip_suffix(before)
+                        .map_or_else(|| l.to_owned(), |typed| format!("{typed}{now}"))
+                })
                 .collect::<Vec<_>>()
                 .join("\n"),
             None => text.to_owned(),
@@ -295,7 +331,7 @@ impl BodyEditor {
         if typed != now {
             self.show(&now);
             let heading = format!("# {}: {}", item.id, item.title);
-            if !typed.lines().any(|l| l.trim_end() == heading) {
+            if !typed.lines().any(|l| l.trim_end().ends_with(&heading)) {
                 state.warn(format!(
                     "The first heading is the item's title: change it with {}.",
                     state.key_for(Edit::Title)

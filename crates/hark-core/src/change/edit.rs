@@ -702,11 +702,20 @@ impl Doc {
         self.body = format!("\n{}\n", text.trim_matches('\n'));
     }
 
-    /// Make the first `# ` heading `# <id>: <title>` from the frontmatter, adding it if missing.
+    /// Make the first `# ` heading `# <id>: <title>` from the frontmatter, adding it if missing. What was typed on its
+    /// line before it goes under it.
     pub(crate) fn sync_heading(&mut self) {
         let said = |field| self.get(field).map(|v| v.to_string()).unwrap_or_default();
         let heading = format!("# {}: {}", said(Field::Id), said(Field::Title));
         let mut lines: Vec<String> = self.body.split('\n').map(str::to_owned).collect();
+        let first = lines.iter_mut().find(|l| !l.trim().is_empty());
+        if let Some(line) = first.filter(|l| !l.starts_with("# "))
+            && let Some(typed) = line.trim_end().strip_suffix(&heading)
+        {
+            *line = format!("{heading}\n\n{}", typed.trim_end());
+            self.body = lines.join("\n");
+            return;
+        }
         match self.heading_at().and_then(|n| lines.get_mut(n)) {
             Some(line) => *line = heading,
             None => {

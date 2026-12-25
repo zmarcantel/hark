@@ -1407,6 +1407,67 @@ fn the_editor_saves_the_body_and_keeps_what_is_written_from_fields() {
     }
 }
 
+/// The cursor starts where there's something to write, not on the heading, which isn't the editor's to change.
+#[test]
+fn the_editor_opens_under_the_heading() {
+    let bodies = [
+        ("Get quotes.\n", "Quote sent. Get quotes.\n"),
+        ("", "Quote sent.\n"),
+        ("\n## Notes\n\nOne.\n", "Quote sent.\n\n## Notes\n\nOne.\n"),
+    ];
+    for (body, after) in bodies {
+        for vim in [false, true] {
+            let repo = plan();
+            let front = "title: Alone\nkind: task\nstatus: todo";
+            let body = if body.is_empty() || body.starts_with('\n') {
+                body.to_owned()
+            } else {
+                format!("\n{body}")
+            };
+            let at = repo.item("T00009", front, &body);
+            let before = repo.read(&at);
+            let begin = || {
+                if vim {
+                    open_with_vim(&repo, "T00009")
+                } else {
+                    open(&repo, "T00009")
+                }
+            };
+            let mut s = begin();
+            // Nothing's changed by looking.
+            s.press("e")
+                .sees("Editing T00009")
+                .press(if vim { ": q enter" } else { "escape" });
+            s.sees("T00009 — task");
+            assert_eq!(repo.read(&at), before);
+            s.press("e").press(if vim { "i" } else { "left right" });
+            s.say(if body.contains("Get") {
+                "Quote sent. "
+            } else {
+                "Quote sent."
+            })
+            .press("ctrl+s");
+            let text = repo.read(&at);
+            assert!(
+                text.ends_with(&format!("\n\n# T00009: Alone\n\n{after}")),
+                "{vim}: {text}"
+            );
+            assert_eq!(s.app.messages().filter(|(_, m)| m.contains("heading")).count(), 0);
+        }
+    }
+}
+
+/// What's typed before the heading on its line is the body's.
+#[test]
+fn text_typed_into_the_heading_goes_under_it() {
+    let repo = plan();
+    let mut s = open(&repo, "T00003");
+    s.press("e ctrl+home").say("Quote sent. ").press("ctrl+s");
+    let text = repo.read(&place("T00003"));
+    assert!(text.contains("\n# T00003: Second\n\nQuote sent.\n"), "{text}");
+    assert_eq!(text.matches("# T00003: Second").count(), 1, "{text}");
+}
+
 /// An item open with vim's keys in its editor.
 fn open_with_vim(repo: &Repo, id: &str) -> Screen {
     let mine = repo.path("mine.yml");
@@ -1840,11 +1901,7 @@ fn windows_line_endings_are_edited_and_kept() {
     repo.write(&path, &repo.read(&path).replace('\n', "\r\n"));
     let whole = |text: &str| text.contains("\r\n") && !text.replace("\r\n", "").contains(['\r', '\n']);
     let mut s = open(&repo, "T00002");
-    s.press("e")
-        .sees("See [the design]")
-        .press("down down")
-        .say("Mine. ")
-        .press("ctrl+s");
+    s.press("e").sees("See [the design]").say("Mine. ").press("ctrl+s");
     let text = repo.read(&path);
     assert!(
         text.contains("Mine. ") && text.contains("See [the design]") && whole(&text),
@@ -3219,7 +3276,10 @@ fn an_edit_starts_from_whats_on_disk() {
 fn the_first_thing_typed_is_undone_alone() {
     let repo = plan();
     let mut s = open(&repo, "T00003");
-    s.press("e").sees("After [the first]").say("Mine").sees("Mine# T00003"); // with no key before it, which would have ended any typing
+    s.press("e")
+        .sees("After [the first]")
+        .say("Mine")
+        .sees("MineAfter [the"); // with no key before it, which would have ended any typing
     s.press("ctrl+z").misses("Mine").sees("After [the first]");
 }
 

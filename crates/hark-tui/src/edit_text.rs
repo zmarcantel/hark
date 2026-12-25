@@ -87,6 +87,12 @@ impl Typed {
         }
     }
 
+    /// With the cursor at the start of a line.
+    pub fn starting_at(mut self, line: usize) -> Typed {
+        self.at = self.near(At { line, byte: 0 });
+        self
+    }
+
     /// With vim's keys, in normal mode.
     pub fn with_vim(mut self) -> Typed {
         self.vim = Some(Vim::default());
