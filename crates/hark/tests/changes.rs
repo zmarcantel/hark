@@ -429,6 +429,38 @@ fn an_estimate_keeps_the_half_that_isnt_given() {
     }
 }
 
+/// A number that's an item, where the value goes, is an item in the wrong place, not a value.
+#[test]
+fn an_item_before_the_value_is_refused_however_its_typed() {
+    let repo = plan();
+    let before: Vec<String> = (3..=8).map(|n| read(&repo, n)).collect();
+    for args in [
+        &["drop", "8", "7"][..],
+        &["drop", "8", "why"],
+        &["drop", "t8", "7"],
+        &["drop", "T-8", "7"],
+        &["estimate", "8", "2d"],
+        &["impact", "8", "L"],
+        &["due", "8", "2099-01-05"],
+        &["owner", "8", "ana"],
+        &["assign", "8", "ana"],
+        &["assign", "add", "8", "ana"],
+        &["status", "8", "done"],
+        &["label", "8", "add", "ink"],
+        &["label", "add", "T00008", "ink"],
+    ] {
+        refused(&repo, args, "items go last: ");
+    }
+    assert_eq!(before, (3..=8).map(|n| read(&repo, n)).collect::<Vec<_>>());
+    // One that's no item may be the value; so may an estimate that would be an id, and a label.
+    repo.item("T0002D", "title: Far\nkind: task\nstatus: todo", "");
+    repo.run(&["estimate", "2d", "8"]).fine();
+    repo.run(&["label", "add", "8", "7"]).fine();
+    repo.run(&["drop", "404", "7"]).fine();
+    repo.run(&["drop", "why", "8"]).fine();
+    assert_eq!(field(&repo, 8, "status"), "dropped");
+}
+
 #[test]
 fn people_are_put_on_items_and_taken_off() {
     let repo = plan();

@@ -156,6 +156,12 @@ impl Ids {
         number_in(digits).map(|n| self.format(n))
     }
 
+    /// Whether these are what may stand before an id's number, as it's typed: nothing, or the prefix with or without its
+    /// hyphen.
+    pub fn is_prefix(&self, typed: &str) -> bool {
+        typed.is_empty() || typed.trim_end_matches('-').eq_ignore_ascii_case(self.letters())
+    }
+
     /// The directory an item's file is in, under tasks/ or archive/.
     pub fn bucket(&self, id: &str) -> String {
         format!("{:03X}", self.number(id).unwrap_or(0) >> 8)

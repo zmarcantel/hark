@@ -237,8 +237,17 @@ struct Given<'g> {
 }
 
 impl Given<'_> {
+    /// Refuses an item where something else goes: any full id, and a number, or a short id, that's an item of this plan.
+    /// Not one with letters in its number: `2d` is an estimate, and `ada` is someone.
     fn misplaced(&self, word: &str) -> Result<()> {
-        if looks_like_id(word) && self.plan.ids.typed(word).is_some() {
+        let is_short = || {
+            let letters = word.trim_end_matches(|c: char| c.is_ascii_digit());
+            let there = |id: ItemId| self.plan.get(&id).is_some();
+            letters.len() < word.len()
+                && self.plan.ids.is_prefix(letters)
+                && self.plan.ids.typed(word).is_some_and(there)
+        };
+        if looks_like_id(word) && self.plan.ids.typed(word).is_some() || is_short() {
             refuse(format!("items go last: {}", self.example))
         } else {
             Ok(())
@@ -247,11 +256,18 @@ impl Given<'_> {
 
     /// The value a command sets.
     fn value(&mut self, what: &str) -> Result<String> {
-        let Some(word) = self.words.pop_front() else {
-            return refuse(format!("give {what}, then the items: {}", self.example));
-        };
-        self.misplaced(word)?;
-        Ok(word.to_owned())
+        let word = self.any_value(what)?;
+        self.misplaced(&word)?;
+        Ok(word)
+    }
+
+    /// The same, where a number is as good a value as any.
+    fn any_value(&mut self, what: &str) -> Result<String> {
+        match self.words.pop_front() {
+            Some(word) if looks_like_id(word) => self.misplaced(word).map(|()| word.to_owned()),
+            Some(word) => Ok(word.to_owned()),
+            None => refuse(format!("give {what}, then the items: {}", self.example)),
+        }
     }
 
     /// Whether to add or remove, for a command that starts with one of them.
@@ -508,7 +524,7 @@ fn change<'c>(command: &'c EachCommand, given: &mut Given<'_>) -> Result<ItemCha
             // A label from a group put in place of another from it: added, where there's none.
             let verb = given.verb(&["add", "remove", "swap"])?;
             let (adds, swap) = (verb != "remove", verb == "swap");
-            let (add, remove) = added(adds, given.value("a label")?);
+            let (add, remove) = added(adds, given.any_value("a label")?);
             ItemChange::Labels {
                 add: add.into(),
                 remove: remove.into(),
