@@ -1,0 +1,38 @@
+---
+id: T00075
+title: Let a report have its own template and colours
+kind: task
+status: todo
+parent: T00073
+labels: [feature, cli]
+requires:
+  - T00074
+---
+
+# T00075: Let a report have its own template and colours
+
+The report in a company's own look, or with something added or left out.
+
+## Scope
+
+- **Colours, a logo, and a title** as settings in `.plan/config.yml`, which is as far as most need to go.
+- **`--template FILE`,** which writes the final file, whatever that is: nothing is turned from Markdown into HTML. It may take the built-in one and replace only the sections it names, or be a whole one.
+- **`--print-template`** gives the built-in one, to begin from.
+- **A section that isn't in the built-in one is an error** that names those there are. Otherwise a section that we rename leaves out what someone wrote for it, and nobody is told.
+- **A field that isn't there is an error,** with the line, and not a gap.
+- **It's given only what the report may show,** so a template can't show a name that `--people` didn't ask for.
+- **It can't read a file or run a program, and is stopped if it goes on too long,** as it may have come with someone else's plan.
+- The sections' names are kept to as the fields are: they may change until 1.0, with release notes, and are locked then.
+
+## Notes
+
+Three libraries were tried on this, with one section replaced in a page of three. MiniJinja is proposed: it's the only one of them that stopped a template that goes on for ever. Tera has no such limit, but does refuse a section that isn't there, which hark would have to do itself with MiniJinja. Handlebars can replace a section too, but a template that calls itself ends the program.
+
+## Done when
+
+- A template that replaces one section has the others as the built-in page has them.
+- Tests hold it to each error and limit above.
+
+## Links
+
+- Requires: [T00074: Report where a plan stands to people without hark](T00074-z3-report-where-a-plan-stands-to-people-without.md)

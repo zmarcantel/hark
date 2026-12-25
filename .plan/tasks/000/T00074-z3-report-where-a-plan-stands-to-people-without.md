@@ -1,0 +1,36 @@
+---
+id: T00074
+title: Report where a plan stands to people without hark
+kind: task
+status: todo
+parent: T00073
+labels: [feature, cli]
+---
+
+# T00074: Report where a plan stands to people without hark
+
+A page that says where a plan stands, for people who won't install hark or read a repository: clients, managers, sponsors.
+
+```sh
+hark report -o status.html
+hark report T00001 --since 2w -o status.html
+```
+
+## Scope
+
+- **What's in it:** each milestone with how much is done, its due date, its likely date, and why it's late if it is; open decisions, waits, and holds; and with `--since`, what was finished and which dates moved.
+- **As HTML, Markdown, CSV, or JSON,** by the file's name or `--format`. The HTML is one file, with no scripts, that loads nothing from elsewhere.
+- **What's left out, unless it's asked for:** items' text, emails, commits, who does what, and who is away and when. A date that's late for someone's days off says only that fewer people are there. `--people` has the names. `--where` leaves items out altogether.
+- What the page is made from is the same as the JSON, and is documented. It may change until 1.0, with release notes that say how, and is locked then, as the plan's format is.
+- The built-in page is a template in sections with names, so that a template of one's own needn't make it again.
+- A page in the guide, with a workflow that publishes the report from CI.
+
+## Out of scope
+
+- Charts, and a page that updates by itself.
+- Templates of one's own, colours, and logos.
+
+## Done when
+
+- Tests show that nothing on the list of what's left out is in any of the four, from a plan that has all of it, unless it's asked for.
+- A title with HTML in it is shown as it's typed.

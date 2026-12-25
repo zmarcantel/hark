@@ -52,6 +52,10 @@ every date wrong.
 person has, people who are part-time or away, what one team waits for from another, and catching up after time away
 ([T00051](tasks/000/T00051-y1-say-what-happened-while-you-were-away.md)), are built on them or go with them.
 
+**[v0.6](tasks/000/T00073-x4-release-v0-6.md) is for more than those who run hark.** It begins with
+[a report](tasks/000/T00074-z3-report-where-a-plan-stands-to-people-without.md) for people who won't install it. The rest is being chosen from
+what eight people missed, who tried v0.5 on projects of every size.
+
 **[The backlog](tasks/000/T00062-23-backlog.md) is what's wanted and in no version.** Something goes under a release when it's chosen
 for it, so that it isn't moved from each release to the next. It's on
 hold, so that `hark next` offers only what's in a release; what's chosen moves out from under the hold.
