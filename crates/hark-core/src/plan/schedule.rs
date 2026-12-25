@@ -20,6 +20,7 @@
 //! know its size.
 
 use std::{
+    cell::Cell,
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet},
     fmt,
@@ -280,6 +281,11 @@ struct Worker {
     /// The hours of work left to start that they have, or that their own team has and nobody does, with what's shared
     /// counted by the share.
     owed: f64,
+    /// The same of what they have by name alone, and when they'll have done what they do now.
+    named: f64,
+    until: f64,
+    /// When they'll be through all of that, if it's been asked since any of it changed.
+    through: Cell<Option<f64>>,
     /// What of theirs can start. Work that several have is in each one's, and stays there once one has begun it.
     ready: BinaryHeap<Reverse<Priority>>,
     /// What they did last.
@@ -325,6 +331,29 @@ impl Crew {
         }
     }
 
+    /// Whether something that nobody has is better left to another who may do it, by someone with work of their own to
+    /// begin: the other `can`, and is through theirs sooner. `through`: when someone has done so many hours from a time
+    /// on, never if they'd have left.
+    fn is_anothers(
+        &self,
+        who: usize,
+        mut others: impl Iterator<Item = usize>,
+        can: impl Fn(usize) -> bool,
+        through: impl Fn(usize, f64, f64) -> f64,
+    ) -> bool {
+        let of = |who: usize| {
+            let Some(person) = self.people.get(who) else {
+                return f64::INFINITY;
+            };
+            let known = person.through.get();
+            let at = known.unwrap_or_else(|| through(who, person.until, person.named));
+            person.through.set(Some(at));
+            at
+        };
+        let theirs = of(who);
+        others.any(|other| of(other) + DUST < theirs && can(other))
+    }
+
     /// The next thing to start, and which person does it, or None for one of the spare ones. Nothing, if
     /// all that's ready waits for someone. `end`: when someone would have done something they begin now, or None if
     /// they'd have left.
@@ -333,17 +362,13 @@ impl Crew {
         reach: &Reach,
         begun: &HashMap<Row, Bar>,
         end: impl Fn(usize, Row) -> Option<f64>,
+        through: impl Fn(usize, f64, f64) -> f64,
     ) -> Option<(Row, Option<usize>)> {
         if self.room == 0 {
             return None;
         }
         self.clear(begun);
-        // In order, and for one thing that several could do, whose own team has it, then who has the least left to do.
-        let mut first: Option<(Choice, At, usize)> = None;
-        for (who, person) in self.people.iter_mut().enumerate() {
-            if !person.is_free || !person.is_on {
-                continue;
-            }
+        for person in self.people.iter_mut().filter(|p| p.is_free && p.is_on) {
             while person
                 .ready
                 .peek()
@@ -351,14 +376,37 @@ impl Crew {
             {
                 person.ready.pop();
             }
+        }
+        // In order, and for one thing that several could do, whose own team has it, then who has the least left to do.
+        let mut first: Option<(Choice, At, usize)> = None;
+        for (who, person) in self.people.iter().enumerate() {
+            if !person.is_free || !person.is_on {
+                continue;
+            }
             let theirs = person.ready.peek().map(|Reverse(p)| *p);
-            let choice = self.pools.choice(reach, who, theirs, |row| end(who, row));
+            let choice = self.pools.choice(
+                reach,
+                who,
+                theirs,
+                |row| end(who, row),
+                |row| self.is_anothers(who, reach.who_may(row), |other| end(other, row).is_some(), &through),
+            );
             let choice = choice.map(|choice| (choice, At(person.owed), who));
             first = first.into_iter().chain(choice).min();
         }
         let unassigned = self.unassigned.peek().map(|Reverse(p)| *p);
         let is_spare = self.spare > 0 && self.is_on;
-        let anyone = unassigned.and_then(|(.., row)| self.freest(0..self.people.len(), |who| end(who, row).is_some()));
+        let anyone = unassigned.and_then(|(is_new, .., row)| {
+            let all = 0..self.people.len();
+            let is_left = |who: usize| {
+                let has_own = self.people.get(who).is_some_and(|p| !p.ready.is_empty());
+                is_new
+                    && !is_spare
+                    && has_own
+                    && self.is_anothers(who, all.clone(), |other| end(other, row).is_some(), &through)
+            };
+            self.freest(all.clone(), |who| end(who, row).is_some() && !is_left(who))
+        });
         if let Some(priority) = unassigned
             && (is_spare || anyone.is_some())
             && first.is_none_or(|((f, _), ..)| priority < f)
@@ -509,8 +557,8 @@ impl Builder<'_> {
     }
 
     /// The people there are, with nothing begun.
-    fn crew(&self, people: usize, workers: Workers) -> Crew {
-        let mut owed = vec![0.0; people];
+    fn crew(&self, many: usize, workers: Workers) -> Crew {
+        let mut owed = vec![0.0; many];
         for (row, who) in &self.has {
             for person in who {
                 if let Some(owed) = owed.get_mut(*person) {
@@ -535,16 +583,26 @@ impl Builder<'_> {
             is_free: true,
             is_on: true,
             owed,
+            named: 0.0,
+            until: 0.0,
+            through: Cell::new(None),
             ready: BinaryHeap::new(),
             last: None,
         };
+        let mut people: Vec<Worker> = owed.into_iter().map(person).collect();
+        for (row, who) in &self.has {
+            for one in who {
+                let share = self.share(*row, who.len());
+                people.get_mut(*one).into_iter().for_each(|p| p.named += share);
+            }
+        }
         Crew {
-            people: owed.into_iter().map(person).collect(),
+            people,
             unassigned: BinaryHeap::new(),
             pools: Pools::new(&self.reach),
             is_on: true,
             cannot: HashSet::new(),
-            spare: room.saturating_sub(people),
+            spare: room.saturating_sub(many),
             room,
         }
     }
@@ -681,12 +739,28 @@ impl Builder<'_> {
                 self.put(&mut crew, row);
             }
             self.attend(&mut crew, now.0);
-            while let Some((row, who)) = crew.next(&self.reach, &self.bars, |who, row| self.end(row, Some(who), now.0))
-            {
+            // Whoever is free would begin what's theirs only now.
+            crew.people.iter_mut().for_each(|p| p.through = Cell::new(None));
+            while let Some((row, who)) = crew.next(
+                &self.reach,
+                &self.bars,
+                |who, row| self.end(row, Some(who), now.0),
+                |who, until, hours| {
+                    self.pace(Some(who))
+                        .end(until.max(now.0), hours)
+                        .unwrap_or(f64::INFINITY)
+                },
+            ) {
                 let had = self.has.get(&row).cloned().unwrap_or_else(|| self.reach.whose(row));
                 let share = self.share(row, had.len().max(1));
                 for person in &had {
                     crew.people.get_mut(*person).into_iter().for_each(|p| p.owed -= share);
+                }
+                for person in self.has.get(&row).into_iter().flatten() {
+                    if let Some(person) = crew.people.get_mut(*person) {
+                        person.named -= share;
+                        person.through = Cell::new(None);
+                    }
                 }
                 if let Some(before) = crew.begin(row, who) {
                     // It follows that as much as if it required it, for the longest chain.
@@ -697,6 +771,10 @@ impl Builder<'_> {
                 }
                 self.by.extend(who.map(|who| (row, who)));
                 let end = self.end(row, who, now.0).unwrap_or(now.0 + self.duration(row).0);
+                if let Some(person) = who.and_then(|who| crew.people.get_mut(who)) {
+                    person.until = end;
+                    person.through = Cell::new(None);
+                }
                 busy.push(Reverse((At(end), who)));
                 self.place(Node::Leaf(row), now.0);
             }

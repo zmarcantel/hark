@@ -485,7 +485,8 @@ due: 2027-02-26
   whoever is free takes what `next` has at the top, whichever milestone it's under, but for `next` putting the
   asker's own first. What was early isn't any more once the milestone before it is likely done.
 - **Scheduling follows who has the work.** Nobody does two things at once. What several people have goes to whichever of
-  them is free first, and what nobody has to whoever is. A decision takes its owner's time, unless it's assigned to
+  them is free first, and what nobody has to whoever is. But someone with work of their own to begin leaves what nobody
+  has to another who may do it, if that one will be through their own sooner. A decision takes its owner's time, unless it's assigned to
   someone. `gantt.workers` is how many people there are: `assigned`, unless it's set, for as many as have open work or
   are members of a team, or one.
 - **A team's work stays with the team.** What it has and nobody does goes to one of its members, or of a team below it.

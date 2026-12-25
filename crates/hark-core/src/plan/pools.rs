@@ -181,13 +181,15 @@ impl Pools {
     }
 
     /// What someone does next, of what's theirs by name and what they may take. `end`: when they'd have done
-    /// something that they begin now, or None if they'd have left. What's begun has been cleared.
+    /// something that they begin now, or None if they'd have left. `is_anothers`: whether something is better left to
+    /// someone else, while they have work of their own. What's begun has been cleared.
     pub fn choice(
         &self,
         reach: &Reach,
         who: usize,
         theirs: Option<Priority>,
         end: impl Fn(Row) -> Option<f64>,
+        is_anothers: impl Fn(Row) -> bool,
     ) -> Option<Choice> {
         let theirs = theirs.map(|p| (0, p));
         if self.all.is_empty() {
@@ -199,7 +201,18 @@ impl Pools {
         };
         let open = from().filter_map(|(up, pool)| Some((up, pool.ready.peek()?.0)));
         let open = open.filter(|(_, p)| end(p.3).is_some());
-        let (up, first) = theirs.into_iter().chain(open).min()?;
+        let (mut up, mut first) = theirs.into_iter().chain(open).min()?;
+        if let Some((_, own)) = theirs
+            && own != first
+            && first.0
+            && is_anothers(first.3)
+        {
+            let latest = reach.latest(first.3);
+            let is_urgent = latest < At(end(own.3).unwrap_or(f64::INFINITY)) && latest < reach.latest(own.3);
+            if !is_urgent {
+                (up, first) = (0, own);
+            }
+        }
         let is_begun = !first.0;
         let dated = from().filter(|(above, _)| *above > up && !is_begun);
         let dated = dated.filter_map(|(up, pool)| Some((pool.dated.peek()?.0, up)));

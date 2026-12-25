@@ -70,6 +70,57 @@ fn critical(plan: &Plan, made: &Schedule) -> Vec<String> {
     ids
 }
 
+/// Someone with a queue that only they can do doesn't take what another will be free for.
+#[test]
+fn what_nobody_has_is_left_to_whoever_is_through_sooner() {
+    let laid = |teams: &str, bo: &str, tasks: &[(&str, &str, &str)]| {
+        let repo = Repo::new();
+        repo.write(".plan/people.yml", &format!("ana:\nbo: {bo}\n"));
+        repo.write(".plan/teams.yml", teams);
+        for (id, estimate, more) in tasks {
+            let more = if teams.is_empty() || more.contains("assignees") {
+                (*more).to_owned()
+            } else {
+                format!("teams: [t]\n{more}")
+            };
+            let status = if more.contains("status") { "" } else { "\nstatus: todo" };
+            let front = format!("title: {id}\nkind: task{status}\nestimate: {{total: {estimate}}}\n{more}");
+            repo.item(id, &front, "");
+        }
+        let plan = load(&repo);
+        bars(&plan, &build(&plan, Workers::Limit(2)))
+    };
+    let tasks = |last: &'static str| {
+        [
+            ("T00001", "1d", "assignees: [ana]"),
+            ("T00002", "8d", "assignees: [ana]"),
+            ("T00003", "2d", "assignees: [bo]"),
+            ("T00004", "3d", last),
+        ]
+    };
+    for teams in ["", "t: {members: [ana, bo]}\n"] {
+        // It's shorter than what ana has left, but bo is through a day later, and ana is only after eight.
+        let got = laid(teams, "", &tasks(""));
+        assert_eq!(
+            (got["T00002"], got["T00004"]),
+            ((8.0, 72.0), (16.0, 40.0)),
+            "{teams}{got:?}"
+        );
+        // Not if bo has left by then; and what's begun already waits for nobody.
+        let got = laid(teams, "{left: 2026-12-15}", &tasks(""));
+        assert_eq!(
+            (got["T00004"], got["T00002"]),
+            ((8.0, 32.0), (32.0, 96.0)),
+            "{teams}{got:?}"
+        );
+        let got = laid(teams, "", &tasks("requires: [T00001]\nstatus: in-progress"));
+        assert_eq!(got["T00004"].0, 8.0, "{teams}{got:?}");
+    }
+    // Nor when it would be late.
+    let got = laid("t: {members: [ana, bo]}\n", "", &tasks("due: 2026-12-17"));
+    assert_eq!(got["T00004"], (8.0, 32.0), "{got:?}");
+}
+
 #[test]
 fn one_person_works_in_order_and_never_idles() {
     let plan = plan(&[
