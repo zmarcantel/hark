@@ -9,7 +9,7 @@
 
 mod common;
 
-use common::Repo;
+use common::{Did, Repo};
 use serde_json::Value;
 
 fn plan() -> Repo {
@@ -19,6 +19,37 @@ fn plan() -> Repo {
     repo.task("T00002");
     repo.commit("Plan");
     repo
+}
+
+/// Someone reads what a terminal shows, and a script takes the rest.
+#[test]
+fn whats_made_is_said_in_short_in_a_terminal() {
+    let repo = plan();
+    let seen = |args: &[&str], from: &str| -> String {
+        let mut command = repo.in_terminal(args);
+        let did: Did = command.current_dir(repo.path(from)).output().unwrap().into();
+        did.fine().out.replace('\r', "").replace("^D\u{8}\u{8}", "")
+    };
+    let said = seen(&["new", "Play a podcast"], ".");
+    let file = |n: u32| {
+        let files = std::fs::read_dir(repo.path(".plan/tasks/000")).unwrap();
+        let mut names = files.map(|f| f.unwrap().file_name().into_string().unwrap());
+        names.find(|name| name.starts_with(&format!("T{n:05}"))).unwrap()
+    };
+    assert_eq!(said, format!("T00003  Play a podcast\n  .plan/tasks/000/{}\n", file(3)));
+    std::fs::create_dir_all(repo.path("src/deep")).unwrap();
+    repo.write("some.json", r#"[{"title": "One"}, {"title": "Two"}]"#);
+    let said = seen(&["new", "--from", "../../some.json"], "src/deep");
+    let made = |n: u32, title: &str| format!("T{n:05}  {title}\n  ../../.plan/tasks/000/{}\n", file(n));
+    assert_eq!(said, made(4, "One") + &made(5, "Two"));
+    assert_eq!(seen(&["new", "Six", "--ids"], "."), "T00006\n");
+    assert!(seen(&["new", "Seven", "--format", "json"], ".").contains("\"path\": \"/"));
+    // As it was, with nobody there to see it.
+    let said = repo.run(&["new", "Eight"]).fine().out;
+    assert!(
+        said.starts_with('/') && said.ends_with(&format!("/.plan/tasks/000/{}\n", file(8))),
+        "{said}"
+    );
 }
 
 #[test]

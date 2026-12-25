@@ -3,7 +3,9 @@
 
 use std::{
     collections::VecDeque,
+    env,
     io::{self, IsTerminal, Read},
+    path::{Component, Path, PathBuf},
     sync::Arc,
 };
 
@@ -214,12 +216,39 @@ pub(super) fn new(c: &mut Context, args: NewArgs) -> Result<Outcome> {
             _ => c.out.json(&made)?,
         }
     } else {
+        let is_seen = io::stdout().is_terminal();
         for id in &done.change.created {
-            c.out.raw(&if args.ids { id.to_string() } else { path(id) })?;
+            match plan.get(id) {
+                _ if args.ids => c.out.raw(id.as_str())?,
+                // For someone to read; a script gets the whole path.
+                Some(item) if is_seen => {
+                    c.out.text(format!("{id}  {}", item.shown()))?;
+                    c.out
+                        .raw(&format!("  {}", from_here(&item.place.on_disk(&plan.root)).display()))?;
+                }
+                _ => c.out.raw(&path(id))?,
+            }
         }
     }
     done.warnings.iter().try_for_each(|w| c.err.warning(w))?; // apart from the path, which a script reads
     Ok(Outcome::Fine)
+}
+
+/// A path as it is from the current directory.
+fn from_here(path: &Path) -> PathBuf {
+    let Some(here) = env::current_dir().ok().filter(|_| path.is_absolute()) else {
+        return path.to_owned();
+    };
+    let shared = here
+        .components()
+        .zip(path.components())
+        .take_while(|(a, b)| a == b)
+        .count();
+    if shared == 0 {
+        return path.to_owned(); // on another drive
+    }
+    let up = here.components().skip(shared).map(|_| Component::ParentDir);
+    up.chain(path.components().skip(shared)).collect()
 }
 
 // -- any number of items --------------------------------------------------------------------------
