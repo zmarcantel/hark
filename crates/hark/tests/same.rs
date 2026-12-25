@@ -221,7 +221,7 @@ fn a_body_is_checked_alike() {
     let before = files(&by_key);
     let mut s = Screen::at(&by_key.plan(), None, Some("T00002"));
     s.press("e ctrl+end");
-    for _ in 0..4 {
+    for _ in 0..6 {
         s.press("ctrl+u backspace");
     }
     s.press("ctrl+s");
