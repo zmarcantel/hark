@@ -81,7 +81,7 @@ fn a_part_time_day_takes_less_off_an_estimate() {
         let plan = plan(
             &format!("ana: {{{work}}}\n"),
             &[
-                ("T00001", "2d", "assignees: [ana]"),
+                ("T00001", "2d", "assignees: [ana]\nimpact: L"),
                 ("T00002", "1d", "assignees: [ana]"),
             ],
         );
@@ -137,7 +137,7 @@ fn what_several_have_goes_to_who_is_there() {
 #[test]
 fn who_is_leaving_does_what_they_can_until_then() {
     let tasks = [
-        ("T00001", "2d", "assignees: [kim]"),
+        ("T00001", "2d", "assignees: [kim]\nimpact: L"),
         ("T00002", "2d", "assignees: [kim]"),
         ("T00003", "1d", "assignees: [kim]"),
         ("T00004", "4d", "assignees: [ana]"),

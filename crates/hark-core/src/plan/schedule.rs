@@ -1,7 +1,7 @@
 //! Laying the plan out in time, for the Gantt and stack views.
 //!
 //! A schedule places the leaves, the items with no open children, one after another as
-//! their requirements and people allow. Time is in working hours from now, and a calendar date is found by
+//! their requirements and people allow, in the order that `next` would have them started in. Time is in working hours from now, and a calendar date is found by
 //! counting the plan's working days from today.
 //!
 //! Assigned work waits for whoever has it, the first of them to be free, and nobody does two things at
@@ -269,8 +269,8 @@ impl Ord for At {
     }
 }
 
-/// Work already in progress goes first, then the order the tree is shown in.
-pub(super) type Priority = (bool, usize, Row);
+/// Work already in progress goes first, then what `next` would put first: what isn't early, then by `Plan::turn`.
+pub(super) type Priority = (bool, bool, usize, Row);
 
 /// Someone with open work assigned to them, or a member of a team.
 struct Worker {
@@ -313,6 +313,18 @@ impl Crew {
             .map(|(who, _)| who)
     }
 
+    /// Pass over what's begun in what no one person has.
+    fn clear(&mut self, begun: &HashMap<Row, Bar>) {
+        self.pools.clear(|row| begun.contains_key(&row));
+        while self
+            .unassigned
+            .peek()
+            .is_some_and(|Reverse((.., row))| begun.contains_key(row))
+        {
+            self.unassigned.pop();
+        }
+    }
+
     /// The next thing to start, and which person does it, or None for one of the spare ones. Nothing, if
     /// all that's ready waits for someone. `end`: when someone would have done something they begin now, or None if
     /// they'd have left.
@@ -325,7 +337,7 @@ impl Crew {
         if self.room == 0 {
             return None;
         }
-        self.pools.clear(|row| begun.contains_key(&row));
+        self.clear(begun);
         // In order, and for one thing that several could do, whose own team has it, then who has the least left to do.
         let mut first: Option<(Choice, At, usize)> = None;
         for (who, person) in self.people.iter_mut().enumerate() {
@@ -335,7 +347,7 @@ impl Crew {
             while person
                 .ready
                 .peek()
-                .is_some_and(|Reverse((_, _, row))| begun.contains_key(row))
+                .is_some_and(|Reverse((.., row))| begun.contains_key(row))
             {
                 person.ready.pop();
             }
@@ -346,16 +358,15 @@ impl Crew {
         }
         let unassigned = self.unassigned.peek().map(|Reverse(p)| *p);
         let is_spare = self.spare > 0 && self.is_on;
-        let anyone =
-            unassigned.and_then(|(_, _, row)| self.freest(0..self.people.len(), |who| end(who, row).is_some()));
+        let anyone = unassigned.and_then(|(.., row)| self.freest(0..self.people.len(), |who| end(who, row).is_some()));
         if let Some(priority) = unassigned
             && (is_spare || anyone.is_some())
             && first.is_none_or(|((f, _), ..)| priority < f)
         {
             self.unassigned.pop();
-            return Some((priority.2, if is_spare { None } else { anyone }));
+            return Some((priority.3, if is_spare { None } else { anyone }));
         }
-        let (((_, _, row), _), _, who) = first?;
+        let (((.., row), _), _, who) = first?;
         Some((row, Some(who)))
     }
 
@@ -397,7 +408,14 @@ struct Builder<'p> {
     needs: BTreeMap<Node, HashSet<Node>>,
     waiting: HashMap<Node, usize>,
     dependents: HashMap<Node, Vec<Node>>,
-    position: HashMap<Row, usize>,
+    /// How many milestones each leaf's own are waiting for, while there are any.
+    early: HashMap<Row, usize>,
+    /// The leaves that each milestone makes early.
+    ahead: HashMap<Row, Vec<Row>>,
+    /// The milestones that make something early, by when they're done.
+    over: BinaryHeap<Reverse<(At, Row)>>,
+    /// What can start, and has been put where whoever may do it looks.
+    offered: HashSet<Row>,
     /// Everything placed, in the order it was: each after what it follows.
     times: Vec<(Node, f64, f64)>,
     ends: HashMap<Node, f64>,
@@ -405,7 +423,7 @@ struct Builder<'p> {
     /// The time from which each thing that waits can go on.
     from: HashMap<Row, f64>,
     /// What must wait until a time, by that time.
-    later: BinaryHeap<Reverse<(At, Priority)>>,
+    later: BinaryHeap<Reverse<(At, Row)>>,
     unlimited: bool,
 }
 
@@ -449,6 +467,10 @@ impl Builder<'_> {
             };
             self.times.push((node, start, end));
             self.ends.insert(node, end);
+            let (Node::Leaf(row) | Node::Group(row)) = node;
+            if self.ahead.contains_key(&row) {
+                self.over.push(Reverse((At(end), row)));
+            }
             for next in self.dependents.get(&node).cloned().unwrap_or_default() {
                 let Some(waits) = self.waiting.get_mut(&next) else {
                     continue;
@@ -476,9 +498,7 @@ impl Builder<'_> {
         match node {
             // With no limit, only what someone has can have to wait for them.
             Node::Leaf(row) if self.duration(row).0 > 0.0 && (!self.unlimited || self.has.contains_key(&row)) => {
-                let started = self.plan.at(row).is_some_and(|i| i.status == Status::InProgress);
-                let priority = (!started, self.position.get(&row).copied().unwrap_or(usize::MAX), row);
-                self.later.push(Reverse((At(earliest), priority)));
+                self.later.push(Reverse((At(earliest), row)));
                 None
             }
             Node::Leaf(row) if self.duration(row).0 > 0.0 => {
@@ -536,10 +556,50 @@ impl Builder<'_> {
 
     /// What can start that nobody has: for its team, or for anyone if it has none.
     fn offer(&self, crew: &mut Crew, priority: Priority) {
-        if self.reach.has(priority.2) {
+        if self.reach.has(priority.3) {
             crew.pools.push(&self.reach, priority);
         } else {
             crew.unassigned.push(Reverse(priority));
+        }
+    }
+
+    fn priority(&self, row: Row) -> Priority {
+        let item = self.plan.at(row);
+        let is_started = item.is_some_and(|i| i.status == Status::InProgress);
+        let turn = item.map_or(usize::MAX, |i| self.plan.turn(i));
+        (!is_started, !is_started && self.early.contains_key(&row), turn, row)
+    }
+
+    /// Something can start: it's for whoever has it, or for its team or anyone if nobody does.
+    fn put(&mut self, crew: &mut Crew, row: Row) {
+        self.offered.insert(row);
+        let priority = self.priority(row);
+        let Some(having) = self.has.get(&row) else {
+            return self.offer(crew, priority);
+        };
+        for who in having {
+            let person = crew.people.get_mut(*who);
+            person.into_iter().for_each(|p| p.ready.push(Reverse(priority)));
+        }
+    }
+
+    /// What has waited for milestones that are done by now isn't early any more. If it's been put where it's looked for,
+    /// it's put there again, further on: what it was put there as before is passed over once it's begun.
+    fn go_on(&mut self, crew: &mut Crew, now: At) {
+        while let Some(Reverse((end, milestone))) = self.over.peek().copied()
+            && end <= now
+        {
+            self.over.pop();
+            for row in self.ahead.remove(&milestone).unwrap_or_default() {
+                let Some(left) = self.early.get_mut(&row) else { continue };
+                *left -= 1;
+                if *left == 0 {
+                    self.early.remove(&row);
+                    if self.offered.contains(&row) && !self.bars.contains_key(&row) {
+                        self.put(crew, row);
+                    }
+                }
+            }
         }
     }
 
@@ -554,12 +614,12 @@ impl Builder<'_> {
                 continue;
             }
             let waiting = std::mem::take(&mut person.ready).into_iter();
-            let waiting = waiting.filter(|Reverse((_, _, row))| !self.bars.contains_key(row));
+            let waiting = waiting.filter(|Reverse((.., row))| !self.bars.contains_key(row));
             let (can, cannot): (Vec<_>, Vec<_>) =
-                waiting.partition(|Reverse((_, _, row))| self.end(*row, Some(who), now).is_some());
+                waiting.partition(|Reverse((.., row))| self.end(*row, Some(who), now).is_some());
             person.ready = can.into();
             for Reverse(priority) in cannot {
-                let row = priority.2;
+                let row = priority.3;
                 crew.cannot.insert((row, who));
                 let mut having = self.has.get(&row).into_iter().flatten();
                 if having.all(|who| crew.cannot.contains(&(row, *who))) {
@@ -588,7 +648,7 @@ impl Builder<'_> {
     /// back after someone else goes would have no end.
     fn back(&self, crew: &Crew, now: f64) -> Option<At> {
         let is_left = !crew.unassigned.is_empty();
-        let has_some = |p: &Worker| p.ready.iter().any(|Reverse((_, _, row))| !self.bars.contains_key(row));
+        let has_some = |p: &Worker| p.ready.iter().any(|Reverse((.., row))| !self.bars.contains_key(row));
         let may_take = |who: usize| {
             let is_theirs = |row: Row| !self.bars.contains_key(&row) && self.end(row, Some(who), now).is_some();
             crew.pools.is_any_for(&self.reach, who, is_theirs)
@@ -613,19 +673,12 @@ impl Builder<'_> {
                 busy.pop();
                 crew.end(who);
             }
-            while let Some(Reverse((when, priority))) = self.later.peek().copied()
+            self.go_on(&mut crew, now);
+            while let Some(Reverse((when, row))) = self.later.peek().copied()
                 && when <= now
             {
                 self.later.pop();
-                match self.has.get(&priority.2) {
-                    None => self.offer(&mut crew, priority),
-                    Some(who) => {
-                        for who in who {
-                            let person = crew.people.get_mut(*who);
-                            person.into_iter().for_each(|p| p.ready.push(Reverse(priority)));
-                        }
-                    }
-                }
+                self.put(&mut crew, row);
             }
             self.attend(&mut crew, now.0);
             while let Some((row, who)) = crew.next(&self.reach, &self.bars, |who, row| self.end(row, Some(who), now.0))
@@ -647,6 +700,7 @@ impl Builder<'_> {
                 busy.push(Reverse((At(end), who)));
                 self.place(Node::Leaf(row), now.0);
             }
+            crew.clear(&self.bars);
             let ends = busy.peek().map(|Reverse((end, _))| *end);
             let starts = self.later.peek().map(|Reverse((when, _))| *when);
             let back = self.back(&crew, now.0);
@@ -783,9 +837,8 @@ pub fn workers(plan: &Plan) -> Workers {
     }
 }
 
-/// Schedule the whole plan with some people, or as many as the work allows. A person works through one
-/// milestone before the next, not through the plan's global order, which would push a late-numbered item
-/// with no requirements to the very end. Looking at part of a plan moves no dates: the rest still has to
+/// Schedule the whole plan with some people, or as many as the work allows. Of what can start, whoever is free takes
+/// what `next` would put first: see `Plan::ready`. Looking at part of a plan moves no dates: the rest still has to
 /// be done by the same people.
 pub fn build(plan: &Plan, workers: Workers) -> Schedule {
     built(plan, workers, |_| true)
@@ -854,7 +907,13 @@ fn laid(
         let days = week.days_until(today, week.first_day(day));
         (row, days as f64 * week.day().0)
     });
-    let rows = tree_rows(plan, None);
+    let (mut early, mut ahead) = (HashMap::new(), HashMap::<Row, Vec<Row>>::new());
+    for leaf in &leaves {
+        for milestone in plan.milestones_before(leaf) {
+            *early.entry(leaf.row).or_default() += 1;
+            ahead.entry(milestone.row).or_default().push(leaf.row);
+        }
+    }
     let mut builder = Builder {
         plan,
         has: has.collect(),
@@ -865,7 +924,10 @@ fn laid(
         by: HashMap::new(),
         waiting: needs.iter().map(|(n, needed)| (*n, needed.len())).collect(),
         dependents: dependents(&needs),
-        position: rows.iter().enumerate().map(|(n, (row, _))| (*row, n)).collect(),
+        early,
+        ahead,
+        over: BinaryHeap::new(),
+        offered: HashSet::new(),
         times: Vec::with_capacity(needs.len()),
         ends: HashMap::with_capacity(needs.len()),
         bars: HashMap::with_capacity(leaves.len()),
@@ -985,7 +1047,7 @@ pub fn whose_days<T: fmt::Display>(who: &[T]) -> String {
     }
 }
 
-/// What can't be done by its due date by the people there are, taking the plan in order: what "at risk" means wherever it's said.
+/// What can't be done by its due date by the people there are, taking what `next` would put first: what "at risk" means wherever it's said.
 pub fn at_risk(plan: &Plan) -> HashSet<Row> {
     build(plan, plan.config.workers()).at_risk
 }

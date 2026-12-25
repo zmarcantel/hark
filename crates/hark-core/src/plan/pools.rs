@@ -151,8 +151,8 @@ impl Pools {
     }
 
     pub fn push(&mut self, reach: &Reach, priority: Priority) {
-        let latest = reach.latest(priority.2);
-        for team in reach.of.get(&priority.2).into_iter().flatten() {
+        let latest = reach.latest(priority.3);
+        for team in reach.of.get(&priority.3).into_iter().flatten() {
             let Some(pool) = self.all.get_mut(*team) else { continue };
             pool.ready.push(Reverse(priority));
             if latest.0.is_finite() {
@@ -164,10 +164,10 @@ impl Pools {
     /// Take out what's first in each for as long as it's `over`: begun, or never to be.
     pub fn clear(&mut self, over: impl Fn(Row) -> bool) {
         for pool in &mut self.all {
-            while pool.ready.peek().is_some_and(|Reverse(p)| over(p.2)) {
+            while pool.ready.peek().is_some_and(|Reverse(p)| over(p.3)) {
                 pool.ready.pop();
             }
-            while pool.dated.peek().is_some_and(|Reverse((_, p))| over(p.2)) {
+            while pool.dated.peek().is_some_and(|Reverse((_, p))| over(p.3)) {
                 pool.dated.pop();
             }
         }
@@ -177,7 +177,7 @@ impl Pools {
     pub fn first(&self) -> impl Iterator<Item = Row> {
         self.all
             .iter()
-            .filter_map(|pool| pool.ready.peek().map(|Reverse(p)| p.2))
+            .filter_map(|pool| pool.ready.peek().map(|Reverse(p)| p.3))
     }
 
     /// What someone does next, of what's theirs by name and what they may take. `end`: when they'd have done
@@ -198,15 +198,15 @@ impl Pools {
             levels.filter_map(|(up, team)| Some((*up, self.all.get(*team)?)))
         };
         let open = from().filter_map(|(up, pool)| Some((up, pool.ready.peek()?.0)));
-        let open = open.filter(|(_, p)| end(p.2).is_some());
+        let open = open.filter(|(_, p)| end(p.3).is_some());
         let (up, first) = theirs.into_iter().chain(open).min()?;
         let is_begun = !first.0;
         let dated = from().filter(|(above, _)| *above > up && !is_begun);
         let dated = dated.filter_map(|(up, pool)| Some((pool.dated.peek()?.0, up)));
-        let soonest = dated.filter(|((_, p), _)| end(p.2).is_some()).min();
+        let soonest = dated.filter(|((_, p), _)| end(p.3).is_some()).min();
         if let Some(((latest, urgent), above)) = soonest {
-            let done = At(end(first.2).unwrap_or(f64::INFINITY));
-            if latest < done && latest < reach.latest(first.2) {
+            let done = At(end(first.3).unwrap_or(f64::INFINITY));
+            if latest < done && latest < reach.latest(first.3) {
                 return Some((urgent, above));
             }
         }
@@ -217,6 +217,6 @@ impl Pools {
     pub fn is_any_for(&self, reach: &Reach, who: usize, is_left: impl Fn(Row) -> bool) -> bool {
         let levels = reach.levels.get(who).into_iter().flatten();
         let mut pools = levels.filter_map(|(_, team)| self.all.get(*team));
-        pools.any(|pool| pool.ready.iter().any(|Reverse(p)| is_left(p.2)))
+        pools.any(|pool| pool.ready.iter().any(|Reverse(p)| is_left(p.3)))
     }
 }

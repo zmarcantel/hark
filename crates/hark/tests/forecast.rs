@@ -122,8 +122,8 @@ fn each_kind_of_change_is_said_with_what_it_did() {
         ("T00003", "parent: T00001\nestimate: {total: 1d}"),
         ("T00004", "parent: T00001\nestimate: {total: 2d}"),
         ("T00005", "parent: T00001"),
-        ("T00006", "parent: T00001"),
-        ("T00007", ""),
+        ("T00006", "parent: T00001\nimpact: XS"),
+        ("T00007", "impact: XS"),
     ]);
     put(&repo, "T00002", "parent: T00001\nstatus: done\nfinished: 2026-12-08");
     put(&repo, "T00003", "parent: T00001\nestimate: {total: 4d}");
@@ -133,7 +133,7 @@ fn each_kind_of_change_is_said_with_what_it_did() {
         "parent: T00001\nestimate: {total: 2d}\nstatus: dropped",
     );
     put(&repo, "T00005", "parent: T00001\nlabels: [io]");
-    put(&repo, "T00006", "");
+    put(&repo, "T00006", "impact: XS");
     put(&repo, "T00008", "parent: T00001\nestimate: {total: 3d}");
     let (out, causes) = told(&repo, "T00001");
     // 6 days of work then, from the 7th; 1 + 4 + 3 now, from the 14th.
@@ -181,10 +181,10 @@ fn what_it_needs_elsewhere_counts_and_so_does_others_work() {
         &causes,
         &[
             "1w later: 7 days went by",
-            "4d later: the rest of the plan, its settings, and who there is",
+            "1w later: the rest of the plan, its settings, and who there is",
             "1d later: T00002 T00002: estimate 1d → 2d",
             "nothing: T00001 T00001: requires T00005",
-            "2d later: T00005 T00005: added, 1d",
+            "1d later: T00005 T00005: added, 1d",
         ],
     );
 }

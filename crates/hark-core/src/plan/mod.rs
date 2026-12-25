@@ -187,6 +187,8 @@ pub struct Plan {
     links: OnceLock<Report>,
     siblings: OnceLock<order::Siblings>,
     requirers: OnceLock<Vec<Vec<Row>>>,
+    /// Each open item's place in the order to take work in: see `turn`.
+    turns: OnceLock<Vec<usize>>,
     /// For each item, the nearest one above it that requires anything.
     rollups: OnceLock<Vec<(Option<Rollup>, Rollup)>>,
     branches: OnceLock<Option<Branches>>,
@@ -700,6 +702,7 @@ impl Plan {
             links: OnceLock::new(),
             siblings: OnceLock::new(),
             requirers: OnceLock::new(),
+            turns: OnceLock::new(),
             rollups: OnceLock::new(),
             branches: OnceLock::new(),
             names: OnceLock::new(),

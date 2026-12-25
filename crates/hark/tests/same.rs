@@ -282,7 +282,7 @@ fn at_risk_is_the_same_under_a_root() {
         .unwrap();
     repo.item(
         "T00002",
-        "title: Long\nkind: task\nstatus: todo\nestimate: {total: 2w}",
+        "title: Long\nkind: task\nstatus: todo\nimpact: XL\nestimate: {total: 2w}",
         "",
     );
     repo.item("T00005", "title: Area\nkind: milestone\nstatus: todo", "");

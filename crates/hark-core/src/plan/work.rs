@@ -48,9 +48,9 @@ pub struct Ready<'p> {
 struct Gravity([usize; Impact::WORDS.len()]);
 
 impl Gravity {
-    fn add(&mut self, item: &Item) {
-        let place = Impact::WORDS.len() - 1 - weight(item) as usize;
-        self.0.get_mut(place).into_iter().for_each(|n| *n += 1);
+    fn add(&mut self, impact: Impact, many: usize) {
+        let place = Impact::WORDS.len() - 1 - impact as usize;
+        self.0.get_mut(place).into_iter().for_each(|n| *n += many);
     }
 }
 
@@ -58,10 +58,11 @@ fn weight(item: &Item) -> Impact {
     item.impact.unwrap_or(Impact::UNSAID)
 }
 
-/// When what's ready has its turn, each part settling only what those before it leave tied: whose it is,
-/// whether it's early, whether it's a piece of something in progress, its gravity, when it's due, and how much
-/// is left.
-type Turn = (u8, bool, Reverse<bool>, Reverse<Gravity>, Date, At);
+/// When an item has its turn, each part settling only what those before it leave tied: whether it's in progress,
+/// whether it's a piece of something that is, its gravity, when it's due, how much is left, and its place in plan
+/// order. Of what's in progress, only the date and the plan's order count. Whose it is and whether it's early go
+/// before this, as those change with who asks and with what's done by then.
+type Turn = (Reverse<bool>, Reverse<bool>, Reverse<Gravity>, Date, At, usize);
 
 /// The items that involve someone, by how.
 pub type Involving<'p> = BTreeMap<Role, Vec<&'p Item>>;
@@ -131,40 +132,122 @@ impl Plan {
 
     /// What can start now, in the order to take it in.
     pub fn ready(&self, me: Option<&str>) -> Vec<Ready<'_>> {
-        let dues = self.dues();
-        let mut out: Vec<(Turn, Ready<'_>)> = self
+        let mut out: Vec<Ready<'_>> = self
             .in_order()
             .filter(|i| self.is_ready(i))
             .map(|item| {
-                let mut gravity = Gravity::default();
-                gravity.add(item);
                 let mut unlocks: Option<&Item> = None;
                 for waiting in self.waiting_for(item) {
-                    gravity.add(waiting);
                     if weight(waiting) > unlocks.map_or(weight(item), weight) {
                         unlocks = Some(waiting);
                     }
                 }
-                let above = self.ancestors(item);
-                let before = above
-                    .iter()
-                    .filter(|a| a.is_milestone())
-                    .flat_map(|a| self.blockers(a))
-                    .find(|b| b.is_milestone() && b.is_open());
-                let turn = (
-                    rank(item, me),
-                    before.is_some(),
-                    Reverse(above.iter().any(|a| a.status == Status::InProgress)),
-                    Reverse(gravity),
-                    dues.get(&item.row).copied().flatten().unwrap_or(Date::MAX),
-                    self.left(item),
-                );
-                (turn, Ready { item, unlocks, before })
+                let before = self.milestones_before(item).next();
+                Ready { item, unlocks, before }
             })
             .collect();
-        // Those alike in all of it stay in plan order.
-        out.sort_by_key(|(turn, _)| *turn);
-        out.into_iter().map(|(_, ready)| ready).collect()
+        out.sort_by_key(|r| (rank(r.item, me), r.before.is_some(), self.turn(r.item)));
+        out
+    }
+
+    /// The open milestones that the ones an item is under wait for: until they're done, it's early.
+    pub(super) fn milestones_before(&self, item: &Item) -> impl Iterator<Item = &Item> {
+        let above = self.ancestors(item).into_iter().filter(|a| a.is_milestone());
+        above
+            .flat_map(|a| self.blockers(a))
+            .filter(|b| b.is_milestone() && b.is_open())
+    }
+
+    /// An open item's place in the order to take work in, whoever's it is: what `ready` and the schedule go by.
+    pub(super) fn turn(&self, item: &Item) -> usize {
+        let turns = self.turns.get_or_init(|| self.in_turns());
+        turns.get(item.row.index()).copied().unwrap_or(usize::MAX)
+    }
+
+    fn in_turns(&self) -> Vec<usize> {
+        let (dues, ranks, gravities) = (self.dues(), self.ranks(), self.gravities());
+        let turn = |item: &Item| -> Turn {
+            let due = dues.get(&item.row).copied().flatten().unwrap_or(Date::MAX);
+            let rank = ranks.get(&item.row).copied().unwrap_or(usize::MAX);
+            if item.status == Status::InProgress {
+                return (
+                    Reverse(true),
+                    Reverse(false),
+                    Reverse(Gravity::default()),
+                    due,
+                    At(0.0),
+                    rank,
+                );
+            }
+            let is_piece = self.ancestors(item).iter().any(|a| a.status == Status::InProgress);
+            let gravity = gravities.get(item.row.index()).copied().unwrap_or_default();
+            (
+                Reverse(false),
+                Reverse(is_piece),
+                Reverse(gravity),
+                due,
+                self.left(item),
+                rank,
+            )
+        };
+        let mut open: Vec<(Turn, Row)> = self.items().filter(|i| i.is_open()).map(|i| (turn(i), i.row)).collect();
+        open.sort_unstable();
+        let mut out = vec![usize::MAX; self.items.len()];
+        for (n, (_, row)) in open.into_iter().enumerate() {
+            out.get_mut(row.index()).into_iter().for_each(|at| *at = n);
+        }
+        out
+    }
+
+    /// Each open item's gravity. Following what waits for each in turn would take too long where much waits for much,
+    /// so it's done for 64 of those that wait at a time, with a bit for each: an item's bits are its own, and those of
+    /// all that require it.
+    fn gravities(&self) -> Vec<Gravity> {
+        let mut out = vec![Gravity::default(); self.items.len()];
+        let open: Vec<&Item> = self.items().filter(|i| i.is_open()).collect();
+        // What waits comes before what it waits for, but in a cycle, where it takes more than one time through.
+        let placed: HashSet<Row> = self.order.iter().copied().collect();
+        let stuck = open.iter().copied().filter(|i| !placed.contains(&i.row));
+        let last_first: Vec<(usize, Vec<usize>)> = stuck
+            .chain(
+                self.in_order()
+                    .filter(|i| i.is_open())
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev(),
+            )
+            .map(|i| {
+                let by = self.required_by(i).filter(|by| by.is_open());
+                (i.row.index(), by.map(|by| by.row.index()).collect())
+            })
+            .collect();
+        let mut bits = vec![0_u64; self.items.len()];
+        for impact in Impact::ALL {
+            let alike: Vec<&&Item> = open.iter().filter(|i| weight(i) == *impact).collect();
+            for some in alike.chunks(64) {
+                bits.fill(0);
+                for (n, item) in some.iter().enumerate() {
+                    bits.get_mut(item.row.index()).into_iter().for_each(|b| *b = 1 << n);
+                }
+                loop {
+                    let mut is_same = true;
+                    for (row, by) in &last_first {
+                        let of = by.iter().filter_map(|by| bits.get(*by)).fold(0, |all, one| all | one);
+                        if let Some(own) = bits.get_mut(*row).filter(|own| of & !**own != 0) {
+                            *own |= of;
+                            is_same = false;
+                        }
+                    }
+                    if is_same {
+                        break;
+                    }
+                }
+                for (gravity, bits) in out.iter_mut().zip(&bits) {
+                    gravity.add(*impact, bits.count_ones() as usize);
+                }
+            }
+        }
+        out
     }
 
     /// When each item is due: the soonest of its own date and those above it.

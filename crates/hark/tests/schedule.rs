@@ -120,6 +120,76 @@ fn someone_idle_doesnt_let_work_start_early() {
     assert_eq!((made["T00003"].0, made["T00004"].0), (3.0, 3.0));
 }
 
+/// Whoever is free takes what `next` would put first, whatever milestone it's under.
+#[test]
+fn what_next_puts_first_goes_first() {
+    let made = |items: &[(&str, &str)]| {
+        let repo = Repo::new();
+        for (id, front) in items {
+            repo.item(id, &format!("title: X\nstatus: todo\n{front}"), "");
+        }
+        load(&repo)
+    };
+    let first_done = |plan: &Plan, id: &str| {
+        let bars = bars(plan, &build(plan, Workers::Assigned));
+        let ready = plan.ready(None);
+        assert_eq!(ready[0].item.id.as_str(), id);
+        assert_eq!(bars[id].0, 0.0, "{bars:?}");
+    };
+    // An urgent fix, for a release after another.
+    let releases = |minor: &str, patch: &str| {
+        made(&[
+            ("T00001", &format!("kind: milestone\n{minor}")),
+            ("T00002", &format!("kind: milestone\n{patch}")),
+            ("T00003", "kind: task\nparent: T00001\nestimate: {total: 5d}"),
+            (
+                "T00004",
+                "kind: task\nparent: T00001\nrequires: [T00003]\nestimate: {total: 3d}",
+            ),
+            (
+                "T00005",
+                "kind: task\nparent: T00002\nimpact: XL\nestimate: {total: 4h}",
+            ),
+        ])
+    };
+    first_done(&releases("due: 2027-01-29", "due: 2027-01-06"), "T00005");
+    first_done(&releases("", ""), "T00005");
+    // Of two that matter as much, the sooner due.
+    let due = made(&[
+        ("T00001", "kind: task\nestimate: {total: 1d}\ndue: 2027-02-01"),
+        ("T00002", "kind: task\nestimate: {total: 2d}\ndue: 2027-01-04"),
+    ]);
+    first_done(&due, "T00002");
+}
+
+/// What's under a milestone that waits for another comes after what isn't, and once that one is done it doesn't.
+#[test]
+fn early_work_isnt_early_once_the_milestone_before_it_is_done() {
+    let repo = Repo::new();
+    for (id, front) in [
+        ("T00001", "kind: milestone"),
+        ("T00002", "kind: milestone\nrequires: [T00001]"),
+        ("T00003", "kind: milestone"),
+        ("T00004", "kind: milestone\nrequires: [T00003]"),
+        ("T00005", "kind: task\nparent: T00001\nestimate: {total: 1h}\nimpact: L"),
+        (
+            "T00006",
+            "kind: task\nparent: T00002\nestimate: {total: 1h}\nimpact: XL",
+        ),
+        ("T00007", "kind: task\nparent: T00003\nestimate: {total: 1h}\nimpact: S"),
+        (
+            "T00008",
+            "kind: task\nparent: T00004\nestimate: {total: 1h}\nimpact: XL",
+        ),
+    ] {
+        repo.item(id, &format!("title: X\nstatus: todo\n{front}"), "");
+    }
+    let plan = load(&repo);
+    let made = bars(&plan, &build(&plan, Workers::Limit(1)));
+    let starts = ["T00005", "T00006", "T00007", "T00008"].map(|id| made[id].0);
+    assert_eq!(starts, [0.0, 1.0, 2.0, 3.0]);
+}
+
 /// The same made-up plans each time, with people, requirements and estimates of all sorts.
 #[test]
 fn no_schedule_breaks_its_own_rules() {
@@ -227,12 +297,13 @@ fn what_nobody_has_goes_to_whoever_is_free_first() {
         ("T00004", "1h", "assignees: [ben]\nrequires: [T00002]"),
         ("T00005", "4h", "assignees: [ben]\nrequires: [T00001]"),
     ]);
-    // Ben takes it once he's free, and then he's busy: his last waits for it, though Ana's was done at 8.
+    // Ben takes it once he's free, after a shorter one of his own, and then he's busy: his last waits for it, though
+    // Ana's was done at 8.
     let theirs = want(&[
         ("T00001", 0.0, 8.0),
         ("T00002", 0.0, 2.0),
-        ("T00003", 2.0, 10.0),
-        ("T00004", 10.0, 11.0),
+        ("T00003", 3.0, 11.0),
+        ("T00004", 2.0, 3.0),
         ("T00005", 11.0, 15.0),
     ]);
     assert_eq!(bars(&some, &build(&some, Workers::Assigned)), theirs);
@@ -261,10 +332,10 @@ fn what_several_have_is_done_by_whichever_is_free_first() {
     assert_eq!(
         bars(&shared, &build(&shared, Workers::Assigned)),
         want(&[
-            ("T00001", 0.0, 8.0),
+            ("T00001", 4.0, 12.0),
             ("T00002", 0.0, 2.0),
-            ("T00003", 2.0, 5.0),
-            ("T00004", 8.0, 9.0)
+            ("T00003", 1.0, 4.0),
+            ("T00004", 0.0, 1.0)
         ])
     );
 }

@@ -421,7 +421,9 @@ never changes what an item waits for.
 - **What to start next** is another order, which `hark next` gives. An item's *gravity* is the greatest impact among
   itself and all that waits for it, directly or further along, then half as much of the next greatest, a quarter of the
   one after, and so on, where each impact is worth twice the one below. So one big thing gives all its weight, and many
-  small ones never add up to the next size.
+  small ones never add up to the next size. What's early,
+  under a milestone that waits for another, comes last, and what's part of something in progress first. Otherwise
+  gravity decides, then what's due soonest, then what has the least left.
 - **Sibling order:** among the children of one parent, or among the items with no parent, A comes before B when
   anything in B's subtree requires anything in A's. Ties are broken likewise. Siblings whose subtrees require each other
   both ways are allowed, and keep id order. `list` shows the tree in this order.
@@ -479,6 +481,9 @@ due: 2027-02-26
 - **A due date is inherited downward.** An item's effective due date is the earliest of its own and every ancestor's.
 - **Scheduling counts working days only,** Monday to Friday. A due date on a weekend counts as the Friday before it.
   Holidays are not modelled.
+- **Scheduling goes by what `hark next` puts first.** Work in progress is finished first. Then, of what can start,
+  whoever is free takes what `next` has at the top, whichever milestone it's under, but for `next` putting the
+  asker's own first. What was early isn't any more once the milestone before it is likely done.
 - **Scheduling follows who has the work.** Nobody does two things at once. What several people have goes to whichever of
   them is free first, and what nobody has to whoever is. A decision takes its owner's time, unless it's assigned to
   someone. `gantt.workers` is how many people there are: `assigned`, unless it's set, for as many as have open work or

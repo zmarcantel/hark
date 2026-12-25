@@ -43,7 +43,7 @@ fn plan() -> Repo {
         "ux:\n  members:\n    - ana\nux.web:\nads:\n  members:\n    - ben\n",
     );
     // ux waits for these.
-    item(&repo, "T00001", "teams: [ads]");
+    item(&repo, "T00001", "teams: [ads]\nimpact: L");
     item(&repo, "T00002", "teams: [ads]");
     item(&repo, "T00003", "teams: [ux.web]");
     item(&repo, "T00004", "");
