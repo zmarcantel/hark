@@ -11,21 +11,25 @@ use std::{
 use super::{
     CliError, Context, Outcome, Result,
     args::{InitArgs, PeopleAction, PeopleArgs},
-    edit::{edit_until, look},
+    edit::{ask_for, edit_until, look, tell},
     term::{ask, interactive, words_in},
 };
 use hark_core::{
     NAME,
     change::init::{self, Choices, Flags, InitError},
+    change::ops,
     change::request::Request,
     change::tidy::tidy,
-    change::workspace::Loaded,
+    change::workspace::{Loaded, Workspace},
     config::{REPO_FILES, Scope, Setting, Source},
     format::ids::Ids,
     format::item::Role,
     format::yaml::Value,
     keys::{Action, Keymap, default_key},
-    people::{ME, PEOPLE_FILE, Person, form, me_from, parse_form, parse_left, parse_usernames},
+    people::{
+        ME, PEOPLE_FILE, Person, form, me_from, parse_away, parse_form, parse_hours, parse_left, parse_usernames,
+        parse_worked,
+    },
     plan::report::Problem,
     show::style::{Line, Style},
     storage::{Indexed, index as index_plan},
@@ -282,13 +286,47 @@ pub(super) fn people(c: &mut Context, args: PeopleArgs) -> Result<Outcome> {
             None => String::new(),
         };
         let row = Line::plain(person.label()).with(Style::GOOD, if you { "  (you)" } else { "" });
-        let row = row.with(Style::DIM, left);
+        let work = Some(person.work.to_string()).filter(|w| !w.is_empty());
+        let away = person
+            .away
+            .iter()
+            .filter(|d| d.last >= plan.today)
+            .map(|d| format!("away {d}"));
+        let apart = text::join(work.into_iter().chain(away), "; ");
+        let row = row.with(
+            Style::DIM,
+            if apart.is_empty() {
+                left
+            } else {
+                format!("{left}  {apart}")
+            },
+        );
         c.out.line(
             row.and("  ")
                 .with(Style::DIM, if counts.is_empty() { "nothing open" } else { &counts }),
         )?;
     }
     Ok(Outcome::Fine)
+}
+
+/// Add days that someone doesn't work, or take some away.
+fn away(c: &mut Context, space: &mut Workspace, args: &PeopleArgs) -> Result<Outcome> {
+    let plan = Arc::clone(space.plan());
+    let example = format!("{NAME} people away 2027-03-01..2027-03-12 ana");
+    let days = parse_away(args.handle.as_deref().unwrap_or_default())?;
+    if days.is_empty() {
+        return Err(CliError::Said(format!("which days? For example: {example}")));
+    }
+    let who = ops::person(&plan, args.who.as_deref().unwrap_or(ME))?;
+    let request = Request::Away {
+        who: who.as_str().into(),
+        days,
+        back: args.back,
+    };
+    let Some(done) = ask_for(c, space, request, false)? else {
+        return Ok(Outcome::Wrong);
+    };
+    tell(c, &done.change, &done.warnings, false)
 }
 
 fn change_people(c: &mut Context, action: PeopleAction, args: &PeopleArgs) -> Result<Outcome> {
@@ -303,7 +341,16 @@ fn change_people(c: &mut Context, action: PeopleAction, args: &PeopleArgs) -> Re
     if handle.as_deref() == Some(ME) && action != PeopleAction::Add {
         handle = Some(plan.me().map_err(|why| CliError::Said(why.to_string()))?.to_string());
     }
+    let given_away = args.who.is_some() || args.back;
+    if action == PeopleAction::Away {
+        return away(c, &mut space, args);
+    } else if given_away {
+        return said(format!(
+            "another name, and --back, are for days away: {NAME} people away 2027-05-14 ana"
+        ));
+    }
     let mut person = match (action, &handle) {
+        (PeopleAction::Away, _) => return Ok(Outcome::Fine),
         (PeopleAction::Remove, None) => return said(format!("whom? {NAME} people remove HANDLE")),
         (PeopleAction::Edit, None) => return said(format!("whom? {NAME} people edit HANDLE")),
         (PeopleAction::Remove, Some(handle)) => {
@@ -332,13 +379,21 @@ fn change_people(c: &mut Context, action: PeopleAction, args: &PeopleArgs) -> Re
         || !args.email.is_empty()
         || !args.username.is_empty()
         || args.rename.is_some()
-        || args.left.is_some();
+        || args.left.is_some()
+        || args.days.is_some()
+        || args.hours.is_some();
     person.name = args.name.clone().unwrap_or(person.name);
     if !args.email.is_empty() {
         person.emails = words_in(&args.email);
     }
     if !args.username.is_empty() {
         person.usernames = parse_usernames(&args.username)?;
+    }
+    if let Some(days) = &args.days {
+        person.work.days = parse_worked(days)?;
+    }
+    if let Some(hours) = &args.hours {
+        person.work.hours_per_day = parse_hours(hours)?;
     }
     if let Some(day) = &args.left {
         person.left = parse_left(day)?;
@@ -363,15 +418,18 @@ fn change_people(c: &mut Context, action: PeopleAction, args: &PeopleArgs) -> Re
         c.out.dim("cancelled")?;
         return Ok(Outcome::Fine);
     };
-    space.apply(&Request::SavePerson {
-        person: person.clone(),
-        was: was.clone(),
-    })?;
+    let request = Request::SavePerson {
+        person: Box::new(person.clone()),
+        was: was.clone().map(Box::new),
+    };
+    let done = ask_for(c, &mut space, request, false)?;
     let verb = match was.as_ref().map(|w| w.handle.as_str()) {
         None => "added".to_owned(),
         Some(was) if was != person.handle => format!("renamed {was} to"),
         Some(_) => "updated".to_owned(),
     };
     c.out.text(format!("{verb} {}", person.label()))?;
+    let warnings = done.into_iter().flat_map(|d| d.warnings);
+    warnings.into_iter().try_for_each(|w| c.out.warning(w))?;
     Ok(Outcome::Fine)
 }

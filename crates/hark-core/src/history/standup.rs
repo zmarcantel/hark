@@ -76,6 +76,8 @@ pub struct Promise<'p> {
     /// The day it would be done, by as many people as the config says, taking the plan in order.
     pub done_by: Option<Date>,
     pub at_risk: bool,
+    /// Whose days off make it late, if it would be in time without them.
+    pub late_for: Vec<&'p Handle>,
     /// With no likely date: the item whose event or hold is why.
     pub held_by: Option<&'p Item>,
 }
@@ -100,6 +102,7 @@ fn promises<'p>(plan: &'p Plan, mine: &dyn Fn(&Item) -> bool) -> Vec<Promise<'p>
     }
     dated.sort_by_key(|(_, due)| *due);
     let schedule = schedule::build(plan, plan.config.workers());
+    let mut late_for = schedule::at_risk_for(plan, &schedule);
     dated
         .into_iter()
         .map(|(item, due)| Promise {
@@ -108,6 +111,7 @@ fn promises<'p>(plan: &'p Plan, mine: &dyn Fn(&Item) -> bool) -> Vec<Promise<'p>
             done_by: schedule.likely(item.row),
             held_by: schedule.undated.get(&item.row).and_then(|r| plan.at(*r)),
             at_risk: schedule.at_risk.contains(&item.row),
+            late_for: late_for.remove(&item.row).unwrap_or_default(),
         })
         .collect()
 }
@@ -281,6 +285,7 @@ impl<'p> Standup<'p> {
                     due: p.due.to_string(),
                     done_by: p.done_by.map(|d| d.to_string()),
                     at_risk: p.at_risk,
+                    late_for: &p.late_for,
                     held_by: p.held_by.map(|i| &i.id),
                     overdue: self.plan.is_overdue(p.item),
                 })
@@ -381,6 +386,7 @@ struct Dated<'s> {
     due: String,
     done_by: Option<String>,
     at_risk: bool,
+    late_for: &'s [&'s Handle],
     held_by: Option<&'s ItemId>,
     overdue: bool,
 }

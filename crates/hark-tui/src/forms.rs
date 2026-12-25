@@ -19,7 +19,7 @@ use hark_core::{
     change::request::Assign,
     config::LabelGroup,
     format::item::{ItemId, Kind, Status},
-    people::{self, ME, Person, Username},
+    people::{self, ME, Person, PersonError, Username, Work},
     plan::search::{In, Words},
     plan::{Item, Plan},
     show::style::{Line, Style},
@@ -1234,11 +1234,14 @@ impl Layer for StatusForm {
 
 // -- a person --------------------------------------------------------------------------------------
 
-const PERSON: [(&str, &str); 5] = [
+const PERSON: [(&str, &str); 8] = [
     ("Handle", "what items call them: ana, j-smith"),
     ("Name", "Ana Silva"),
     ("Emails", "the addresses they commit with, separated by spaces"),
     ("Username", "elsewhere: ana, or github=ana, slack=ana.r"),
+    ("Days", "that they work, if not the project's: mon, tue"),
+    ("Hours", "in a day of theirs, if not the project's: 6"),
+    ("Away", "2027-05-14, or 2027-03-01..2027-03-12"),
     ("Left", "their last day, like 2027-02-26; empty if they're here"),
 ];
 
@@ -1262,7 +1265,19 @@ impl PersonForm {
         let usernames: Vec<String> = person.usernames.iter().map(Username::typed).collect();
         let usernames = usernames.join(", ");
         let left = person.left.map(|day| day.to_string()).unwrap_or_default();
-        let values = [person.handle.as_str(), &person.name, &emails, &usernames, &left];
+        let days = person.work.days().unwrap_or_default();
+        let hours = person.work.hours_per_day.map(|h| h.to_string()).unwrap_or_default();
+        let away = text::join(&person.away, ", ");
+        let values = [
+            person.handle.as_str(),
+            &person.name,
+            &emails,
+            &usernames,
+            &days,
+            &hours,
+            &away,
+            &left,
+        ];
         PersonForm {
             title,
             at: usize::from(!person.handle.is_empty()),
@@ -1298,19 +1313,29 @@ impl PersonForm {
                 return Step::Stay;
             }
         };
-        let left = match people::parse_left(&given(4)) {
-            Ok(left) => left,
+        let apart = || {
+            let work = Work {
+                days: people::parse_worked(&given(4))?,
+                hours_per_day: people::parse_hours(&given(5))?,
+            };
+            Ok::<_, PersonError>((work, people::parse_away(&given(6))?, people::parse_left(&given(7))?))
+        };
+        let (work, away, left) = match apart() {
+            Ok(all) => all,
             Err(why) => {
                 self.feedback = why.to_string();
                 return Step::Stay;
             }
         };
         let person = Person {
+            work,
+            away,
             left,
             handle: given(0),
             name: given(1),
             emails: words(&given(2)),
             usernames,
+            ..Person::default()
         };
         match people::parse_form(&people::form(&person)) {
             Ok(Some(person)) => {
@@ -1339,7 +1364,7 @@ impl Layer for PersonForm {
     }
 
     fn draw(&mut self, _: &State, canvas: &mut Canvas<'_>) {
-        let area = canvas.dialog(80, 9, &self.title);
+        let area = canvas.dialog(80, 12, &self.title);
         for (n, ((name, hint), y)) in PERSON.iter().zip(area.y..area.bottom()).enumerate() {
             let focused = n == self.at;
             canvas.label(area.x, y, 9, name, focused);
@@ -1355,8 +1380,8 @@ impl Layer for PersonForm {
                 .for_each(|f| f.draw_line(canvas, place, n, focused, hint));
         }
         let rest = Rect {
-            y: area.y + 6,
-            height: area.height.saturating_sub(6),
+            y: area.y + 9,
+            height: area.height.saturating_sub(9),
             ..area
         };
         canvas.paragraph(rest, Line::styled(Style::WRONG, &self.feedback), canvas.theme.text());

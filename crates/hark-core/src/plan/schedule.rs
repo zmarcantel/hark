@@ -7,6 +7,9 @@
 //! Assigned work waits for whoever has it, the first of them to be free, and nobody does two things at
 //! once. Work that nobody has goes to whoever is free first. A decision is its owner's, unless it's assigned.
 //!
+//! People may work other days than the project does, or fewer hours, or be away: see `calendar`. Who leaves begins
+//! nothing that they wouldn't have done by their last day.
+//!
 //! What waits for an event or a hold goes on from the day that's expected or said. With no such day it has no
 //! place here, nor does anything that follows it, and it takes nobody's time.
 //!
@@ -17,15 +20,20 @@
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet},
+    fmt,
 };
 
 use jiff::civil::Date;
+use rayon::prelude::*;
 
 use crate::{
     config::Workers,
     format::item::{Handle, Status},
     format::units::{Hours, WorkWeek},
+    people::Person,
+    plan::calendar::{self, Pace},
     plan::{Item, Plan, Row, waiting},
+    text,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -42,6 +50,7 @@ pub struct Bar {
 #[derive(Debug, Clone)]
 pub struct Schedule {
     pub today: Date,
+    /// The project's, with the days on which anyone who has work in it works besides.
     pub week: WorkWeek,
     /// How many there are: a number, or all.
     pub workers: Workers,
@@ -66,6 +75,24 @@ impl Schedule {
     /// belongs to that day.
     pub fn ends_on(&self, hours: f64) -> Date {
         self.day(((self.week.days_in(Hours(hours)) - DUST).ceil() - 1.0).max(0.0))
+    }
+
+    /// A time, in the hours that the project works until then.
+    pub(crate) fn in_hours_of(&self, week: &WorkWeek, hours: f64) -> f64 {
+        if *week == self.week {
+            return hours;
+        }
+        let days = self.week.days_in(Hours(hours));
+        let whole = ((days - DUST).ceil() - 1.0).max(0.0);
+        let (first, day) = (week.first_day(self.today), self.day(whole));
+        let part = if day < first {
+            0.0
+        } else if week.is_worked(day) {
+            days - whole
+        } else {
+            1.0
+        };
+        (week.days_until(first, day) as f64 + part) * week.day().0
     }
 
     fn day(&self, days: f64) -> Date {
@@ -243,8 +270,10 @@ impl Ord for At {
 type Priority = (bool, usize, Row);
 
 /// Someone with open work assigned to them.
-struct Person {
+struct Worker {
     is_free: bool,
+    /// They work at this time.
+    is_on: bool,
     /// The hours of assigned work they have left to start, with what's shared counted by the share.
     owed: f64,
     /// What of theirs can start. Work that several have is in each one's, and stays there once one has begun it.
@@ -255,9 +284,13 @@ struct Person {
 
 /// Who there is to do the work, and what each could do now.
 struct Crew {
-    people: Vec<Person>,
+    people: Vec<Worker>,
     /// What can start that nobody has.
     unassigned: BinaryHeap<Reverse<Priority>>,
+    /// The spare ones work at this time.
+    is_on: bool,
+    /// Who won't do what's theirs, as they'd have left before it's done.
+    cannot: HashSet<(Row, usize)>,
     /// How many are free who have nothing assigned to them.
     spare: usize,
     /// How many more things can be done at once.
@@ -265,23 +298,28 @@ struct Crew {
 }
 
 impl Crew {
-    /// Of some people, whoever is free and has the least left to do.
-    fn freest(&self, among: impl Iterator<Item = usize>) -> Option<usize> {
+    /// Of some people, whoever is free, will be there until something is done, and has the least left to do.
+    fn freest(&self, among: impl Iterator<Item = usize>, is_there: impl Fn(usize) -> bool) -> Option<usize> {
         among
             .filter_map(|who| Some((who, self.people.get(who)?)))
-            .filter(|(_, person)| person.is_free)
+            .filter(|(who, person)| person.is_free && person.is_on && is_there(*who))
             .min_by_key(|(who, person)| (At(person.owed), *who))
             .map(|(who, _)| who)
     }
 
     /// The next thing to start, and which person does it, or None for one of the spare ones. Nothing, if
     /// all that's ready waits for someone.
-    fn next(&mut self, has: &HashMap<Row, Vec<usize>>, begun: &HashMap<Row, Bar>) -> Option<(Row, Option<usize>)> {
+    fn next(
+        &mut self,
+        has: &HashMap<Row, Vec<usize>>,
+        begun: &HashMap<Row, Bar>,
+        is_there: impl Fn(usize, Row) -> bool,
+    ) -> Option<(Row, Option<usize>)> {
         if self.room == 0 {
             return None;
         }
         let mut first: Option<Priority> = None;
-        for person in self.people.iter_mut().filter(|p| p.is_free) {
+        for person in self.people.iter_mut().filter(|p| p.is_free && p.is_on) {
             while person
                 .ready
                 .peek()
@@ -292,17 +330,18 @@ impl Crew {
             let theirs = person.ready.peek().map(|Reverse(p)| *p);
             first = first.into_iter().chain(theirs).min();
         }
-        let anyone = self.freest(0..self.people.len());
         let unassigned = self.unassigned.peek().map(|Reverse(p)| *p);
+        let is_spare = self.spare > 0 && self.is_on;
+        let anyone = unassigned.and_then(|(_, _, row)| self.freest(0..self.people.len(), |who| is_there(who, row)));
         if let Some(priority) = unassigned
-            && (self.spare > 0 || anyone.is_some())
+            && (is_spare || anyone.is_some())
             && first.is_none_or(|f| priority < f)
         {
             self.unassigned.pop();
-            return Some((priority.2, if self.spare > 0 { None } else { anyone }));
+            return Some((priority.2, if is_spare { None } else { anyone }));
         }
         let (_, _, row) = first?;
-        let who = self.freest(has.get(&row)?.iter().copied())?;
+        let who = self.freest(has.get(&row)?.iter().copied(), |who| !self.cannot.contains(&(row, who)))?;
         Some((row, Some(who)))
     }
 
@@ -331,6 +370,11 @@ struct Builder<'p> {
     plan: &'p Plan,
     /// Who has each leaf that someone has, by their place in the crew.
     has: HashMap<Row, Vec<usize>>,
+    /// The days each person works, and those of anyone else.
+    paces: Vec<Pace>,
+    anyone: Pace,
+    /// Which person did each leaf, if one of them did.
+    by: HashMap<Row, usize>,
     needs: BTreeMap<Node, HashSet<Node>>,
     waiting: HashMap<Node, usize>,
     dependents: HashMap<Node, Vec<Node>>,
@@ -351,6 +395,15 @@ impl Builder<'_> {
         self.plan.at(row).map_or((0.0, false), |item| duration(self.plan, item))
     }
 
+    fn pace(&self, who: Option<usize>) -> &Pace {
+        who.and_then(|who| self.paces.get(who)).unwrap_or(&self.anyone)
+    }
+
+    /// When someone would have done something they begin at a time. None if they'd have left.
+    fn end(&self, row: Row, who: Option<usize>, start: f64) -> Option<f64> {
+        self.pace(who).end(start, self.duration(row).0)
+    }
+
     /// Put something at its time, then whatever only waited on it: at once if it takes nobody's time,
     /// else to wait for someone.
     fn place(&mut self, node: Node, start: f64) {
@@ -360,16 +413,19 @@ impl Builder<'_> {
                 Node::Group(_) => start,
                 Node::Leaf(row) => {
                     let (hours, placeholder) = self.duration(row);
+                    let end = self
+                        .end(row, self.by.get(&row).copied(), start)
+                        .unwrap_or(start + hours);
                     self.bars.insert(
                         row,
                         Bar {
                             start,
-                            end: start + hours,
+                            end,
                             placeholder,
                             critical: false,
                         },
                     );
-                    start + hours
+                    end
                 }
             };
             self.times.push((node, start, end));
@@ -406,6 +462,9 @@ impl Builder<'_> {
                 self.later.push(Reverse((At(earliest), priority)));
                 None
             }
+            Node::Leaf(row) if self.duration(row).0 > 0.0 => {
+                Some((node, self.anyone.on_from(earliest).unwrap_or(earliest)))
+            }
             _ => Some((node, earliest)),
         }
     }
@@ -425,8 +484,9 @@ impl Builder<'_> {
             Workers::Limit(n) => n.clamp(1, self.needs.len().max(1)),
             _ => self.needs.len().max(1),
         };
-        let person = |owed| Person {
+        let person = |owed| Worker {
             is_free: true,
+            is_on: true,
             owed,
             ready: BinaryHeap::new(),
             last: None,
@@ -434,6 +494,8 @@ impl Builder<'_> {
         Crew {
             people: owed.into_iter().map(person).collect(),
             unassigned: BinaryHeap::new(),
+            is_on: true,
+            cannot: HashSet::new(),
             spare: room.saturating_sub(people),
             room,
         }
@@ -442,6 +504,44 @@ impl Builder<'_> {
     /// One person's part of the hours of what several have.
     fn share(&self, row: Row, among: usize) -> f64 {
         self.duration(row).0 / f64::from(u32::try_from(among).unwrap_or(u32::MAX))
+    }
+
+    /// Who is there at a time, and what those who are leaving won't get done, which is then for anyone if nobody else
+    /// has it.
+    fn attend(&self, crew: &mut Crew, now: f64) {
+        crew.is_on = self.anyone.is_on(now);
+        for (who, (person, pace)) in crew.people.iter_mut().zip(&self.paces).enumerate() {
+            person.is_on = pace.is_on(now);
+            if !pace.is_leaving() {
+                continue;
+            }
+            let waiting = std::mem::take(&mut person.ready).into_iter();
+            let waiting = waiting.filter(|Reverse((_, _, row))| !self.bars.contains_key(row));
+            let (can, cannot): (Vec<_>, Vec<_>) =
+                waiting.partition(|Reverse((_, _, row))| self.end(*row, Some(who), now).is_some());
+            person.ready = can.into();
+            for Reverse(priority) in cannot {
+                let row = priority.2;
+                crew.cannot.insert((row, who));
+                let mut having = self.has.get(&row).into_iter().flatten();
+                if having.all(|who| crew.cannot.contains(&(row, *who))) {
+                    crew.unassigned.push(Reverse(priority));
+                }
+            }
+        }
+    }
+
+    /// The next time that someone free is back who has something to begin. With nothing left for them, whoever comes
+    /// back after someone else goes would have no end.
+    fn back(&self, crew: &Crew, now: f64) -> Option<At> {
+        let is_left = !crew.unassigned.is_empty();
+        let has_some = |p: &Worker| p.ready.iter().any(|Reverse((_, _, row))| !self.bars.contains_key(row));
+        let away = crew.people.iter().zip(&self.paces);
+        let away = away.filter(|(p, _)| p.is_free && !p.is_on && (is_left || has_some(p)));
+        let spare = (crew.spare > 0 && !crew.is_on && is_left).then_some(&self.anyone);
+        let back = away.map(|(_, pace)| pace).chain(spare);
+        let back = back.filter_map(|pace| pace.on_from(now));
+        back.filter(|at| *at > now).map(At).min()
     }
 
     /// From one time that someone is free or something can start to the next, begin all that can be, in
@@ -470,7 +570,10 @@ impl Builder<'_> {
                     }
                 }
             }
-            while let Some((row, who)) = crew.next(&self.has, &self.bars) {
+            self.attend(&mut crew, now.0);
+            while let Some((row, who)) = crew.next(&self.has, &self.bars, |who, row| {
+                self.end(row, Some(who), now.0).is_some()
+            }) {
                 let had = self.has.get(&row).map_or(&[][..], Vec::as_slice);
                 let share = self.share(row, had.len().max(1));
                 for person in had {
@@ -483,15 +586,20 @@ impl Builder<'_> {
                         .or_default()
                         .push(Node::Leaf(row));
                 }
-                busy.push(Reverse((At(now.0 + self.duration(row).0), who)));
+                self.by.extend(who.map(|who| (row, who)));
+                let end = self.end(row, who, now.0).unwrap_or(now.0 + self.duration(row).0);
+                busy.push(Reverse((At(end), who)));
                 self.place(Node::Leaf(row), now.0);
             }
             let ends = busy.peek().map(|Reverse((end, _))| *end);
             let starts = self.later.peek().map(|Reverse((when, _))| *when);
-            let Some(next) = ends.into_iter().chain(starts).min() else {
-                break;
-            };
-            now = next;
+            let back = self.back(&crew, now.0);
+            match ends.into_iter().chain(starts).chain(back).min() {
+                Some(next) => now = next,
+                // All who could have done the rest have left, and someone has to.
+                None if crew.spare == 0 && !crew.unassigned.is_empty() => crew.spare = 1,
+                None => break,
+            }
         }
     }
 
@@ -500,6 +608,7 @@ impl Builder<'_> {
     fn mark_critical(&mut self) {
         let finish = self.bars.values().map(|b| b.end).fold(0.0, f64::max);
         let mut latest: HashMap<Node, f64> = HashMap::new(); // the latest each could start
+        let mut slack: HashMap<Node, f64> = HashMap::new();
         for (node, start, end) in self.times.iter().rev() {
             let followers = self
                 .dependents
@@ -507,10 +616,19 @@ impl Builder<'_> {
                 .into_iter()
                 .flatten()
                 .filter_map(|f| latest.get(f));
-            latest.insert(*node, followers.copied().fold(finish, f64::min) - (end - start));
+            let by = followers.copied().fold(finish, f64::min);
+            let (free, at) = match node {
+                Node::Group(_) => (0.0, by - (end - start)),
+                Node::Leaf(row) => {
+                    let pace = self.pace(self.by.get(row).copied());
+                    pace.latest(*start, *end, self.duration(*row).0, by)
+                }
+            };
+            latest.insert(*node, at);
+            slack.insert(*node, free);
         }
         for (row, bar) in &mut self.bars {
-            let slack = latest.get(&Node::Leaf(*row)).map_or(f64::INFINITY, |l| l - bar.start);
+            let slack = slack.get(&Node::Leaf(*row)).copied().unwrap_or(f64::INFINITY);
             bar.critical = bar.end > bar.start && slack.abs() < 1e-6;
         }
     }
@@ -553,8 +671,20 @@ pub fn workers(plan: &Plan) -> Workers {
 /// with no requirements to the very end. Looking at part of a plan moves no dates: the rest still has to
 /// be done by the same people.
 pub fn build(plan: &Plan, workers: Workers) -> Schedule {
+    built(plan, workers, |_| true)
+}
+
+/// With some of those who work other than as the project does taken to work as it does.
+fn built(plan: &Plan, workers: Workers, is_apart: impl Fn(&Handle) -> bool) -> Schedule {
     let leaves = open_leaves(plan);
-    let people: HashMap<&Handle, usize> = assigned(plan, &leaves).into_iter().zip(0..).collect();
+    let names = assigned(plan, &leaves);
+    let theirs = |who: &Handle| plan.people.as_ref()?.get(who).filter(|_| is_apart(who));
+    let theirs: Vec<Option<&Person>> = names.iter().map(|who| theirs(who)).collect();
+    // The days that go by here are all those on which anyone works.
+    let weeks = theirs.iter().flatten().map(|p| calendar::week_of(p, &plan.week));
+    let week = weeks.fold(plan.week, |all, one| all.and_days_of(&one));
+    let pace = |person: Option<&Person>| Pace::new(person, &plan.week, &week, plan.today);
+    let people: HashMap<&Handle, usize> = names.into_iter().zip(0..).collect();
     let workers = counted(workers, people.len());
     let mut needs = dependencies(plan);
     let held = waiting::days(plan);
@@ -571,15 +701,18 @@ pub fn build(plan: &Plan, workers: Workers) -> Schedule {
         let (Node::Leaf(row) | Node::Group(row)) = n;
         !undated.contains_key(row)
     });
-    let today = plan.week.first_day(plan.today);
+    let today = week.first_day(plan.today);
     let from = held.from.into_iter().map(|(row, day)| {
-        let days = plan.week.days_until(today, plan.week.first_day(day));
-        (row, days as f64 * plan.week.day().0)
+        let days = week.days_until(today, week.first_day(day));
+        (row, days as f64 * week.day().0)
     });
     let rows = tree_rows(plan, None);
     let mut builder = Builder {
         plan,
         has: has.collect(),
+        paces: theirs.iter().map(|p| pace(*p)).collect(),
+        anyone: pace(None),
+        by: HashMap::new(),
         waiting: needs.iter().map(|(n, needed)| (*n, needed.len())).collect(),
         dependents: dependents(&needs),
         position: rows.iter().enumerate().map(|(n, (row, _))| (*row, n)).collect(),
@@ -611,7 +744,7 @@ pub fn build(plan: &Plan, workers: Workers) -> Schedule {
     }
     let mut out = Schedule {
         today: plan.today,
-        week: plan.week,
+        week,
         workers,
         bars: builder.bars,
         spans: HashMap::new(),
@@ -643,13 +776,63 @@ pub fn build(plan: &Plan, workers: Workers) -> Schedule {
         let is_risky = if out.undated.contains_key(&item.row) {
             !plan.is_shelved(item)
         } else {
-            out.likely(item.row).is_some_and(|day| day > plan.week.last_day(due))
+            out.likely(item.row).is_some_and(|day| day > out.week.last_day(due))
         };
         if is_risky {
             out.at_risk.insert(item.row);
         }
     }
     out
+}
+
+/// Who has open work and works other than as the project does: part-time, away for some days, or until their last.
+fn apart(plan: &Plan) -> Vec<&Handle> {
+    let is_apart = |who: &&Handle| {
+        let person = plan.people.as_ref().and_then(|p| p.get(who));
+        person.is_some_and(|p| calendar::is_apart(p, &plan.week, plan.today))
+    };
+    assigned(plan, &open_leaves(plan))
+        .into_iter()
+        .filter(is_apart)
+        .collect()
+}
+
+/// What's at risk only because of the days that someone doesn't work, and whose: it wouldn't be if they worked as the
+/// project does. If it takes several of them, all.
+pub fn at_risk_for<'p>(plan: &'p Plan, made: &Schedule) -> HashMap<Row, Vec<&'p Handle>> {
+    let apart = apart(plan);
+    if apart.is_empty() || made.at_risk.is_empty() {
+        return HashMap::new();
+    }
+    let without = built(plan, made.workers, |_| false).at_risk;
+    let late: Vec<Row> = made.at_risk.difference(&without).copied().collect();
+    if late.is_empty() {
+        return HashMap::new();
+    }
+    let each: Vec<(&Handle, HashSet<Row>)> = apart
+        .par_iter()
+        .map(|one| (*one, built(plan, made.workers, |who| who != *one).at_risk))
+        .collect();
+    let whose = |row: &Row| -> Vec<&'p Handle> {
+        let alone = each.iter().filter(|(_, at_risk)| !at_risk.contains(row));
+        alone.map(|(who, _)| *who).collect()
+    };
+    let whose = |row: Row| {
+        let some = whose(&row);
+        (row, if some.is_empty() { apart.clone() } else { some })
+    };
+    late.into_iter().map(whose).collect()
+}
+
+/// `the days ana and ben don't work`; and of more than a few, how many.
+pub fn whose_days<T: fmt::Display>(who: &[T]) -> String {
+    match who {
+        [one] => format!("the days {one} doesn't work"),
+        [some @ .., last] if some.len() < 3 => {
+            format!("the days {} and {last} don't work", text::join(some, ", "))
+        }
+        _ => format!("the days {} people don't work", who.len()),
+    }
 }
 
 /// What can't be done by its due date by the people there are, taking the plan in order: what "at risk" means wherever it's said.

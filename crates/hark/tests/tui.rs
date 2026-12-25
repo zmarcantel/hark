@@ -2405,6 +2405,48 @@ fn someone_who_leaves_is_suggested_no_more() {
     s.press("ctrl+u").say("za").sees("zach   Zach");
 }
 
+/// When someone works is in their form, and Now says whose days make something late.
+#[test]
+fn someones_days_are_in_their_form() {
+    let repo = people();
+    repo.write(
+        ".plan/people.yml",
+        "zach:\n  name: Zach\n  emails: [zach@example.com]\n",
+    );
+    repo.item(
+        "T00004",
+        "title: Late\nkind: task\nstatus: todo\nparent: T00001\nassignees: [zach]\ndue: 2098-01-01",
+        "",
+    );
+    let mut s = main(&repo);
+    s.press("2").sees("Late").misses("days off");
+    command(&mut s, "Edit a person");
+    s.say("zach")
+        .press("tab enter")
+        .sees("Edit zach")
+        .sees("Hours")
+        .sees("Away");
+    s.press("tab tab tab")
+        .say("tue, mon")
+        .press("tab")
+        .say("6h")
+        .press("tab");
+    s.say("2020-01-01..2098-12-32").press("enter").sees("isn't a real date");
+    s.press("backspace").say("1").press("enter");
+    let people = repo.read(".plan/people.yml");
+    let is = "  work:\n    days: [mon, tue]\n    hours_per_day: 6\n  away:\n    - 2020-01-01..2098-12-31\n";
+    assert!(people.ends_with(is), "{people}");
+    s.sees("zach's days off");
+    // Opened and saved again, it's as it was.
+    command(&mut s, "Edit a person");
+    s.say("zach")
+        .press("tab enter")
+        .sees("mon, tue")
+        .sees("2020-01-01..2098-12-31")
+        .press("enter");
+    assert_eq!(repo.read(".plan/people.yml"), people);
+}
+
 /// What someone else changed in a person while their form was open is kept, or the form says so.
 #[test]
 fn a_person_changed_elsewhere_meanwhile_keeps_both() {

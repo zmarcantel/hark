@@ -66,6 +66,11 @@ pub(super) fn forecast(c: &mut Context, args: &ForecastArgs) -> Result<Outcome> 
         told.done.words()
     };
     c.out.line(Line::plain("    ").with(Style::BOLD, is))?;
+    if !told.late_for.is_empty() {
+        let whose = schedule::whose_days(&told.late_for);
+        c.out
+            .line(Line::plain("    ").with(Style::WRONG, format!("after it's due, for {whose}")))?;
+    }
     let Some(before) = &told.before else {
         return Ok(Outcome::Fine);
     };
@@ -244,7 +249,14 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
     let met = |p: &Promise<'_>| match p.done_by {
         // The line itself says so.
         Some(day) if plan.is_overdue(p.item) => Line::plain("  ").with(Style::DIM, format!("likely done {day}")),
-        Some(day) if p.at_risk => Line::plain("  ").with(Style::WRONG, format!("at risk: likely done {day}")),
+        Some(day) if p.at_risk => Line::plain("  ").with(Style::WRONG, {
+            let why = if p.late_for.is_empty() {
+                String::new()
+            } else {
+                format!(", for {}", schedule::whose_days(&p.late_for))
+            };
+            format!("at risk: likely done {day}{why}")
+        }),
         Some(day) => Line::plain("  ").with(Style::DIM, format!("on track: likely done {day}")),
         None => {
             let style = if p.at_risk { Style::WRONG } else { Style::DIM };

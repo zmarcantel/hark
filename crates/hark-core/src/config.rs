@@ -343,14 +343,8 @@ impl Setting {
                 "must be a whole number from 0, for none, to 8",
             ),
             Setting::StaleDays | Setting::BranchesWindowDays => said(count, "must be a whole number above 0"),
-            Setting::WorkHoursPerDay => said(
-                hours_of(value).is_some_and(|h| h > 0.0 && h <= 24.0),
-                "must be a number of hours above 0, and no more than 24",
-            ),
-            Setting::WorkDays => said(
-                days_of(value).is_some(),
-                "must list the days that are worked, like [mon, tue, wed, thu]",
-            ),
+            Setting::WorkHoursPerDay => said(day_of(value).is_some(), DAY_PROBLEM),
+            Setting::WorkDays => said(days_of(value).is_some(), DAYS_PROBLEM),
             Setting::GanttWorkers => said(
                 count || matches!(value.as_str(), Some("all" | "assigned")),
                 "must be a whole number above 0, assigned, or all",
@@ -388,6 +382,14 @@ impl Setting {
     }
 }
 
+/// The hours in a day as a setting or a person's `work` has them, if there can be so many.
+pub(crate) fn day_of(value: &Value) -> Option<f64> {
+    hours_of(value).filter(|h| *h > 0.0 && *h <= 24.0)
+}
+
+pub(crate) const DAY_PROBLEM: &str = "must be a number of hours above 0, and no more than 24";
+pub(crate) const DAYS_PROBLEM: &str = "must list the days that are worked, like [mon, tue, wed, thu]";
+
 fn hours_of(value: &Value) -> Option<f64> {
     match value {
         Value::Int(n) => i32::try_from(*n).ok().map(f64::from),
@@ -397,7 +399,7 @@ fn hours_of(value: &Value) -> Option<f64> {
 }
 
 /// The days a list names, from Monday: None if it names none, or something else.
-fn days_of(value: &Value) -> Option<[bool; 7]> {
+pub(crate) fn days_of(value: &Value) -> Option<[bool; 7]> {
     let named = value.as_strings().filter(|days| !days.is_empty())?;
     named
         .iter()

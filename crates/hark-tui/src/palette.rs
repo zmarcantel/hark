@@ -300,8 +300,8 @@ fn save_person(state: &mut State, person: Person, was: Option<&Person>) -> bool 
     let saved = for_good(
         state,
         &Request::SavePerson {
-            person,
-            was: was.cloned(),
+            person: Box::new(person),
+            was: was.cloned().map(Box::new),
         },
     )
     .is_some();

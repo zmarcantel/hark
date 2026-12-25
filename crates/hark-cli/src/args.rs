@@ -700,14 +700,28 @@ pub enum PeopleAction {
     Add,
     Edit,
     Remove,
+    /// Days that someone doesn't work
+    Away,
 }
 
 #[derive(Debug, Args)]
 pub struct PeopleArgs {
     #[arg(value_enum)]
     pub action: Option<PeopleAction>,
-    /// Who: a handle, or me for edit and remove
+    /// Who: a handle, or me for edit and remove. For away, the days: each like 2027-05-14, or 2027-03-01..2027-03-12 for the first to the last, with commas between
     pub handle: Option<String>,
+    /// away: who, if it isn't you
+    #[arg(value_name = "WHO")]
+    pub who: Option<String>,
+    /// away: they work on these days after all
+    #[arg(long)]
+    pub back: bool,
+    /// The days they work, like mon,tue, if not as the project does; none if they do
+    #[arg(long, value_name = "DAYS")]
+    pub days: Option<String>,
+    /// The hours in a day of theirs, like 6; none for as many as the project's. An estimate's 1d is still the project's
+    #[arg(long, value_name = "HOURS")]
+    pub hours: Option<String>,
     #[arg(long)]
     pub name: Option<String>,
     /// Repeat for several; replaces the list on edit

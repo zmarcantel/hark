@@ -24,11 +24,11 @@ use thiserror::Error;
 
 use crate::{
     NAME,
-    config::{Config, Env},
+    config::{Config, DAY_PROBLEM, DAYS_PROBLEM, Env, day_of, days_of},
     format::characters::line_problem,
     format::item::Handle,
     format::parse,
-    format::units::{UnitError, parse_date, parse_date_field},
+    format::units::{UnitError, WorkWeek, parse_date, parse_date_field},
     format::yaml::{self, Value},
     history::{History, Identity},
     plan::report::{self, Severity},
@@ -52,19 +52,175 @@ fn meaning(word: &str) -> String {
     }
 }
 const ME_VARIABLE: &str = crate::variable!("ME");
-pub(crate) const FIELDS: [&str; 4] = ["name", "emails", "username", "left"];
+pub(crate) const FIELDS: [&str; 6] = ["name", "emails", "username", "work", "away", "left"];
+const WORK_FIELDS: [&str; 2] = ["days", "hours_per_day"];
 /// Those that are written again whenever someone is changed. The others stay as the file has them unless they're what
 /// changed, since they may hold comments, or a mistake.
 const REWRITTEN: [&str; 3] = ["name", "emails", "username"];
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// When someone works, where that isn't as the project does.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Work {
+    /// From Monday. At least one.
+    pub days: Option<[bool; 7]>,
+    pub hours_per_day: Option<f64>,
+}
+
+impl Work {
+    fn is_empty(&self) -> bool {
+        *self == Work::default()
+    }
+
+    /// `mon, tue`.
+    pub fn days(&self) -> Option<String> {
+        let days = WorkWeek::DAYS.iter().zip(self.days?).filter(|(_, is)| *is);
+        Some(text::join(days.map(|(day, _)| day), ", "))
+    }
+}
+
+/// `mon, tue, 6h a day`.
+impl fmt::Display for Work {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let hours = self.hours_per_day.map(|h| format!("{h}h a day"));
+        f.write_str(&text::join(self.days().into_iter().chain(hours), ", "))
+    }
+}
+
+/// A day, or several from the first to the last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Days {
+    pub first: Date,
+    pub last: Date,
+}
+
+impl fmt::Display for Days {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.first == self.last {
+            write!(f, "{}", self.first)
+        } else {
+            write!(f, "{}..{}", self.first, self.last)
+        }
+    }
+}
+
+impl Days {
+    fn parse(typed: &str) -> Result<Days, PersonError> {
+        let (first, last) = typed.split_once("..").unwrap_or((typed, typed));
+        let days = Days {
+            first: parse_date(first.trim())?,
+            last: parse_date(last.trim())?,
+        };
+        if days.last < days.first {
+            return Err(PersonError::Backwards(days));
+        }
+        Ok(days)
+    }
+}
+
+/// Days away as typed: each a day or `FIRST..LAST`, with commas or spaces between.
+pub fn parse_away(typed: &str) -> Result<Vec<Days>, PersonError> {
+    let each = typed.split([',', ' ']).filter(|t| !t.is_empty());
+    each.map(Days::parse).collect()
+}
+
+/// Days worked as typed, like `mon,tue`; none for the project's.
+pub fn parse_worked(typed: &str) -> Result<Option<[bool; 7]>, PersonError> {
+    let days: Vec<Value> = typed
+        .to_lowercase()
+        .split([',', ' '])
+        .filter(|t| !t.is_empty())
+        .map(|t| Value::Str(t.to_owned()))
+        .collect();
+    match days.as_slice() {
+        [] => Ok(None),
+        [Value::Str(none)] if none == NOBODY => Ok(None),
+        _ => days_of(&Value::List(days)).map(Some).ok_or(PersonError::Days),
+    }
+}
+
+/// The hours of a day's work as typed, like `6`, or `6h`; none for the project's.
+pub fn parse_hours(typed: &str) -> Result<Option<f64>, PersonError> {
+    let typed = typed.trim().to_lowercase();
+    if typed.is_empty() || typed == NOBODY {
+        return Ok(None);
+    }
+    let hours = typed.trim_end_matches('h').parse().map_err(|_| PersonError::Hours)?;
+    day_of(&Value::Float(hours)).map(Some).ok_or(PersonError::Hours)
+}
+
+/// `work` as a file has it, and what's wrong with it.
+fn work_in(value: Option<&Value>) -> (Work, Vec<(Severity, String)>) {
+    let mut problems = Vec::new();
+    let Some(value) = value.filter(|v| **v != Value::Null) else {
+        return (Work::default(), problems);
+    };
+    let Some(all) = value.to_map() else {
+        let why = "'work' must be a mapping, like {days: [mon, tue], hours_per_day: 6}";
+        return (Work::default(), vec![(Severity::Slip, why.to_owned())]);
+    };
+    for key in all.unknown_keys(&WORK_FIELDS) {
+        let (severity, why) = report::unknown("field", &key, &WORK_FIELDS);
+        problems.push((severity, format!("'work' has an {why}")));
+    }
+    let mut wrong =
+        |field: &str, why: &str| problems.push((Severity::Slip, format!("'work' has a '{field}' that {why}")));
+    let given = |key| all.get(key).filter(|v| **v != Value::Null);
+    let work = Work {
+        days: given("days").and_then(|v| {
+            let days = days_of(v);
+            if days.is_none() {
+                wrong("days", DAYS_PROBLEM);
+            }
+            days
+        }),
+        hours_per_day: given("hours_per_day").and_then(|v| {
+            // A file's numbers are read as they're written, unlike a config's.
+            let plain = |t: &&str| t.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+            let hours = match v.as_str().filter(plain) {
+                Some(text) => text.parse().ok().and_then(|n| day_of(&Value::Float(n))),
+                None => day_of(v),
+            };
+            if hours.is_none() {
+                wrong("hours_per_day", DAY_PROBLEM);
+            }
+            hours
+        }),
+    };
+    (work, problems)
+}
+
+/// `away` as a file has it, and what's wrong with it.
+fn away_in(value: Option<&Value>) -> (Vec<Days>, Vec<(Severity, String)>) {
+    let Some(value) = value.filter(|v| **v != Value::Null) else {
+        return (Vec::new(), Vec::new());
+    };
+    let Some(all) = value.as_strings() else {
+        let why = "'away' must be a list of days, like 2027-05-14 or 2027-03-01..2027-03-12";
+        return (Vec::new(), vec![(Severity::Slip, why.to_owned())]);
+    };
+    let (mut days, mut problems) = (Vec::new(), Vec::new());
+    for each in all {
+        match Days::parse(each) {
+            Ok(one) => days.push(one),
+            Err(why) => problems.push((Severity::Slip, format!("'away': {why}"))),
+        }
+    }
+    (days, problems)
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Person {
     pub handle: String,
     pub name: String,
     pub emails: Vec<String>,
     pub usernames: Vec<Username>,
+    pub work: Work,
+    /// The days they don't work, in the order the file has them.
+    pub away: Vec<Days>,
     /// Their last day.
     pub left: Option<Date>,
+    /// The fields that have a mistake in them, of `work`, `away`, and `left`. What's wrong isn't in those here.
+    pub mistaken: Vec<&'static str>,
 }
 
 /// What someone is called in other software: in the one that's named, or, if none is, wherever they have a name.
@@ -221,8 +377,12 @@ impl Person {
     }
 
     /// The fields that differ from another's, of those that stay as they're written.
-    fn changed_from(&self, was: &Person) -> Vec<&'static str> {
-        let all = [("left", self.left != was.left)];
+    pub(crate) fn changed_from(&self, was: &Person) -> Vec<&'static str> {
+        let all = [
+            ("work", self.work != was.work),
+            ("away", self.away != was.away),
+            ("left", self.left != was.left),
+        ];
         all.into_iter().filter(|(_, is)| *is).map(|(field, _)| field).collect()
     }
 
@@ -232,7 +392,7 @@ impl Person {
 }
 
 /// The people in a plan, in the order its file has them.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct People(Vec<Person>);
 
 impl People {
@@ -372,7 +532,6 @@ pub fn parse(text: &str) -> (People, Vec<(Severity, String)>) {
     let mut unknown = Vec::new();
     let mut people = People::default();
     let mut problems = Vec::new();
-    let mut slips = Vec::new();
     let data = match yaml::load(text) {
         Ok(data) => match data.to_map() {
             Some(map) => map,
@@ -433,9 +592,25 @@ pub fn parse(text: &str) -> (People, Vec<(Severity, String)>) {
             problems.push(format!("{handle}: {why}"));
             Vec::new()
         });
-        let left = given("left").and_then(|v| {
-            let day = parse_date_field(v, "left");
-            day.map_err(|why| slips.push(format!("{handle}: {why}"))).ok()
+        let mut mistaken = Vec::new();
+        let mut told = |field: &'static str, problems: Vec<(Severity, String)>| {
+            if problems.iter().any(|(severity, _)| *severity != Severity::Warning) {
+                mistaken.push(field);
+            }
+            unknown.extend(
+                problems
+                    .into_iter()
+                    .map(|(severity, why)| (severity, format!("{handle}: {why}"))),
+            );
+        };
+        let (work, wrong) = work_in(given("work"));
+        told("work", wrong);
+        let (away, wrong) = away_in(given("away"));
+        told("away", wrong);
+        let left = given("left").map(|v| parse_date_field(v, "left")).transpose();
+        let left = left.unwrap_or_else(|why| {
+            told("left", vec![(Severity::Slip, why.to_string())]);
+            None
         });
         for username in &usernames {
             let known = accounts.entry(username.name.to_lowercase()).or_default();
@@ -449,7 +624,10 @@ pub fn parse(text: &str) -> (People, Vec<(Severity, String)>) {
             usernames,
             handle,
             emails,
+            work,
+            away,
             left,
+            mistaken,
         };
         problems.extend(
             person
@@ -459,8 +637,7 @@ pub fn parse(text: &str) -> (People, Vec<(Severity, String)>) {
         people.0.push(person);
     }
     let problems = problems.into_iter().map(|why| (Severity::Error, why));
-    let slips = slips.into_iter().map(|why| (Severity::Slip, why));
-    (people, unknown.into_iter().chain(slips).chain(problems).collect())
+    (people, unknown.into_iter().chain(problems).collect())
 }
 
 /// Two people with one username. If either doesn't say where it's theirs, saying so may be all it needs.
@@ -508,8 +685,7 @@ pub fn me_from(history: &dyn History, base: Person) -> Person {
         } else {
             base.emails
         },
-        usernames: base.usernames,
-        left: base.left,
+        ..base
     }
 }
 
@@ -565,7 +741,7 @@ pub enum PersonError {
     Yaml(#[from] yaml::YamlError),
     #[error("expected handle:, name:, emails:, and username: lines")]
     Shape,
-    #[error("unknown field '{0}'; fields are handle, name, emails, username, left")]
+    #[error("unknown field '{0}'; fields are handle, name, emails, username, work, away, left")]
     UnknownField(String),
     #[error("a handle is needed: what items call them, like ana")]
     NoHandle,
@@ -583,6 +759,14 @@ pub enum PersonError {
     WhichService,
     #[error(transparent)]
     Date(#[from] UnitError),
+    #[error("{} ends before it starts", .0)]
+    Backwards(Days),
+    #[error("the days worked are from mon to sun, like mon,tue; none for the project's")]
+    Days,
+    #[error("the hours in a day are a number above 0, and no more than 24, like 6; none for the project's")]
+    Hours,
+    #[error("{0}")]
+    Field(String),
     #[error("two usernames for {0}: one each")]
     ServiceTwice(String),
 }
@@ -594,6 +778,8 @@ const FORM_HELP: &str = concat!(
     crate::name!(),
     " knows who you are from git's user.email.\n",
     "# username: what they're called elsewhere, to find them by: ana, or {github: ana, slack: ana.r}.\n",
+    "# work: when they work, if not as the project does: {days: [mon, tue], hours_per_day: 6}.\n",
+    "# away: days they don't work: [2027-05-14, 2027-03-01..2027-03-12].\n",
     "# left: their last day, like 2027-02-26, for someone who has left or is going to.\n",
 );
 
@@ -619,8 +805,40 @@ pub fn form(person: &Person) -> String {
         line("emails", email_list(&person.emails)),
         line("username", render_usernames(&person.usernames)),
     );
-    if let Some(left) = person.left {
-        out += &format!("left: {left}\n");
+    out += &apart(person, &["work", "away", "left"], "", &[]);
+    out
+}
+
+/// The lines of these of someone's fields, of those that most don't have. Days away that are among the lines there are
+/// stay as they're written, with what's said beside them.
+fn apart(person: &Person, fields: &[&str], margin: &str, was: &[&str]) -> String {
+    let mut out = String::new();
+    let mut line = |text: String| out += &format!("{margin}{text}\n");
+    if fields.contains(&"work") && !person.work.is_empty() {
+        line("work:".to_owned());
+        person
+            .work
+            .days()
+            .into_iter()
+            .for_each(|days| line(format!("  days: [{days}]")));
+        let hours = person.work.hours_per_day;
+        hours
+            .into_iter()
+            .for_each(|hours| line(format!("  hours_per_day: {hours}")));
+    }
+    if fields.contains(&"away") && !person.away.is_empty() {
+        line("away:".to_owned());
+        for days in &person.away {
+            let entry = format!("- {days}");
+            let written = was.iter().map(|l| l.trim()).find(|l| {
+                l.strip_prefix(&entry)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
+            });
+            line(format!("  {}", written.unwrap_or(&entry)));
+        }
+    }
+    if let Some(left) = person.left.filter(|_| fields.contains(&"left")) {
+        line(format!("left: {left}"));
     }
     out
 }
@@ -645,7 +863,7 @@ pub fn parse_form(form: &str) -> Result<Option<Person>, PersonError> {
     let data = yaml::load(form)?;
     let data = data.as_map().ok_or(PersonError::Shape)?;
     if let Some(unknown) = data
-        .unknown_keys(&["handle", "name", "emails", "username", "left"])
+        .unknown_keys(&["handle", "name", "emails", "username", "work", "away", "left"])
         .into_iter()
         .next()
     {
@@ -679,8 +897,17 @@ pub fn parse_form(form: &str) -> Result<Option<Person>, PersonError> {
     if !emails.iter().all(|e| e.contains('@')) {
         return Err(PersonError::Emails);
     }
+    let (work, mut wrong) = work_in(data.get("work"));
+    let (away, more) = away_in(data.get("away"));
+    wrong.extend(more);
+    if let Some((_, why)) = wrong.into_iter().next() {
+        return Err(PersonError::Field(why));
+    }
     let person = Person {
         handle,
+        work,
+        away,
+        mistaken: Vec::new(),
         name: text("name").unwrap_or_default(),
         emails,
         usernames: usernames_in(data.get("username"))?,
@@ -713,11 +940,11 @@ pub(crate) fn with_person(text: &str, person: &Person, was: Option<&Person>) -> 
     let changed = person.changed_from(was.unwrap_or(&nobody));
     let handle = &was.unwrap_or(person).handle;
     let written: Vec<&str> = REWRITTEN.into_iter().chain(changed.iter().copied()).collect();
-    replace_entry(text, handle, Some(&entry(person, &changed)), &written)
+    replace_entry(text, handle, Some(&entry(person, &changed, text)), &written)
 }
 
 /// A person's lines in people.yml, with these of the fields that otherwise stay as they're written.
-fn entry(person: &Person, with: &[&str]) -> String {
+fn entry(person: &Person, with: &[&str], was: &str) -> String {
     let mut out = format!("{}:\n", yaml::render_str(&person.handle, false));
     if !person.name.is_empty() {
         out += &format!("  name: {}\n", yaml::render_str(&person.name, false));
@@ -728,10 +955,7 @@ fn entry(person: &Person, with: &[&str]) -> String {
     if !person.usernames.is_empty() {
         out += &format!("  username: {}\n", render_usernames(&person.usernames));
     }
-    if let Some(left) = person.left.filter(|_| with.contains(&"left")) {
-        out += &format!("  left: {left}\n");
-    }
-    out
+    out + &apart(person, with, "  ", &was.lines().collect::<Vec<_>>())
 }
 
 /// `text` with the entry for `handle` replaced by `new`, or removed if `new` is None, or `new` added
@@ -950,7 +1174,13 @@ mod tests {
             name: "Yes".into(),
             emails: vec!["a@b.c".into()],
             usernames: parse_usernames(&["git hub=1:30", "slack=no, #really"]).unwrap(),
+            work: Work {
+                days: parse_worked("mon, tue").unwrap(),
+                hours_per_day: parse_hours("6.5h").unwrap(),
+            },
+            away: parse_away("2027-03-01..2027-03-12, 2027-05-14").unwrap(),
             left: parse_left("2027-01-29").unwrap(),
+            mistaken: Vec::new(),
         };
         assert_eq!(parse_form(&form(&person)).unwrap().unwrap(), person);
         assert_eq!(parse_form("# x\n\n").unwrap(), None);

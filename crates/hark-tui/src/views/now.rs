@@ -70,6 +70,8 @@ pub struct Now {
     turns: HashMap<ItemId, Vec<Line>>,
     overdue: Vec<ItemId>,
     stale: BTreeSet<ItemId>,
+    /// What's late only for the days that some don't work, and whose.
+    days_off: HashMap<ItemId, String>,
     /// As of the last look at git.
     begun: Begun,
     /// How many people what's at risk was worked out for.
@@ -90,6 +92,7 @@ impl Default for Now {
             turns: HashMap::new(),
             overdue: Vec::new(),
             stale: BTreeSet::new(),
+            days_off: HashMap::new(),
             begun: Begun::new(),
             workers: Workers::Assigned,
         }
@@ -135,8 +138,19 @@ impl View for Now {
         // What needs the schedule and git arrives later, and is added to what's on screen.
         let started = !self.sections.keys_of(STARTED).is_empty();
         state.spawn(Work::Risk, move |plan| {
-            let (at_risk, (begun, stale)) = rayon::join(
-                || schedule::at_risk(plan),
+            let ((at_risk, days_off), (begun, stale)) = rayon::join(
+                || {
+                    let made = schedule::build(plan, plan.config.workers());
+                    let whose = schedule::at_risk_for(plan, &made);
+                    let said = whose.into_iter().filter_map(|(row, who)| {
+                        let said = match who.as_slice() {
+                            [one] => format!("{one}'s days off"),
+                            _ => "days off".to_owned(),
+                        };
+                        Some((plan.at(row)?.id.clone(), said))
+                    });
+                    (made.at_risk, said.collect())
+                },
                 || {
                     let begun = plan.begun_on_branches();
                     let stale = if started || !begun.is_empty() {
@@ -147,12 +161,23 @@ impl View for Now {
                     (begun, stale)
                 },
             );
-            Found::Risk { at_risk, stale, begun }
+            Found::Risk {
+                at_risk,
+                days_off,
+                stale,
+                begun,
+            }
         });
     }
 
     fn arrived(&mut self, state: &mut State, found: &Found) {
-        let Found::Risk { at_risk, stale, begun } = found else {
+        let Found::Risk {
+            at_risk,
+            days_off,
+            stale,
+            begun,
+        } = found
+        else {
             return;
         };
         if self.begun != *begun {
@@ -168,6 +193,7 @@ impl View for Now {
         self.sections.set(DATES, dates);
         self.sections.settle();
         self.stale.clone_from(stale);
+        self.days_off.clone_from(days_off);
     }
 
     fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>, area: Rect) {
@@ -179,7 +205,7 @@ impl View for Now {
                 |s| Line::busy(s, "working out what's at risk"),
             );
         }
-        let (stale, holds, begun) = (&self.stale, &self.holds, &self.begun);
+        let (stale, holds, begun, days_off) = (&self.stale, &self.holds, &self.begun, &self.days_off);
         self.sections.draw(canvas, area, 0, true, |section, id, width| {
             let Some(item) = plan.get(id) else {
                 return Line::default();
@@ -193,6 +219,9 @@ impl View for Now {
             marks.extend(on.map(|_| Line::styled(Style::UNDER_WAY, "branch")));
             if section == READY {
                 marks.extend(self.turns.get(id).into_iter().flatten().cloned());
+            }
+            if section == DATES {
+                marks.extend(days_off.get(id).map(|why| Line::styled(Style::WRONG, why)));
             }
             if section == DECISIONS {
                 marks.extend(holds.get(id).and_then(|n| holds_up(*n)));

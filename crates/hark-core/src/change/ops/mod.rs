@@ -21,7 +21,7 @@ use crate::{
     format::place::{Area, Place},
     format::units::{Duration, Estimate, UnitError, WorkWeek, parse_date},
     format::wait::{Wait, WaitKind},
-    people::{self, PEOPLE_FILE, Person, Unknown},
+    people::{self, Days, PEOPLE_FILE, Person, Unknown},
     plan::{Item, Plan, Row, relative},
     sites::NotALink,
     storage::Storage,
@@ -167,6 +167,16 @@ pub enum EditError {
         meant: String,
         known: String,
     },
+    #[error("{who} isn't away {days}{}", if .there.is_empty() { String::new() } else { format!("; only {}", some(.there)) })]
+    NotAway {
+        who: String,
+        days: String,
+        there: Vec<String>,
+    },
+    #[error(
+        "there's a mistake in {handle}'s '{field}' in people.yml; put that right first: {NAME} check says what it is"
+    )]
+    PersonMistaken { handle: String, field: &'static str },
     #[error("{who}'s last day was {day}; if they're back: {NAME} people edit {who} --left none")]
     Gone { who: Handle, day: Date },
     #[error("people are either assignees or watchers")]

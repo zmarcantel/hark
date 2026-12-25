@@ -158,11 +158,11 @@ fn every_change_is_the_same_in_each() {
         }
         .to(item("T00003")),
         Request::SavePerson {
-            person: Person {
+            person: Box::new(Person {
                 handle: "anna".into(),
                 ..ana.clone()
-            },
-            was: Some(ana),
+            }),
+            was: Some(Box::new(ana)),
         },
         Request::Title {
             item: "T00002".into(),

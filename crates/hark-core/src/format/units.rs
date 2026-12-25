@@ -134,6 +134,21 @@ impl WorkWeek {
         })
     }
 
+    /// The same, but for a day's length or which are worked, where they're given and can be.
+    pub(crate) fn but(&self, hours_in_a_day: Option<f64>, worked: Option<[bool; 7]>) -> WorkWeek {
+        WorkWeek::new(hours_in_a_day.unwrap_or(self.day), worked.unwrap_or(self.worked)).unwrap_or(*self)
+    }
+
+    /// With the days that another week has worked too.
+    pub(crate) fn and_days_of(&self, other: &WorkWeek) -> WorkWeek {
+        let mut worked = self.worked;
+        worked
+            .iter_mut()
+            .zip(other.worked)
+            .for_each(|(day, other)| *day |= other);
+        WorkWeek { worked, ..*self }
+    }
+
     /// How many days are worked in a week.
     fn many(&self) -> u8 {
         self.worked.iter().map(|w| u8::from(*w)).sum()

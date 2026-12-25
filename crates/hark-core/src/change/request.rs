@@ -20,7 +20,7 @@ use crate::{
     format::characters::is_line_end,
     format::item::{ItemId, Role, Status},
     format::wait::WaitKind,
-    people::Person,
+    people::{Days, Person},
     plan::query::{Query, QueryError},
     plan::report::Problem,
     plan::{Item, Plan},
@@ -167,8 +167,14 @@ pub enum Request<'a> {
         to: Option<Input<'a>>,
     },
     SavePerson {
-        person: Person,
-        was: Option<Person>,
+        person: Box<Person>,
+        was: Option<Box<Person>>,
+    },
+    Away {
+        who: Input<'a>,
+        days: Vec<Days>,
+        /// They're there then after all.
+        back: bool,
     },
     RemovePerson(Input<'a>),
     Team(TeamChange),
@@ -579,7 +585,8 @@ fn work_out(plan: &Plan, request: &Request<'_>, done: &mut Done) -> Worked<Chang
             (done.renumbered, done.notes) = (moves, notes);
             Ok(change)
         }
-        Request::SavePerson { person, was } => Ok(ops::save_person(plan, person, was.as_ref())?),
+        Request::SavePerson { person, was } => Ok(ops::save_person(plan, person, was.as_deref())?),
+        Request::Away { who, days, back } => Ok(ops::set_away(plan, who, days, *back)?),
         Request::RemovePerson(who) => Ok(ops::remove_person(plan, who)?),
         Request::Team(change) => Ok(ops::change_team(plan, change)?),
     }

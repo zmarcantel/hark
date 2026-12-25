@@ -148,7 +148,18 @@ fn changed_person(now: &Person, was: &Person, person: &Person) -> Result<Person>
         handle: was.handle.clone(),
         field,
     };
+    // Written again, a field would lose the mistake in it, and with it what was meant.
+    let changed = person.changed_from(was);
+    if let Some(field) = changed.into_iter().find(|f| *f != "left" && now.mistaken.contains(f)) {
+        return Err(EditError::PersonMistaken {
+            handle: was.handle.clone(),
+            field,
+        });
+    }
     Ok(Person {
+        mistaken: Vec::new(),
+        work: field(&now.work, &was.work, &person.work).ok_or_else(|| clash("work"))?,
+        away: field(&now.away, &was.away, &person.away).ok_or_else(|| clash("away"))?,
         handle: person.handle.clone(),
         name: field(&now.name, &was.name, &person.name).ok_or_else(|| clash("name"))?,
         emails: field(&now.emails, &was.emails, &person.emails).ok_or_else(|| clash("emails"))?,
@@ -194,6 +205,36 @@ pub(crate) fn save_person(plan: &Plan, person: &Person, was: Option<&Person>) ->
             .extend(Change::between(&before, &after, String::new()).files);
         change.files.extend(renamed_in_teams(plan, was, &person.handle)?.files);
     }
+    Ok(change)
+}
+
+/// Add days that someone is away, or take away some that they were to be. What's over goes when more is added, but for
+/// the latest, which says when they were last back.
+pub(crate) fn set_away(plan: &Plan, who: &str, days: &[Days], back: bool) -> Result<Change> {
+    let person = plan.people.as_ref().and_then(|p| p.get(who));
+    let was = person.ok_or_else(|| EditError::PersonMissing(who.to_owned()))?;
+    let mut now = was.clone();
+    let said = text::join(days, ", ");
+    let summary = if back {
+        if let Some(not) = days.iter().find(|d| !was.away.contains(d)) {
+            return Err(EditError::NotAway {
+                who: who.to_owned(),
+                days: not.to_string(),
+                there: was.away.iter().map(ToString::to_string).collect(),
+            });
+        }
+        now.away.retain(|d| !days.contains(d));
+        format!("{who}: no longer away {said}")
+    } else {
+        now.away.extend(days.iter().filter(|d| !was.away.contains(d)));
+        now.away.sort_by_key(|d| (d.first, d.last));
+        let latest = now.away.iter().map(|d| d.last).filter(|last| *last < plan.today).max();
+        now.away.retain(|d| Some(d.last) >= latest);
+        now.away.dedup();
+        format!("{who}: away {said}")
+    };
+    let mut change = save_person(plan, &now, Some(was))?;
+    change.summary = summary;
     Ok(change)
 }
 

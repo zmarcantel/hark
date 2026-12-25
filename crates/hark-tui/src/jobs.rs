@@ -63,6 +63,8 @@ impl Work {
 pub enum Found {
     Risk {
         at_risk: HashSet<Row>,
+        /// Of those, what's late only for the days that some don't work: `ana's days off`.
+        days_off: HashMap<ItemId, String>,
         stale: BTreeSet<ItemId>,
         begun: Begun,
     },

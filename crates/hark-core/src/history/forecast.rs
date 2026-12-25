@@ -17,7 +17,7 @@ use serde::Serialize;
 
 use crate::{
     format::characters::one_run,
-    format::item::{ItemId, Record, Status},
+    format::item::{Handle, ItemId, Record, Status},
     format::units::{Estimate, Hours, days_between},
     format::wait::Wait,
     history::followed::Names,
@@ -110,6 +110,8 @@ pub struct Forecast {
     pub id: ItemId,
     pub title: String,
     pub done: Done,
+    /// Whose days off make it late, if it would be in time without them.
+    pub late_for: Vec<Handle>,
     pub before: Option<Before>,
 }
 
@@ -140,7 +142,10 @@ fn done(plan: &Plan, id: &ItemId, from: Date) -> (Done, Option<f64>) {
         return (Done::Waiting { why }, None);
     }
     match (laid_out.likely(item.row), laid_out.extent(item.row)) {
-        (Some(day), Some((_, end))) => (Done::Likely { day }, Some(hours(until(plan.today)) + end)),
+        (Some(day), Some((_, end))) => {
+            let end = laid_out.in_hours_of(&plan.week, end);
+            (Done::Likely { day }, Some(hours(until(plan.today)) + end))
+        }
         _ => (Done::Unknown, None),
     }
 }
@@ -151,6 +156,11 @@ pub fn forecast(plan: &Plan, item: &Item, since: Option<&str>) -> Result<Forecas
         id: item.id.clone(),
         title: item.title.clone(),
         done: done(plan, &item.id, plan.today).0,
+        late_for: {
+            let made = schedule::build(plan, plan.config.workers());
+            let whose = schedule::at_risk_for(plan, &made).remove(&item.row);
+            whose.into_iter().flatten().cloned().collect()
+        },
         before: since.map(|point| before(plan, &item.id, point)).transpose()?,
     })
 }

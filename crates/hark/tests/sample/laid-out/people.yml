@@ -6,4 +6,9 @@ ben:  # on the design
   emails:
     - ben@example.com
     - b@example.org
+  work: {days: [mon, tue, sat], hours_per_day: 6}  # and some Saturdays
+  away:
+    - 2098-03-01..2098-03-12
+    - 2098-05-14 # a wedding
+  left: 2099-12-31
   zebras: [ux.mobile]
