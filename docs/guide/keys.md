@@ -16,8 +16,9 @@ A key with a name in the last column can be [changed](#changing-them), and that'
 | enter | open the selected item |  |
 | `:` | go to an item by its id, like :5A23 | `go` |
 | `/` | search: every view shows only what matches | `search` |
-| ctrl+p | commands: people, git hooks, archive, renumber, stale work |  |
+| ctrl+p | commands: people, teams, git hooks, archive, renumber, stale work |  |
 | `z` / `Z` | show only what's under the selected item / the whole plan | `root-here`, `whole-plan` |
+| `T` | show only what a team has: yours, or any there is | `team` |
 | `.` | hide or show finished items | `hide-done` |
 | `,` | Outline: fold or open every finished branch | `fold-done` |
 | space ← → | Outline: fold or open a branch; shift with space: all that's under it |  |
@@ -45,7 +46,7 @@ A key with a name in the last column can be [changed](#changing-them), and that'
 | `d` | due date | `due` |
 | `l` | labels | `labels` |
 | `a` | assignees, with completion | `assign` |
-| `o` | people: owner, assignees, or watchers | `people` |
+| `o` | people: owner, assignees, or watchers; and teams | `people` |
 | `w` | watch or stop watching it yourself | `watch` |
 
 ### On an item

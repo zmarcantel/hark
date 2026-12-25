@@ -115,11 +115,15 @@ pub const EVERY_KEY: &[(&str, &[(Pressed, &str)])] = &[
             ),
             (
                 Pressed::Always("ctrl+p"),
-                "commands: people, git hooks, archive, renumber, stale work",
+                "commands: people, teams, git hooks, archive, renumber, stale work",
             ),
             (
                 Pressed::For(&[Action::Look(Look::RootHere), Action::Look(Look::WholePlan)]),
                 "show only what's under the selected item / the whole plan",
+            ),
+            (
+                Pressed::For(&[Action::Look(Look::Team)]),
+                "show only what a team has: yours, or any there is",
             ),
             (
                 Pressed::For(&[Action::Look(Look::HideDone)]),
@@ -192,7 +196,7 @@ pub const EVERY_KEY: &[(&str, &[(Pressed, &str)])] = &[
             ),
             (
                 Pressed::For(&[Action::Edit(Edit::People)]),
-                "people: owner, assignees, or watchers",
+                "people: owner, assignees, or watchers; and teams",
             ),
             (
                 Pressed::For(&[Action::Edit(Edit::Watch)]),

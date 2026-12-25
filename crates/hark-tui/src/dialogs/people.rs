@@ -1,10 +1,37 @@
-//! People.
+//! People, and teams.
 
 use super::*;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Of {
+    People,
+    /// Teams, by any part of their names.
+    Teams,
+}
+
+impl Of {
+    fn like(self, state: &State, start: &str, gone_too: bool) -> Vec<(String, String)> {
+        if self == Of::People {
+            return anyone_like(state, start, gone_too);
+        }
+        let teams = state.plan().teams.iter().flat_map(|t| t.in_order());
+        let found =
+            teams.filter(|t| t.name.starts_with(start) || t.name.split('.').any(|part| part.starts_with(start)));
+        found.map(|t| (t.name.clone(), text::join(&t.members, ", "))).collect()
+    }
+
+    fn has(self, state: &State, name: &str) -> bool {
+        match self {
+            Of::People => state.plan().people.as_ref().is_some_and(|p| p.contains(name)),
+            Of::Teams => state.plan().teams.as_ref().is_some_and(|t| t.named(name).is_some()),
+        }
+    }
+}
 
 /// Choose people by handle, with everyone whose handle, name, or username starts with what's being
 /// typed listed under it. `me` is you.
 pub struct Choose {
+    of: Of,
     prompt: String,
     typed: Typed,
     choices: Choices,
@@ -36,15 +63,38 @@ impl Choose {
         single: bool,
         accept: impl FnMut(&mut State, Vec<String>) + 'static,
     ) -> Choose {
+        Choose::of(Of::People, state, prompt.into(), current, single, accept)
+    }
+
+    /// The same, of teams.
+    pub fn teams(
+        state: &State,
+        prompt: impl Into<String>,
+        current: &[String],
+        single: bool,
+        accept: impl FnMut(&mut State, Vec<String>) + 'static,
+    ) -> Choose {
+        Choose::of(Of::Teams, state, prompt.into(), current, single, accept)
+    }
+
+    fn of(
+        of: Of,
+        state: &State,
+        prompt: String,
+        current: &[String],
+        single: bool,
+        accept: impl FnMut(&mut State, Vec<String>) + 'static,
+    ) -> Choose {
         let mut accept = accept;
         let accept = move |state: &mut State, who| {
             accept(state, who);
             true
         };
         let typed = Typed::line(&current.join(" "));
-        let me = state.me().ok();
+        let me = state.me().ok().filter(|_| of == Of::People);
         let mut out = Choose {
-            prompt: prompt.into(),
+            of,
+            prompt,
             typed,
             choices: Choices::default(),
             feedback: Line::default(),
@@ -93,7 +143,8 @@ impl Choose {
             found.push((ME.to_owned(), format!("you, {label}")));
         }
         found.extend(
-            anyone_like(state, &start, self.enter.is_some())
+            self.of
+                .like(state, &start, self.enter.is_some())
                 .into_iter()
                 .filter(|(h, _)| !there.contains(h)),
         );
@@ -109,19 +160,22 @@ impl Choose {
         let mut handles: Vec<String> = Vec::new();
         for (n, word) in words.iter().enumerate() {
             let mut word = word.trim_start_matches('@').to_lowercase();
-            if word == ME {
+            if word == ME && self.of == Of::People {
                 let Some(me) = &self.me else {
                     self.feedback = wrong("can't tell who 'me' is: add your git email to people.yml".to_owned());
                     return None;
                 };
                 word = me.to_string();
             }
-            if !state.plan().people.as_ref().is_some_and(|p| p.contains(&word)) {
+            if !self.of.has(state, &word) {
                 let typing = !entering && !text.ends_with(' ') && !self.choices.is_empty() && n + 1 == words.len();
                 self.feedback = if typing {
                     Line::dim("tab picks the highlighted one")
                 } else {
-                    wrong(format!("no one called {word} in people.yml"))
+                    wrong(match self.of {
+                        Of::People => format!("no one called {word} in people.yml"),
+                        Of::Teams => format!("no team called {word} in teams.yml"),
+                    })
                 };
                 return None;
             }
@@ -134,7 +188,10 @@ impl Choose {
             return None;
         }
         self.feedback = if handles.is_empty() && self.enter.is_none() {
-            Line::dim("empty: nobody")
+            Line::dim(match self.of {
+                Of::People => "empty: nobody",
+                Of::Teams => "empty: none",
+            })
         } else {
             Line::default()
         };
@@ -155,10 +212,11 @@ impl Layer for Choose {
             height: 1,
             ..area
         };
-        let hint = if self.single {
-            "a handle, or me"
-        } else {
-            "handles, like ana ben, or me"
+        let hint = match (self.of, self.single) {
+            (Of::People, true) => "a handle, or me",
+            (Of::People, false) => "handles, like ana ben, or me",
+            (Of::Teams, true) => "a team",
+            (Of::Teams, false) => "teams, like ux.mobile ads",
         };
         self.typed.draw_line(canvas, typed, 0, true, hint);
         let list = Rect {

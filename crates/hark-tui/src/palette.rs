@@ -3,19 +3,22 @@
 use std::path::PathBuf;
 
 use super::{
+    acts::difference,
     dialogs::{Ask, Choose, Confirm, Reading},
-    forms::PersonForm,
+    forms::{TeamTyped, person_form, team_form},
     jobs::{Found, Work},
     state::{MessageLevel, State, Want},
 };
 use hark_core::{
     change::archive::{self, ArchiveError},
+    change::ops::TeamChange,
     change::request::{Done, Reply, Request},
-    format::item::ItemId,
+    format::item::{Handle, ItemId},
     history::questions,
     hooks,
     people::{self, Person},
     show::render::id_ranges,
+    teams::{Team, Teams},
     text,
 };
 
@@ -34,7 +37,7 @@ pub fn commands(state: &State) -> Vec<Command> {
         state.plan().config.stale_days()
     );
     let theme = format!("Switch to the {} colours", state.theme.other().name);
-    let all: [Entry<'_>; 15] = [
+    let all: [Entry<'_>; 18] = [
         (
             "Install git hooks",
             "Commit trailers like Fixes: T00012 update the plan, and ids that collide after a pull are fixed",
@@ -77,6 +80,20 @@ pub fn commands(state: &State) -> Vec<Command> {
             "Remove a person",
             "Take someone out of people.yml, once nothing names them",
             remove_person,
+        ),
+        (
+            "Add a team",
+            "Add a team to .plan/teams.yml, with who is in it",
+            |state| {
+                let title = "Add a team".to_owned();
+                state.open(team_form(title, &Team::default(), add_team));
+            },
+        ),
+        ("Edit a team", "Change a team's name, members, or leads", edit_team),
+        (
+            "Remove a team",
+            "Take a team out, or merge it into another with its people and items",
+            remove_team,
         ),
         ("Find stale work", &stale, find_stale),
         ("Change the theme", &theme, |state| state.theme = state.theme.other()),
@@ -318,7 +335,7 @@ fn add_person(state: &mut State, me: bool) {
     } else {
         ("Add a person", nobody)
     };
-    state.open(PersonForm::new(title.to_owned(), &start, |state, person| {
+    state.open(person_form(title.to_owned(), &start, |state, person| {
         save_person(state, person, None)
     }));
 }
@@ -346,11 +363,9 @@ fn edit_person(state: &mut State) {
             return;
         };
         let was = person.clone();
-        state.open(PersonForm::new(
-            format!("Edit {handle}"),
-            person,
-            move |state, person| save_person(state, person, Some(&was)),
-        ));
+        state.open(person_form(format!("Edit {handle}"), person, move |state, person| {
+            save_person(state, person, Some(&was))
+        }));
     });
 }
 
@@ -367,6 +382,71 @@ fn remove_person(state: &mut State) {
             })
             .danger(),
         );
+    });
+}
+
+// -- teams -----------------------------------------------------------------------------------------
+
+fn add_team(state: &mut State, typed: TeamTyped) -> bool {
+    let change = TeamChange::Add {
+        name: typed.name,
+        members: typed.members.join(" "),
+        leads: typed.leads.join(" "),
+    };
+    state.apply(&Request::Team(change)).is_some()
+}
+
+fn pick_team(state: &mut State, prompt: &str, then: impl Fn(&mut State, &Team) + 'static) {
+    if state.plan().teams.as_ref().is_none_or(Teams::is_empty) {
+        return state.warn("No teams are defined yet: add one first.");
+    }
+    let choose = Choose::teams(state, prompt, &[], true, move |state, names| {
+        let plan = state.plan().clone();
+        let named = names.first().and_then(|name| plan.teams.as_ref()?.named(name));
+        named.into_iter().for_each(|team| then(state, team));
+    })
+    .enter(state, "goes on");
+    state.open(choose);
+}
+
+fn edit_team(state: &mut State) {
+    pick_team(state, "Edit which team?", |state, team| {
+        let was = team.clone();
+        state.open(team_form(format!("Edit {}", team.name), team, move |state, typed| {
+            let handles = |all: &[Handle]| all.iter().map(ToString::to_string).collect::<Vec<_>>();
+            let (add_members, remove_members) = difference(&handles(&was.members), &typed.members);
+            let (add_leads, remove_leads) = difference(&handles(&was.leads), &typed.leads);
+            let rename = (typed.name != was.name).then_some(typed.name);
+            let all = [&add_members, &remove_members, &add_leads, &remove_leads];
+            if rename.is_none() && all.into_iter().all(String::is_empty) {
+                state.tell("No change.");
+                return true;
+            }
+            let change = TeamChange::Edit {
+                name: was.name.clone(),
+                add_members,
+                remove_members,
+                add_leads,
+                remove_leads,
+                rename,
+            };
+            state.apply(&Request::Team(change)).is_some()
+        }));
+    });
+}
+
+fn remove_team(state: &mut State) {
+    pick_team(state, "Remove which team?", |state, team| {
+        let name = team.name.clone();
+        let prompt = format!("Merge {name} into which team? Empty only removes it, if no item has it.");
+        let choose = Choose::teams(state, prompt, &[], true, move |state, into| {
+            let change = TeamChange::Remove {
+                name: name.clone(),
+                into: into.first().cloned(),
+            };
+            state.apply(&Request::Team(change));
+        });
+        state.open(choose);
     });
 }
 

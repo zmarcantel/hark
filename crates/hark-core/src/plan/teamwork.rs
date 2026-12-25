@@ -3,6 +3,8 @@
 //! A view for a team has its own level's work only, with a count for what's below: all of it would be thousands of
 //! rows for someone at the top.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use jiff::civil::Date;
 use serde::Serialize;
 
@@ -67,6 +69,39 @@ impl Plan {
     pub fn is_untaken(&self, item: &Item) -> bool {
         let is_taken = !self.doing(item).is_empty() || item.is_decision() && self.answering(item).is_some();
         item.is_open() && !item.is_milestone() && self.is_leaf(item) && !is_taken
+    }
+
+    /// How much each team has, in the order of the tree: itself, and with all below it.
+    pub fn levels(&self) -> Vec<(Level, Level)> {
+        let mut all: BTreeMap<&str, [(usize, usize); 2]> = BTreeMap::new();
+        for item in self
+            .items()
+            .filter(|i| i.is_open() && !i.is_milestone() && self.is_leaf(i))
+        {
+            let has = self.teams_of(item).teams;
+            let own: BTreeSet<&str> = has.iter().map(|t| t.name.as_str()).collect();
+            let up = |name| std::iter::successors(Some(name), |n: &&str| n.rsplit_once('.').map(|(above, _)| above));
+            let with_above: BTreeSet<&str> = own.iter().flat_map(|name| up(*name)).collect();
+            let untaken = usize::from(self.is_untaken(item));
+            for (at, names) in [own, with_above].into_iter().enumerate() {
+                for name in names {
+                    if let Some(count) = all.entry(name).or_default().get_mut(at) {
+                        *count = (count.0 + 1, count.1 + untaken);
+                    }
+                }
+            }
+        }
+        let teams = self.teams.iter().flat_map(|t| t.in_order());
+        let level = |team: &Team| {
+            let [own, below] = all.get(team.name.as_str()).copied().unwrap_or_default();
+            let level = |(open, untaken)| Level {
+                team: team.name.clone(),
+                open,
+                untaken,
+            };
+            (level(own), level(below))
+        };
+        teams.map(level).collect()
     }
 
     pub fn around(&self, view: &View<'_>) -> Around {

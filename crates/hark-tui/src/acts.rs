@@ -175,7 +175,7 @@ fn on_item(state: &mut State, edit: Edit, plan: &Plan, item: &Item) {
 
 /// What was added to a list and what was taken out, to be asked for as that: so that what someone else
 /// adds or takes out meanwhile isn't undone by it.
-fn difference(had: &[String], wanted: &[String]) -> (String, String) {
+pub(super) fn difference(had: &[String], wanted: &[String]) -> (String, String) {
     let without = |some: &[String], others: &[String]| text::join(some.iter().filter(|s| !others.contains(s)), " ");
     (without(wanted, had), without(had, wanted))
 }
@@ -564,8 +564,16 @@ fn anyone(state: &mut State) -> bool {
     any
 }
 
+/// Someone in a role, or the teams.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum On {
+    Person(Role),
+    Teams,
+}
+
 fn people(state: &mut State, item: &Item) {
-    if !anyone(state) {
+    let has_teams = state.plan().teams.as_ref().is_some_and(|t| !t.is_empty());
+    if !has_teams && !anyone(state) {
         return;
     }
     let some = |who: &[hark_core::format::item::Handle]| {
@@ -575,19 +583,55 @@ fn people(state: &mut State, item: &Item) {
             text::join(who, ", ")
         }
     };
-    let options = vec![
-        (Role::Owner, format!("Owner: {}", some(item.owner.as_slice()))),
-        (Role::Assignee, format!("Assignees: {}", some(&item.assignees))),
-        (Role::Watcher, format!("Watchers: {}", some(&item.watchers))),
+    let mut options = vec![
+        (
+            On::Person(Role::Owner),
+            format!("Owner: {}", some(item.owner.as_slice())),
+        ),
+        (
+            On::Person(Role::Assignee),
+            format!("Assignees: {}", some(&item.assignees)),
+        ),
+        (On::Person(Role::Watcher), format!("Watchers: {}", some(&item.watchers))),
     ];
+    if has_teams {
+        let teams = hark_core::show::render::teams_line(state.plan(), item);
+        let teams = if teams.is_empty() { "none".to_owned() } else { teams };
+        options.push((On::Teams, format!("Teams: {teams}")));
+    }
     let id = item.id.clone();
     state.open(
-        Pick::new(format!("People on {id}"), options, None, move |state, role| {
+        Pick::new(format!("People on {id}"), options, None, move |state, on| {
             let plan = state.plan().clone();
-            plan.get(&id).into_iter().for_each(|item| choose(state, item, role));
+            plan.get(&id).into_iter().for_each(|item| match on {
+                On::Person(role) => choose(state, item, role),
+                On::Teams => choose_teams(state, item),
+            });
         })
         .enter("goes on"),
     );
+}
+
+/// An item's own teams, and not those that it has from above.
+fn choose_teams(state: &mut State, item: &Item) {
+    let (items, before) = (Items::from(item), item.teams.clone());
+    let choose = Choose::teams(
+        state,
+        format!("Teams of {}", item.id),
+        &before.clone(),
+        false,
+        move |state, teams| {
+            let (add, remove) = difference(&before, &teams);
+            if !add.is_empty() || !remove.is_empty() {
+                let who = Who::Change {
+                    add: add.into(),
+                    remove: remove.into(),
+                };
+                state.apply(&ItemChange::Teams(who).to(items.clone()));
+            }
+        },
+    );
+    state.open(choose);
 }
 
 fn choose(state: &mut State, item: &Item, role: Role) {

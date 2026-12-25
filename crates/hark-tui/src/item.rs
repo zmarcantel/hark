@@ -164,6 +164,10 @@ fn about(plan: &Plan, item: &Item) -> Vec<Line> {
     if !who.is_empty() {
         out.push(Line::styled(Style::PERSON, who));
     }
+    let teams = render::teams_line(plan, item);
+    if !teams.is_empty() {
+        out.push(Line::plain("teams: ").with(Style::PERSON, teams));
+    }
     let mut details: Vec<Line> = Vec::new();
     if let Some(said) = plan.rollup(item).and_then(|r| r.describe(&plan.week)) {
         details.push(Line::plain(format!("children: {said}")));

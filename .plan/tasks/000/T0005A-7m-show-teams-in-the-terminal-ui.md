@@ -2,11 +2,14 @@
 id: T0005A
 title: Show teams in the terminal UI
 kind: task
-status: todo
+status: done
 parent: T00050
 labels: [feature, tui]
+assignees: [zach]
 requires:
   - T00057
+started: 2026-12-25
+finished: 2026-12-25
 ---
 
 # T0005A: Show teams in the terminal UI

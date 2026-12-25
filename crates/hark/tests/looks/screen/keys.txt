@@ -5,17 +5,19 @@
  You ar│  enter           open the selected item                                         ▐  │
        │  :               go to an item by its id, like :5A23                            ▐  │
  Assign│  /               search: every view shows only what matches                     ▐  │
- ◐ T000│  ctrl+p          commands: people, git hooks, archive, renumber, stale work     ▐  │
- ○ T000│  z / Z           show only what's under the selected item / the whole plan      ▐  │
-       │  .               hide or show finished items                                    ▐  │
- You ow│  ,               Outline: fold or open every finished branch                    ▐  │
- ◐ T000│  space ← →       Outline: fold or open a branch; shift with space: all that's   ▐  │
-       │                  under it                                                       ▐  │
- Mentio│  W               Gantt: how many people there are, for the schedule             ▐  │
- none  │  + / -           Gantt: zoom in or out                                          ▐  │
-       │  tab             the next list on the screen                                    ▐  │
- You wa│                                                                                 ▐  │
- none  │  Changes                                                                        ▐  │
+ ◐ T000│  ctrl+p          commands: people, teams, git hooks, archive, renumber, stale   ▐  │
+ ○ T000│                  work                                                           ▐  │
+       │  z / Z           show only what's under the selected item / the whole plan      ▐  │
+ You ow│  T               show only what a team has: yours, or any there is              ▐  │
+ ◐ T000│  .               hide or show finished items                                    ▐  │
+       │  ,               Outline: fold or open every finished branch                    ▐  │
+ Mentio│  space ← →       Outline: fold or open a branch; shift with space: all that's   ▐  │
+ none  │                  under it                                                       ▐  │
+       │  W               Gantt: how many people there are, for the schedule             ▐  │
+ You wa│  + / -           Gantt: zoom in or out                                          ▐  │
+ none  │  tab             the next list on the screen                                    ▐  │
+       │                                                                                 ▐  │
+       │  Changes                                                                        ▐  │
        │  s               status                                                         ▐  │
        │  n               new item, under the selected one                               ▐  │
        │  N               new item, at the top: under nothing                            ▐  │
@@ -27,8 +29,6 @@
        │  X               drop, as a duplicate of another item                           ▐  │
        │  m               move under another item                                        ▐  │
        │  r / R           add / remove a requirement                                     ▐  │
-       │  i               impact, from XS to XL                                          ▐  │
-       │  p               estimate: 3d, 3d/1d, or /4h                                    ▐  │
        │                                                                                    │
        │  ? or escape closes                                                                │
  ? Keys╰────────────────────────────────────────────────────────────────────────────────────╯o
@@ -41,17 +41,19 @@ ijjjjjjbffcccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
 immmmmmbffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
 noooooobffccccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbnnnnnnn
-iiiiiiibffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-ippppppbffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-iqqqqqqbffcccccccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
 iiiiiiibfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iiiiiiibffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
 ippppppbffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-ijjjjiibffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-iiiiiiibffcccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-ippppppbfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-ijjjjiibffgggggggffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iqqqqqqbffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+ippppppbffcccccccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+ijjjjiibfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+ippppppbffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+ijjjjiibffcccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iiiiiiibfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iiiiiiibffgggggggffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
+iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffccccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
@@ -62,8 +64,6 @@ iiiiiiibffcfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
-iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
-iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbiiiiiii
 iiiiiiibffhhhhhhhhhhhhhhhhhhffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbiiiiiii
 a.aaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaa

@@ -4,11 +4,11 @@ use ratatui::layout::Rect;
 
 use super::{
     canvas::{Canvas, Hit},
-    dialogs::{Ask, Search},
+    dialogs::{Ask, Pick, Search},
     frame::{EDITS, NEXT_LIST, Tell, frame},
     jobs::{Found, Work},
     keys::Key,
-    state::{State, Wheel},
+    state::{State, TeamAsked, Wheel},
     views::{Browse, Coverage, Decisions, Gantt, Mine, Now, Outline, Stack, View},
 };
 use hark_core::{
@@ -16,7 +16,9 @@ use hark_core::{
     format::item::ItemId,
     keys::{Action, Global, Look},
     plan::report::Severity,
+    plan::teamwork::Level,
     show::style::{Line, Style},
+    teams::{Teams, is_within},
     text,
 };
 
@@ -115,6 +117,9 @@ impl MainScreen {
         let mut parts = vec![Line::styled(Style::BOLD, state.root_label())];
         if let Some(turning) = state.spinner(Work::Reading) {
             parts.push(Line::busy(turning, "reloading"));
+        }
+        if let Some(team) = state.team_label() {
+            parts.push(Line::plain("team ").with(Style::CHOSEN, team));
         }
         if !state.query.is_empty() {
             parts.push(Line::plain("search ").with(Style::CHOSEN, &state.query));
@@ -274,6 +279,7 @@ impl MainScreen {
                 }
             }
             Look::WholePlan => state.set_root(None),
+            Look::Team => ask_team(state),
             Look::HideDone => {
                 state.hide_done = !state.hide_done;
                 state.reshow();
@@ -300,6 +306,52 @@ impl MainScreen {
     pub fn wheel(&mut self, state: &mut State, down: bool, at: Wheel) {
         self.view().into_iter().for_each(|v| v.wheel(state, down, at));
     }
+}
+
+/// Choose a team from the tree of them, each with how much it has.
+fn ask_team(state: &mut State) {
+    let plan = state.plan().clone();
+    if plan.teams.as_ref().is_none_or(Teams::is_empty) {
+        return state.warn("No teams are defined yet: ctrl+p has a command to add one.");
+    }
+    let count = |level: &Level| {
+        let untaken = if level.untaken > 0 {
+            format!(", {} untaken", level.untaken)
+        } else {
+            String::new()
+        };
+        format!("{} open{untaken}", level.open)
+    };
+    let yours = plan.view_of(plan.me().ok().as_deref()).teams;
+    let mut options = vec![(None, "Everyone".to_owned())];
+    if !yours.is_empty() {
+        let names = text::join(yours.iter().map(|t| &t.name), ", ");
+        options.push((Some(TeamAsked::Yours), format!("Your teams: {names}")));
+    }
+    let levels = plan.levels();
+    for (own, below) in &levels {
+        let indent = "  ".repeat(own.team.matches('.').count());
+        options.push((
+            Some(TeamAsked::Own(own.team.clone())),
+            format!("{indent}{}  {}", own.team, count(own)),
+        ));
+        let has_below = levels
+            .iter()
+            .any(|(l, _)| l.team != own.team && is_within(&l.team, &own.team));
+        if has_below {
+            options.push((
+                Some(TeamAsked::Below(own.team.clone())),
+                format!("{indent}  and all below it  {}", count(below)),
+            ));
+        }
+    }
+    let current = state.team.clone();
+    state.open(
+        Pick::new("Whose work?", options, Some(&current), |state, team| {
+            state.show_team(team);
+        })
+        .enter("shows it"),
+    );
 }
 
 fn ask_workers(state: &mut State) {

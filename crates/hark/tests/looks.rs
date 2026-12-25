@@ -243,6 +243,23 @@ fn every_screen_looks_as_it_did() {
         s.press(keys);
         look(&format!("screen/{name}"), &drawn(&s, &theme), &mut wrong);
     }
+    repo.write(
+        ".plan/teams.yml",
+        "scribes:\n  leads: [ana]\nscribes.ink:\n  members: [ana, ben]\nreaders:\n  members: [ben]\n",
+    );
+    for (name, keys) in [
+        ("team", "3 T"),
+        ("team-shown", "3 T down down down down enter"),
+        (
+            "team-form",
+            "3 ctrl+p E d i t space a space t e a m enter i n k tab enter",
+        ),
+        ("team-item", ": 3 enter o end"),
+    ] {
+        let mut s = Screen::started(App::new(Loaded::load(&repo.plan(), &env), DARK, None, None), (100, 30));
+        s.press(keys);
+        look(&format!("screen/{name}"), &drawn(&s, &DARK), &mut wrong);
+    }
     none_changed(&wrong);
 }
 

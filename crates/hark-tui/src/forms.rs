@@ -1,4 +1,4 @@
-//! Dialogs with more than one thing to fill in: an item to choose, a new item, a person.
+//! Dialogs with more than one thing to fill in: an item to choose, a new item, a person, a team.
 
 use std::collections::BTreeSet;
 
@@ -23,6 +23,7 @@ use hark_core::{
     plan::search::{In, Words},
     plan::{Item, Plan},
     show::style::{Line, Style},
+    teams::Team,
     text,
 };
 
@@ -1245,112 +1246,157 @@ const PERSON: [(&str, &str); 8] = [
     ("Left", "their last day, like 2027-02-26; empty if they're here"),
 ];
 
-/// Someone's handle, name, emails, and usernames.
-pub struct PersonForm {
+const TEAM: [(&str, &str); 3] = [
+    ("Name", "all of it, after the team it's in: ux, ux.mobile"),
+    ("Members", "who do its work: handles, like ana ben"),
+    ("Leads", "who answer for its work"),
+];
+
+/// What some lines mean, or what's wrong with them. Nothing if there's nothing in them.
+type Reads<T> = Box<dyn Fn(&[String]) -> Result<Option<T>, String>>;
+
+/// A form of lines, each with its name.
+pub struct LinesForm<T> {
     title: String,
+    /// Each line's name, and what goes in it.
+    names: &'static [(&'static str, &'static str)],
     fields: Vec<Typed>,
     at: usize,
     feedback: String,
-    /// Their usernames when it opened, and as they were put in the form.
-    usernames: (Vec<Username>, String),
     /// Every field, as it was when it opened.
     was: Vec<String>,
     leaving: Leaving,
-    accept: Taken<Person>,
+    read: Reads<T>,
+    accept: Taken<T>,
 }
 
-impl PersonForm {
-    pub fn new(title: String, person: &Person, accept: impl FnMut(&mut State, Person) -> bool + 'static) -> PersonForm {
-        let emails = person.emails.join(" ");
-        let usernames: Vec<String> = person.usernames.iter().map(Username::typed).collect();
-        let usernames = usernames.join(", ");
-        let left = person.left.map(|day| day.to_string()).unwrap_or_default();
-        let days = person.work.days().unwrap_or_default();
-        let hours = person.work.hours_per_day.map(|h| h.to_string()).unwrap_or_default();
-        let away = text::join(&person.away, ", ");
-        let values = [
-            person.handle.as_str(),
-            &person.name,
-            &emails,
-            &usernames,
-            &days,
-            &hours,
-            &away,
-            &left,
-        ];
-        PersonForm {
+/// Someone's handle, name, emails, usernames, and when they work.
+pub fn person_form(
+    title: String,
+    person: &Person,
+    accept: impl FnMut(&mut State, Person) -> bool + 'static,
+) -> LinesForm<Person> {
+    let emails = person.emails.join(" ");
+    let usernames: Vec<String> = person.usernames.iter().map(Username::typed).collect();
+    let shown = usernames.join(", ");
+    let left = person.left.map(|day| day.to_string()).unwrap_or_default();
+    let days = person.work.days().unwrap_or_default();
+    let hours = person.work.hours_per_day.map(|h| h.to_string()).unwrap_or_default();
+    let away = text::join(&person.away, ", ");
+    let values = [
+        person.handle.as_str(),
+        &person.name,
+        &emails,
+        &shown,
+        &days,
+        &hours,
+        &away,
+        &left,
+    ];
+    let had = person.usernames.clone();
+    let as_shown = shown.clone();
+    let read = move |given: &[String]| read_person(given, &had, &as_shown).map_err(|why| why.to_string());
+    LinesForm::new(title, &PERSON, &values, read, accept)
+}
+
+/// `had`: their usernames when it opened, which were put in the form as `shown`.
+fn read_person(given: &[String], had: &[Username], shown: &str) -> Result<Option<Person>, PersonError> {
+    let given = |n: usize| given.get(n).map(String::as_str).unwrap_or_default();
+    // Left as they were unless they're changed: one with a comma in it would be read as two.
+    let usernames = if given(3) == shown.trim() {
+        had.to_vec()
+    } else {
+        people::parse_usernames(&given(3).split(',').collect::<Vec<_>>())?
+    };
+    let person = Person {
+        work: Work {
+            days: people::parse_worked(given(4))?,
+            hours_per_day: people::parse_hours(given(5))?,
+        },
+        away: people::parse_away(given(6))?,
+        left: people::parse_left(given(7))?,
+        handle: given(0).to_owned(),
+        name: given(1).to_owned(),
+        emails: words(given(2)),
+        usernames,
+        ..Person::default()
+    };
+    people::parse_form(&people::form(&person))
+}
+
+/// What's typed of a team: its name, members, and leads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeamTyped {
+    pub name: String,
+    pub members: Vec<String>,
+    pub leads: Vec<String>,
+}
+
+pub fn team_form(
+    title: String,
+    team: &Team,
+    accept: impl FnMut(&mut State, TeamTyped) -> bool + 'static,
+) -> LinesForm<TeamTyped> {
+    let (members, leads) = (text::join(&team.members, " "), text::join(&team.leads, " "));
+    let read = |given: &[String]| {
+        let given = |n: usize| given.get(n).map(|s| s.to_lowercase()).unwrap_or_default();
+        let who = |n| -> Vec<String> {
+            let typed = given(n).replace(',', " ");
+            typed
+                .split_whitespace()
+                .map(|w| w.trim_start_matches('@').to_owned())
+                .collect()
+        };
+        if given(0).is_empty() {
+            return Err("a team needs a name".to_owned());
+        }
+        Ok(Some(TeamTyped {
+            name: given(0),
+            members: who(1),
+            leads: who(2),
+        }))
+    };
+    LinesForm::new(title, &TEAM, &[&team.name, &members, &leads], read, accept)
+}
+
+impl<T> LinesForm<T> {
+    fn new(
+        title: String,
+        names: &'static [(&'static str, &'static str)],
+        values: &[&str],
+        read: impl Fn(&[String]) -> Result<Option<T>, String> + 'static,
+        accept: impl FnMut(&mut State, T) -> bool + 'static,
+    ) -> LinesForm<T> {
+        LinesForm {
             title,
-            at: usize::from(!person.handle.is_empty()),
-            fields: values.map(Typed::line).into(),
-            was: values.map(str::to_owned).into(),
+            names,
+            // What names it is seldom what's to be changed.
+            at: usize::from(values.first().is_some_and(|name| !name.is_empty())),
+            fields: values.iter().map(|value| Typed::line(value)).collect(),
+            was: values.iter().map(|value| (*value).to_owned()).collect(),
             leaving: Leaving::default(),
             feedback: String::new(),
-            usernames: (person.usernames.clone(), usernames),
+            read: Box::new(read),
             accept: Box::new(accept),
         }
     }
 
     fn save(&mut self, state: &mut State) -> Step {
-        let given = |n: usize| {
-            self.fields
-                .get(n)
-                .map(Typed::text)
-                .unwrap_or_default()
-                .trim()
-                .to_owned()
-        };
-        // Left as they were unless they're changed: one with a comma in it would be read as two.
-        let (was, shown) = &self.usernames;
-        let usernames = if given(3) == shown.trim() {
-            Ok(was.clone())
-        } else {
-            people::parse_usernames(&given(3).split(',').collect::<Vec<_>>())
-        };
-        let usernames = match usernames {
-            Ok(usernames) => usernames,
-            Err(why) => {
-                self.feedback = why.to_string();
-                return Step::Stay;
-            }
-        };
-        let apart = || {
-            let work = Work {
-                days: people::parse_worked(&given(4))?,
-                hours_per_day: people::parse_hours(&given(5))?,
-            };
-            Ok::<_, PersonError>((work, people::parse_away(&given(6))?, people::parse_left(&given(7))?))
-        };
-        let (work, away, left) = match apart() {
-            Ok(all) => all,
-            Err(why) => {
-                self.feedback = why.to_string();
-                return Step::Stay;
-            }
-        };
-        let person = Person {
-            work,
-            away,
-            left,
-            handle: given(0),
-            name: given(1),
-            emails: words(&given(2)),
-            usernames,
-            ..Person::default()
-        };
-        match people::parse_form(&people::form(&person)) {
-            Ok(Some(person)) => {
-                if (self.accept)(state, person) {
+        let given: Vec<String> = self.fields.iter().map(|f| f.text().trim().to_owned()).collect();
+        match (self.read)(&given) {
+            Ok(Some(read)) => {
+                if (self.accept)(state, read) {
                     return Step::Close;
                 }
             }
             Ok(None) => {}
-            Err(why) => self.feedback = why.to_string(),
+            Err(why) => self.feedback = why,
         }
         Step::Stay
     }
 }
 
-impl Layer for PersonForm {
+impl<T> Layer for LinesForm<T> {
     fn typing(&self) -> bool {
         true
     }
@@ -1364,8 +1410,9 @@ impl Layer for PersonForm {
     }
 
     fn draw(&mut self, _: &State, canvas: &mut Canvas<'_>) {
-        let area = canvas.dialog(80, 12, &self.title);
-        for (n, ((name, hint), y)) in PERSON.iter().zip(area.y..area.bottom()).enumerate() {
+        let many = cells(self.names.len());
+        let area = canvas.dialog(80, many + 4, &self.title);
+        for (n, ((name, hint), y)) in self.names.iter().zip(area.y..area.bottom()).enumerate() {
             let focused = n == self.at;
             canvas.label(area.x, y, 9, name, focused);
             let place = Rect {
@@ -1380,8 +1427,8 @@ impl Layer for PersonForm {
                 .for_each(|f| f.draw_line(canvas, place, n, focused, hint));
         }
         let rest = Rect {
-            y: area.y + 9,
-            height: area.height.saturating_sub(9),
+            y: area.y + many + 1,
+            height: area.height.saturating_sub(many + 1),
             ..area
         };
         canvas.paragraph(rest, Line::styled(Style::WRONG, &self.feedback), canvas.theme.text());
@@ -1390,7 +1437,7 @@ impl Layer for PersonForm {
     }
 
     fn key(&mut self, state: &mut State, key: Key) -> Step {
-        let many = PERSON.len();
+        let many = self.names.len();
         match key {
             Key::ESCAPE if self.unsaved() => {
                 self.leaving

@@ -30,6 +30,7 @@ use hark_core::{
     plan::query::{Query, QueryError},
     plan::report::{Problem, Report},
     plan::{Item, Plan},
+    teams::is_within,
     text,
 };
 
@@ -259,6 +260,10 @@ pub struct State {
     pub theme: Theme,
     /// Only what's under this is shown.
     pub root: Option<ItemId>,
+    /// Only what this team has is shown.
+    pub team: Option<TeamAsked>,
+    /// Which teams that is now.
+    showing: Option<TeamsShown>,
     /// The search that every view filters by.
     pub query: String,
     /// What was last cut or copied in an editor, for the next one.
@@ -294,6 +299,34 @@ pub struct State {
     space: Workspace,
     /// Which of its plans is shown.
     shown: u64,
+}
+
+/// Whose work to show.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TeamAsked {
+    /// Your teams', as you've chosen them.
+    Yours,
+    /// What a team has itself.
+    Own(String),
+    /// That, and what all below it have.
+    Below(String),
+}
+
+/// The teams that are shown, by the names they have.
+#[derive(Debug, Clone)]
+struct TeamsShown {
+    names: Vec<String>,
+    below: bool,
+    said: String,
+}
+
+impl TeamsShown {
+    fn has(&self, plan: &Plan, item: &Item) -> bool {
+        plan.teams_of(item).teams.iter().any(|has| {
+            let mut names = self.names.iter();
+            names.any(|name| has.name == *name || self.below && is_within(&has.name, name))
+        })
+    }
 }
 
 /// What git said of words that could be the hashes of commits.
@@ -355,6 +388,8 @@ impl State {
             shown,
             theme,
             root: None,
+            team: None,
+            showing: None,
             query: String::new(),
             copied: Copied::default(),
             zoom: 2,
@@ -458,12 +493,75 @@ impl State {
         if self.root.as_ref().is_some_and(|r| self.plan().get(r).is_none()) {
             self.root = None;
         }
+        self.find_team();
         self.passing = Passing(
             self.query
                 .parse()
                 .ok()
-                .and_then(|query| found(self.plan(), self.root_item(), &query)),
+                .and_then(|query| found(self.plan(), self.root_item(), self.showing.as_ref(), &query)),
         );
+    }
+
+    /// Which teams are asked for, as the plan has them now.
+    fn find_team(&mut self) {
+        let Some(asked) = &self.team else {
+            self.showing = None;
+            return;
+        };
+        let plan = self.plan();
+        let one = |name: &str, below| {
+            let team = plan.teams.as_ref()?.named(name)?;
+            let said = if below {
+                format!("{} and below", team.name)
+            } else {
+                team.name.clone()
+            };
+            Some((vec![team.name.clone()], below, said))
+        };
+        let found = match asked {
+            TeamAsked::Yours => {
+                let view = plan.view_of(plan.me().ok().as_deref());
+                let names: Vec<String> = view.teams.iter().map(|t| t.name.clone()).collect();
+                let said = text::join(&names, ", ");
+                let said = if view.chosen.is_empty() {
+                    said
+                } else {
+                    format!("{said} (by teams show: {})", view.chosen)
+                };
+                (!names.is_empty()).then_some((names, false, said))
+            }
+            TeamAsked::Own(name) => one(name, false),
+            TeamAsked::Below(name) => one(name, true),
+        };
+        let was = self.showing.take();
+        self.showing = found.map(|(names, below, said)| TeamsShown { names, below, said });
+        // By the name it has now, so that it's followed through the next renaming too.
+        match (&mut self.team, &self.showing) {
+            (Some(TeamAsked::Own(name) | TeamAsked::Below(name)), Some(showing)) => {
+                showing.names.first().into_iter().for_each(|now| name.clone_from(now));
+            }
+            (_, None) => {
+                self.team = None;
+                let gone = was.map_or_else(String::new, |was| format!(": {} isn't there any more", was.said));
+                self.warn(format!("No team is shown now, but every one{gone}."));
+            }
+            _ => {}
+        }
+    }
+
+    /// The team that's shown, in words.
+    pub fn team_label(&self) -> Option<&str> {
+        self.showing.as_ref().map(|s| s.said.as_str())
+    }
+
+    pub fn show_team(&mut self, team: Option<TeamAsked>) {
+        self.team = team;
+        self.wants.push(Want::Home);
+        self.reshow();
+        let said = self.team_label().map(|said| format!("Showing team {said}."));
+        if let Some(said) = said {
+            self.tell(said);
+        }
     }
 
     /// How many items a search would find, or None if that's being worked out, to arrive as
@@ -472,8 +570,9 @@ impl State {
     pub fn count(&mut self, text: &str) -> Result<Option<usize>, QueryError> {
         let query = text.parse::<Query>()?;
         query.check(self.plan())?;
-        let many = |plan: &Plan, root: Option<&Item>, query: &Query| {
-            found(plan, root, query).map_or(plan.len(), |rows| rows.into_iter().filter(|r| *r).count())
+        let teams = self.showing.clone();
+        let many = move |plan: &Plan, root: Option<&Item>, query: &Query| {
+            found(plan, root, teams.as_ref(), query).map_or(plan.len(), |rows| rows.into_iter().filter(|r| *r).count())
         };
         if self.plan().len() < BIG || query.is_everything() {
             return Ok(Some(many(self.plan(), self.root_item(), &query)));
@@ -759,9 +858,9 @@ fn named<'a>(request: &'a Request) -> Vec<&'a str> {
     }
 }
 
-/// Which items a search finds, under a root; None for all of them.
-fn found(plan: &Plan, root: Option<&Item>, query: &Query) -> Option<Vec<bool>> {
-    if query.is_everything() && root.is_none() {
+/// Which items a search finds, under a root and of a team; None for all of them.
+fn found(plan: &Plan, root: Option<&Item>, teams: Option<&TeamsShown>, query: &Query) -> Option<Vec<bool>> {
+    if query.is_everything() && root.is_none() && teams.is_none() {
         return None;
     }
     let matcher = query.matcher(plan);
@@ -771,5 +870,10 @@ fn found(plan: &Plan, root: Option<&Item>, query: &Query) -> Option<Vec<bool>> {
             .as_ref()
             .is_none_or(|(row, below)| i.row == *row || below.contains(&i.row))
     };
-    Some(plan.items().map(|i| inside(i) && matcher.matches(i)).collect())
+    let is_theirs = |i: &Item| teams.is_none_or(|t| t.has(plan, i));
+    Some(
+        plan.items()
+            .map(|i| inside(i) && is_theirs(i) && matcher.matches(i))
+            .collect(),
+    )
 }
