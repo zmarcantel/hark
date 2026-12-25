@@ -1,7 +1,7 @@
 {
   "name": "hark",
   "displayName": "hark",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "A project's plan in its repository, one Markdown file per task, that agents and people read, check, and change through one tool.",
   "author": {
     "name": "Zach Marcantel"
