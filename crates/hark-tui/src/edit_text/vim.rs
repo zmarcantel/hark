@@ -684,10 +684,10 @@ impl Vim {
             self.extent = self.chosen(t);
         }
         // An operator's motion may be to that column still, and so may visual mode's, or what comes after a key
-        // that does nothing.
+        // that does nothing, as `J` does on the last line. With a count of 3 or more it goes to the line's start.
         let on_last = t.at.line + 1 == t.lines.len();
         if !matches!(typed, Some('.' | 'd' | 'c' | 'y' | '>' | '<' | 'v' | 'V' | 'Y' | 'S'))
-            && !(typed == Some('J') && on_last && !self.is_visual())
+            && !(typed == Some('J') && on_last && count.is_none_or(|n| n < 3) && !self.is_visual())
         {
             self.column = None;
         }

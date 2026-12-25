@@ -326,6 +326,10 @@ fn where_the_cursor_is_left() {
         ("a\n\nb", "3 J", "a| b"),
         ("a\n)b", "J", "a|)b"),
         ("ab", "$ 3 J", "|ab"),
+        // That forgets the column it was in, and what does nothing keeps it.
+        ("one", "$ 3 J g j", "|one"),
+        ("one", "$ 2 J g j", "on|e"),
+        ("one", "$ J g j", "on|e"),
     ]);
 }
 
