@@ -1,0 +1,10 @@
+# Who does what.
+ux:
+  leads:
+    - ana
+ux.mobile:  # the apps
+  members:
+    - ben  # Android
+  was:
+    - phones
+ads: {members: [ana, ben], zebras: 1}

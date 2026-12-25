@@ -202,12 +202,17 @@ pub enum EachCommand {
         #[arg(long)]
         clear: bool,
     },
-    /// Set who is doing items, or add or remove someone; none for nobody
-    #[command(after_help = format!("For example: {}", example::ASSIGN))]
+    /// Set who is doing items, or add or remove someone; none for nobody. With --teams, which teams have them
+    ///
+    /// What's under an item has its teams, unless it has some of its own. With neither, it has those of whoever it's assigned to.
+    #[command(after_help = format!("For example:\n  {}\n  {NAME} assign --teams ux.mobile T00004", example::ASSIGN))]
     Assign {
         #[command(flatten)]
         several: Several,
-        /// Nobody is doing them; name nobody
+        /// Teams instead of people: names from teams.yml
+        #[arg(long)]
+        teams: bool,
+        /// Nobody is doing them, or no team has them of their own; name nobody
         #[arg(long)]
         clear: bool,
     },
@@ -309,6 +314,13 @@ pub enum Command {
     ///
     /// With no action, everyone and what involves them. add and edit take fields as flags; with none, they open a form in $VISUAL or $EDITOR, or read the form from stdin when it isn't a terminal.
     People(PeopleArgs),
+    /// List, add, edit, or remove teams in teams.yml
+    ///
+    /// With no action, every team, each under the one it's in, with who is in it.
+    Teams {
+        #[command(subcommand)]
+        action: Option<TeamsAction>,
+    },
     /// Open the plan in a terminal interface
     Tui {
         /// Open this item first
@@ -594,9 +606,9 @@ pub struct NewArgs {
     #[arg(long, value_name = "FILE")]
     pub body_file: Option<PathBuf>,
     /// Make many items in one change, from JSON: a list, or an object a line, from a file or - for stdin. Each has a
-    /// title and may have name, kind, parent, labels, requires, impact, estimate, due, owner, assignees, and body; parent and
+    /// title and may have name, kind, parent, labels, requires, impact, estimate, due, owner, assignees, teams, and body; parent and
     /// requires may give another's name
-    #[arg(long, value_name = "FILE", conflicts_with_all = ["title", "body_file", "milestone", "decision", "parent", "label", "requires", "impact", "estimate", "due", "owner", "assign"])]
+    #[arg(long, value_name = "FILE", conflicts_with_all = ["title", "body_file", "milestone", "decision", "parent", "label", "requires", "impact", "estimate", "due", "owner", "assign", "team"])]
     pub from: Option<PathBuf>,
     /// Print each id instead of its file's path
     #[arg(long)]
@@ -634,6 +646,9 @@ pub struct NewArgs {
     /// Who is doing it; repeat or separate with commas
     #[arg(long)]
     pub assign: Vec<String>,
+    /// A team that has it, from teams.yml; repeat or separate with commas
+    #[arg(long)]
+    pub team: Vec<String>,
     /// Show the files it would make, and make nothing
     #[arg(long)]
     pub dry_run: bool,
@@ -707,6 +722,58 @@ pub struct PeopleArgs {
     /// add: start from git's user.name and user.email
     #[arg(long)]
     pub me: bool,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum TeamsAction {
+    /// Add a team
+    #[command(after_help = format!("For example: {NAME} teams add ux.mobile --member lee,kim --lead dana"))]
+    Add {
+        /// All of its name, after the name of the team it's in: ux.mobile is in ux
+        name: String,
+        /// Who does its work; repeat or separate with commas
+        #[arg(long, value_name = "HANDLE")]
+        member: Vec<String>,
+        /// Who answers for its work; repeat or separate with commas
+        #[arg(long, value_name = "HANDLE")]
+        lead: Vec<String>,
+        /// Show the diff, and write nothing
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Change who is in a team, or what it's called
+    #[command(after_help = format!("For example:\n  {NAME} teams edit ux.mobile --add-member sam --remove-member kim\n  {NAME} teams edit ux --rename design"))]
+    Edit {
+        name: String,
+        /// Repeat or separate with commas, as for the others
+        #[arg(long, value_name = "HANDLE")]
+        add_member: Vec<String>,
+        #[arg(long, value_name = "HANDLE")]
+        remove_member: Vec<String>,
+        #[arg(long, value_name = "HANDLE")]
+        add_lead: Vec<String>,
+        #[arg(long, value_name = "HANDLE")]
+        remove_lead: Vec<String>,
+        /// What it's called from now on, with every team below it. Items that have the old name mean this team
+        #[arg(long, value_name = "NAME")]
+        rename: Option<String>,
+        /// Show the diff, and write nothing
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Take a team out, or merge it into another
+    ///
+    /// Refused while an item has it or a team is below it, unless it's merged.
+    #[command(after_help = format!("For example: {NAME} teams remove growth --into ads"))]
+    Remove {
+        name: String,
+        /// The team that has its people, its items, and the teams below it from now on
+        #[arg(long, value_name = "TEAM")]
+        into: Option<String>,
+        /// Show the diff, and write nothing
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]

@@ -63,6 +63,10 @@ pub enum Part {
     People(ItemId),
     Prefix,
     Requires(ItemId),
+    /// What teams.yml says of others.
+    TeamsFile,
+    /// The teams an item names.
+    Teams(ItemId),
     /// Whatever a command adds, such as check's stale work.
     Extra,
 }
@@ -235,14 +239,14 @@ pub(crate) fn new_errors(before: &[Problem], after: &[Problem]) -> Vec<Problem> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{config::Setting, format::front::Field, people};
+    use crate::{config::Setting, format::front::Field, people, teams};
 
     /// A name that's a slip away from another would be an error to every hark that has only the other. See "How the
     /// format grows" in CONTRIBUTING.md.
     #[test]
     fn no_name_is_a_slip_away_from_another() {
         let settings: Vec<&str> = Setting::ALL.iter().map(|s| s.name()).collect();
-        for names in [Field::NAMES, &people::FIELDS, &settings] {
+        for names in [Field::NAMES, &people::FIELDS, &teams::FIELDS, &settings] {
             for name in names {
                 let others: Vec<&str> = names.iter().copied().filter(|n| n != name).collect();
                 assert_eq!(text::slip_of(name, &others), None, "{name}");

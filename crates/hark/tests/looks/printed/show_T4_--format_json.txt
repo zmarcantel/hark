@@ -14,6 +14,8 @@ exit 0
     "ben"
   ],
   "watchers": [],
+  "teams": [],
+  "teams_from": null,
   "requires": [
     "T00003",
     "T00005"

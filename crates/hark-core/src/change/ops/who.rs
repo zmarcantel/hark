@@ -51,7 +51,7 @@ pub(crate) fn people_named(plan: &Plan, typed: &[String]) -> Result<Vec<Handle>>
 }
 
 /// `none`, as in a search: nobody, unless someone is called that.
-fn is_nobody(plan: &Plan, typed: &str) -> bool {
+pub(super) fn is_nobody(plan: &Plan, typed: &str) -> bool {
     let typed = typed.trim();
     typed.is_empty() || (typed.eq_ignore_ascii_case(NONE) && !plan.people.as_ref().is_some_and(|p| p.contains(NONE)))
 }
@@ -167,6 +167,7 @@ pub(crate) fn save_person(plan: &Plan, person: &Person, was: Option<&Person>) ->
         change
             .files
             .extend(Change::between(&before, &after, String::new()).files);
+        change.files.extend(renamed_in_teams(plan, was, &person.handle)?.files);
     }
     Ok(change)
 }
@@ -185,6 +186,14 @@ pub(crate) fn remove_person(plan: &Plan, handle: &str) -> Result<Change> {
         return Err(EditError::StillNamed {
             handle: handle.to_owned(),
             by,
+        });
+    }
+    let teams = plan.teams.iter().flat_map(|t| t.iter()).filter(|t| t.has(handle));
+    let teams: Vec<String> = teams.map(|t| t.name.clone()).collect();
+    if !teams.is_empty() {
+        return Err(EditError::InTeams {
+            handle: handle.to_owned(),
+            teams,
         });
     }
     people_change(&*plan.storage, handle, None)

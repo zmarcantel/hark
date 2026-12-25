@@ -50,6 +50,7 @@ use crate::{
     plan::report::{Part, Problem, Report, Severity},
     storage::files::{self, FileError},
     storage::{self, Disk, Front, Kept, Storage, Wanted},
+    teams::{self, TEAMS_FILE, Team, Teams},
 };
 
 /// At the top of a repository; hidden, like .github/, since it is tooling's data.
@@ -168,6 +169,8 @@ pub struct Plan {
     pub ids: Ids,
     /// None: the plan defines no one yet.
     pub people: Option<People>,
+    /// None: the plan has no teams.
+    pub teams: Option<Teams>,
     /// What was read to make this, so that a plan with changes can be made from it.
     files: Files,
     items: Vec<Item>,
@@ -221,6 +224,7 @@ struct Inputs {
     /// The name of its settings file, if it has one.
     settings: Option<String>,
     people: Option<People>,
+    teams: Option<Teams>,
     report: Report,
     /// Whether the plan's files may be read at all.
     readable: bool,
@@ -243,6 +247,7 @@ impl Inputs {
                 config: config::load(None, env).config,
                 settings: None,
                 people: None,
+                teams: None,
                 report,
                 readable: false,
             };
@@ -250,6 +255,10 @@ impl Inputs {
         let (people, problems) = people::load(storage);
         for (severity, problem) in problems {
             report.add(Part::Inputs, severity, PEOPLE_FILE, problem);
+        }
+        let (teams, problems) = teams::load(storage);
+        for (severity, problem) in problems {
+            report.add(Part::Inputs, severity, TEAMS_FILE, problem);
         }
         let loaded = config::load(Some(storage), env);
         let settings = loaded.config.repo_path.as_deref().map(name_of);
@@ -276,6 +285,7 @@ impl Inputs {
             config: loaded.config,
             settings,
             people: people.filter(|_| readable),
+            teams: teams.filter(|_| readable),
             report,
             readable,
         }
@@ -331,6 +341,35 @@ fn duplicates(report: &mut Report, history: &dyn History, items: &[Item], double
         );
         report.error(Part::Duplicate(moves.to_owned()), moves, why);
     }
+}
+
+/// The teams that have an item, by the names they have now, and what says so.
+#[derive(Debug)]
+pub struct Has<'p> {
+    pub teams: Vec<&'p Team>,
+    pub by: HasBy<'p>,
+}
+
+/// What says which teams have an item.
+#[derive(Debug)]
+pub enum HasBy<'p> {
+    Itself,
+    /// An item that it's under.
+    Above(&'p Item),
+    /// The teams of whoever it's assigned to.
+    Assignees,
+    /// No team has it.
+    Nothing,
+}
+
+fn once_each<'p>(teams: impl Iterator<Item = &'p Team>) -> Vec<&'p Team> {
+    let mut out: Vec<&Team> = Vec::new();
+    for team in teams {
+        if !out.iter().any(|t| t.name == team.name) {
+            out.push(team);
+        }
+    }
+    out
 }
 
 /// How far along what's under an item is, with decisions apart from the work: a decision is made so that
@@ -435,6 +474,7 @@ impl Plan {
             config,
             settings,
             people: self.people.clone().filter(|_| readable),
+            teams: self.teams.clone().filter(|_| readable),
             report: self.report.only(&Part::Inputs),
             readable,
         };
@@ -448,6 +488,17 @@ impl Plan {
             inputs.report = inputs.report.without(&[PEOPLE_FILE]);
             for (severity, problem) in problems {
                 inputs.report.add(Part::Inputs, severity, PEOPLE_FILE, problem);
+            }
+        }
+        if let Some(text) = changes.get(TEAMS_FILE).filter(|_| readable) {
+            let (teams, problems) = text
+                .as_deref()
+                .map(|t| teams::parse(&String::from_utf8_lossy(t)))
+                .map_or((None, Vec::new()), |(t, w)| (Some(t), w));
+            inputs.teams = teams;
+            inputs.report = inputs.report.without(&[TEAMS_FILE]);
+            for (severity, problem) in problems {
+                inputs.report.add(Part::Inputs, severity, TEAMS_FILE, problem);
             }
         }
         if let Some(loaded) = loaded {
@@ -488,6 +539,7 @@ impl Plan {
             config: self.config.clone(),
             settings: self.config.repo_path.as_deref().map(name_of),
             people: self.people.clone(),
+            teams: self.teams.clone(),
             report: Report::default(),
             readable: true,
         };
@@ -633,6 +685,7 @@ impl Plan {
             config: inputs.config,
             ids,
             people: inputs.people,
+            teams: inputs.teams,
             files,
             items,
             rows,
@@ -875,6 +928,39 @@ impl Plan {
             }
         }
         out
+    }
+
+    // -- teams ---------------------------------------------------------------------------------
+
+    /// The teams that have an item, and where that's said: its own, or else those of the nearest item above it
+    /// that has some, or else the ones that whoever it's assigned to is a member of.
+    pub fn teams_of<'p>(&'p self, item: &'p Item) -> Has<'p> {
+        let none = Has {
+            teams: Vec::new(),
+            by: HasBy::Nothing,
+        };
+        let Some(teams) = &self.teams else { return none };
+        let named = |i: &'p Item| -> Vec<&'p Team> { once_each(i.teams.iter().filter_map(|t| teams.named(t))) };
+        if !item.teams.is_empty() {
+            return Has {
+                teams: named(item),
+                by: HasBy::Itself,
+            };
+        }
+        if let Some(above) = self.ancestors(item).into_iter().find(|a| !a.teams.is_empty()) {
+            return Has {
+                teams: named(above),
+                by: HasBy::Above(above),
+            };
+        }
+        let theirs = once_each(item.assignees.iter().flat_map(|who| teams.of(who)));
+        if theirs.is_empty() {
+            return none;
+        }
+        Has {
+            teams: theirs,
+            by: HasBy::Assignees,
+        }
     }
 
     // -- requirements --------------------------------------------------------------------------

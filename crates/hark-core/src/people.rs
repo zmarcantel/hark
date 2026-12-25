@@ -797,7 +797,7 @@ pub(crate) fn rename_in_item(file: &str, old: &str, new: &str) -> String {
     out
 }
 
-fn replace_word(text: &str, old: &str, new: &str) -> String {
+pub(crate) fn replace_word(text: &str, old: &str, new: &str) -> String {
     let within = |c: Option<char>| c.is_some_and(|c| text::is_word(c) || c == '-');
     let mut out = String::new();
     let mut at = 0;

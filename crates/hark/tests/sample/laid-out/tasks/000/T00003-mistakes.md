@@ -14,6 +14,10 @@ requires:
 assignees:
   - ana
   - ben
+teams:
+  - phones  # as it was called
+  - ads
+  - nowhere
 ---
 
 # T00003: Mistakes

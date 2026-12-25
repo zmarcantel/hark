@@ -305,6 +305,8 @@ pub struct Record {
     pub assignees: Vec<Handle>,
     /// Who wants to hear about it.
     pub watchers: Vec<Handle>,
+    /// The teams it says have it, by the names they had when that was written.
+    pub teams: Vec<String>,
     /// Who its body mentions as @handle.
     pub mentions: BTreeSet<Handle>,
 }

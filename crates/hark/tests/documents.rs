@@ -65,8 +65,11 @@ fn the_skill_has_every_command_and_option() {
         {
             missing.push(command.get_name().to_owned());
         }
-        for option in command
-            .get_arguments()
+        // Those of the commands within it too, but for what git runs.
+        let within = command.get_subcommands().filter(|c| !BY_GIT.contains(&c.get_name()));
+        for option in std::iter::once(command)
+            .chain(within)
+            .flat_map(|c| c.get_arguments())
             .filter_map(|a| a.get_long())
             .filter(|o| !EVERYWHERE.contains(o))
         {
@@ -106,6 +109,10 @@ fn the_documents_name_no_command_or_option_that_isnt_there() {
                 wrong.insert(format!("{place}: hark {name}"));
                 continue;
             };
+            // `hark teams edit` has its own.
+            let mut words = words.peekable();
+            let within = words.peek().and_then(|w| command.find_subcommand(w));
+            let command = within.unwrap_or(command);
             let options = words.filter_map(|w| w.trim_matches(['[', ']', ',', '.', ')']).strip_prefix("--"));
             for option in options
                 .map(|o| o.split(['=', '/', '|', ']']).next().unwrap_or(o))

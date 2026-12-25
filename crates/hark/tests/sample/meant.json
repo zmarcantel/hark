@@ -10,6 +10,8 @@
       "owner": "ben",
       "assignees": [],
       "watchers": [],
+      "teams": [],
+      "teams_from": null,
       "requires": [],
       "duplicate": null,
       "waits": [
@@ -57,6 +59,11 @@
         "ben"
       ],
       "watchers": [],
+      "teams": [
+        "ux.mobile",
+        "ads"
+      ],
+      "teams_from": null,
       "requires": [],
       "duplicate": null,
       "waits": [],
@@ -95,6 +102,10 @@
         "ana"
       ],
       "watchers": [],
+      "teams": [
+        "ads"
+      ],
+      "teams_from": "T00008",
       "requires": [],
       "duplicate": null,
       "waits": [],
@@ -124,6 +135,10 @@
       "owner": "ana",
       "assignees": [],
       "watchers": [],
+      "teams": [
+        "ux"
+      ],
+      "teams_from": "T00001",
       "requires": [
         "T00007",
         "T00008"
@@ -191,6 +206,10 @@
       "watchers": [
         "ben"
       ],
+      "teams": [
+        "ux"
+      ],
+      "teams_from": "T00001",
       "requires": [
         "T00008"
       ],
@@ -256,6 +275,10 @@
       "owner": null,
       "assignees": [],
       "watchers": [],
+      "teams": [
+        "ux"
+      ],
+      "teams_from": "T00001",
       "requires": [
         "T00007"
       ],
@@ -311,6 +334,11 @@
         "ben"
       ],
       "watchers": [],
+      "teams": [
+        "ux.mobile",
+        "ads"
+      ],
+      "teams_from": "T00003",
       "requires": [
         "T00007"
       ],
@@ -373,6 +401,8 @@
       "owner": null,
       "assignees": [],
       "watchers": [],
+      "teams": [],
+      "teams_from": null,
       "requires": [],
       "duplicate": "T00008",
       "waits": [],
@@ -426,6 +456,12 @@
         "file": "T00003-mistakes.md",
         "item": "T00003",
         "message": "requires entry '{hold: {why: soon, until: soon}}' 'until' must be a date like 2027-02-26, not 'soon'"
+      },
+      {
+        "severity": "error",
+        "file": "T00003-mistakes.md",
+        "item": "T00003",
+        "message": "names team nowhere, which isn't in .plan/teams.yml; add it there"
       }
     ],
     "warnings": [
@@ -440,6 +476,12 @@
         "file": "people.yml",
         "item": null,
         "message": "ben: unknown field 'zebras'; a newer hark may know it"
+      },
+      {
+        "severity": "warning",
+        "file": "teams.yml",
+        "item": null,
+        "message": "ads: unknown field 'zebras'; did you mean members? If not, a newer hark may know it"
       },
       {
         "severity": "warning",

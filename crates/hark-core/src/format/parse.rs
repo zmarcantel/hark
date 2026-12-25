@@ -311,6 +311,7 @@ fn read_record(meta: &Map, name: &str, body: &str, ids: &Ids, problems: &mut Pro
         }
     };
     let (labels, assignees, watchers) = (strings("labels"), strings("assignees"), strings("watchers"));
+    let teams = strings("teams");
     let (mut requires, mut waits) = (Vec::new(), Vec::new());
     match given("requires") {
         None => {}
@@ -386,6 +387,7 @@ fn read_record(meta: &Map, name: &str, body: &str, ids: &Ids, problems: &mut Pro
         owner: owner.map(Handle::new),
         assignees: handles(assignees),
         watchers: handles(watchers),
+        teams,
         mentions: people::mentions(body),
     })
 }

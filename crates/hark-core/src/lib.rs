@@ -66,4 +66,5 @@ pub mod plan;
 pub mod show;
 pub mod sites;
 pub mod storage;
+pub mod teams;
 pub mod text;

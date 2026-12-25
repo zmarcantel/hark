@@ -8,7 +8,7 @@ use crate::{
     format::item::{Handle, Impact, ItemId, Kind, Status},
     format::units::Rollup,
     format::wait::Wait,
-    plan::{Elsewhere, Item, Plan, waiting::Waiting},
+    plan::{Elsewhere, HasBy, Item, Plan, waiting::Waiting},
 };
 
 #[derive(Debug, Serialize)]
@@ -74,6 +74,10 @@ pub struct ItemData<'p> {
     owner: Option<&'p Handle>,
     assignees: &'p [Handle],
     watchers: &'p [Handle],
+    /// The teams that have it, by the names they have now, and the item that says so: none if it's by who it's
+    /// assigned to.
+    teams: Vec<&'p str>,
+    teams_from: Option<&'p ItemId>,
     requires: Vec<&'p ItemId>,
     duplicate: Option<&'p ItemId>,
     waits: Vec<Waited<'p>>,
@@ -170,6 +174,7 @@ pub fn path_in_repository(plan: &Plan, place: &str) -> String {
 
 pub fn item<'p>(plan: &'p Plan, it: &'p Item) -> ItemData<'p> {
     let due = plan.effective_due(it);
+    let has = plan.teams_of(it);
     let ids = |items: Vec<&'p Item>| items.into_iter().map(|i| &i.id).collect();
     ItemData {
         id: &it.id,
@@ -181,6 +186,12 @@ pub fn item<'p>(plan: &'p Plan, it: &'p Item) -> ItemData<'p> {
         owner: it.owner.as_ref(),
         assignees: &it.assignees,
         watchers: &it.watchers,
+        teams: has.teams.iter().map(|t| t.name.as_str()).collect(),
+        teams_from: match has.by {
+            HasBy::Itself => Some(&it.id),
+            HasBy::Above(above) => Some(&above.id),
+            HasBy::Assignees | HasBy::Nothing => None,
+        },
         requires: plan.requires(it).into_iter().map(|r| &r.id).collect(),
         waits: waited(plan, it),
         duplicate: it.duplicate.as_ref(),

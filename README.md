@@ -203,6 +203,7 @@ ignores them.
 - **People** are in `.plan/people.yml`, under short handles that items name them by. hark knows you by git's email.
   `username: {github: anas, slack: ana.r}` says what someone is called elsewhere, so that typing any of their names
   finds them.
+- **Teams** are in `.plan/teams.yml`, one in another by name: `ux.mobile` is in `ux`. What's under an item has its teams.
 - **`.plan/README.md`** is the plan's prose: the reasoning behind the order, which no field can hold.
 
 The front matter holds the facts, and the body is yours. The `- Requires:` line and the heading are kept in step with

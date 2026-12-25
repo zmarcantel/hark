@@ -1,0 +1,106 @@
+//! The teams, and changes to them.
+
+use hark_core::{
+    NAME,
+    change::ops::TeamChange,
+    change::request::Request,
+    show::style::{Line, Style},
+    teams::{TEAMS_FILE, Team},
+    text,
+};
+
+use super::{
+    Context, Outcome, Result,
+    args::TeamsAction,
+    edit::{ask_for, open, tell},
+};
+
+pub(super) fn teams(c: &mut Context, action: Option<&TeamsAction>) -> Result<Outcome> {
+    let Some(action) = action else {
+        return list(c);
+    };
+    let (change, dry_run) = asked(action);
+    let mut space = open(c, dry_run)?;
+    let Some(done) = ask_for(c, &mut space, Request::Team(change), dry_run)? else {
+        return Ok(Outcome::Wrong);
+    };
+    tell(c, &done.change, &done.warnings, dry_run)
+}
+
+fn asked(action: &TeamsAction) -> (TeamChange, bool) {
+    match action {
+        TeamsAction::Add {
+            name,
+            member,
+            lead,
+            dry_run,
+        } => {
+            let change = TeamChange::Add {
+                name: name.clone(),
+                members: member.join(" "),
+                leads: lead.join(" "),
+            };
+            (change, *dry_run)
+        }
+        TeamsAction::Edit {
+            name,
+            add_member,
+            remove_member,
+            add_lead,
+            remove_lead,
+            rename,
+            dry_run,
+        } => {
+            let change = TeamChange::Edit {
+                name: name.clone(),
+                add_members: add_member.join(" "),
+                remove_members: remove_member.join(" "),
+                add_leads: add_lead.join(" "),
+                remove_leads: remove_lead.join(" "),
+                rename: rename.clone(),
+            };
+            (change, *dry_run)
+        }
+        TeamsAction::Remove { name, into, dry_run } => {
+            let change = TeamChange::Remove {
+                name: name.clone(),
+                into: into.clone(),
+            };
+            (change, *dry_run)
+        }
+    }
+}
+
+/// Every team, under the one it's in, with who is in it.
+fn list(c: &mut Context) -> Result<Outcome> {
+    let plan = c.plan()?;
+    let all = plan.teams.iter().flat_map(|t| t.in_order());
+    let rows: Vec<Line> = all.map(row).collect();
+    if rows.is_empty() {
+        c.out.page(format!(
+            "no teams are defined yet in .plan/{TEAMS_FILE}; to add one: {NAME} teams add ux --member ana"
+        ))?;
+        return Ok(Outcome::Fine);
+    }
+    c.out.lines(rows)?;
+    Ok(Outcome::Fine)
+}
+
+fn row(team: &Team) -> Line {
+    let some = |what: &str, all: Vec<&str>| (!all.is_empty()).then(|| format!("{what} {}", text::join(all, ", ")));
+    let parts = [
+        some("led by", team.leads.iter().map(|h| h.as_str()).collect()),
+        some("members", team.members.iter().map(|h| h.as_str()).collect()),
+        some("was", team.was.iter().map(String::as_str).collect()),
+    ];
+    let said = text::join(parts.into_iter().flatten(), "; ");
+    let nobody = team.leads.is_empty() && team.members.is_empty();
+    let row = Line::plain("    ".repeat(team.depth()))
+        .with(Style::BOLD, &team.name)
+        .and("  ");
+    match (nobody, said.is_empty()) {
+        (true, true) => row.with(Style::DIM, "nobody"),
+        (true, false) => row.with(Style::DIM, format!("nobody; {said}")),
+        _ => row.with(Style::DIM, said),
+    }
+}

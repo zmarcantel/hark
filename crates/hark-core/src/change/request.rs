@@ -13,7 +13,7 @@ use crate::{
     change::archive::{self, ArchiveError, Moved},
     change::bulk::BulkError,
     change::edit,
-    change::ops::{self, EditError, NewEstimate, NewItem, NewPeople, NewWait, Part, words},
+    change::ops::{self, EditError, NewEstimate, NewItem, NewPeople, NewWait, Part, TeamChange, words},
     change::renumber::{self, Move, RenumberError, Renumbering},
     change::workspace::{Made, Workspace},
     change::{Change, ChangeError},
@@ -124,6 +124,8 @@ pub enum ItemChange<'a> {
         role: Role,
         who: Who<'a>,
     },
+    /// Which teams have it: names of teams, where the others have handles.
+    Teams(Who<'a>),
 }
 
 impl<'a> ItemChange<'a> {
@@ -169,6 +171,7 @@ pub enum Request<'a> {
         was: Option<Person>,
     },
     RemovePerson(Input<'a>),
+    Team(TeamChange),
 }
 
 /// Handles, as they're typed.
@@ -181,6 +184,19 @@ pub enum Who<'a> {
         add: Input<'a>,
         remove: Input<'a>,
     },
+}
+
+impl Who<'_> {
+    fn named(&self) -> NewPeople {
+        match self {
+            Who::Nobody => NewPeople::Replace(Vec::new()),
+            Who::Only(who) => NewPeople::Replace(words(who)),
+            Who::Change { add, remove } => NewPeople::Change {
+                add: words(add),
+                remove: words(remove),
+            },
+        }
+    }
 }
 
 /// What has to be known first. Ask it, then ask for the same again with the answer.
@@ -471,15 +487,12 @@ fn each(plan: &Plan, items: &[&Item], change: &ItemChange<'_>) -> Worked<Change>
         }
         ItemChange::Owner { who } => to_each(&|i| ops::set_owner(plan, i, who.as_deref())),
         ItemChange::People { role, who } => {
-            let new = match who {
-                Who::Nobody => NewPeople::Replace(Vec::new()),
-                Who::Only(who) => NewPeople::Replace(words(who)),
-                Who::Change { add, remove } => NewPeople::Change {
-                    add: words(add),
-                    remove: words(remove),
-                },
-            };
+            let new = who.named();
             to_each(&|i| ops::set_people(plan, i, *role, &new))
+        }
+        ItemChange::Teams(who) => {
+            let new = who.named();
+            to_each(&|i| ops::set_teams(plan, i, &new))
         }
     }
 }
@@ -564,6 +577,7 @@ fn work_out(plan: &Plan, request: &Request<'_>, done: &mut Done) -> Worked<Chang
         }
         Request::SavePerson { person, was } => Ok(ops::save_person(plan, person, was.as_ref())?),
         Request::RemovePerson(who) => Ok(ops::remove_person(plan, who)?),
+        Request::Team(change) => Ok(ops::change_team(plan, change)?),
     }
 }
 

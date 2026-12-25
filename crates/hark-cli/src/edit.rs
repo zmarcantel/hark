@@ -37,7 +37,7 @@ use hark_core::{
 const SUMMARY_SHOWN: usize = 20;
 
 /// The plan, to change it: held already, unless this only shows what it would do.
-fn open(c: &Context, dry_run: bool) -> Result<Workspace> {
+pub(super) fn open(c: &Context, dry_run: bool) -> Result<Workspace> {
     let root = c.root()?;
     let mut space = if dry_run {
         Workspace::open(&root, &c.env, WAIT)
@@ -64,7 +64,12 @@ fn say_undone(space: &mut Workspace) -> Result<()> {
 }
 
 /// Do what's asked, asking in turn for whatever it needs to know. None: whoever was asked says no.
-fn ask_for(c: &mut Context, space: &mut Workspace, mut request: Request, dry_run: bool) -> Result<Option<Done>> {
+pub(super) fn ask_for(
+    c: &mut Context,
+    space: &mut Workspace,
+    mut request: Request,
+    dry_run: bool,
+) -> Result<Option<Done>> {
     loop {
         let reply = if dry_run {
             space.preview(&request)
@@ -118,7 +123,7 @@ fn say_hint(c: &mut Context, change: &Change) -> Result<()> {
 }
 
 /// Say what was changed, or would be.
-fn tell(c: &mut Context, change: &Change, warnings: &[Problem], dry_run: bool) -> Result<Outcome> {
+pub(super) fn tell(c: &mut Context, change: &Change, warnings: &[Problem], dry_run: bool) -> Result<Outcome> {
     if change.is_empty() {
         c.out.dim("no change")?;
         return Ok(Outcome::Fine);
@@ -173,6 +178,7 @@ pub(super) fn new(c: &mut Context, args: NewArgs) -> Result<Outcome> {
             due: args.due,
             owner: args.owner,
             assignees: args.assign.join(" "),
+            teams: args.team.join(" "),
         }],
     };
     let several = args.from.is_some();
@@ -518,7 +524,7 @@ fn change<'c>(command: &'c EachCommand, given: &mut Given<'_>) -> Result<ItemCha
                 who: who.map(Into::into),
             }
         }
-        EachCommand::Assign { clear, .. } => {
+        EachCommand::Assign { clear, teams, .. } => {
             let adds = match given.words.front() {
                 Some(&"add") if !clear => Some(true),
                 Some(&"remove") if !clear => Some(false),
@@ -527,17 +533,21 @@ fn change<'c>(command: &'c EachCommand, given: &mut Given<'_>) -> Result<ItemCha
             if adds.is_some() {
                 given.words.pop_front();
             }
+            let what = if *teams { "a team" } else { "who" };
             let who = match adds {
                 _ if *clear => Who::Nobody,
-                None => Who::Only((given.value("who")?).into()),
+                None => Who::Only((given.value(what)?).into()),
                 Some(adds) => {
-                    let (add, remove) = added(adds, given.value("who")?);
+                    let (add, remove) = added(adds, given.value(what)?);
                     Who::Change {
                         add: add.into(),
                         remove: remove.into(),
                     }
                 }
             };
+            if *teams {
+                return Ok(ItemChange::Teams(who));
+            }
             ItemChange::People {
                 role: Role::Assignee,
                 who,

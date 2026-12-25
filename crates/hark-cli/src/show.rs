@@ -28,7 +28,8 @@ use hark_core::{
     plan::{Item, Plan, Row},
     show::export,
     show::render::{
-        self, Badge, dates, id_ranges, line, line_without, mention_line, named, people_line, started_on, turn,
+        self, Badge, dates, id_ranges, line, line_without, mention_line, named, people_line, started_on, teams_line,
+        turn,
     },
     show::style::{Line, Style},
     text,
@@ -810,6 +811,10 @@ fn show_item(c: &mut Context, plan: &Plan, item: &Item) -> Result<()> {
     let people = people_line(item);
     if !people.is_empty() {
         c.out.line(field("people", false, people))?;
+    }
+    let teams = teams_line(plan, item);
+    if !teams.is_empty() {
+        c.out.line(field("teams", false, teams))?;
     }
     let branches: Vec<_> = plan.branches().into_iter().flat_map(|b| b.for_item(&item.id)).collect();
     let asked = if item.is_open() && branches.iter().any(|b| b.merged) {

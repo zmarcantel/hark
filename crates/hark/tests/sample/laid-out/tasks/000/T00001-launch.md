@@ -11,6 +11,7 @@ requires:
       what: "Press, and radio"
       expected: 2099-03-03
 owner: ana
+teams: [ux]  # and all below it
 due: 2099-04-01
 ---
 

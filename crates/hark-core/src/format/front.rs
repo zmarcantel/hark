@@ -31,6 +31,7 @@ pub(crate) enum Entry {
     Owner(Option<String>),
     Assignees(Vec<String>),
     Watchers(Vec<String>),
+    Teams(Vec<String>),
     Requires(Vec<String>),
     /// The item that this one says again.
     Duplicate(Option<String>),
@@ -62,7 +63,9 @@ impl Entry {
             Entry::Kind(kind) => text(kind.to_string()),
             Entry::Status(status) => text(status.word().to_owned()),
             Entry::Parent(t) | Entry::Owner(t) | Entry::Duplicate(t) => t.and_then(text),
-            Entry::Labels(l) | Entry::Assignees(l) | Entry::Watchers(l) | Entry::Requires(l) => list(l),
+            Entry::Labels(l) | Entry::Assignees(l) | Entry::Watchers(l) | Entry::Teams(l) | Entry::Requires(l) => {
+                list(l)
+            }
             Entry::Impact(impact) => impact.and_then(|i| text(i.word().to_owned())),
             Entry::Estimate(planned) => {
                 planned.map(|Planned { total, remaining }| FieldValue::Estimate { total, remaining })
@@ -77,6 +80,7 @@ impl Entry {
             Field::Labels => Some(Entry::Labels(values)),
             Field::Assignees => Some(Entry::Assignees(values)),
             Field::Watchers => Some(Entry::Watchers(values)),
+            Field::Teams => Some(Entry::Teams(values)),
             Field::Requires => Some(Entry::Requires(values)),
             _ => None,
         }

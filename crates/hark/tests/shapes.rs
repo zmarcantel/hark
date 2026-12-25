@@ -128,7 +128,7 @@ type Writes = (
     &'static [&'static str],
     &'static [&'static str],
 );
-const WRITES: [Writes; 34] = [
+const WRITES: [Writes; 37] = [
     (
         &["status", "in-progress", "--no-claim"],
         &["status", "started", "finished", "duplicate"],
@@ -200,6 +200,9 @@ const WRITES: [Writes; 34] = [
     (&["owner", "none"], &["owner"], &[]),
     (&["assign", "add", "ben"], &["assignees"], &[]),
     (&["assign", "none"], &["assignees"], &[]),
+    (&["assign", "--teams", "add", "ads"], &["teams"], &[]),
+    (&["assign", "--teams", "remove", "ux"], &["teams"], &[]),
+    (&["assign", "--teams", "none"], &["teams"], &[]),
     (&["watch", "add", "ana"], &["watchers"], &[]),
     (&["watch", "remove", "ben"], &["watchers"], &[]),
     (&["edit"], &[""], &[]), // with more given below

@@ -32,7 +32,7 @@ for a status change or a question, this page is enough.
   command writes it, so edit it yourself. Each command waits its turn and is made whole
   or not at all, so you can run several at once and never need to retry one that said it worked. An edit of your own
   made from text read before someone else's change loses that change, and nothing can tell.
-- **Some things are the user's**: answering a decision, impacts, estimates, due dates, who does what, adding people, archiving,
+- **Some things are the user's**: answering a decision, impacts, estimates, due dates, who does what, adding people, who is in which team, archiving,
   anything about their personal settings file, and, when a plan is started, its id prefix and whether to install the
   git hooks. Propose; don't decide. Never invent an answer or an estimate to get
   a command through.
@@ -63,6 +63,7 @@ for a status change or a question, this page is enough.
 | `hark check [--new \| --against BRANCH]` | Checks every file and link; exits 1 on errors. `--new` fails only for what your work added since it left main: run it after a pull. |
 | `hark graph [T00001] [--all] [--where Q] [--detail] [--direction TB\|LR] [--theme light\|dark] [--format F] [-o FILE] [--renderer mermaid\|graphviz\|auto]` | The dependency graph. Mermaid by default, which GitHub renders; `-o plan.md` writes a fenced block; `.svg`, `.png`, or `.pdf` need Graphviz's `dot` or Mermaid's `mmdc`, and `.dot` and `.mmd` need nothing. Past 300 items it warns: give an item or `--where`. |
 | `hark branch [--all]` | Recent branches and the items each is for. |
+| `hark teams` | Every team in `.plan/teams.yml`, each under the one it's in, with who is in it. |
 | `hark people` | Everyone in `.plan/people.yml`, what involves each, and which is you. |
 | `hark config [--keys]` | Every setting, its value, and where it comes from; `--keys`, the TUI's keys. |
 
@@ -108,8 +109,8 @@ matched and asks first unless given `--yes`; anywhere else it doesn't ask, so lo
 | Command | What it does |
 | --- | --- |
 | `hark init [--prefix P] [--hooks \| --no-hooks] [--me \| --no-me] [--milestone TITLE] [--yes]` | Starts a plan at the top of the repository: `.plan/` with `tasks/`, `config.yml`, `README.md`, and `people.yml`. With `--yes` it asks nothing: it adds the user if git knows them, unless `--no-me`, and installs the hooks only with `--hooks`. See "Starting a plan" below. |
-| `hark new "Title" [--milestone \| --decision] [--parent T00001] [--label a,b] [--requires T00003] [--impact L] [--estimate 3d] [--due 2027-02-26] [--owner ana] [--assign ben,me] [--body-file FILE] [--ids]` | Makes an item with the next id and prints its path, or its id with `--ids`. `--body-file` (`-` for stdin) is the body, instead of the template. |
-| `hark new --from FILE` | Many items in one change, from JSON: a list, or an object a line. Each has a `title`, and may have `name`, `kind`, `parent`, `labels`, `requires`, `impact`, `estimate`, `due`, `owner`, `assignees`, and `body`; `parent` and `requires` may give another's `name`. Use it whenever you'd make more than two. |
+| `hark new "Title" [--milestone \| --decision] [--parent T00001] [--label a,b] [--requires T00003] [--impact L] [--estimate 3d] [--due 2027-02-26] [--owner ana] [--assign ben,me] [--team ads] [--body-file FILE] [--ids]` | Makes an item with the next id and prints its path, or its id with `--ids`. `--body-file` (`-` for stdin) is the body, instead of the template. |
+| `hark new --from FILE` | Many items in one change, from JSON: a list, or an object a line. Each has a `title`, and may have `name`, `kind`, `parent`, `labels`, `requires`, `impact`, `estimate`, `due`, `owner`, `assignees`, `teams`, and `body`; `parent` and `requires` may give another's `name`. Use it whenever you'd make more than two. |
 | `hark status todo\|in-progress\|done T00004 …` | Sets the status, and the `started` and `finished` dates, as today's. `in-progress` assigns an item nobody has to whoever runs it (whoever git's `user.email` is), or to nobody where `people.yml` has no one; and it says what the item still waits for. `--assign ana` gives it to someone else, and `--no-claim` to nobody. `done` is refused while anything it requires is open, or anything under it, unless that's finished in the same command. A decision is the exception: it may be settled whenever its answer is known. Rarely, `--on` a past day records when it really happened. |
 | `hark status done T00001 --cascade [--answer T00007='Postgres' …]` | Finishes everything under an item too. A decision among them needs its answer: in a terminal it asks; anywhere else it writes nothing and lists the decisions to answer with `--answer`. |
 | `hark require --on T00005[,T00006] T00011 …`, `hark unrequire --on T00005 T00011 …` | Adds or removes requirements, keeping the `- Requires:` line in step. |
@@ -126,6 +127,7 @@ matched and asks first unless given `--yes`; anywhere else it doesn't ask, so lo
 | `hark label add\|remove\|swap net[,offline] T00004 …` | Labels are lowercase, with hyphens for spaces. Adding a label from a group (see Settings) to an item with another from it is refused; `swap` adds it in that one's place, or just adds it where there's none. Two from one group at once are always refused. |
 | `hark owner ana T00004 …`, `hark owner none T00004` | Who answers for it. |
 | `hark assign ana[,me] T00004 …`, `hark assign add\|remove ana T00004`, `hark assign none T00004` | Who is doing it. For this, `owner`, `due`, `impact`, and `estimate`, `--clear` is the same as `none`. |
+| `hark assign --teams ads[,ux.mobile] T00004 …`, `hark assign --teams add\|remove ads T00004`, `hark assign --teams none T00004` | Which teams have it. What's under it has them too, unless it has some of its own; an item with neither has those of whoever it's assigned to. `show` says where they're from. |
 | `hark watch add\|remove [ana[,ben]] T00004 …` | Watchers; with no handles, you. |
 | `hark title T00004 "New title" [--update-links]` | Changes the title and heading (the title may come first); the file name stays. Other items' links that show the old title are listed, or changed with `--update-links`. |
 | `hark edit T00004 --section Outcome [--create] < text` | Replaces one section; `--create` adds it if it's missing. |
@@ -136,6 +138,7 @@ matched and asks first unless given `--yes`; anywhere else it doesn't ask, so lo
 | `hark archive [T00001 …]`, `hark unarchive T00004` | Moves whole finished trees that open work doesn't need into `.plan/archive/`, rewriting links to them; or brings one back. |
 | `hark renumber T00004 [T00007 …] [--to T00060]`, `hark renumber T00010..T00018` | New ids, with every reference updated. Name the file instead of the id when two share it. |
 | `hark people add [HANDLE] [--name N] [--email E …] [--username [SERVICE=]NAME …] [--me]`, `hark people edit HANDLE [… --rename NEW]`, `hark people remove HANDLE` | Changes `people.yml`. Always give the fields as flags, at least `--name` or `--email`: with none, it reads a form from stdin or opens an editor. A username is what they're called elsewhere, like `github=anas`; it needs its service only if someone else has that name too, or they have several. `--rename` changes the handle everywhere; `remove` is refused while any item names them. |
+| `hark teams add ux.mobile [--member lee,kim] [--lead dana]`, `hark teams edit ux.mobile [--add-member \| --remove-member \| --add-lead \| --remove-lead HANDLE,…]`, `hark teams edit ux --rename design`, `hark teams remove growth [--into ads]` | Changes `teams.yml`. `ux.mobile` is in `ux`, which has to be there first. Members do a team's work, and leads answer for it. A rename takes the teams below along, and items that have the old name mean the renamed team, so none changes. `--into` merges a team into another; without it, `remove` is refused while an item has the team or one is below it. |
 
 Each body edit rewrites the `# id: title` heading and the `- Requires:` line from the front matter, so neither needs
 keeping by hand. After editing a file any other way, run `hark check`.

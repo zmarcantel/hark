@@ -49,7 +49,13 @@ pub struct Merged {
     pub clean: bool,
 }
 
-const LISTS: [Field; 4] = [Field::Labels, Field::Requires, Field::Assignees, Field::Watchers];
+const LISTS: [Field; 5] = [
+    Field::Labels,
+    Field::Requires,
+    Field::Assignees,
+    Field::Watchers,
+    Field::Teams,
+];
 
 /// Merge two versions of an item, `base` being what both were made from: empty if each was made anew. None
 /// if one of them can't be read as an item, so that only its lines can be merged.

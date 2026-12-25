@@ -32,6 +32,7 @@ mod fields;
 mod new;
 mod relations;
 mod status;
+mod teams;
 mod who;
 mod words;
 
@@ -40,6 +41,8 @@ pub use new::*;
 pub use relations::NewWait;
 pub(crate) use relations::*;
 pub use status::*;
+pub use teams::TeamChange;
+pub(crate) use teams::*;
 pub use who::*;
 pub use words::*;
 
@@ -194,6 +197,30 @@ pub enum EditError {
     HandleTaken(String),
     #[error("{handle} is still named by some items; reassign them first:\n  {}", some(.by))]
     StillNamed { handle: String, by: Vec<String> },
+    #[error("{handle} is in {}; take them out first: {NAME} teams edit {} --remove-member {handle}, or --remove-lead", some(.teams), .teams.first().map(String::as_str).unwrap_or_default())]
+    InTeams { handle: String, teams: Vec<String> },
+    #[error("there are no teams yet; to add one: {NAME} teams add {0}")]
+    NoTeams(String),
+    #[error("no team {name} in teams.yml{close} (there: {known})")]
+    NoTeam { name: String, close: String, known: String },
+    #[error("{0}")]
+    TeamName(String),
+    #[error("{0} is already a team; to change it: {NAME} teams edit {0}")]
+    TeamThere(String),
+    #[error("{name} is what {now} used to be called, and items may still say it; choose another name")]
+    TeamWas { name: String, now: String },
+    #[error("there's no team {0} for it to be in; add that first: {NAME} teams add {0}")]
+    NoTeamAbove(String),
+    #[error("say what to change: --add-member, --remove-member, --add-lead, --remove-lead, or --rename")]
+    NoTeamChange,
+    #[error("{name} can't go into {into}, which is it, or is below it")]
+    IntoItself { name: String, into: String },
+    #[error("{} below {name}; remove or rename {} first, or merge them with --into", are(.below), if .below.len() == 1 { "it" } else { "them" })]
+    TeamsBelow { name: String, below: Vec<String> },
+    #[error("{name} still has {}; give them to another first, or merge it into one with --into", some(.items))]
+    TeamHasItems { name: String, items: Vec<String> },
+    #[error("{0}")]
+    TeamsFile(String),
     #[error(transparent)]
     Doc(#[from] DocError),
     #[error(transparent)]
@@ -237,6 +264,10 @@ fn others(there: &[String]) -> String {
     } else {
         format!("; it waits for {}", some(there))
     }
+}
+
+fn are(names: &[String]) -> String {
+    format!("{} {}", some(names), if names.len() == 1 { "is" } else { "are" })
 }
 
 /// The first few, and how many more.

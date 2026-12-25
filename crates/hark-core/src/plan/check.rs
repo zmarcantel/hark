@@ -12,7 +12,9 @@ use crate::{
     format::item::{Handle, ItemId, Status},
     format::place::{ARCHIVE, TASKS},
     people::PEOPLE_FILE,
+    plan::HasBy,
     plan::report::{Part, Problem, Report, Severity},
+    teams::{TEAMS_FILE, is_within},
     text,
 };
 
@@ -54,7 +56,9 @@ impl Plan {
             self.check_duplicate(item, report);
             self.check_item(item, report);
             self.check_people(item, report);
+            self.check_teams(item, report);
         }));
+        self.check_teams_file(report);
         self.check_parent_cycles(report);
     }
 
@@ -247,6 +251,51 @@ impl Plan {
                     format!("mentions @{who}, who isn't in {PEOPLE_FILE}"),
                 );
             }
+        }
+    }
+
+    /// What's wrong between teams, and with who's in them.
+    fn check_teams_file(&self, report: &mut Report) {
+        let is_known = |who: &str| self.people.as_ref().is_some_and(|p| p.contains(who));
+        for why in self.teams.iter().flat_map(|t| t.problems(is_known)) {
+            report.add(Part::TeamsFile, Severity::Slip, TEAMS_FILE, why);
+        }
+    }
+
+    /// Every team an item names must be there, by its name or an old one. And someone who does what a team has
+    /// from above is likely in that team: if nobody is, it may be meant for another.
+    fn check_teams(&self, item: &Item, report: &mut Report) {
+        let part = || Part::Teams(item.id.clone());
+        // With a file that can't be read, that's what's wrong.
+        if self.teams.as_ref().is_some_and(|t| !t.is_whole()) {
+            return;
+        }
+        for name in &item.teams {
+            if self.teams.as_ref().and_then(|t| t.named(name)).is_none() {
+                let why = format!("names team {name}, which isn't in .plan/{TEAMS_FILE}; add it there");
+                report.add(part(), Severity::Slip, item.name(), why);
+            }
+        }
+        let (Some(all), true) = (&self.teams, item.is_open() && !item.assignees.is_empty()) else {
+            return;
+        };
+        if !item.teams.is_empty() {
+            return;
+        }
+        let has = self.teams_of(item);
+        let HasBy::Above(from) = has.by else { return };
+        let is_in = |who: &Handle| {
+            let mut theirs = all.iter().filter(|t| t.has(who));
+            theirs.any(|t| has.teams.iter().any(|above| is_within(&t.name, &above.name)))
+        };
+        if !has.teams.is_empty() && !item.assignees.iter().any(is_in) {
+            let teams = text::join(has.teams.iter().map(|t| &t.name), ", ");
+            let who = text::join(&item.assignees, ", ");
+            report.warn(
+                part(),
+                item.name(),
+                format!("{teams} has it, from {}, but {who} isn't in that team", from.id),
+            );
         }
     }
 

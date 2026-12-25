@@ -8,6 +8,7 @@ mod branch;
 mod edit;
 mod history;
 mod show;
+mod teams;
 mod term;
 
 use std::{
@@ -425,6 +426,7 @@ fn run(c: &mut Context, command: Option<Command>) -> Result<Outcome> {
         Command::Config { keys } => about::config(c, keys),
         Command::Mine(args) => show::mine(c, &args),
         Command::People(args) => about::people(c, args),
+        Command::Teams { action } => teams::teams(c, action.as_ref()),
         Command::Tui { item, root } => about::tui(c, item.as_deref(), root.as_deref()),
         Command::Archive { items, dry_run } => edit::archive(c, &items, dry_run),
         Command::Unarchive { items, dry_run } => edit::unarchive(c, &items, dry_run),

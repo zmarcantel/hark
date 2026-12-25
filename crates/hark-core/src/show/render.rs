@@ -11,7 +11,7 @@ use crate::{
     history::Mention,
     plan::waiting::Waiting,
     plan::work::Ready,
-    plan::{Item, Plan},
+    plan::{HasBy, Item, Plan},
     show::style::{Line, Style},
     text,
 };
@@ -139,6 +139,18 @@ pub fn people_line(item: &Item) -> String {
         ));
     }
     parts.join("; ")
+}
+
+/// The teams that have an item, and what says so if it isn't the item, as plain text.
+pub fn teams_line(plan: &Plan, item: &Item) -> String {
+    let has = plan.teams_of(item);
+    let from = match has.by {
+        HasBy::Itself | HasBy::Nothing => String::new(),
+        HasBy::Above(above) => format!(" (from {})", above.id),
+        HasBy::Assignees => " (from who it's assigned to)".to_owned(),
+    };
+    let teams = text::join(has.teams.iter().map(|t| &t.name), ", ");
+    if teams.is_empty() { teams } else { teams + &from }
 }
 
 /// What's said of an item after its title.

@@ -58,6 +58,7 @@ pub struct NewItem {
     pub due: Option<String>,
     pub owner: Option<String>,
     pub assignees: String,
+    pub teams: String,
     /// What goes under its heading, in place of what a new item of its kind starts with.
     pub body: Option<String>,
     /// What others made with it call it, as their parent or what they require, before it has an id.
@@ -74,7 +75,7 @@ impl NewItem {
 }
 
 /// Items to make, as JSON: a list of objects, or one object a line. Keys as `new` has options; `labels`,
-/// `requires` and `assignees` are a list or words.
+/// `requires`, `assignees`, and `teams` are a list or words.
 pub fn drafts(text: &str) -> std::result::Result<Vec<NewItem>, String> {
     let read = |value: serde_json::Value, line: Option<usize>| {
         let at = line.map(|n| format!("line {n}: ")).unwrap_or_default();
@@ -115,6 +116,7 @@ enum Field {
     Due,
     Owner,
     Assignees,
+    Teams,
     Body,
 }
 words!(Field: WORDS, parse);
@@ -158,6 +160,7 @@ fn draft(value: serde_json::Value) -> std::result::Result<NewItem, String> {
         due: text(Field::Due)?,
         owner: text(Field::Owner)?,
         assignees: words(Field::Assignees)?,
+        teams: words(Field::Teams)?,
         body: text(Field::Body)?,
         name: text(Field::Name)?,
     })
@@ -345,6 +348,7 @@ pub(crate) fn new_items(plan: &'_ Plan, all: &[NewItem]) -> Result<Change> {
         doc.set(Entry::Labels(labels));
         doc.set(Entry::Owner(owner.map(|o| o.to_string())));
         doc.set(Entry::Assignees(assignees));
+        doc.set(Entry::Teams(teams_named(plan, &words(&new.teams))?));
         doc.set(Entry::Requires(
             required.iter().map(|r| making.id(*r).to_string()).collect(),
         ));

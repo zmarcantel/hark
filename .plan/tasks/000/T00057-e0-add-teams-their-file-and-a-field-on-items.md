@@ -2,11 +2,14 @@
 id: T00057
 title: "Add teams: their file, and a field on items"
 kind: task
-status: todo
+status: done
 parent: T00050
 labels: [feature, core]
+assignees: [zach]
 requires:
   - T00053
+started: 2026-12-25
+finished: 2026-12-25
 ---
 
 # T00057: Add teams: their file, and a field on items

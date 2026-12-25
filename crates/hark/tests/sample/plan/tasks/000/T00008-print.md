@@ -9,6 +9,7 @@ labels:
   - io  # the printer
 requires: []
 assignees: [ana]
+teams: ['ads']
 ---
 
 # T00008: Print

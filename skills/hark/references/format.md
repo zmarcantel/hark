@@ -19,6 +19,7 @@ beside them. This document is the specification. The `hark` command implements i
     000/
       T00001-...
   people.yml                who's who: handles, names, emails, usernames; optional
+  teams.yml                 the teams, and who is in each; optional
   config.yml                the plan's settings, written by `hark init`
 ```
 
@@ -145,6 +146,7 @@ What the task is, in a paragraph or two.
 | `owner`    | No       | The handle of who answers for it. See [People](#people).                    |
 | `assignees`| No       | Handles of who is doing it: `[zach, ana]`.                                  |
 | `watchers` | No       | Handles of who wants to hear about it.                                      |
+| `teams`    | No       | The teams that have it: `[ux.mobile, ads]`. See [Teams](#teams). |
 | `requires` | No       | What must be over before this one can be done: ids, events, links, and holds. See [What an item waits for](#what-an-item-waits-for). |
 | `duplicate`| No       | The id of the item this one says again. See below.                          |
 | `impact`   | No       | How much it matters: `XS`, `S`, `M`, `L`, or `XL`. See [Blocked, ready, and order](#blocked-ready-and-order). |
@@ -232,6 +234,17 @@ zach:
   name: Zach Marcantel
   emails: [zach@work.example, 12345+zach@users.noreply.github.com]
   username: {github: zmarcantel, slack: zach.m}
+ana:
+  name: Ana Silva
+  work:
+    days: [mon, tue]
+    hours_per_day: 6
+  away:
+    - 2027-03-01..2027-03-12
+    - 2027-05-14
+sam:
+  name: Sam Okoye
+  left: 2027-01-29
 ```
 
 - **A handle** is lowercase letters, digits, `-`, and `_`. `me` is reserved: in commands and searches it means
@@ -244,7 +257,43 @@ zach:
   else's at all. Items never name anyone by it.
 - **An item involves people in four ways:** its `owner` answers for it, its `assignees` do it, its `watchers` follow
   it, and its body can mention anyone as `@handle`. A mention inside code, or in an email address, isn't one.
+- **`work` is when they work,** if it isn't as the project does: `days`, `hours_per_day`, or both, as `work` in
+  `config.yml` has them. An estimate means the same whoever does it: `1d` is still the project's day.
+- **`away` is days they don't work:** each a day, or a first and a last day with `..` between, both included, on a line
+  of its own. It doesn't say why.
+- **`left` is their last day.** They stay in the file, since finished work and old commits name them. After it they're
+  given no work, by the schedule or by a command, and open work that's only theirs is as if nobody had it.
 - **The file is optional** until an item names someone.
+
+## Teams
+
+Teams are defined once, in `.plan/teams.yml`, each by its whole name:
+
+```yaml
+ux:
+  leads:
+    - dana
+ux.mobile:
+  members:
+    - lee
+    - kim
+ads:
+  members:
+    - ana
+  was:
+    - growth
+```
+
+- **A name is one or more words with dots between,** each written as a handle is. `ux.mobile` is in `ux`, which has to be
+  in the file too. `none`, `any`, and `me` can't be teams.
+- **`members` do the work, and `leads` answer for it.** Both are handles from `people.yml`. Someone can be in several
+  teams, and can both lead one and be a member of it. A team may have nobody.
+- **`was` is what a team used to be called.** An item that has an old name means the team that has it now, so renaming a
+  team, or merging two, changes no item. It goes for what was below it too: if `design` was `ux`, then `ux.mobile` means
+  `design.mobile`.
+- **An item's teams** are its own `teams`; or else those of the nearest item above that has some; or else the teams that
+  its assignees are members of. Only the first is written down, and `hark show` says where they came from.
+- **The file is optional** until an item has `teams`.
 
 ## Relations
 
@@ -472,21 +521,29 @@ A date may be quoted or not, and has to be in that form.
   item; a file without it must not have one.
 - A link to an item file that does not exist, in an item or in `.plan/README.md`.
 - An `owner`, `assignees`, or `watchers` entry naming someone who isn't in `people.yml`, or used with no `people.yml`.
+- A `teams` entry that isn't in `teams.yml`, by its name or an old one, or used with no `teams.yml`.
+- In `teams.yml`: a name that isn't one, a team whose parent isn't there, a member or a lead who isn't in `people.yml`, or
+  a name in `was` that's another team's, now or before.
+- In `people.yml`: a `work` that `config.yml` couldn't have, an `away` or a `left` that isn't a real date, or a range that
+  ends before it starts.
 - In `people.yml`: a handle that isn't one, `me` as a handle, or an email or a username that belongs to two people.
 - A setting in `config.yml` with a value it can't have, or that belongs in a personal file.
 
-An error stops every command but `check` and those that change the plan, with three exceptions, which `check` fails for
-while the rest goes on: a slip in a name, a setting that's wrong, and what's wrong with an event, a link, or a hold. A wrong `id_prefix` does stop
+An error stops every command but `check` and those that change the plan, with four exceptions, which `check` fails for
+while the rest goes on: a slip in a name, a setting that's wrong, what's wrong with an event, a link, or a hold, and what's
+wrong with teams, or with `work`, `away`, or `left`. A wrong `id_prefix` does stop
 it, since no id can be read without the right one. A `format` it doesn't know stops every command, and settings that
 can't be read stop every change, since they could say so.
 
 It reports these as warnings.
 
-- A field or a setting it doesn't know, in an item, `people.yml`, or `config.yml`, that isn't a slip for one it does. A
+- A field or a setting it doesn't know, in an item, `people.yml`, `teams.yml`, or `config.yml`, that isn't a slip for one it does. A
   newer hark may have written it, so it's left out of every view, and kept by every change.
 - An item in progress that nothing has touched for `stale_days`: no commit mentions it or changes its file.
 - An open item whose branch has merged: is it done? Not once a newer branch is for it, or a later commit names it.
 - A `done` item whose finishing commits were all reverted.
+- An open item with a team from above, when none of its assignees is in that team or one below it.
+- An open item whose owner or assignee has left.
 - A label that isn't lowercase, or has spaces in it.
 - An `@handle` mention of someone who isn't in `people.yml`. Without a `people.yml`, mentions aren't checked.
 - The first heading does not match `# <id>: <title>`.
