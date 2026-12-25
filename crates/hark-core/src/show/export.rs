@@ -8,7 +8,7 @@ use crate::{
     format::item::{Handle, Impact, ItemId, Kind, Status},
     format::units::Rollup,
     format::wait::Wait,
-    plan::{Item, Plan, waiting::Waiting},
+    plan::{Elsewhere, Item, Plan, waiting::Waiting},
 };
 
 #[derive(Debug, Serialize)]
@@ -40,6 +40,28 @@ impl From<Rollup> for RollupData {
     }
 }
 
+#[derive(Debug, Serialize)]
+pub(crate) struct ElsewhereData<'p> {
+    items: Vec<&'p ItemId>,
+    #[serde(flatten)]
+    size: RollupData,
+    work: usize,
+    done: usize,
+    decided: usize,
+}
+
+impl<'p> From<Elsewhere<'p>> for ElsewhereData<'p> {
+    fn from(e: Elsewhere<'p>) -> Self {
+        ElsewhereData {
+            items: e.items.iter().map(|i| &i.id).collect(),
+            size: e.size.into(),
+            work: e.progress.work,
+            done: e.progress.done,
+            decided: e.progress.decided,
+        }
+    }
+}
+
 /// One item, with what the views work out about it. Hours, where a figure is a sum.
 #[derive(Debug, Serialize)]
 pub struct ItemData<'p> {
@@ -60,6 +82,8 @@ pub struct ItemData<'p> {
     impact: Option<Impact>,
     estimate: Option<EstimateData<'p>>,
     children_estimate: Option<RollupData>,
+    /// What a milestone needs from outside itself, which isn't in its children's.
+    elsewhere: Option<ElsewhereData<'p>>,
     due: Option<String>,
     due_from: Option<&'p ItemId>,
     overdue: bool,
@@ -164,6 +188,7 @@ pub fn item<'p>(plan: &'p Plan, it: &'p Item) -> ItemData<'p> {
             over: e.over(&plan.week),
         }),
         children_estimate: plan.rollup(it).map(RollupData::from),
+        elsewhere: plan.elsewhere(it).map(ElsewhereData::from),
         due: due.map(|(d, _)| d.to_string()),
         due_from: due.map(|(_, from)| &from.id),
         overdue: plan.is_overdue(it),

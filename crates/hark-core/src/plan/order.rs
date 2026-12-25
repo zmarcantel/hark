@@ -378,7 +378,7 @@ impl Plan {
 }
 
 /// What an item with no estimate adds to its parent's: nothing once it's finished.
-fn unsized_effort(kind: Kind, status: Status) -> Rollup {
+pub(super) fn unsized_effort(kind: Kind, status: Status) -> Rollup {
     let nothing = Rollup {
         total: Hours(0.0),
         ..Rollup::default()

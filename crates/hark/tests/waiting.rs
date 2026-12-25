@@ -224,6 +224,63 @@ fn a_decision_isnt_held_by_whats_under_it() {
     assert_eq!(likely(&plan, "T00004"), None);
 }
 
+/// The work that a milestone needs from outside is said beside its own, once, however many ways there are to it.
+#[test]
+fn a_milestone_says_what_it_needs_elsewhere() {
+    let (_repo, plan) = plan(&[
+        ("T00001", "kind: milestone\nrequires: [T00010, T00020]"),
+        ("T00002", "parent: T00001\nrequires: [T00011, T00003, T00030, T00041]"),
+        ("T00003", "parent: T00001"),
+        // Another milestone: one piece done, one that needs something further, which needed what's finished.
+        ("T00010", "kind: milestone"),
+        ("T00011", "parent: T00010\nrequires: [T00021]"),
+        ("T00012", "parent: T00010\nstatus: done"),
+        ("T00020", "status: done\nrequires: [T00022]"),
+        ("T00021", "requires: [T00022]"),
+        ("T00022", "status: done\nestimate: {total: 9d}"),
+        // A decision that's needed, and not what it groups; and one thing that it groups which is.
+        ("T00030", "kind: decision"),
+        ("T00031", "parent: T00030\nestimate: {total: 7d}\nrequires: [T00032]"),
+        ("T00032", ""),
+        ("T00040", "kind: decision"),
+        ("T00041", "parent: T00040\nrequires: [event: {what: x}]"),
+        // What holds both milestones has it all under it, or not at all.
+        ("T00050", "kind: milestone\nrequires: [T00001]"),
+    ]);
+    let get = |id: &str| plan.get(id).unwrap();
+    let found = plan.elsewhere(get("T00001")).unwrap();
+    let ids: Vec<&str> = found.items.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, ["T00010", "T00011", "T00020", "T00030", "T00041"]);
+    // T00011, T00021 and T00041 are left; T00012 and T00020 are done, and T00022 is behind what's done.
+    assert_eq!(
+        found.describe(&plan),
+        "3d left of 1w, 1d of it waiting, 1 decision, 2/5 done · 1 waiting · 0/1 decided, \
+         for T00010, T00011, T00030, T00041"
+    );
+    let own = plan.rollup(get("T00001")).unwrap();
+    assert_eq!((own.left.0, own.total.0), (16.0, 16.0), "its own size is only its own");
+    assert_eq!(plan.elsewhere(get("T00050")).unwrap().size.left.0, 40.0);
+    assert!(plan.elsewhere(get("T00010")).unwrap().size.left.0 == 8.0 && plan.elsewhere(get("T00002")).is_none());
+}
+
+/// Work that one part of a milestone does and another needs is the milestone's own.
+#[test]
+fn what_a_milestones_parts_need_of_each_other_isnt_elsewhere() {
+    let (_repo, plan) = plan(&[
+        ("T00001", "kind: milestone"),
+        ("T00002", "kind: milestone\nparent: T00001\nrequires: [T00003]"),
+        ("T00003", "kind: milestone\nparent: T00001"),
+        ("T00004", "parent: T00003"),
+        ("T00005", "kind: milestone\nrequires: [T00006]"),
+        ("T00006", "status: done"),
+    ]);
+    let get = |id: &str| plan.get(id).unwrap();
+    assert!(plan.elsewhere(get("T00001")).is_none());
+    assert_eq!(plan.rollup(get("T00001")).unwrap().left.0, 8.0);
+    assert_eq!(plan.elsewhere(get("T00002")).unwrap().size.left.0, 8.0);
+    assert!(plan.elsewhere(get("T00005")).is_none(), "nothing is left there");
+}
+
 /// Pausing work never looks like progress: what's left stays, and what of it waits is said apart.
 #[test]
 fn a_milestones_size_says_how_much_waits() {

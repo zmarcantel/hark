@@ -4,7 +4,7 @@ exit 0
     ○ T00005  Which ink?  ‹35›decision‹0›  ‹1;31›overdue 2026-12-18 from T00001‹0›  ‹34›@ben‹0›
     ○ T00004  Check what was written  ‹31›blocked by T00003, T00005‹0›  ‹2›1d/1d‹0›  ‹1;31›overdue 2026-12-18 from T00001‹0›  ‹34›@ana @ben‹0›  ‹2›ink‹0›
 
-○ T00006  Play  ‹31›blocked by T00001‹0›  ‹2›1w/1w‹0›  ‹2›0/1 done‹0›
+○ T00006  Play  ‹31›blocked by T00001‹0›  ‹2›1w/1w‹0›  ‹2›0/1 done‹0›  ‹2›elsewhere 2d4h left, 1/3 done · 1/2 decided‹0›
     ○ T00007  Read it aloud  ‹36›ready‹0›  ‹2›1w/1w‹0›
 
 ○ T00009  Tidy the desk, the shelf behind it, the floor, and whatever else is found to be lying about  ‹36›ready‹0›  ‹2›paper‹0›

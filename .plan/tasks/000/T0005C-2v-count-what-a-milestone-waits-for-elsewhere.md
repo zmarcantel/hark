@@ -2,9 +2,10 @@
 id: T0005C
 title: Count what a milestone waits for elsewhere
 kind: task
-status: todo
+status: done
 parent: T00035
 labels: [feature, core]
+finished: 2026-12-24
 ---
 
 # T0005C: Count what a milestone waits for elsewhere

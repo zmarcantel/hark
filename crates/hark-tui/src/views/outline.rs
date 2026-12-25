@@ -243,11 +243,9 @@ impl View for Outline {
             };
             let lead = Line::dim(lead).with(Style::PLAIN, arrow);
             let progress = plan.progress(item);
-            let marks = if progress.is_empty() {
-                Vec::new()
-            } else {
-                vec![Line::dim(progress.to_string())]
-            };
+            let elsewhere = plan.elsewhere(item).map(|e| Line::dim(e.briefly(plan)));
+            let marks = (!progress.is_empty()).then(|| Line::dim(progress.to_string()));
+            let marks = marks.into_iter().chain(elsewhere).collect();
             let room = width.saturating_sub(lead.width()).max(40);
             lead.join(render::fitted(
                 plan,

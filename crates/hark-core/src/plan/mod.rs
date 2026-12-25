@@ -5,6 +5,7 @@
 
 mod bodies;
 mod check;
+mod elsewhere;
 mod listing;
 mod order;
 pub mod query;
@@ -18,7 +19,7 @@ use std::{
     any::Any,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fmt,
-    ops::Deref,
+    ops::{Add, Deref},
     path::{Path, PathBuf},
     sync::{Arc, OnceLock, mpsc::Sender},
 };
@@ -28,6 +29,7 @@ use rayon::prelude::*;
 
 pub use bodies::Bodies;
 pub use check::{normal, relative};
+pub use elsewhere::Elsewhere;
 pub use listing::Overlay;
 pub(crate) use listing::{Files, TaskFile};
 pub use work::{Begun, Involving, WorkLists};
@@ -346,6 +348,20 @@ pub struct Progress {
 impl Progress {
     pub fn is_empty(&self) -> bool {
         self.work == 0 && self.decisions == 0
+    }
+}
+
+impl Add for Progress {
+    type Output = Progress;
+
+    fn add(self, other: Progress) -> Progress {
+        Progress {
+            done: self.done + other.done,
+            work: self.work + other.work,
+            waiting: self.waiting + other.waiting,
+            decided: self.decided + other.decided,
+            decisions: self.decisions + other.decisions,
+        }
     }
 }
 
@@ -841,17 +857,8 @@ impl Plan {
 
     /// How far along what's right under an item is: its work, and apart from it, its decisions.
     pub fn progress(&self, item: &Item) -> Progress {
-        let mut out = Progress::default();
-        for child in self.children(item).filter(|c| c.is_live()) {
-            let finished = usize::from(child.status == Status::Done);
-            if child.is_decision() {
-                (out.decisions, out.decided) = (out.decisions + 1, out.decided + finished);
-            } else {
-                (out.work, out.done) = (out.work + 1, out.done + finished);
-                out.waiting += usize::from(self.is_waiting(child));
-            }
-        }
-        out
+        let live = self.children(item).filter(|c| c.is_live());
+        live.map(|c| self.alone(c)).fold(Progress::default(), Add::add)
     }
 
     /// What it requires that isn't done.

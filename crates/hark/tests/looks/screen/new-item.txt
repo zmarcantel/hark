@@ -8,7 +8,7 @@
  ├─   ○ T0│                                                                              │
  ├─   ○ T0│   Title                                                                      │
  └─   ● T0│                                                                              │
- ▾ ○ T0000│  Kind         task   milestone   decision                                    │
+ ▾ ○ T0000│  Kind         task   milestone   decision                                    │1  1w/1w
  ├─   ○ T0│  Under       T00001  Record                                                  │
  └─   ✕ T0│  Impact      XS, S, M, L, or XL                                              │
    ○ T0000│  Estimate    like 3d or 1d4h                                                 │ady  paper
@@ -39,10 +39,10 @@ ggggffnnnnooppppppppppoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
 ggggffffffoqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqoffffffffff
 ggggffffffoqqrsssssrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrqqoffffffffff
 ggggffggggoqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqoffffffffff
-gfffffffffoqqttttqqqqqqqquuuuuuqtttttttttttqttttttttttqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqoffffffffff
+gfffffffffoqqttttqqqqqqqquuuuuuqtttttttttttqttttttttttqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqovffgggggff
 ggggffffffoqqtttttqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqoffffffffff
-ggggffvvvvoqqttttttqqqqqqttttttttttttttttttqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqoffffffffff
-gfffffffffoqqttttttttqqqqtttttttttttttttqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqowwwffggggg
+ggggffwwwwoqqttttttqqqqqqttttttttttttttttttqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqoffffffffff
+gfffffffffoqqttttttttqqqqtttttttttttttttqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqoxxxffggggg
 ffffffffffoqqtttqqqqqqqqqtttttttttttttttqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqoffffffffff
 ffffffffffoqqttttttqqqqqqtttttttttttttttttttqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqoffffffffff
 ffffffffffoqqttttttttqqqqtttttttttttttttttttttttqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqoffffffffff
@@ -81,6 +81,7 @@ r Rgb(224, 224, 224) on Rgb(18, 20, 22) NONE
 s Rgb(160, 167, 174) on Rgb(18, 20, 22) NONE
 t Rgb(160, 167, 174) on Rgb(28, 31, 35) NONE
 u Rgb(224, 224, 224) on Rgb(46, 59, 69) BOLD
-v Rgb(74, 78, 82) on Rgb(18, 20, 22) CROSSED_OUT
-w Rgb(46, 95, 107) on Rgb(18, 20, 22) NONE
+v Rgb(112, 63, 73) on Rgb(18, 20, 22) NONE
+w Rgb(74, 78, 82) on Rgb(18, 20, 22) CROSSED_OUT
+x Rgb(46, 95, 107) on Rgb(18, 20, 22) NONE
 typing at 14, 8

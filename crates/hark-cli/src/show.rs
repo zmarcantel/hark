@@ -319,6 +319,9 @@ pub(super) fn list(c: &mut Context, args: &ListArgs) -> Result<Outcome> {
         if !progress.is_empty() {
             row = row.and("  ").with(Style::DIM, progress.to_string());
         }
+        if let Some(elsewhere) = plan.elsewhere(item) {
+            row = row.and("  ").with(Style::DIM, elsewhere.briefly(&plan));
+        }
         rows.push(row);
     }
     c.out.lines(rows)?;
@@ -779,6 +782,9 @@ fn show_item(c: &mut Context, plan: &Plan, item: &Item) -> Result<()> {
     }
     if let Some(said) = plan.rollup(item).and_then(|r| r.describe(&plan.week)) {
         c.out.line(field("children", false, said))?;
+    }
+    if let Some(elsewhere) = plan.elsewhere(item) {
+        c.out.line(field("elsewhere", false, elsewhere.describe(plan)))?;
     }
     if let Some((due, from)) = plan.effective_due(item) {
         let overdue = plan.is_overdue(item);

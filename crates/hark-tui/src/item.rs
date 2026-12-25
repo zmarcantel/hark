@@ -168,6 +168,9 @@ fn about(plan: &Plan, item: &Item) -> Vec<Line> {
     if let Some(said) = plan.rollup(item).and_then(|r| r.describe(&plan.week)) {
         details.push(Line::plain(format!("children: {said}")));
     }
+    if let Some(elsewhere) = plan.elsewhere(item) {
+        details.push(Line::plain(format!("elsewhere: {}", elsewhere.describe(plan))));
+    }
     if let Some((due, of)) = plan.effective_due(item) {
         let style = if plan.is_overdue(item) {
             Style::WRONG
