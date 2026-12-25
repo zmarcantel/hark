@@ -584,11 +584,11 @@ fn a_plan_with_only_ids_is_as_before() {
     for (place, text) in files(&sample_dir().join("plan")) {
         repo.write(&format!(".plan/{place}"), &text);
     }
-    // What isn't an id goes, and what's left is written every way that this one writes.
+    // What isn't an id goes, and a team that isn't there, and what's left is written every way that this one writes.
     for n in 1..=5 {
         let place = files(&repo.plan().join("tasks/000")).into_keys().nth(n - 1).unwrap();
         let place = format!(".plan/tasks/000/{place}");
-        let text = repo.read(&place);
+        let text = repo.read(&place).replace("\n  - nowhere\n", "\n");
         let ids: Vec<&str> = ["T00007", "T00008"]
             .into_iter()
             .filter(|id| text.lines().any(|l| l.starts_with("- Requires:") && l.contains(id)))
