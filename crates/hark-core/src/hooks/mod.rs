@@ -42,7 +42,7 @@ use crate::{
     change::three_way,
     change::{Change, ChangeError},
     config::{self, Config, Env, OtherFormat},
-    format::ids::Ids,
+    format::ids::{Ids, has_scheme},
     format::item::{Handle, ItemId, Status},
     format::place::Place,
     format::place::TASKS,
@@ -320,15 +320,57 @@ struct Want {
     as_of: Vec<String>,
 }
 
+/// The trailers that git finds in a message, as it prints them.
+fn parsed(message: &str) -> Result<String> {
+    // A `---` line ends the message only in a patch, which is what git would take it for.
+    let args = ["interpret-trailers", "--parse", "--no-divider"];
+    Ok(git::output_with_input(None, &args, Some(message.as_bytes()))?)
+}
+
+fn words(value: &str) -> impl Iterator<Item = &str> {
+    value
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|t| !t.is_empty())
+}
+
+/// Whether this names an issue somewhere else, as `#412`, `owner/name#412`, and its address do.
+fn is_elsewhere(token: &str) -> bool {
+    let is_number = |n: &str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
+    token.rsplit_once('#').is_some_and(|(_, n)| is_number(n)) || has_scheme(token)
+}
+
+/// The lines at the end of a message that read as the plan's trailers and name items, but that git doesn't take for
+/// trailers, so neither do the hooks nor the history. And whether each is the message's first line.
+fn passed_over(message: &str, config: &Config, ids: &Ids) -> Result<Vec<(String, bool)>> {
+    const CUT: &str = "------------------------ >8 ------------------------";
+    let written = message.lines().take_while(|l| !l.ends_with(CUT));
+    let written = git::output_with_input(
+        None,
+        &["stripspace", "--strip-comments"],
+        Some(text::join(written, "\n").as_bytes()),
+    )?;
+    let last = written.trim_end().rsplit("\n\n").next().unwrap_or_default();
+    let is_whole = written.trim_end() == last;
+    let known: Vec<String> = config.trailers().into_iter().map(|(name, _)| name).collect();
+    let read = |line: &str| {
+        let (name, value) = line.split_once(':')?;
+        let (name, value) = (name.trim().to_lowercase(), value.trim().to_owned());
+        let names_some = words(&value).any(|t| ids.parse(t).is_some());
+        (known.contains(&name) && names_some).then_some((name, value))
+    };
+    let found = parsed(message)?;
+    let found: Vec<(String, String)> = found.lines().filter_map(read).collect();
+    let lines = last.lines().enumerate();
+    let missed = lines.filter(|(_, line)| read(line).is_some_and(|it| !found.contains(&it)));
+    Ok(missed
+        .map(|(n, line)| (line.trim().to_owned(), is_whole && n == 0))
+        .collect())
+}
+
 /// The plan's trailers in a commit message. Git decides what counts as a trailer, so this agrees with
 /// every other tool that reads them.
 fn trailers(message: &str, config: &Config, ids: &Ids) -> Result<Vec<Want>> {
-    // A `---` line ends the message only in a patch, which is what git would take it for.
-    let found = git::output_with_input(
-        None,
-        &["interpret-trailers", "--parse", "--no-divider"],
-        Some(message.as_bytes()),
-    )?;
+    let found = parsed(message)?;
     let known: HashMap<String, Option<Status>> = config.trailers().into_iter().collect();
     let mut wants = Vec::new();
     for (at, (name, value)) in gitlog::trailer_lines(&found).enumerate() {
@@ -336,14 +378,11 @@ fn trailers(message: &str, config: &Config, ids: &Ids) -> Result<Vec<Want>> {
             continue;
         };
         let line = format!("{name}: {value}").trim().to_owned();
-        let mut tokens = value
-            .split(|c: char| c == ',' || c.is_whitespace())
-            .filter(|t| !t.is_empty())
-            .peekable();
+        let mut tokens = words(value).peekable();
         if tokens.peek().is_none() {
             return Err(HookError::NoItem(line));
         }
-        for token in tokens {
+        for token in tokens.filter(|t| !is_elsewhere(t)) {
             // Any case, the prefix's hyphen or not, as people type it.
             let item = ids.parse(token);
             if item.is_none() && name.eq_ignore_ascii_case(gitlog::VERIFIED) && gitlog::is_hash(token) {

@@ -258,6 +258,10 @@ They act on commit trailers, one id or several (`Fixes: T00012, T00027`):
 | `Starts:` | marks `todo` items `in-progress`, and assigns those that nobody has to the commit's author |
 | `Refs:` or `See:` | nothing, but the ids must exist |
 
+They go in the message's last paragraph, after an empty line, with nothing else in it but other trailers: a `Fixes
+#470` line there, with no colon, has git take none of them. The hooks warn of one that does nothing. `Fixes: #412` is
+an issue elsewhere, and passed over.
+
 Use `Verified:` for an item that waited on a check, such as a CI run that has since passed, in whichever commit comes
 next: `Fixes:` there would say that commit did the work. One commit can have both, for different items.
 Name the commit that was checked after the item, if you know it: `Verified: T00012 79c137a, T00027 4be01d2`. The item

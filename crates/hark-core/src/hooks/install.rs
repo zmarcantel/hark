@@ -53,9 +53,10 @@ impl Kind {
             // 127 is the shell's "not found". Like the program missing, that's no reason to refuse the
             // commit. A message without a trailer, with nothing of the plan staged, has nothing to
             // check: say so here, without starting anything. Its first line is never one, though
-            // `fix: typo` looks it.
+            // `fix: typo` looks it; but one with an id is told of.
             Kind::CommitMsg => format!(
                 r#"if sed 1d "$1" | grep -qE '^[A-Za-z][A-Za-z0-9-]*[[:space:]]*:' ||
+   sed 1q "$1" | grep -qE '^[A-Za-z][A-Za-z0-9-]*[[:space:]]*:.*[A-Za-z]-?[0-9]' ||
    git diff --cached --name-only | grep -qF '{plan}/'; then
 "$hark_bin" hooks commit-msg "$1" || {{
   hark_status=$?

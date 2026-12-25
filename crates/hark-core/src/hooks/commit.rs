@@ -7,8 +7,8 @@ use std::{
 };
 
 use super::{
-    GUARD, Hook, HookError, Result, Tone, Verdict, ask, ask_if, changes, git_path, names, read_text, reconcile,
-    replaying, trailers, work_out, write_text,
+    GUARD, Hook, HookError, Result, Tone, Verdict, ask, ask_if, changes, git_path, names, passed_over, read_text,
+    reconcile, replaying, trailers, work_out, write_text,
 };
 use crate::{
     NAME,
@@ -93,7 +93,10 @@ impl Hook<'_> {
             return Ok(Verdict::Proceed);
         }
         match self.check_message(message) {
-            Ok(()) => Ok(Verdict::Proceed),
+            Ok(()) => {
+                self.say_passed_over(message)?;
+                Ok(Verdict::Proceed)
+            }
             Err(why) => {
                 self.say(Tone::Refused, why.to_string());
                 self.say(
@@ -106,6 +109,26 @@ impl Hook<'_> {
                 Ok(Verdict::Stop)
             }
         }
+    }
+
+    /// Git finds trailers only in the last of several paragraphs, and the history is read as git reads it. So a line
+    /// anywhere else can't be acted on, and nobody would know.
+    fn say_passed_over(&mut self, message: &Path) -> Result<()> {
+        let config = config::load(Some(&Disk::at(&self.root)), self.env).config;
+        for (line, is_first) in passed_over(&read_text(message)?, &config, &Ids::new(config.id_prefix()))? {
+            let how = if is_first {
+                "write what the commit does first, then an empty line, then this"
+            } else {
+                "put it at the end, with an empty line before it and only lines like it beside it"
+            };
+            self.say(
+                Tone::Warn,
+                format!(
+                    "'{line}' changes nothing, as git doesn't take it for a trailer there: {how} (git commit --amend)"
+                ),
+            );
+        }
+        Ok(())
     }
 
     fn check_message(&self, message: &Path) -> Result<()> {

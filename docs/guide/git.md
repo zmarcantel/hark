@@ -53,6 +53,10 @@ Fixes: T00012
 | `Verified:` | Marks it done too, but says that earlier commits did the work, and it has now been seen to hold: a CI run passed, say. `Verified: T00009 79c137a` names the commit that was checked, and `hark show` lists both |
 | `Refs:` or `See:` | Only mentions it, so that `hark show` lists the commit |
 
+Git takes lines for trailers only in the last paragraph of a message, after the first line, and only if it's made up of
+them. The hooks say so if a `Fixes: T00012` is anywhere else at the end, where it does nothing. Issues of another
+tracker, such as `#412` or `acme/pod#412`, may stand beside the ids, and are passed over.
+
 `trailers` in the [settings](settings.md) says what each does, and can add your own.
 
 ## Merging without the hooks

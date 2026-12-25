@@ -822,6 +822,56 @@ fn a_trailer_may_be_written_in_any_of_its_ways() {
     }
 }
 
+/// Someone else's issues are named beside the plan's items, or alone, and mean nothing here.
+#[test]
+fn an_issue_elsewhere_is_passed_over() {
+    let repo = more();
+    let issue = "https://github.com/acme/pod/issues/412";
+    for (message, want) in [
+        ("x\n\nFixes: #412".to_owned(), (1, "todo")),
+        (format!("x\n\nCloses: {issue}"), (1, "todo")),
+        (format!("x\n\nFixes: #412, T00001 acme/pod#7 {issue}"), (1, "done")),
+    ] {
+        let did = tries(&repo, &["-m", &message]).fine();
+        assert_eq!(status(&repo, want.0), want.1, "{message}");
+        assert!(!did.err.contains("changes nothing"), "{did:?}");
+    }
+    // What such a commit finished is still known when it's undone.
+    repo.git(&["revert", "--no-edit", "HEAD"]);
+    assert_ne!(status(&repo, 1), "done");
+}
+
+/// Git takes only the last of several paragraphs for trailers, if it's nothing else, and a line that looks like one
+/// anywhere else is said to do nothing.
+#[test]
+fn what_git_doesnt_take_for_a_trailer_is_told_of() {
+    let repo = more();
+    let (first, beside) = ("write what the commit does first", "with an empty line before it");
+    for (message, said) in [
+        ("Fixes: T00001", first),
+        ("x\n\nFixes #470\nFixes: T00001", beside),
+        ("x\nFixes: T00001", beside),
+    ] {
+        let did = tries(&repo, &["-m", message]).fine();
+        assert!(
+            did.err.contains("'Fixes: T00001' changes nothing") && did.err.contains(said),
+            "{message:?}: {did:?}"
+        );
+        assert_eq!(status(&repo, 1), "todo", "{message:?}");
+    }
+    for message in [
+        "fix: a typo in T00001's text",
+        "Fixes #470",
+        "x\n\nSee: T00001\nFixes: T00003",
+    ] {
+        let did = tries(&repo, &["-m", message]).fine();
+        assert!(!did.err.contains("changes nothing"), "{message:?}: {did:?}");
+    }
+    // Written as it says, it does.
+    let did = tries(&repo, &["--amend", "-m", "x\n\nFixes #470\n\nFixes: T00001"]).fine();
+    assert!(did.err.contains("T00001 done; added to this commit"), "{did:?}");
+}
+
 #[test]
 fn a_trailer_that_cant_be_followed_stops_the_commit() {
     let repo = more();
