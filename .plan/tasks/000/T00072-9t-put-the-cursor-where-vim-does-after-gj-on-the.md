@@ -1,34 +1,25 @@
 ---
 id: T00072
-title: Put the cursor where vim does after gj on the last line
+title: Forget the column after 3J on the last line, as vim does
 kind: task
 status: todo
 parent: T00062
 labels: [bug, tui]
 ---
 
-# T00072: Put the cursor where vim does after gj on the last line
+# T00072: Forget the column after 3J on the last line, as vim does
 
-After `gj` with no line below, the body editor leaves the cursor where it was, and vim moves it. It's rare, and no text is lost: only the cursor's column differs.
+In the body editor, `3J` on the last line, or `J` with any count from 3 up, leaves the cursor in the first column, as vim does. But hark still remembers the column it was in before, and vim forgets it. So the next `gj` goes back to the old column. No text is lost, but what's typed next goes in the wrong place.
 
-At its shortest, on an empty body: `cca-b`, escape, `j`, `3J`, `gj`. Vim puts the cursor at byte 0, and hark at byte 2. The commands before it that fail seem to matter, as with vim the column to keep to is set only by some of them.
+`J` and `2J` do nothing there, and rightly keep the column. The rule for them, in `crates/hark-tui/src/edit_text/vim.rs`, passes over the count.
 
-The comparison with vim finds it in about 1 of 20,000 random commands, not in every run, so it can fail a run of the tests, here or on CI, that has nothing wrong with it. It's in 0.4.0 too.
+The comparison with vim finds it now and then, with new random commands each time, so it fails a run of the tests that has nothing wrong with it. It did on `main`, on macOS, after 0.5.0. It's in 0.4.0 too.
 
 ## Scope
 
-- What column `gj`, and `gk` at the top, go by after commands that did nothing.
-- The commands above, in the tables in `crates/hark-tui/src/edit_text/vim/tests.rs`.
-
-## Out of scope
-
-- Leaving `gj` out of the comparison.
+- `J` with a count of 3 or more on the last line forgets the column.
+- A case in the tables in `crates/hark-tui/src/edit_text/vim/tests.rs`: `one` after `$`, `3J`, `gj` has the cursor on the first letter.
 
 ## Done when
 
-- Both of these pass:
-
-  ```sh
-  PROPTEST_RNG_SEED=15413413215162175273 PROPTEST_CASES=20000 just vim
-  PROPTEST_RNG_SEED=14225312454803340548 PROPTEST_CASES=20000 just vim
-  ```
+- `just vim` passes, with `PROPTEST_CASES=20000`, for each of these as `PROPTEST_RNG_SEED`: 15413413215162175273, 14225312454803340548, and 6989279009069483428.
