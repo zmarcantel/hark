@@ -350,6 +350,22 @@ fn a_wait_that_both_change_is_left_to_settle() {
     assert!(same.matches("event").count() == 1 && same.contains("T00001"), "{same}");
 }
 
+/// By their addresses: what one side says of it and the day the other gives are two changes to one entry.
+#[test]
+fn links_are_merged_as_events_are() {
+    let one = "requires:\n  - link:\n      url: https://example.com/1";
+    let two = one.replace("/1", "/2");
+    let both = merged("", one, &two).unwrap();
+    assert_eq!(both, format!("{one}\n{}", two.trim_start_matches("requires:\n")));
+    let dated = format!("{one}\n      expected: 2027-01-01");
+    assert_eq!(
+        merged(one, &dated, &format!("{one}\n  - T00001")).unwrap(),
+        format!("{}\n  - T00001", dated)
+    );
+    assert_eq!(merged(one, &dated, &format!("{one}\n      what: \"a\"")), None);
+    assert_eq!(merged(one, &dated, ""), None);
+}
+
 /// Made-up lists: an id put in and taken out again leaves the file as it was.
 #[test]
 fn any_list_comes_through_a_change() {

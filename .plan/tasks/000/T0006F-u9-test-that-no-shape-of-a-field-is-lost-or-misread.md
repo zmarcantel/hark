@@ -56,4 +56,4 @@ Seen to fail on 2026-12-24, each by breaking what it's for: reading the sample (
 
 ## Links
 
-- Requires: [T00070: Let an item wait for a pull request or an issue elsewhere](T00070-3e-let-an-item-wait-for-a-pull-request-or-an-issue.md)
+- Requires: [T00070: Let an item wait for something at an address](T00070-3e-let-an-item-wait-for-a-pull-request-or-an-issue.md)

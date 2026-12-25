@@ -13,6 +13,7 @@ use crate::{
     format::units::parse_date_field,
     format::yaml::{self, Map, Value},
     plan::report::{self, Severity},
+    sites::{Sites, address_problem},
     text,
 };
 
@@ -23,6 +24,13 @@ const SHOWN: usize = 60;
 pub enum Wait {
     /// Something outside the plan has to happen. The day it's expected on is a forecast, and doesn't end it.
     Event { what: String, expected: Option<Date> },
+    /// Something at an address, like an issue elsewhere or a parcel on its way. It's over when someone says so.
+    Link {
+        /// The whole of it, whatever was typed.
+        url: String,
+        what: Option<String>,
+        expected: Option<Date>,
+    },
     /// We're choosing not to do it yet: until a day, or until someone lifts it.
     Hold {
         why: String,
@@ -33,14 +41,17 @@ pub enum Wait {
     Unread(String),
 }
 
-/// Which of the two it is: the key of its entry.
+/// Which of them it is: the key of its entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WaitKind {
     Event,
+    Link,
     Hold,
 }
 
 impl WaitKind {
+    pub const ALL: [WaitKind; 3] = [WaitKind::Event, WaitKind::Link, WaitKind::Hold];
+
     pub fn word(self) -> &'static str {
         self.shape().0
     }
@@ -48,19 +59,30 @@ impl WaitKind {
     fn shape(self) -> Shape {
         match self {
             WaitKind::Event => EVENT,
+            WaitKind::Link => LINK,
             WaitKind::Hold => HOLD,
         }
     }
 
-    /// The key of its text: `what`, or `why`.
+    /// The key of what it's known by: `what`, `url`, or `why`.
     pub(crate) fn text_key(self) -> &'static str {
         self.shape().1
+    }
+
+    /// What it's known by, as it's written: an address needs no quotes, nearly always.
+    pub(crate) fn written(self, text: &str) -> String {
+        match self {
+            WaitKind::Link => yaml::render_str(text, false),
+            _ => yaml::quoted(text),
+        }
     }
 
     /// One with this text, in words; any, if there's none.
     pub(crate) fn with(self, text: &str) -> String {
         match (self, text) {
             (WaitKind::Event, "") => "an event".to_owned(),
+            (WaitKind::Link, "") => "a link".to_owned(),
+            (WaitKind::Link, _) => one_run(text).into_owned(),
             (WaitKind::Hold, "") => "a hold".to_owned(),
             _ => format!("{self} \"{}\"", one_run(text)),
         }
@@ -73,13 +95,17 @@ impl fmt::Display for WaitKind {
     }
 }
 
-/// A kind's name, what its text is called, and the dates it may have.
+/// A kind's name, what it's known by, and what else it may have: dates, but for a link's `what`.
 type Shape = (&'static str, &'static str, &'static [&'static str]);
 const EVENT: Shape = ("event", "what", &["expected"]);
+const LINK: Shape = ("link", "url", &["what", "expected"]);
 const HOLD: Shape = ("hold", "why", &["until", "review"]);
 
 fn shape_of(kind: &str) -> Option<Shape> {
-    [EVENT, HOLD].into_iter().find(|(name, ..)| *name == kind)
+    WaitKind::ALL
+        .map(WaitKind::shape)
+        .into_iter()
+        .find(|(name, ..)| *name == kind)
 }
 
 impl Wait {
@@ -100,6 +126,7 @@ impl Wait {
     pub fn kind(&self) -> Option<WaitKind> {
         match self {
             Wait::Event { .. } => Some(WaitKind::Event),
+            Wait::Link { .. } => Some(WaitKind::Link),
             Wait::Hold { .. } => Some(WaitKind::Hold),
             Wait::Unread(_) => None,
         }
@@ -108,8 +135,37 @@ impl Wait {
     /// What it says it's for, by which it's named.
     pub fn text(&self) -> &str {
         match self {
-            Wait::Event { what: text, .. } | Wait::Hold { why: text, .. } | Wait::Unread(text) => text,
+            Wait::Event { what: text, .. }
+            | Wait::Link { url: text, .. }
+            | Wait::Hold { why: text, .. }
+            | Wait::Unread(text) => text,
         }
+    }
+
+    /// As it's shown where the plan's sites are known: a link is short, if one has it.
+    pub fn told(&self, sites: &Sites) -> String {
+        match self {
+            Wait::Link { url, .. } => match sites.short(url) {
+                Some(short) => self.at(&short),
+                None => self.to_string(),
+            },
+            _ => self.to_string(),
+        }
+    }
+
+    /// A link, with its address said like this.
+    fn at(&self, address: &str) -> String {
+        let Wait::Link { what, expected, .. } = self else {
+            return String::new();
+        };
+        let what = what.as_ref().map(|w| format!(" \"{}\"", one_run(w)));
+        let expected = expected.map(|day| format!(" expected {day}"));
+        format!(
+            "{}{}{}",
+            one_run(address),
+            what.unwrap_or_default(),
+            expected.unwrap_or_default()
+        )
     }
 
     /// The first day on which it no longer holds, if that's known.
@@ -131,63 +187,88 @@ fn read(entry: &Value, problems: &mut Vec<(Severity, String)>) -> Option<Wait> {
     let mut error = |why: String| problems.push((Severity::Slip, why));
     let Some(map) = entry.as_map() else {
         error(
-            "is neither an id nor a wait, which is 'event:' or 'hold:' with what it's for on the lines under it"
+            "is neither an id nor a wait, which is 'event:', 'link:', or 'hold:' with what it's for on the lines under it"
                 .to_owned(),
         );
         return None;
     };
     let mut kinds = map.iter();
     let (Some((kind, value)), None) = (kinds.next(), kinds.next()) else {
-        error("must have one key, its kind: event or hold".to_owned());
+        error("must have one key, its kind: event, link, or hold".to_owned());
         return None;
     };
     let kind = kind.to_string();
-    let Some((_, said, dates)) = shape_of(&kind) else {
-        let names = [EVENT.0, HOLD.0];
+    let Some((_, said, more)) = shape_of(&kind) else {
+        let names = WaitKind::ALL.map(WaitKind::word);
         let meant = text::closest(&kind, &names).map(|m| format!("; did you mean {m}?"));
         error(format!(
-            "is of a kind that isn't known; it's event or hold{}",
+            "is of a kind that isn't known; it's event, link, or hold{}",
             meant.unwrap_or_default()
         ));
         return None;
     };
     let Some(map) = value.as_map() else {
-        error(format!("must say what it is on a line under it, like '{said}: \"…\"'"));
+        error(format!(
+            "must say what it is on a line under it, like '{said}: {}'",
+            if kind == LINK.0 { "https://…" } else { "\"…\"" }
+        ));
         return None;
     };
-    match map.get(said) {
-        None | Some(Value::Null) => error(format!("needs '{said}'")),
-        Some(Value::Str(t)) if t.trim().is_empty() => error(format!("has an empty '{said}'")),
-        Some(Value::Str(t)) => line_problem(t)
-            .into_iter()
-            .for_each(|why| error(format!("'{said}' {why}"))),
-        Some(_) => error(format!("needs text for '{said}'")),
+    let mut words = |key: &str| match map.get(key) {
+        None | Some(Value::Null) => None,
+        Some(Value::Str(t)) if t.trim().is_empty() => {
+            error(format!("has an empty '{key}'"));
+            Some(t)
+        }
+        Some(Value::Str(t)) => {
+            if let Some(why) = line_problem(t) {
+                error(format!("'{key}' {why}"));
+            } else if key == LINK.1
+                && let Some(why) = address_problem(t)
+            {
+                error(format!("'{key}' {why}"));
+            }
+            Some(t)
+        }
+        Some(_) => {
+            error(format!("needs text for '{key}'"));
+            None
+        }
+    };
+    let text = words(said).cloned();
+    let what = (kind == LINK.0).then(|| words("what").cloned()).flatten();
+    if matches!(map.get(said), None | Some(Value::Null)) {
+        error(format!("needs '{said}'"));
     }
     let mut date = |key: &'static str| {
         let value = map.get(key).filter(|v| **v != Value::Null)?;
         parse_date_field(value, key).map_err(|e| error(e.to_string())).ok()
     };
-    let read = {
-        let text = map.get(said).and_then(Value::as_str).unwrap_or_default().to_owned();
-        if kind == EVENT.0 {
-            Wait::Event {
-                what: text,
-                expected: date("expected"),
-            }
-        } else {
-            Wait::Hold {
-                why: text,
-                until: date("until"),
-                review: date("review"),
-            }
+    let text = text.unwrap_or_default();
+    let read = if kind == EVENT.0 {
+        Wait::Event {
+            what: text,
+            expected: date("expected"),
+        }
+    } else if kind == LINK.0 {
+        Wait::Link {
+            url: text,
+            what,
+            expected: date("expected"),
+        }
+    } else {
+        Wait::Hold {
+            why: text,
+            until: date("until"),
+            review: date("review"),
         }
     };
-    unknown_keys(map, said, dates, problems);
+    unknown_keys(map, said, more, problems);
     Some(read)
 }
 
-fn unknown_keys(map: &Map, said: &str, dates: &[&str], problems: &mut Vec<(Severity, String)>) {
-    let known: Vec<&str> = std::iter::once(said).chain(dates.iter().copied()).collect();
+fn unknown_keys(map: &Map, said: &str, more: &[&str], problems: &mut Vec<(Severity, String)>) {
+    let known: Vec<&str> = std::iter::once(said).chain(more.iter().copied()).collect();
     for key in map.unknown_keys(&known) {
         // `{what: Acme, Inc}` is two keys.
         problems.push(if map.get(&key).is_none_or(|v| *v == Value::Null) {
@@ -214,6 +295,7 @@ impl fmt::Display for Wait {
                 write!(f, "event \"{}\"", one_run(what))?;
                 expected.map_or(Ok(()), |day| write!(f, " expected {day}"))
             }
+            Wait::Link { url, .. } => f.write_str(&self.at(url)),
             Wait::Hold { why, until, review } => {
                 write!(f, "hold \"{}\"", one_run(why))?;
                 until.map_or(Ok(()), |day| write!(f, " until {day}"))?;
@@ -248,6 +330,15 @@ mod tests {
             };
             assert_eq!(read(entry), (want, vec![]));
         }
+        let want = Wait::Link {
+            url: "https://a.org/b#1".into(),
+            what: None,
+            expected: day("2027-03-03"),
+        };
+        assert_eq!(
+            read("link: {url: 'https://a.org/b#1', what:, expected: 2027-03-03}"),
+            (want, vec![])
+        );
         let want = Wait::Hold {
             why: "embargo".into(),
             until: None,
@@ -264,10 +355,23 @@ mod tests {
             ("{}", "must have one key"),
             ("{event: {what: a}, hold: {why: b}}", "must have one key"),
             ("evnt: {what: a}", "did you mean event?"),
-            ("team: {id: T1}", "is of a kind that isn't known; it's event or hold"),
+            (
+                "team: {id: T1}",
+                "is of a kind that isn't known; it's event, link, or hold",
+            ),
             (
                 "event: a",
                 r#"must say what it is on a line under it, like 'what: "…"'"#,
+            ),
+            ("link: https://a.org", "like 'url: https://…'"),
+            ("link: {what: a}", "needs 'url'"),
+            ("link: {url: http://a.org}", "'url' has to start with https://"),
+            ("link: {url: 'https://a.org/ b'}", "'url' can't have a space"),
+            ("link: {url: 'https://me:x@a.org'}", "'url' can't have a name"),
+            ("link: {url: 'https://a.org', what: ''}", "has an empty 'what'"),
+            (
+                "link: {url: 'https://a.org', expectd: 2027-01-01}",
+                "did you mean expected?",
             ),
             ("event: {why: a}", "needs 'what'"),
             ("event: {what: ' '}", "has an empty 'what'"),

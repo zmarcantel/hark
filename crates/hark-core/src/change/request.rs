@@ -86,9 +86,9 @@ pub enum ItemChange<'a> {
     Unrequire {
         on: Input<'a>,
     },
-    /// Wait for an event, or put on hold; or change the days of one that's there.
+    /// Wait for an event or for what's at an address, or put on hold; or change the rest of one that's there.
     Wait(NewWait),
-    /// An event has happened, or a hold is lifted. With no text, the only one of its kind.
+    /// An event has happened, what's at an address is done, or a hold is lifted. With no text, the only one of its kind.
     EndWait {
         kind: WaitKind,
         text: Input<'a>,

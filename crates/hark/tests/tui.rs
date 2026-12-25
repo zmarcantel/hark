@@ -1112,6 +1112,32 @@ fn rewriting_files_is_told() {
 }
 
 #[test]
+fn what_an_item_waits_for_is_typed_in_one_line() {
+    let repo = plan();
+    let mut s = open(&repo, "T00003");
+    s.press("r").say("event it's here 2099-01-01").press("enter");
+    s.press("r")
+        .say("link github:a/b#12 it streams 2099-02-02")
+        .press("enter");
+    s.press("r").say("https://example.com/7").press("enter");
+    let text = repo.read(&place("T00003"));
+    for entry in [
+        "  - event:\n      what: \"it's here\"\n      expected: 2099-01-01\n",
+        "  - link:\n      url: https://github.com/a/b/issues/12\n      what: \"it streams\"\n      expected: 2099-02-02\n",
+        "  - link:\n      url: https://example.com/7\n",
+    ] {
+        assert!(text.contains(entry), "{entry}{text}");
+    }
+    s.sees("github:a/b#12 \"it streams\" expected 2099-02-02");
+    s.press("R").sees("https://example.com/7").press("end").press("enter");
+    let left = repo.read(&place("T00003"));
+    assert!(
+        !left.contains("example.com") && left.contains("a/b/issues/12"),
+        "{left}"
+    );
+}
+
+#[test]
 fn whats_held_says_so_where_its_bar_would_be() {
     let repo = plan();
     repo.run(&["require", "T00003", "--hold", "no budget"]).fine();

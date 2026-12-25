@@ -4,7 +4,7 @@ title: Which paper?
 kind: decision
 status: todo
 owner: ben
-requires: [{event: {what: samples}}]
+requires: [{event: {what: samples}}, {link: {url: 'https://github.com/acme/paper/pull/7'}}]
 ---
 
 # T00005: Which paper?

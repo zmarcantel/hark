@@ -415,6 +415,18 @@ fn change<'c>(command: &'c EachCommand, given: &mut Given<'_>) -> Result<ItemCha
         } => ItemChange::Wait(NewWait {
             kind: WaitKind::Event,
             text: what.clone(),
+            what: None,
+            days: expected.iter().map(|day| ("expected", day.clone())).collect(),
+        }),
+        EachCommand::Require {
+            link: Some(link),
+            what,
+            expected,
+            ..
+        } => ItemChange::Wait(NewWait {
+            kind: WaitKind::Link,
+            text: link.clone(),
+            what: what.clone(),
             days: expected.iter().map(|day| ("expected", day.clone())).collect(),
         }),
         EachCommand::Require {
@@ -427,10 +439,12 @@ fn change<'c>(command: &'c EachCommand, given: &mut Given<'_>) -> Result<ItemCha
             ItemChange::Wait(NewWait {
                 kind: WaitKind::Hold,
                 text: why.clone(),
+                what: None,
                 days: until.chain(review.iter().map(|day| ("review", day.clone()))).collect(),
             })
         }
         EachCommand::Unrequire { event: Some(text), .. } => end_wait(given, WaitKind::Event, text)?,
+        EachCommand::Unrequire { link: Some(text), .. } => end_wait(given, WaitKind::Link, text)?,
         EachCommand::Unrequire { hold: Some(text), .. } => end_wait(given, WaitKind::Hold, text)?,
         EachCommand::Require { on, .. } => ItemChange::Require {
             on: (required(given, on)?).into(),

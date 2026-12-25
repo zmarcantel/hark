@@ -20,7 +20,7 @@ An item that waits for a pull request or an issue somewhere else ([T00070](T0007
 - **What closed without merging means.** It isn't met: someone has to look.
 - **Merged or released.** A library's fix may be of use only once it's released.
 - **When it looks, and as whom.** Only when asked, by a command of its own, with the credentials that `gh` and its like already have. No other command goes to the network.
-- **Which services.** GitHub first, then another plan of hark's, then GitLab and Jira. A company's own server has to be named in the settings.
+- **Which services.** GitHub first, then another plan of hark's, then GitLab, Forgejo, and Jira. A company's own server is a site in the settings with a `service`, and a site with none has no status that can be looked up.
 
 ## Done when
 
@@ -29,4 +29,4 @@ An item that waits for a pull request or an issue somewhere else ([T00070](T0007
 
 ## Links
 
-- Requires: [T00070: Let an item wait for a pull request or an issue elsewhere](T00070-3e-let-an-item-wait-for-a-pull-request-or-an-issue.md)
+- Requires: [T00070: Let an item wait for something at an address](T00070-3e-let-an-item-wait-for-a-pull-request-or-an-issue.md)

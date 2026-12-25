@@ -1,3 +1,11 @@
 id_prefix: T
 # A setting that isn't known.
 zebras: {ux: [mobile]}
+sites:
+  paper: {service: github, repo: acme/paper}
+  post:
+    url:
+      in: https://www.example.com/track?no={parcel}#{item}
+      out: https://www.example.com/sent?no={parcel}#{item}
+    shorthand: "{item}:{parcel}"
+default_site: paper

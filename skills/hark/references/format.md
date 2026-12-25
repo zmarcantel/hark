@@ -145,7 +145,7 @@ What the task is, in a paragraph or two.
 | `owner`    | No       | The handle of who answers for it. See [People](#people).                    |
 | `assignees`| No       | Handles of who is doing it: `[zach, ana]`.                                  |
 | `watchers` | No       | Handles of who wants to hear about it.                                      |
-| `requires` | No       | What must be over before this one can be done: ids, events, and holds. See [What an item waits for](#what-an-item-waits-for). |
+| `requires` | No       | What must be over before this one can be done: ids, events, links, and holds. See [What an item waits for](#what-an-item-waits-for). |
 | `duplicate`| No       | The id of the item this one says again. See below.                          |
 | `impact`   | No       | How much it matters: `XS`, `S`, `M`, `L`, or `XL`. See [Blocked, ready, and order](#blocked-ready-and-order). |
 | `estimate` | No       | `{total: <duration>, remaining: <duration>}`. See [Estimates](#estimates).  |
@@ -160,7 +160,7 @@ Quote a title that contains `: ` or ` #`, or starts with a character YAML treats
 it, and what another program that reads YAML would take for a number, a date, or a switch.
 
 Every field but `requires` fits on one line, so a change to one is a one-line diff. `requires` has a line for each entry,
-and for each part of an event or a hold, so that branches that change different ones can be merged. `[a, b]` and
+and for each part of an event, a link, or a hold, so that branches that change different ones can be merged. `[a, b]` and
 `{a: b}` are read there too, and hark writes them out over lines, comments and all, in any file it reads: it says so, and
 the files are yours to commit. It leaves them for a later read in a dry run, while something else is changing the plan,
 and while git is in the middle of a merge, a rebase, or the like.
@@ -280,6 +280,10 @@ requires:
   - event:
       what: "supplier delivers"
       expected: 2027-03-03
+  - link:
+      url: https://github.com/acme/parser/pull/1234
+      what: "streaming support"
+      expected: 2027-03-03
   - hold:
       why: "embargo"
       until: 2027-03-03
@@ -292,14 +296,18 @@ requires:
 |---------|----------------------------------|-----------|-------------------|
 | an id   | something in the plan            |           |                   |
 | `event` | something outside the plan       | `what`    | `expected`        |
+| `link`  | something at an address          | `url`     | `what`, `expected`|
 | `hold`  | we're choosing not to do it yet  | `why`     | `until`, `review` |
 
-`what` and `why` are one line of text: quote it, since a colon in it could otherwise end it. The rest are
-dates. An item is always written as its id alone, and only ids are in the body's `- Requires:` line. An item with an
-event or a hold isn't ready and can't be done, though it may be started and worked on.
+`what` and `why` are one line of text: quote it, since a colon in it could otherwise end it. `url` is a whole address,
+which starts with `https://` and has no name or password in it, and is what a link is known by. The rest are dates. An item is always written as its id alone, and only ids are in the body's `- Requires:` line. An item with an
+event, a link, or a hold isn't ready and can't be done, though it may be started and worked on.
 
 - **An event ends when someone takes it out,** and never by itself: a day that passes doesn't make it have happened. One
   that hasn't come by the day after `expected` is late, and is shown as what's overdue is.
+- **A link is as an event is** in all of this, to whatever is at the address: an issue in another project, a parcel, an
+  application. Nothing is looked up there. The file always has the whole address, though it can be typed and is shown
+  as a site has it. See [Sites](#sites).
 - **A hold ends on `until`,** the first day that work may go on, or when someone takes it out. `review` is only a day to
   look at it again, when its owner's `standup` says so.
 - **A hold is on everything under the item too,** at any depth, and an event isn't. Nothing is written on what's under
@@ -311,9 +319,46 @@ event or a hold isn't ready and can't be done, though it may be started and work
 
 An entry that can't be read is kept as it's written, `check` fails and names it, and its item waits.
 
+### Sites
+
+A link can be typed short, as `site:what`, for each site that the plan knows. `github`, `gitlab`, and `codeberg` are
+always there, and `sites` in `.plan/config.yml` names others:
+
+```yaml
+sites:
+  ups:                  # ups:1Z999AA10123456784
+    url: https://www.ups.com/track?tracknum={parcel}
+  permits:              # permits:ca/oakland#B-2291
+    url: https://permits.example.gov/{state}/{city}/applications/{permit}
+    shorthand: "{state}/{city}#{permit}"
+  forge:                # forge:acme/parser#pr/12
+    url:
+      issue: https://forge.example.com/{repo}/issues/{number}
+      pr: https://forge.example.com/{repo}/pulls/{number}
+  work:                 # work:acme/parser#12
+    service: github
+    url: https://github.example.com
+  parser:               # parser:12
+    service: github
+    repo: acme/parser
+default_site: parser    # so 12 alone is parser:12
+```
+
+- **`url`** has a name in braces for each value that's typed. The names are yours; one may be there more than once, and
+  has the same value each time. With several kinds of address, each has a word, which is typed before the last value.
+- **`shorthand`** says how the values are typed: each name once, in any order, with one `/`, `#`, or `:` between two.
+  Quote it. A value can't have a separator in it that's beside it there: in `{repo}#{number}`, a repo can have a `/`.
+  Without it, two values have a `#` between them, in the address's order. Three or more need one.
+- **`service`** has the addresses of what a site runs, and `url` is then only where it is: `github`, `gitlab`,
+  `forgejo`, or `jira`. `repo` is for a site that's one repository. On GitHub and Forgejo an issue and a pull request
+  never have the same number, so `#12` is either, and `#pr/12` says which. On GitLab it has to be `#issue/12` or `#mr/12`.
+
+An address is shown short if a site has it, and what's shown would be read back as that very address. Changing `sites`
+never changes what an item waits for.
+
 ### Blocked, ready, and order
 
-- **Blocked:** a `todo` item that requires something not finished, or waits for an event or a hold. An item already in
+- **Blocked:** a `todo` item that requires something not finished, or waits for an event, a link, or a hold. An item already in
   progress isn't listed as blocked, but still can't be done until what it requires is. A `todo` item under one that's on
   hold is blocked too.
 - **Ready:** a `todo` task that is not blocked and has no open children. A task with open children is never ready
@@ -412,12 +457,12 @@ A date may be quoted or not, and has to be in that form.
   parents.
 - A `requires` entry that does not exist, names the file itself, names an ancestor or a descendant, or names a
   `dropped` item.
-- A `requires` entry that isn't an id or a wait: a kind that isn't `event` or `hold`, no kind or two, no `what` or `why`, a
-  date that isn't real, a key with no value, or the same wait twice. The rest of the plan can still be read.
+- A `requires` entry that isn't an id or a wait: a kind that isn't `event`, `link`, or `hold`, no kind or two, no `what`, `url`, or
+  `why`, an address that isn't one, a date that isn't real, a key with no value, or the same wait twice. The rest of the plan can still be read.
 - A `duplicate` that does not exist, or names the file itself.
 - A cycle in the requirements.
 - A parent marked `done` while one of its children is still open.
-- An item marked `done` while something it requires is still open, or with an event or a hold left on it. A hold with
+- An item marked `done` while something it requires is still open, or with an event, a link, or a hold left on it. A hold with
   `until` is only a warning.
 - A decision marked `done` with an empty `## Outcome`.
 - An `estimate` that is not a mapping, has keys other than `total` and `remaining`, lacks `total`, has a duration that
@@ -431,7 +476,7 @@ A date may be quoted or not, and has to be in that form.
 - A setting in `config.yml` with a value it can't have, or that belongs in a personal file.
 
 An error stops every command but `check` and those that change the plan, with three exceptions, which `check` fails for
-while the rest goes on: a slip in a name, a setting that's wrong, and what's wrong with an event or a hold. A wrong `id_prefix` does stop
+while the rest goes on: a slip in a name, a setting that's wrong, and what's wrong with an event, a link, or a hold. A wrong `id_prefix` does stop
 it, since no id can be read without the right one. A `format` it doesn't know stops every command, and settings that
 can't be read stop every change, since they could say so.
 

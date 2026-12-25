@@ -163,7 +163,16 @@ fn each_wait_on_each_day_in_each_place() {
         ),
         ("later: {what: x}", false, false, false, None),
     ];
-    for (wait, starts, ends, late, day) in own {
+    // A link is as an event is.
+    let links = own.iter().filter(|(wait, ..)| wait.starts_with("event"));
+    let links = links.map(|(wait, starts, ends, late, day)| {
+        let link = wait.replace("event: {what: x", "link: {url: 'https://example.com/1'");
+        (link, *starts, *ends, *late, *day)
+    });
+    let links: Vec<_> = links.collect();
+    assert_eq!(links.len(), 5);
+    let own = own.map(|(wait, starts, ends, late, day)| (wait.to_owned(), starts, ends, late, day));
+    for (wait, starts, ends, late, day) in own.into_iter().chain(links) {
         let entry = format!("requires: [{wait}]");
         let (repo, on) = plan(&[("T00001", &entry)]);
         let item = on.get("T00001").unwrap();
@@ -569,6 +578,144 @@ fn a_mistake_is_refused_and_says_what_to_do() {
         assert_ne!(did.code, 0, "{args:?}: {}", did.out);
         assert!(did.err.contains(why), "{args:?}: {}", did.err);
     }
+}
+
+const PARSER: &str = "id_prefix: T
+sites:
+  ups: {url: 'https://www.ups.com/track?tracknum={parcel}'}
+  parser: {service: github, repo: acme/parser}
+default_site: parser
+";
+
+#[test]
+fn a_link_is_typed_and_shown_short_and_kept_whole() {
+    let start = "requires:\n  - event:\n      what: parts  # soon\n";
+    let repo = with(start);
+    repo.write(".plan/config.yml", PARSER);
+    let ran = |args: &[&str]| repo.run(args).fine().out;
+    let said = ran(&["require", "T1", "--link", "pr/12", "--what", "it's: fast"]);
+    assert!(said.contains("now waits for parser:pr/12 \"it's: fast\""), "{said}");
+    let link = "  - link:\n      url: https://github.com/acme/parser/pull/12\n      what: \"it's: fast\"\n";
+    assert_eq!(entries(&repo), format!("{start}{link}"));
+
+    // The same one, said otherwise: the rest of it changes, and not its address.
+    for same in [
+        "parser:12",
+        "#12",
+        "github:acme/parser#pr/12",
+        "https://github.com/acme/parser/issues/12",
+    ] {
+        assert!(ran(&["require", "T1", "--link", same]).contains("no change"), "{same}");
+    }
+    ran(&[
+        "require",
+        "T1",
+        "--link",
+        "12",
+        "--what",
+        "streams",
+        "--expected",
+        "2099-01-01",
+    ]);
+    let changed = link.replace("it's: fast", "streams") + "      expected: 2099-01-01\n";
+    assert_eq!(entries(&repo), format!("{start}{changed}"));
+    ran(&["require", "T1", "--link", "12", "--what", "none", "--expected", "none"]);
+    let bare = link.replace("      what: \"it's: fast\"\n", "");
+    assert_eq!(entries(&repo), format!("{start}{bare}"));
+
+    ran(&["require", "T1", "--link", "ups:1Z9", "--expected", "2020-01-01"]);
+    let shown = ran(&["show", "T1"]);
+    for said in [
+        "parser:pr/12  https://github.com/acme/parser/pull/12",
+        "late ups:1Z9 expected 2020-01-01  https://www.ups.com/track?tracknum=1Z9",
+    ] {
+        assert!(shown.contains(said), "{said}: {shown}");
+    }
+    let waiting = ran(&["waiting"]);
+    assert!(
+        waiting.contains("late ups:1Z9 expected") && !waiting.contains("https:"),
+        "{waiting}"
+    );
+    let json: serde_json::Value = serde_json::from_str(&ran(&["show", "T1", "--format", "json"])).unwrap();
+    let want = serde_json::json!({
+        "kind": "link", "url": "https://github.com/acme/parser/pull/12", "what": null, "expected": null,
+        "from": "T00001", "late": false,
+    });
+    assert!(json["waits"].as_array().unwrap().contains(&want), "{json}");
+
+    // Without its site, one is still what it was.
+    repo.write(".plan/config.yml", "id_prefix: T\n");
+    let waiting = ran(&["waiting"]);
+    assert!(
+        waiting.contains("github:acme/parser#pr/12") && waiting.contains("https://www.ups.com/"),
+        "{waiting}"
+    );
+    let said = ran(&["unrequire", "T1", "--link", "https://www.ups.com/track?tracknum=1Z9"]);
+    assert!(said.contains("no longer waits for https://www.ups.com/"), "{said}");
+    ran(&["unrequire", "T1", "--link", "github:acme/parser#12"]);
+    assert_eq!(entries(&repo), start);
+}
+
+#[test]
+fn a_mistake_in_a_link_is_refused_and_says_what_to_do() {
+    let one = "https://example.com/1";
+    let repo = with(&format!(
+        "requires: [link: {{url: '{one}'}}, link: {{url: 'https://example.com/2'}}]"
+    ));
+    let before = repo.run(&["list"]).fine().out;
+    let entries_before = entries(&repo);
+    for (args, why) in [
+        (&["require", "T1", "--link", "12"][..], "doesn't say which site"),
+        (
+            &["require", "T1", "--link", "gitlab:a/b#3"],
+            "gitlab:a/b#issue/3 or gitlab:a/b#mr/3",
+        ),
+        (&["require", "T1", "--link", "githb:a/b#3"], "did you mean github?"),
+        (
+            &["require", "T1", "--link", "http://example.com"],
+            "has to start with https://",
+        ),
+        (&["require", "T1", "--link", " "], "say what the link is for"),
+        (
+            &["require", "T1", "--link", one, "--what", " "],
+            "say what the link is for",
+        ),
+        (&["require", "T1", "--link", one, "--what", "a\nb"], "must be one line"),
+        (
+            &["require", "T1", "--link", one, "--until", "2099-01-01"],
+            "cannot be used with",
+        ),
+        (&["require", "T1", "--event", "a", "--link", one], "cannot be used with"),
+        (&["require", "T1", "--event", "a", "--what", "b"], "cannot be used with"),
+        (&["unrequire", "T1", "--link"], "has 2 links, so say which"),
+        (
+            &["unrequire", "T1", "--link", "github:a/b#1"],
+            "doesn't wait for github:a/b#1; it waits for https",
+        ),
+        (&["unrequire", "--link", "T1"], "name the items before --link"),
+        (&["status", "done", "T1"], "hark unrequire T00001 --link '…'"),
+    ] {
+        let did = repo.run(args);
+        assert_ne!(did.code, 0, "{args:?}: {}", did.out);
+        assert!(did.err.contains(why), "{args:?}: {}", did.err);
+    }
+    assert_eq!(repo.run(&["list"]).fine().out, before);
+    assert_eq!(entries(&repo), entries_before);
+}
+
+#[test]
+fn a_default_site_has_to_be_there() {
+    let repo = with("");
+    repo.write(".plan/config.yml", "id_prefix: T\ndefault_site: parser\n");
+    let did = repo.run(&["check"]);
+    assert_ne!(did.code, 0);
+    let said = did.out + &did.err;
+    assert!(
+        said.contains("default_site: there's no site named 'parser'; there's github, gitlab, codeberg"),
+        "{said}"
+    );
+    repo.write(".plan/config.yml", PARSER);
+    repo.run(&["check"]).fine();
 }
 
 /// A project is paused with one command and resumed with another, and nothing under it is changed.

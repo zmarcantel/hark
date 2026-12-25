@@ -404,12 +404,17 @@ pub fn waited(plan: &Plan, wait: &Wait) -> Line {
         _ if plan.wants_a_look(wait) => Style::WARNING,
         _ => Style::PLAIN,
     };
-    Line::styled(style, format!("{late}{wait}"))
+    Line::styled(style, format!("{late}{}", plan.said(wait)))
 }
 
 /// One thing that an item waits for, which isn't an item.
 pub fn waiting(plan: &Plan, waiting: &Waiting<'_>, item: &Item) -> Line {
-    held(plan.is_late(waiting.wait), plan.told(waiting, item))
+    let line = held(plan.is_late(waiting.wait), plan.told(waiting, item));
+    match waiting.wait {
+        // Here there's room to say where it is.
+        Wait::Link { url, .. } if plan.config.sites.short(url).is_some() => line.with(Style::DIM, format!("  {url}")),
+        _ => line,
+    }
 }
 
 #[cfg(test)]

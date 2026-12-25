@@ -252,30 +252,30 @@ impl List {
         self.entries.iter().position(named)
     }
 
-    /// Set these days of a wait, or take them away. One that isn't there is added at the end. Its other lines stay.
-    pub fn set_wait(&mut self, kind: WaitKind, text: &str, days: &[(&str, Option<String>)]) -> Option<()> {
+    /// Set these of a wait's other keys, each as it's to be written, or take them away. One that isn't there is added at the end. Its other lines stay.
+    pub fn set_wait(&mut self, kind: WaitKind, text: &str, more: &[(&str, Option<String>)]) -> Option<()> {
         let at = self.place_of(kind, text);
         let under = format!("{}    ", self.indent);
         let mut lines = match at {
             Some(at) => self.entries.get(at)?.lines.clone(),
             None => vec![
                 format!("{}- {kind}:", self.indent),
-                format!("{under}{}: {}", kind.text_key(), yaml::quoted(text)),
+                format!("{under}{}: {}", kind.text_key(), kind.written(text)),
             ],
         };
         let is_key = |line: &str, key: &str| field_of(line.trim_start()) == Some(key);
         // As deep as its text is.
         let beside = lines.iter().find(|l| is_key(l, kind.text_key()));
         let under = beside.map_or(under, |l| indent_of(l).to_owned());
-        for (key, day) in days {
+        for (key, said) in more {
             let line = lines.iter().position(|l| is_key(l, key));
-            match (line, day) {
-                (Some(n), Some(day)) => {
+            match (line, said) {
+                (Some(n), Some(said)) => {
                     let line = lines.get_mut(n)?;
-                    *line = format!("{}{key}: {day}{}", indent_of(line), comment_of(line));
+                    *line = format!("{}{key}: {said}{}", indent_of(line), comment_of(line));
                 }
                 (Some(n), None) => drop(lines.remove(n)),
-                (None, Some(day)) => lines.push(format!("{under}{key}: {day}")),
+                (None, Some(said)) => lines.push(format!("{under}{key}: {said}")),
                 (None, None) => {}
             }
         }

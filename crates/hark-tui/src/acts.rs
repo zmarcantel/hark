@@ -90,7 +90,7 @@ fn on_item(state: &mut State, edit: Edit, plan: &Plan, item: &Item) {
                 state,
                 format!("{} requires", item.id),
                 "",
-                "Ids, like T00003 T00005; or 'event supplier delivers 2027-03-03', or 'hold no budget', each with a day or without.",
+                "Ids, like T00003 T00005; or 'event supplier delivers 2027-03-03', 'link github:acme/parser#12 streaming', or 'hold no budget', each with a day or without.",
                 move |typed| {
                     let change = match wait(typed) {
                         Some(new) => ItemChange::Wait(new),
@@ -447,17 +447,22 @@ fn new(state: &mut State, current: Option<ItemId>, top: bool, just_made: bool) {
 
 // -- what it needs ---------------------------------------------------------------------------------
 
-/// An event or a hold as it's typed: which, what it's for, and last its day, if it has one.
+/// An event, a link, or a hold as it's typed: which, what it's for, and last its day, if it has one. A link's address
+/// comes before what's there; and a whole one says by itself that it's a link.
 fn wait(typed: &str) -> Option<NewWait> {
+    let typed = typed.trim();
     let (first, rest) = typed.split_once(char::is_whitespace).unwrap_or((typed, ""));
-    let kind = [WaitKind::Event, WaitKind::Hold]
-        .into_iter()
-        .find(|k| first.trim_end_matches(':').eq_ignore_ascii_case(k.word()))?;
+    let (kind, rest) = if first.contains("://") {
+        (WaitKind::Link, typed)
+    } else {
+        let is_it = |k: &WaitKind| first.trim_end_matches(':').eq_ignore_ascii_case(k.word());
+        (WaitKind::ALL.into_iter().find(is_it)?, rest)
+    };
     let rest = rest.trim();
     let (text, last) = rest.rsplit_once(char::is_whitespace).unwrap_or(("", rest));
     let is_day = last.len() == 10 && last.bytes().all(|b| b.is_ascii_digit() || b == b'-');
     let key = match kind {
-        WaitKind::Event => "expected",
+        WaitKind::Event | WaitKind::Link => "expected",
         WaitKind::Hold => "until",
     };
     let (text, days) = if is_day {
@@ -465,9 +470,14 @@ fn wait(typed: &str) -> Option<NewWait> {
     } else {
         (rest, Vec::new())
     };
+    let (text, what) = match (kind, text.trim().split_once(char::is_whitespace)) {
+        (WaitKind::Link, Some((url, what))) => (url, Some(what.trim().to_owned())),
+        _ => (text, None),
+    };
     Some(NewWait {
         kind,
         text: text.to_owned(),
+        what,
         days,
     })
 }
@@ -483,7 +493,7 @@ fn unrequire(state: &mut State, plan: &Plan, item: &Item) {
     let (id, items) = (item.id.clone(), Items::from(item));
     let waits = item.waits.iter().filter_map(|w| {
         let needed = Needed::Wait(w.kind()?, w.text().to_owned());
-        Some((needed, w.to_string()))
+        Some((needed, plan.said(w)))
     });
     let waits: Vec<(Needed, String)> = waits.collect();
     if item.requires.is_empty() && waits.is_empty() {

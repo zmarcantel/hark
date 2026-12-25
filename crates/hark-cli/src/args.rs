@@ -74,45 +74,61 @@ pub enum EachCommand {
         #[arg(long)]
         no_claim: bool,
     },
-    /// Make items require others, wait for an event, or put them on hold
+    /// Make items require others, wait for something outside the plan, or put them on hold
     ///
-    /// An event is something outside the plan: it delays the item, and nothing under it. A hold is your own doing, and
-    /// is on everything under the item too. Neither can be finished until it ends, but may be started and worked on.
-    /// Given again with another day, the one that's there gets that day.
-    #[command(after_help = format!("For example:\n  {}\n  {NAME} require T00004 --event 'supplier delivers' --expected 2027-03-03\n  {NAME} require T00001 --hold 'waiting on budget' --review 2027-02-01", example::REQUIRE))]
+    /// An event is something outside the plan, and a link is to something at an address, like an issue elsewhere or a
+    /// parcel: either delays the item, and nothing under it. A hold is your own doing, and is on everything under the
+    /// item too. None can be finished until it ends, but may be started and worked on. Given again with another day,
+    /// the one that's there gets that day.
+    ///
+    /// A link is typed whole, or as a site has it: github:acme/parser#1234, where a pull request can be told from an
+    /// issue with #pr/1234. The sites github, gitlab, and codeberg are always there, and the plan's settings can name
+    /// others, and the one that's meant when none is named.
+    #[command(after_help = format!("For example:\n  {}\n  {NAME} require T00004 --event 'supplier delivers' --expected 2027-03-03\n  {NAME} require T00004 --link github:acme/parser#1234 --what 'streaming support'\n  {NAME} require T00001 --hold 'waiting on budget' --review 2027-02-01", example::REQUIRE))]
+    #[command(group = clap::ArgGroup::new("outside").args(["event", "link"]))]
     Require {
         #[command(flatten)]
         several: Several,
         /// What they require; repeat or separate with commas
-        #[arg(long, value_name = "ITEM", conflicts_with_all = ["event", "hold"])]
+        #[arg(long, value_name = "ITEM", conflicts_with_all = ["event", "link", "hold"])]
         on: Vec<String>,
         /// Something outside the plan that has to happen first
         #[arg(long, value_name = "WHAT", conflicts_with = "hold")]
         event: Option<String>,
+        /// Something at an address that has to be done first: https://…, or as a site has it, like
+        /// github:acme/parser#1234
+        #[arg(long, value_name = "LINK", conflicts_with = "hold")]
+        link: Option<String>,
+        /// --link: what's there, in a few words; or none
+        #[arg(long, value_name = "TEXT", requires = "link", conflicts_with_all = ["event", "hold"])]
+        what: Option<String>,
         /// Put them on hold, with everything under them, saying why
         #[arg(long, value_name = "WHY")]
         hold: Option<String>,
-        /// --event: the day it's expected, or none. It ends when you say that it has happened, and not on that day
-        #[arg(long, value_name = "DATE", requires = "event", conflicts_with = "hold")]
+        /// --event or --link: the day it's expected, or none. It ends when you say that it's over, and not on that day
+        #[arg(long, value_name = "DATE", requires = "outside", conflicts_with = "hold")]
         expected: Option<String>,
         /// --hold: the first day that work may go on, when it ends by itself; or none
-        #[arg(long, value_name = "DATE", requires = "hold", conflicts_with = "event")]
+        #[arg(long, value_name = "DATE", requires = "hold", conflicts_with = "outside")]
         until: Option<String>,
         /// --hold: the day to look at it again, when its owner's standup says so; or none
-        #[arg(long, value_name = "DATE", requires = "hold", conflicts_with = "event")]
+        #[arg(long, value_name = "DATE", requires = "hold", conflicts_with = "outside")]
         review: Option<String>,
     },
-    /// Remove requirements from items: other items, an event that has happened, or a hold
-    #[command(after_help = format!("For example:\n  {}\n  {}", example::UNREQUIRE, example::END_WAIT))]
+    /// Remove requirements from items: other items, an event that has happened, a link to what's done, or a hold
+    #[command(after_help = format!("For example:\n  {}\n  {}\n  {NAME} unrequire T00004 --link github:acme/parser#1234", example::UNREQUIRE, example::END_WAIT))]
     Unrequire {
         #[command(flatten)]
         several: Several,
         /// What they no longer require; repeat or separate with commas
-        #[arg(long, value_name = "ITEM", conflicts_with_all = ["event", "hold"])]
+        #[arg(long, value_name = "ITEM", conflicts_with_all = ["event", "link", "hold"])]
         on: Vec<String>,
         /// The event that has happened; it needn't be named if there's only one
-        #[arg(long, value_name = "WHAT", num_args = 0..=1, default_missing_value = "", conflicts_with = "hold")]
+        #[arg(long, value_name = "WHAT", num_args = 0..=1, default_missing_value = "", conflicts_with_all = ["link", "hold"])]
         event: Option<String>,
+        /// The link to what's done, whole or as a site has it; it needn't be named if there's only one
+        #[arg(long, value_name = "LINK", num_args = 0..=1, default_missing_value = "", conflicts_with = "hold")]
+        link: Option<String>,
         /// The hold to lift; it needn't be named if there's only one
         #[arg(long, value_name = "WHY", num_args = 0..=1, default_missing_value = "")]
         hold: Option<String>,

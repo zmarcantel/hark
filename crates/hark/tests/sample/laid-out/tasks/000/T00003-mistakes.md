@@ -9,6 +9,7 @@ requires:
   - evnt: {what: parts}
   - [T00008]
   - event: {what: Acme, Inc}
+  - link: {url: http://example.com, what: old}
   - hold: {why: soon, until: soon}
 assignees:
   - ana

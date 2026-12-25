@@ -19,6 +19,14 @@
           "expected": null,
           "from": "T00005",
           "late": false
+        },
+        {
+          "kind": "link",
+          "url": "https://github.com/acme/paper/pull/7",
+          "what": null,
+          "expected": null,
+          "from": "T00005",
+          "late": false
         }
       ],
       "blocked_by": [],
@@ -202,6 +210,14 @@
           "expected": null,
           "from": "T00004",
           "late": false
+        },
+        {
+          "kind": "link",
+          "url": "https://www.example.com/track?no=1#T00008",
+          "what": "the \"boards\"",
+          "expected": "2099-02-02",
+          "from": "T00004",
+          "late": false
         }
       ],
       "blocked_by": [
@@ -320,6 +336,12 @@
         },
         {
           "kind": "unread",
+          "text": "{link: {url: \"http://example.com\", what: old}}",
+          "from": "T00003",
+          "late": false
+        },
+        {
+          "kind": "unread",
           "text": "{hold: {why: soon, until: soon}}",
           "from": "T00003",
           "late": false
@@ -379,19 +401,25 @@
         "severity": "error",
         "file": "T00003-mistakes.md",
         "item": "T00003",
-        "message": "requires entry '{evnt: {what: parts}}' is of a kind that isn't known; it's event or hold; did you mean event?"
+        "message": "requires entry '{evnt: {what: parts}}' is of a kind that isn't known; it's event, link, or hold; did you mean event?"
       },
       {
         "severity": "error",
         "file": "T00003-mistakes.md",
         "item": "T00003",
-        "message": "requires entry '[T00008]' is neither an id nor a wait, which is 'event:' or 'hold:' with what it's for on the lines under it"
+        "message": "requires entry '[T00008]' is neither an id nor a wait, which is 'event:', 'link:', or 'hold:' with what it's for on the lines under it"
       },
       {
         "severity": "error",
         "file": "T00003-mistakes.md",
         "item": "T00003",
         "message": "requires entry '{event: {what: Acme, Inc: null}}' has 'Inc' with no value; text with a comma in it has to be quoted"
+      },
+      {
+        "severity": "error",
+        "file": "T00003-mistakes.md",
+        "item": "T00003",
+        "message": "requires entry '{link: {url: \"http://example.com\", what: old}}' 'url' has to start with https://"
       },
       {
         "severity": "error",

@@ -1,7 +1,13 @@
 //! What an item requires, and what it's under.
 
+use std::borrow::Cow;
+
 use super::*;
-use crate::format::{characters::line_problem, units::parse_date, yaml::Value};
+use crate::format::{
+    characters::line_problem,
+    units::parse_date,
+    yaml::{self, Value},
+};
 
 pub(crate) fn require(plan: &Plan, item: &Item, targets: &[&Item]) -> Result<Change> {
     let mut doc = doc_to_change(plan, item)?;
@@ -35,11 +41,15 @@ pub(crate) fn unrequire(plan: &Plan, item: &Item, targets: &[String]) -> Result<
     Ok(Change::from_docs([doc], summary))
 }
 
-/// An event or a hold to add, or its days to change if it's there: each day as it was typed, `none` to take it away.
+/// An event, a link, or a hold to add, or the rest of it to change if it's there: each day as it was typed, `none` to
+/// take it away.
 #[derive(Debug, Clone)]
 pub struct NewWait {
     pub kind: WaitKind,
+    /// What it's for; of a link, its address, whole or short.
     pub text: String,
+    /// What a link is to, or `none`.
+    pub what: Option<String>,
     /// By their keys: `expected`, `until`, `review`.
     pub days: Vec<(&'static str, String)>,
 }
@@ -55,7 +65,17 @@ pub(crate) fn wait_for(plan: &Plan, item: &Item, new: &NewWait) -> Result<Change
     if !item.is_open() {
         return Err(EditError::WaitDone(item.id.clone()));
     }
-    let mut days = Vec::new();
+    let text = &*known_by(plan, item, new.kind, text)?;
+    let mut more = Vec::new();
+    if let Some(what) = new.what.as_deref().map(str::trim) {
+        if what.is_empty() {
+            return Err(EditError::NoWait(new.kind.word()));
+        }
+        if let Some(why) = line_problem(what) {
+            return Err(EditError::WaitText(why));
+        }
+        more.push(("what", (what != NONE).then(|| yaml::quoted(what))));
+    }
     for (key, typed) in &new.days {
         let day = match typed.trim() {
             NONE => None,
@@ -64,10 +84,10 @@ pub(crate) fn wait_for(plan: &Plan, item: &Item, new: &NewWait) -> Result<Change
         if let Some(day) = day.filter(|day| *key == "until" && *day <= plan.today) {
             return Err(EditError::Passed(day));
         }
-        days.push((*key, day.map(|d| d.to_string())));
+        more.push((*key, day.map(|d| d.to_string())));
     }
     let mut doc = doc_to_change(plan, item)?;
-    if !doc.set_wait(new.kind, text, &days) {
+    if !doc.set_wait(new.kind, text, &more) {
         return Err(EditError::UnreadableRequires(item.id.clone()));
     }
     let made = waits_in(&doc);
@@ -75,7 +95,7 @@ pub(crate) fn wait_for(plan: &Plan, item: &Item, new: &NewWait) -> Result<Change
     if let Some(day) = made.and_then(Wait::until).filter(|day| *day <= plan.today) {
         return Err(EditError::Passed(day));
     }
-    let said = made.map(ToString::to_string).unwrap_or_default();
+    let said = made.map(|w| plan.said(w)).unwrap_or_default();
     let mut change = Change::from_docs([doc], format!("{}: now waits for {said}", item.id));
     if new.kind == WaitKind::Hold
         && !item
@@ -88,9 +108,27 @@ pub(crate) fn wait_for(plan: &Plan, item: &Item, new: &NewWait) -> Result<Change
     Ok(change)
 }
 
-/// Take away an event that has happened, or a hold: the one with this text, or the only one there is of its kind.
+/// What a wait is known by in the item's file. A link is by its whole address; and by the one that's there already, if
+/// that leads to the same thing.
+fn known_by<'t>(plan: &Plan, item: &Item, kind: WaitKind, typed: &'t str) -> Result<Cow<'t, str>> {
+    if kind != WaitKind::Link {
+        return Ok(Cow::Borrowed(typed));
+    }
+    let sites = &plan.config.sites;
+    let url = sites.read(typed)?;
+    let there = item.waits.iter().filter(|w| w.kind() == Some(kind)).map(Wait::text);
+    let mut same = there.filter(|there| sites.same(there, &url));
+    Ok(Cow::Owned(same.next().map_or_else(|| url.clone(), str::to_owned)))
+}
+
+/// Take away an event that has happened, a link to what's done, or a hold: the one with this text, or the only one there
+/// is of its kind.
 pub(crate) fn end_wait(plan: &Plan, item: &Item, kind: WaitKind, text: &str) -> Result<Change> {
-    let text = text.trim();
+    let text = match text.trim() {
+        "" => Cow::Borrowed(""),
+        text => known_by(plan, item, kind, text)?,
+    };
+    let text = &*text;
     let there: Vec<&Wait> = item.waits.iter().filter(|w| w.kind() == Some(kind)).collect();
     let found = match there.as_slice() {
         [one] if text.is_empty() => Some(*one),
@@ -98,7 +136,7 @@ pub(crate) fn end_wait(plan: &Plan, item: &Item, kind: WaitKind, text: &str) -> 
             return Err(EditError::WhichWait {
                 id: item.id.clone(),
                 kind,
-                there: there.iter().map(ToString::to_string).collect(),
+                there: there.iter().map(|w| plan.said(w)).collect(),
             });
         }
         some => some.iter().find(|w| w.text().trim() == text).copied(),
@@ -107,15 +145,18 @@ pub(crate) fn end_wait(plan: &Plan, item: &Item, kind: WaitKind, text: &str) -> 
         return Err(EditError::NotWaited {
             id: item.id.clone(),
             kind,
-            text: text.to_owned(),
-            there: item.waits.iter().map(ToString::to_string).collect(),
+            text: match kind {
+                WaitKind::Link => plan.config.sites.shown(text).into_owned(),
+                _ => text.to_owned(),
+            },
+            there: item.waits.iter().map(|w| plan.said(w)).collect(),
         });
     };
     let mut doc = doc_to_change(plan, item)?;
     if !doc.end_wait(kind, found.text()) {
         return Err(EditError::UnreadableRequires(item.id.clone()));
     }
-    let left: Vec<String> = waits_in(&doc).iter().map(ToString::to_string).collect();
+    let left: Vec<String> = waits_in(&doc).iter().map(|w| plan.said(w)).collect();
     let left = if left.is_empty() {
         String::new()
     } else {
@@ -123,7 +164,7 @@ pub(crate) fn end_wait(plan: &Plan, item: &Item, kind: WaitKind, text: &str) -> 
     };
     Ok(Change::from_docs(
         [doc],
-        format!("{}: no longer waits for {found}{left}", item.id),
+        format!("{}: no longer waits for {}{left}", item.id, plan.said(found)),
     ))
 }
 

@@ -1,6 +1,7 @@
-//! What's held by something that isn't an item: an event outside the plan, or a hold of our own.
+//! What's held by something that isn't an item: an event outside the plan, something at an address, or a hold of
+//! our own.
 //!
-//! An event delays what it's on, and nothing under it. A hold is on all that's under it too. Neither is copied
+//! An event or a link delays what it's on, and nothing under it. A hold is on all that's under it too. Neither is copied
 //! anywhere: a parent is finished after its children, so theirs show in its dates.
 
 use std::collections::HashMap;
@@ -71,14 +72,19 @@ impl Plan {
             .any(|w| matches!(w.wait, Wait::Hold { until: None, .. }))
     }
 
-    /// Whether an event should have come by now.
+    /// Whether an event, or what a link is to, should have come by now.
     pub fn is_late(&self, wait: &Wait) -> bool {
-        matches!(wait, Wait::Event { expected: Some(day), .. } if *day < self.today)
+        matches!(wait, Wait::Event { expected: Some(day), .. } | Wait::Link { expected: Some(day), .. } if *day < self.today)
     }
 
     /// Whether someone should look at a wait again: an event is late, or the day to review a hold has come.
     pub fn wants_a_look(&self, wait: &Wait) -> bool {
         self.is_late(wait) || matches!(wait, Wait::Hold { review: Some(day), .. } if *day <= self.today)
+    }
+
+    /// A wait in words, with a link as short as the plan's sites have it.
+    pub fn said(&self, wait: &Wait) -> String {
+        wait.told(&self.config.sites)
     }
 
     /// A wait as it stands today, in words.
@@ -89,7 +95,7 @@ impl Plan {
         } else {
             format!(" on {}", waiting.on.id)
         };
-        format!("{late}{}{on}", waiting.wait)
+        format!("{late}{}{on}", self.said(waiting.wait))
     }
 
     /// The same, for where there's little room: of a hold on what it's under, only that there's one.
@@ -105,7 +111,9 @@ impl Plan {
     /// today, and no sooner.
     fn free_on(&self, wait: &Wait) -> Option<Date> {
         match wait {
-            Wait::Event { expected, .. } => expected.map(|day| days_after(day.max(self.today), 1)),
+            Wait::Event { expected, .. } | Wait::Link { expected, .. } => {
+                expected.map(|day| days_after(day.max(self.today), 1))
+            }
             Wait::Hold { until, .. } => *until,
             Wait::Unread(_) => None,
         }
@@ -113,7 +121,10 @@ impl Plan {
 
     /// What an item waits for with no day to go by, in words, and that it's on that item.
     pub fn with_no_day(&self, on: &Item) -> String {
-        let waits = self.waits(on).filter(|w| self.free_on(w).is_none());
+        let waits = self
+            .waits(on)
+            .filter(|w| self.free_on(w).is_none())
+            .map(|w| self.said(w));
         format!("{} on {}", text::join(waits, ", "), on.id)
     }
 

@@ -628,7 +628,8 @@ pub(super) fn waiting(c: &mut Context, args: &WaitingArgs) -> Result<Outcome> {
         return Ok(Outcome::Fine);
     }
     if all.is_empty() {
-        c.out.dim("nothing waits for an event, and nothing is on hold")?;
+        c.out
+            .dim("nothing waits for an event or a link, and nothing is on hold")?;
         return Ok(Outcome::Fine);
     }
     let age = |w: &Waited<'_>| match w.days(&plan) {

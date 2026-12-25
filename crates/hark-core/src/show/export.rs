@@ -120,6 +120,11 @@ pub(crate) enum WaitData<'p> {
         what: &'p str,
         expected: Option<String>,
     },
+    Link {
+        url: &'p str,
+        what: Option<&'p str>,
+        expected: Option<String>,
+    },
     Hold {
         why: &'p str,
         until: Option<String>,
@@ -136,6 +141,11 @@ impl<'p> From<&'p Wait> for WaitData<'p> {
         match wait {
             Wait::Event { what, expected } => WaitData::Event {
                 what,
+                expected: day(expected),
+            },
+            Wait::Link { url, what, expected } => WaitData::Link {
+                url,
+                what: what.as_deref(),
                 expected: day(expected),
             },
             Wait::Hold { why, until, review } => WaitData::Hold {

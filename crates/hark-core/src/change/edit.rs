@@ -491,9 +491,10 @@ impl Doc {
         self.put_lines(key.name(), above.into_iter().chain(new).collect());
     }
 
-    /// Have it wait for this, with these days set or, where there's none, taken away. Any others stay. Whether it could be.
-    pub(crate) fn set_wait(&mut self, kind: WaitKind, text: &str, days: &[(&str, Option<String>)]) -> bool {
-        self.change_requires(|list| list.set_wait(kind, text, days))
+    /// Have it wait for this, with these other keys set or, where there's
+    /// nothing for one, taken away. Any others stay. Whether it could be.
+    pub(crate) fn set_wait(&mut self, kind: WaitKind, text: &str, more: &[(&str, Option<String>)]) -> bool {
+        self.change_requires(|list| list.set_wait(kind, text, more))
     }
 
     /// Have it wait for this no longer. Whether it did.

@@ -17,6 +17,10 @@ exit 0
                    ‹2›commit trailers the hooks act on, and the status each sets (null: only mention)‹0›
   label_groups     {}  ‹2›(default; repository)‹0›
                    ‹2›sets of labels an item has at most one of, each by its name: {type: [bug, feature]}, or {type: {labels: [bug, feature], required: true}} for one every open task needs‹0›
+  sites            {}  ‹2›(default; repository)‹0›
+                   ‹2›places that items wait for things at, each by its name: {bugs: {url: 'https://bugs.example.com/{number}'}} has `hark require --link bugs:1234`; github, gitlab, and codeberg are always there‹0›
+  default_site     unset  ‹2›(default; repository)‹0›
+                   ‹2›the one of those sites that's meant when a link names none, as in --link 1234‹0›
   work.hours_per_day 8  ‹2›(default; repository)‹0›
                    ‹2›the hours in a working day: what 1d is in an estimate. Changing it changes what the estimates there are come to‹0›
   work.days        ["mon", "tue", "wed", "thu", "fri"]  ‹2›(default; repository)‹0›

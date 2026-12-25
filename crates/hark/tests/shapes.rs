@@ -128,7 +128,7 @@ type Writes = (
     &'static [&'static str],
     &'static [&'static str],
 );
-const WRITES: [Writes; 31] = [
+const WRITES: [Writes; 34] = [
     (
         &["status", "in-progress", "--no-claim"],
         &["status", "started", "finished", "duplicate"],
@@ -165,9 +165,20 @@ const WRITES: [Writes; 31] = [
         &["requires"],
         &[],
     ),
+    (
+        &["require", "--link", "github:acme/x#1", "--what", "x: y"],
+        &["requires"],
+        &[],
+    ),
+    (
+        &["require", "--link", "paper:7", "--expected", "2099-01-01"],
+        &["requires"],
+        &[],
+    ),
     (&["unrequire", "--on", "T7"], &["requires", ""], &[]),
     (&["unrequire", "--on", "T8"], &["requires", ""], &[]),
     (&["unrequire", "--event"], &["requires"], &[]),
+    (&["unrequire", "--link"], &["requires"], &[]),
     (&["unrequire", "--hold", "embargo"], &["requires"], &[]),
     (&["move", "--to", "T5"], &["parent"], &[]),
     (&["move", "--top"], &["parent"], &[]),
@@ -197,7 +208,7 @@ const WRITES: [Writes; 31] = [
 fn args_for<'a>(command: &[&'a str], id: &'a str) -> Vec<&'a str> {
     match command {
         ["edit"] => vec!["edit", id, "--append", "Notes", "--create"],
-        ["unrequire", "--event"] => vec!["unrequire", id, "--event"], // or it'd be the event's text
+        ["unrequire", last @ ("--event" | "--link")] => vec!["unrequire", id, last], // or it'd be what's waited for
         _ => [command, &[id]].concat(),
     }
 }
@@ -223,7 +234,7 @@ fn no_command_changes_what_it_isnt_about() {
     });
     let refused = refused.into_inner();
     assert_eq!(
-        refused, 45,
+        refused, 55,
         "a change to the sample may change this; a change to hark that does is to be explained"
     );
 }
@@ -286,10 +297,13 @@ fn only_its_own_entries(args: &[&str], was: &BTreeMap<String, String>, is: &BTre
         ["unrequire", _, "--event"] => ["event:", "what:", "expected:", "# Ask ben.", "requires:"]
             .iter()
             .any(|w| line.contains(w)),
+        ["unrequire", _, "--link"] => ["link:", "url:", "what:", "expected:", "# Moved", "requires:"]
+            .iter()
+            .any(|w| line.contains(w)),
         ["unrequire", "--hold", ..] => ["hold:", "why:", "until:", "# Legal", "# Ask again"]
             .iter()
             .any(|w| line.contains(w)),
-        ["require", "--event" | "--hold", ..] => {
+        ["require", "--event" | "--link" | "--hold", ..] => {
             line.contains("expected:") || line.contains("until:") || line.starts_with("requires:")
         }
         ["require", ..] => line.starts_with("requires:"),
@@ -310,7 +324,7 @@ fn only_its_own_entries(args: &[&str], was: &BTreeMap<String, String>, is: &BTre
 /// Hundreds of lists put together by chance: an entry of each kind put in and taken out leaves each file as it was.
 #[test]
 fn any_list_is_as_it_was_after_an_entry_comes_and_goes() {
-    const ENTRIES: [&str; 11] = [
+    const ENTRIES: [&str; 13] = [
         "- T00001",
         "- 'T00002'  # quoted",
         "- event: {what: \"a: b # c\", expected: 2027-01-01}",
@@ -318,6 +332,8 @@ fn any_list_is_as_it_was_after_an_entry_comes_and_goes() {
         "- hold: {why: 'it''s, late', until: 2027-01-01} # note",
         "- {hold: {why: é—漢}}",
         "-\n  event:\n    # inside\n    what: deep",
+        "- link: {url: https://example.com/a?b=c#d, what: 'x, y'}",
+        "- link:\n    what: |-\n      T00003\n    url: \"https://github.com/a/b/pull/1\"",
         "- evnt: {}",
         "- [T00001, x]",
         "# a comment",
@@ -384,6 +400,10 @@ fn any_list_is_as_it_was_after_an_entry_comes_and_goes() {
         (&["require", "--on", "T3"][..], &["unrequire", "--on", "T3"][..]),
         (&["require", "--event", "new"], &["unrequire", "--event", "new"]),
         (
+            &["require", "--link", "github:a/b#2", "--what", "new"],
+            &["unrequire", "--link", "github:a/b#2"],
+        ),
+        (
             &["require", "--hold", "new", "--until", "2099-01-01"],
             &["unrequire", "--hold", "new"],
         ),
@@ -445,7 +465,7 @@ fn a_merge_keeps_both_sides_whatever_shape_each_has() {
             let new = if ours {
                 "  - hold:\n      why: ours"
             } else {
-                "  - event:\n      what: theirs"
+                "  - link:\n      url: https://example.com/theirs"
             };
             [was, &[new]].concat()
         }),

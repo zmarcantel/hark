@@ -116,13 +116,14 @@ pub(crate) fn set_statuses(
         }
         let waiting = plan.blockers(item).into_iter().filter(|r| !finishing(r));
         let waiting = waiting.map(|r| format!("{} ({})", r.id, state(r)));
-        let waiting: Vec<String> = waiting.chain(plan.waits(item).map(ToString::to_string)).collect();
+        let waiting: Vec<String> = waiting.chain(plan.waits(item).map(|w| plan.said(w))).collect();
         if !waiting.is_empty() {
             let many = |kind| plan.waits(item).filter(|w| w.kind() == Some(kind)).count();
             return Err(EditError::Waiting {
                 id: id(),
                 waiting,
                 events: many(WaitKind::Event),
+                links: many(WaitKind::Link),
                 holds: many(WaitKind::Hold),
             });
         }

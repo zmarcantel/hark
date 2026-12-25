@@ -23,6 +23,7 @@ use crate::{
     format::wait::{Wait, WaitKind},
     people::{self, PEOPLE_FILE, Person, Unknown},
     plan::{Item, Plan, Row, relative},
+    sites::NotALink,
     storage::Storage,
     text,
 };
@@ -70,11 +71,12 @@ pub enum EditError {
     /// An item can't be finished before what's under it.
     #[error("{id} can't be done before what's under it: {}", some(.under))]
     OpenBelow { id: ItemId, under: Vec<String> },
-    #[error("{id} can't be done before what it waits for: {}{}", some(.waiting), ends(.id, .events, .holds))]
+    #[error("{id} can't be done before what it waits for: {}{}", some(.waiting), ends(.id, .events, .links, .holds))]
     Waiting {
         id: ItemId,
         waiting: Vec<String>,
         events: usize,
+        links: usize,
         holds: usize,
     },
     #[error("can't tell the entries of {0}'s 'requires' apart; edit the file: {NAME} edit {0}")]
@@ -83,6 +85,8 @@ pub enum EditError {
     NoWait(&'static str),
     #[error("what's waited for {0}")]
     WaitText(String),
+    #[error(transparent)]
+    NotALink(#[from] NotALink),
     #[error("{0} has come, so nothing would be held until then; give a later day, or none for no end")]
     Passed(Date),
     #[error("{0} is finished, so it can't wait for anything; set it back to todo first")]
@@ -212,13 +216,14 @@ pub fn words(typed: &str) -> Vec<String> {
 type Result<T, E = EditError> = std::result::Result<T, E>;
 
 /// How to end what's waited for besides items.
-fn ends(id: &ItemId, events: &usize, holds: &usize) -> String {
+fn ends(id: &ItemId, events: &usize, links: &usize, holds: &usize) -> String {
     let said = |n: &usize, option: &str, when: &str| {
         let which = if *n > 1 { " '…'" } else { "" };
         (*n > 0).then(|| format!("\n  {when}: {NAME} unrequire {id} {option}{which}"))
     };
     [
         said(events, "--event", "once it has happened"),
+        said(links, "--link", "once what's there is done"),
         said(holds, "--hold", "to lift the hold"),
     ]
     .into_iter()
@@ -323,7 +328,7 @@ fn requires_now(plan: &Plan, item: &Item, ids: &[String]) -> String {
     let all: Vec<String> = ids
         .iter()
         .cloned()
-        .chain(plan.waits(item).map(ToString::to_string))
+        .chain(plan.waits(item).map(|w| plan.said(w)))
         .collect();
     match all.as_slice() {
         [] => format!("{}: requires nothing", item.id),

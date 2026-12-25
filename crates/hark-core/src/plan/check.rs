@@ -209,7 +209,7 @@ impl Plan {
                 report.error(part(), item.name(), why);
             }
             for wait in self.waits(item) {
-                let why = format!("marked done, but it still waits for {wait}");
+                let why = format!("marked done, but it still waits for {}", self.said(wait));
                 // A hold may have ended by itself since.
                 let ends = wait.until().is_some();
                 let severity = if ends { Severity::Warning } else { Severity::Slip };

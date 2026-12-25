@@ -24,6 +24,8 @@ A name with a dot in it is one inside another: `tui.editor` is `editor` under `t
 | `releases` | which tags are releases, as a pattern like v*; unset, any tag | none | the project's |
 | `trailers` | commit trailers the hooks act on, and the status each sets (null: only mention) | `{"fixes": "done", "closes": "done", "verified": "done", "starts": "in-progress", "refs": null, "see": null}` | the project's |
 | `label_groups` | sets of labels an item has at most one of, each by its name: {type: [bug, feature]}, or {type: {labels: [bug, feature], required: true}} for one every open task needs | none | the project's |
+| `sites` | places that items wait for things at, each by its name: {bugs: {url: 'https://bugs.example.com/{number}'}} has `hark require --link bugs:1234`; github, gitlab, and codeberg are always there | none | the project's |
+| `default_site` | the one of those sites that's meant when a link names none, as in --link 1234 | none | the project's |
 | `work.hours_per_day` | the hours in a working day: what 1d is in an estimate. Changing it changes what the estimates there are come to | `8` | the project's |
 | `work.days` | the days that are worked, from mon to sun: 1w in an estimate is this many, and nothing is scheduled on the others | `["mon", "tue", "wed", "thu", "fri"]` | the project's |
 | `branches.main` | the main branch, for which commits are a branch's own; unset, the remote's default branch, else main, master, or trunk | none | the project's |
@@ -61,6 +63,9 @@ trailers: {fixes: done, starts: in-progress, refs: null}
 label_groups:
   type: {labels: [bug, feature, chore], required: true}
   area: [cli, tui, core]
+sites:
+  parser: {service: github, repo: acme/parser}
+default_site: parser
 work:
   hours_per_day: 7.5
   days: [mon, tue, wed, thu]
@@ -121,3 +126,32 @@ label_groups:
 Then `check` refuses an item with two from one group, and warns of an open task with none from a required group. The
 TUI's new-item form and its labels dialog (`l`) give a choice for each group, and `--where 'type:bug'` or `type:none`
 finds items by them. `hark label add feature T00012` on a `bug` is refused; `hark label swap feature T00012` puts it in `bug`'s place.
+
+## Sites that work waits for things at
+
+An item can wait for something at an address, such as an issue in another project. A site says how to type its
+addresses short:
+
+```yaml
+sites:
+  parser: {service: github, repo: acme/parser}
+  ups: {url: "https://www.ups.com/track?tracknum={parcel}"}
+  permits:
+    url: https://permits.example.gov/{state}/{city}/applications/{permit}
+    shorthand: "{state}/{city}#{permit}"
+default_site: parser
+```
+
+Then `hark require T00012 --link ups:1Z999AA10123456784` waits for a parcel, `--link permits:ca/oakland#B-2291` for a
+permit, and `--link 1234` for an issue or a pull request of `acme/parser`. `github`, `gitlab`, and `codeberg` are there
+without being named, as in `--link github:acme/parser#1234`, and so are the services `github`, `gitlab`, `forgejo`, and
+`jira`, for servers of your own:
+
+```yaml
+sites:
+  work: {service: github, url: "https://github.example.com"}
+  bugs: {service: jira, url: "https://acme.example.net"}
+```
+
+The items' files always hold the whole address. All that a site can have is in [the
+format](../../skills/hark/references/format.md#sites).

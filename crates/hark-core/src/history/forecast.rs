@@ -329,7 +329,7 @@ fn steps(plan: &Plan, was: &Records, is: &Records, concerns: &HashSet<ItemId>) -
             });
         };
         match (was.get(name), is.get(name)) {
-            (Some(was), Some(is)) => changes(was, is, &mut push),
+            (Some(was), Some(is)) => changes(plan, was, is, &mut push),
             (None, Some(is)) => {
                 let bare = Record {
                     waits: Vec::new(),
@@ -343,7 +343,7 @@ fn steps(plan: &Plan, was: &Records, is: &Records, concerns: &HashSet<ItemId>) -
                     _ => "",
                 };
                 push(Turn::Added, Some(&bare), format!("added{finished}{size}"));
-                waits_added(&bare, is, &mut push);
+                waits_added(plan, &bare, is, &mut push);
             }
             (Some(was), None) => {
                 let is_archived = plan.archived().contains_key(&was.id);
@@ -362,11 +362,11 @@ fn steps(plan: &Plan, was: &Records, is: &Records, concerns: &HashSet<ItemId>) -
 }
 
 /// What waits a record gained, or that another day is given for.
-fn waits_added(was: &Record, is: &Record, push: &mut impl FnMut(Turn, Option<&Record>, String)) {
+fn waits_added(plan: &Plan, was: &Record, is: &Record, push: &mut impl FnMut(Turn, Option<&Record>, String)) {
     let had = |wait: &Wait| was.waits.iter().find(|w| waits::key(w) == waits::key(wait));
     let new = is.waits.iter().filter_map(|w| match had(w) {
-        None => Some(format!("waits for {w}")),
-        Some(old) if old != w => Some(format!("{old}, now {w}")),
+        None => Some(format!("waits for {}", plan.said(w))),
+        Some(old) if old != w => Some(format!("{}, now {}", plan.said(old), plan.said(w))),
         Some(_) => None,
     });
     let new = text::join(new, ", ");
@@ -375,13 +375,13 @@ fn waits_added(was: &Record, is: &Record, push: &mut impl FnMut(Turn, Option<&Re
     }
 }
 
-fn changes(was: &Record, is: &Record, push: &mut impl FnMut(Turn, Option<&Record>, String)) {
+fn changes(plan: &Plan, was: &Record, is: &Record, push: &mut impl FnMut(Turn, Option<&Record>, String)) {
     let mut at = was.clone();
     let keys: HashSet<String> = is.waits.iter().map(waits::key).collect();
     let (kept, ended): (Vec<Wait>, Vec<Wait>) = was.waits.iter().cloned().partition(|w| keys.contains(&waits::key(w)));
     if !ended.is_empty() {
         at.waits = kept;
-        let ended = text::join(ended.iter(), ", ");
+        let ended = text::join(ended.iter().map(|w| plan.said(w)), ", ");
         push(Turn::WaitEnded, Some(&at), format!("no longer waits for {ended}"));
     }
     if was.status != is.status {
@@ -436,7 +436,7 @@ fn changes(was: &Record, is: &Record, push: &mut impl FnMut(Turn, Option<&Record
             format!("impact {} → {}", of(was.impact), of(is.impact)),
         );
     }
-    waits_added(was, is, push);
+    waits_added(plan, was, is, push);
 }
 
 /// `3d`, or `1d left of 3d`.

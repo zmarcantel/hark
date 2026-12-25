@@ -31,6 +31,7 @@ use crate::{
     format::yaml::{self, Map, Value},
     plan::Overlay,
     plan::report::{self, Severity},
+    sites::{self, Sites},
     storage::{Said, Storage},
     text,
 };
@@ -196,6 +197,8 @@ settings! {
     Releases: "releases", Plan, "which tags are releases, as a pattern like v*; unset, any tag";
     Trailers: "trailers", Plan, "commit trailers the hooks act on, and the status each sets (null: only mention)";
     LabelGroups: "label_groups", Plan, "sets of labels an item has at most one of, each by its name: {type: [bug, feature]}, or {type: {labels: [bug, feature], required: true}} for one every open task needs";
+    Sites: "sites", Plan, concat!("places that items wait for things at, each by its name: {bugs: {url: 'https://bugs.example.com/{number}'}} has `", crate::name!(), " require --link bugs:1234`; github, gitlab, and codeberg are always there");
+    DefaultSite: "default_site", Plan, "the one of those sites that's meant when a link names none, as in --link 1234";
     WorkHoursPerDay: "work.hours_per_day", Plan, "the hours in a working day: what 1d is in an estimate. Changing it changes what the estimates there are come to";
     WorkDays: "work.days", Plan, "the days that are worked, from mon to sun: 1w in an estimate is this many, and nothing is scheduled on the others";
     BranchesMain: "branches.main", Plan, "the main branch, for which commits are a branch's own; unset, the remote's default branch, else main, master, or trunk";
@@ -278,9 +281,10 @@ impl Setting {
             Setting::TuiFoldDone => Value::Bool(true),
             Setting::TuiEditor => word(Editor::Default.word()),
             Setting::GraphTheme => word("light"),
-            Setting::GraphColors | Setting::Keys | Setting::LabelGroups => Value::Map(Map::default()),
+            Setting::GraphColors | Setting::Keys | Setting::LabelGroups | Setting::Sites => Value::Map(Map::default()),
             Setting::TuiOpeningTab => word(Tab::Auto.word()),
             Setting::Releases
+            | Setting::DefaultSite
             | Setting::BranchesMain
             | Setting::GraphFont
             | Setting::GraphRenderer
@@ -351,7 +355,7 @@ impl Setting {
                 count || matches!(value.as_str(), Some("all" | "assigned")),
                 "must be a whole number above 0, assigned, or all",
             ),
-            Setting::Releases | Setting::BranchesMain | Setting::Me => said(
+            Setting::Releases | Setting::DefaultSite | Setting::BranchesMain | Setting::Me => said(
                 value.as_str().is_some_and(|t| !t.trim().is_empty()),
                 "must be some text",
             ),
@@ -376,6 +380,7 @@ impl Setting {
             ),
             Setting::Trailers => trailers_problem(value),
             Setting::LabelGroups => groups_problem(value),
+            Setting::Sites => sites::sites_problem(value),
             Setting::BranchesPattern => pattern_problem(value),
             Setting::GraphColors => colors_problem(value),
             Setting::Keys => keys_problem(value),
@@ -645,6 +650,7 @@ pub struct Config {
     values: BTreeMap<Setting, (Value, Source)>,
     pub repo_path: Option<PathBuf>,
     pub user_path: Option<PathBuf>,
+    pub sites: Sites,
     /// Why nothing may be written to the plan, if it isn't in this version's format.
     pub other_format: Option<OtherFormat>,
 }
@@ -703,13 +709,14 @@ fn settle(repo: Option<Given>, env: &Env) -> Loaded {
         values,
         repo_path: repo.as_ref().map(|(path, _)| path.clone()),
         user_path: env.user_file(),
+        sites: Sites::default(),
         other_format: None,
     };
     let user = config.user_path.clone().filter(|p| p.is_file()).map(|p| {
         let text = fs::read_to_string(&p).map_err(|e| e.to_string());
         (p, text)
     });
-    let repo_problems = config.take(repo, Scope::Personal, "your personal file");
+    let mut repo_problems = config.take(repo, Scope::Personal, "your personal file");
     let user_problems = config.take(user, Scope::Plan, "the repository's .plan/config.yml");
     let user_problems = user_problems.into_iter().map(|(_, why)| why).collect();
     for (setting, value) in &env.overrides {
@@ -718,6 +725,13 @@ fn settle(repo: Option<Given>, env: &Env) -> Loaded {
             OverrideValue::Text(t) => Value::Str(t.clone()),
         };
         config.values.insert(*setting, (value, Source::CommandLine));
+    }
+    let usual = config.text(Setting::DefaultSite).map(str::to_owned);
+    config.sites = Sites::new(config.value(Setting::Sites), usual.as_deref());
+    if let Some(usual) = usual.filter(|u| !config.sites.names().contains(&u.as_str())) {
+        let names = config.sites.names().join(", ");
+        let why = format!("default_site: there's no site named '{usual}'; there's {names}");
+        repo_problems.push((Severity::Slip, why));
     }
     Loaded {
         config,
