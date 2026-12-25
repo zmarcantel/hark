@@ -254,7 +254,7 @@ fn a_search_is_completed_from_what_the_plan_has() {
         ("st", "status:"),
         ("ow", "owner:"),
         ("kind:task -la", "label:"),
-        ("(t", "title: text:"),
+        ("(t", "title: text: team:"),
         ("label:", "label:Net label:io"),
         ("label:n", "label:Net"),
         ("label:io", ""),

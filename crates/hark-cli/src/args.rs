@@ -532,8 +532,10 @@ pub struct NextArgs {
     #[arg(long = "where", value_name = "QUERY")]
     pub query: Option<String>,
     /// Only what involves someone, or me; theirs first
-    #[arg(long = "for", value_name = "HANDLE")]
+    #[arg(long = "for", value_name = "HANDLE", conflicts_with_all = ["team", "everyone"])]
     pub who: Option<String>,
+    #[command(flatten)]
+    pub teams: ShownTeams,
     /// json is for scripts, and holds everything unless -n says
     #[arg(long, value_enum, default_value_t)]
     pub format: Format,
@@ -660,11 +662,10 @@ pub struct StandupArgs {
     #[arg(long = "since", value_name = "FROM")]
     pub start: Option<String>,
     /// Someone else's (default: yours, when the plan knows you)
-    #[arg(long = "for", value_name = "HANDLE", conflicts_with = "team")]
+    #[arg(long = "for", value_name = "HANDLE", conflicts_with_all = ["team", "everyone"])]
     pub who: Option<String>,
-    /// Everyone's
-    #[arg(long)]
-    pub team: bool,
+    #[command(flatten)]
+    pub teams: ShownTeams,
     /// Only items matching a query, like 'label:io and is:ready'
     #[arg(long = "where", value_name = "QUERY")]
     pub query: Option<String>,
@@ -673,6 +674,17 @@ pub struct StandupArgs {
     /// json is for scripts, and holds everything unless -n says
     #[arg(long, value_enum, default_value_t)]
     pub format: Format,
+}
+
+/// Whose work to show, or which people.
+#[derive(Debug, Args)]
+pub struct ShownTeams {
+    /// Your teams', or those named: what they have themselves, and how much there is a level down and up. In a plan with no teams, everyone's
+    #[arg(long, value_name = "TEAM", num_args = 0..=1, default_missing_value = "", conflicts_with = "everyone")]
+    pub team: Option<String>,
+    /// Everyone's, in any team or none
+    #[arg(long)]
+    pub everyone: bool,
 }
 
 /// How many of each in a standup: a person reads it aloud.
@@ -739,6 +751,8 @@ pub struct PeopleArgs {
     /// add: start from git's user.name and user.email
     #[arg(long)]
     pub me: bool,
+    #[command(flatten)]
+    pub teams: ShownTeams,
 }
 
 #[derive(Debug, Subcommand)]

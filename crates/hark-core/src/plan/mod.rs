@@ -13,6 +13,7 @@ pub mod query;
 pub mod report;
 pub mod schedule;
 pub mod search;
+pub mod teamwork;
 pub mod waiting;
 pub mod work;
 

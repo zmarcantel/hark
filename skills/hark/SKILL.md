@@ -50,9 +50,9 @@ for a status change or a question, this page is enough.
 
 | Command | What it does |
 | --- | --- |
-| `hark next [--for HANDLE] [--label L] [--where Q] [-n N \| --all]` | What's in progress, what's ready to start, and which decisions work is waiting on (JSON: `decisions`, each with `holds_up`, how many items it holds up). Each section has its 50 most urgent: yours first, then the soonest due, then plan order. What's ready goes by what it matters and unlocks: yours, then what isn't early (its milestone waits for another: `early_before`), pieces of something in progress, the greatest impact it has or `unlocks`, the soonest due, the least work left. When it says "and N more", narrow it with `--where` rather than list it all. |
+| `hark next [--for HANDLE \| --team [TEAM] \| --everyone] [--label L] [--where Q] [-n N \| --all]` | What's in progress, what's ready to start, and which decisions work is waiting on (JSON: `decisions`, each with `holds_up`, how many items it holds up). Each section has its 50 most urgent: yours first, then the soonest due, then plan order. What's ready goes by what it matters and unlocks: yours, then what isn't early (its milestone waits for another: `early_before`), pieces of something in progress, the greatest impact it has or `unlocks`, the soonest due, the least work left. When it says "and N more", narrow it with `--where` rather than list it all. |
 | `hark mine [HANDLE] [-n N] [--all] [--days N]` | Open work that involves you or someone else: assigned, owned, mentioning, watched; and their commits of the last 14 days. `--all` adds finished work. |
-| `hark standup [--since FROM] [--for HANDLE \| --team] [--where Q] [-n N \| --all]` | What changed since the last working day, what's in progress (stale marked, and what a branch has started), what's blocked, decisions owed (theirs, then those with no owner), what's due and whether it will be met, or whose days off make it late, and the next five ready. Ten of each otherwise, unless `-n` or `--all` says. |
+| `hark standup [--since FROM] [--for HANDLE \| --team [TEAM] \| --everyone] [--where Q] [-n N \| --all]` | What changed since the last working day, what's in progress (stale marked, and what a branch has started), what's blocked, decisions owed (theirs, then those with no owner), what's due and whether it will be met, or whose days off make it late, and the next five ready. Ten of each otherwise, unless `-n` or `--all` says. |
 | `hark waiting [--for HANDLE] [--where Q] [-n N \| --all]` | What the plan waits for outside of it, and what's on hold, the oldest first: for how many days, how many items it holds up, and who to ask. |
 | `hark forecast T00001 [--since FROM] [-n N \| --all]` | When an item is likely done; with `--since` (as `hark since` takes it), when it was likely done then, and what moved it: days gone by, work finished, added, or moved, estimates, requirements, waits, and the rest of the plan. Each with how much working time later or sooner it made it, which add up. For "why did the date slip?". |
 | `hark list [T00001] [--depth N] [--open] [--label L] [--where Q] [-n N \| --all] [--parents]` | The tree in order, from the top or from one item, with what blocks each, estimates, and due dates. The first 200 items; `--depth 1` for an overview of a big plan. A match is shown under its parents; JSON holds only matches unless `--parents`. |
@@ -64,8 +64,13 @@ for a status change or a question, this page is enough.
 | `hark graph [T00001] [--all] [--where Q] [--detail] [--direction TB\|LR] [--theme light\|dark] [--format F] [-o FILE] [--renderer mermaid\|graphviz\|auto]` | The dependency graph. Mermaid by default, which GitHub renders; `-o plan.md` writes a fenced block; `.svg`, `.png`, or `.pdf` need Graphviz's `dot` or Mermaid's `mmdc`, and `.dot` and `.mmd` need nothing. Past 300 items it warns: give an item or `--where`. |
 | `hark branch [--all]` | Recent branches and the items each is for. |
 | `hark teams` | Every team in `.plan/teams.yml`, each under the one it's in, with who is in it. |
-| `hark people` | Everyone in `.plan/people.yml`, what involves each, which is you, and who is part-time, away, or gone. |
+| `hark people [--team [TEAM] \| --everyone]` | Everyone in `.plan/people.yml`, or who is in a team: what involves each, which is you, and who is part-time, away, or gone. |
 | `hark config [--keys]` | Every setting, its value, and where it comes from; `--keys`, the TUI's keys. |
+
+`--team` on `next`, `standup`, and `people` is for the teams whoever runs it is in, or those named (`--team ux,ads`); in a plan
+with no teams, it's everyone. It shows what those teams have themselves, then counts: what's open and untaken in each team right
+below, and what's untaken in the one above. `standup --team` also lists what the team has that nobody has taken, with how
+long it has been in the plan: `untaken` in JSON, each with `added` and `days`, and the counts are `around`.
 
 **For a script, or to read many items at once**, `list`, `next`, `show`, `search`, `since`, `standup`, `waiting`, `forecast`, `check`,
 `review`, and `new` take `--format json`. `list`, `next`, and `show` give each item's fields with what the views work
@@ -88,6 +93,7 @@ on `list`, `search`, `next`, or `show` keeps only those fields, and implies `--f
 | `impact:L` `impact:>=M` `impact:none` | By how much it matters, from XS to XL, compared likewise |
 | `estimate:>3d` `estimate:none` | Likewise; `none` is work nobody has sized |
 | `owner:ana` `assignee:ana` `watcher:ana` `mentions:ana` `who:ana` | Involving someone; `who` is any of these. `me` is you, `none` nobody (`assignee:none`: work nobody has taken), `any` somebody |
+| `team:ux.mobile` `team:=ux.mobile` | What a team has, with all the teams below it; or with `=`, its own only. `me` is your teams, `none` what no team has, `any` what some team has. Where the config names a group of labels `team`, it means those until there's a `teams.yml` |
 | `type:bug` `type:none` `type:any` | By a group of labels the config names (see Settings): one of its labels, none of them, or any |
 | `a b` or `a and b`, `a or b`, `not a` or `-a`, `( … )` | Combined; `and` binds tighter than `or` |
 
@@ -153,7 +159,7 @@ write the reasoning into `.plan/README.md` as the plan takes shape. If they can'
 watching, use `--prefix T --no-hooks --no-me` and say so when you're done: the hooks and people can be added later,
 but the prefix stays. Never make `.plan/` by hand.
 
-**Where things stand.** `hark standup` (theirs; `--team` for everyone's) or `hark next`. Summarise; don't recite.
+**Where things stand.** `hark standup` (theirs; `--team` for their teams', `--everyone` for all) or `hark next`. Summarise; don't recite.
 
 **What to do next.** `next` lists what's *allowed* to start, not what *should*. Read the milestone's body and
 `.plan/README.md`, where the judgement calls are, and recommend from both, saying which part is which. If a decision is

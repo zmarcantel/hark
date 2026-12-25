@@ -61,6 +61,30 @@ fn there(plan: &Plan) -> Result<Option<&Teams>> {
     }
 }
 
+/// The teams to show someone work for: those named, with commas or spaces between, or theirs if none is. None for
+/// everyone's, as in a plan that has no teams.
+pub fn teams_shown<'p>(plan: &'p Plan, typed: &str) -> Result<Option<Vec<&'p Team>>> {
+    let named = words(typed);
+    if !named.is_empty() {
+        let mut out: Vec<&Team> = Vec::new();
+        for name in &named {
+            let one = team(plan, name)?;
+            if !out.iter().any(|t| t.name == one.name) {
+                out.push(one);
+            }
+        }
+        return Ok(Some(out));
+    }
+    if plan.teams.as_ref().is_none_or(Teams::is_empty) {
+        return Ok(None);
+    }
+    let me = plan.me().map_err(EditError::Me)?;
+    match plan.teams_with(&me) {
+        none if none.is_empty() => Err(EditError::InNoTeam(me)),
+        some => Ok(Some(some)),
+    }
+}
+
 /// Those named, each once, by their names now; or none.
 pub(super) fn teams_named(plan: &Plan, typed: &[String]) -> Result<Vec<String>> {
     if typed

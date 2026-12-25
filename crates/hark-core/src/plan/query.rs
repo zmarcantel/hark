@@ -10,6 +10,7 @@
 //! title:foo  text:foo   "foo" in the title, or in the body
 //! impact:>=m            at least that much; none, or any
 //! owner:ana  assignee:ana  watcher:ana  mentions:ana  who:ana (any of those); me for yourself
+//! team:ux.mobile        a team's work, with all below it; team:=ux.mobile its own only; me, none, or any
 //! type:bug  type:none   a label from a group the config names, or none from it, or any
 //! a b, a and b          both          a or b      either
 //! not a, -a             not           ( ... )     grouping
@@ -38,6 +39,7 @@ use crate::{
     people::{ANYBODY, ME, NOBODY, PEOPLE_FILE, Unknown},
     plan::schedule,
     plan::{Item, Plan, Row},
+    teams::{TEAMS_FILE, is_within},
     text,
 };
 
@@ -61,6 +63,7 @@ pub enum Field {
     Watcher,
     Mentions,
     Who,
+    Team,
 }
 words!(Field);
 
@@ -83,6 +86,7 @@ impl Field {
             Field::Watcher => "who is watching it; me for you, none, or any",
             Field::Mentions => "who its body mentions as @handle; me for you, none, or any",
             Field::Who => "anyone involved: owner, assignee, watcher, or mentioned; none or any",
+            Field::Team => "a team's work, with all below it; =ux.mobile for its own only, me for yours, none, or any",
         }
     }
 }
@@ -359,6 +363,11 @@ enum Condition {
     Estimate(Wanted<Duration>),
     /// In this role, or any.
     Person(Option<Role>, String),
+    /// A team that has it, or with `exactly`, none below that one.
+    Team {
+        exactly: bool,
+        name: String,
+    },
     /// A label from the group of this name, none from it, or any.
     Group(String, Wanted<String>),
 }
@@ -422,6 +431,13 @@ fn read_term(position: usize, field: Option<Field>, written: String) -> Result<T
         Some(Field::Watcher) => Condition::Person(Some(Role::Watcher), value),
         Some(Field::Mentions) => Condition::Person(Some(Role::Mentioned), value),
         Some(Field::Who) => Condition::Person(None, value),
+        Some(Field::Team) => {
+            let exact = value.strip_prefix('=');
+            Condition::Team {
+                exactly: exact.is_some(),
+                name: exact.map(str::to_owned).unwrap_or(value),
+            }
+        }
     };
     Ok(Term {
         position,
@@ -570,6 +586,15 @@ fn check_known<'k>(
     })
 }
 
+/// The group of labels that `team:` means, in a plan that had one of that name and still has no teams.
+fn team_group(plan: &Plan) -> Option<LabelGroup> {
+    if plan.teams.is_some() {
+        return None;
+    }
+    let groups = plan.config.label_groups();
+    groups.into_iter().find(|g| g.name == Field::Team.word())
+}
+
 pub fn check_label(plan: &Plan, label: &str, position: Option<usize>) -> Result<()> {
     check_known(
         "no item has the label",
@@ -597,7 +622,7 @@ impl Query {
         out
     }
 
-    /// Refuse labels, people and items the plan doesn't have. Apart from matching, since a search already on
+    /// Refuse labels, people, teams, and items the plan doesn't have. Apart from matching, since a search already on
     /// show must outlive the last item with its label.
     pub fn check(&self, plan: &Plan) -> Result<()> {
         for term in self.terms() {
@@ -615,6 +640,29 @@ impl Query {
                     if let Wanted::Compared(_, label) = wanted {
                         let what = format!("{name} has no label");
                         check_known(what, label, group.labels.iter().map(String::as_str), position)?;
+                    }
+                }
+                Condition::Team { name, .. } => {
+                    if let Some(group) = team_group(plan) {
+                        if name != NOBODY && name != ANYBODY {
+                            check_known(
+                                "team has no label",
+                                name,
+                                group.labels.iter().map(String::as_str),
+                                position,
+                            )?;
+                        }
+                    } else if name == ME {
+                        plan.me().map_err(|why| QueryError {
+                            problem: Problem::Me(why),
+                            position,
+                        })?;
+                    } else if name != NOBODY
+                        && name != ANYBODY
+                        && plan.teams.as_ref().and_then(|t| t.named(name)).is_none()
+                    {
+                        let known = plan.teams.iter().flat_map(|t| t.iter()).map(|t| t.name.as_str());
+                        check_known(format!("no team in {TEAMS_FILE} is called"), name, known, position)?;
                     }
                 }
                 Condition::Id(id) | Condition::In(id) if plan.get(&meant(plan, id)).is_none() => {
@@ -726,6 +774,11 @@ impl Query {
             query: self,
             plan,
             groups: plan.config.label_groups(),
+            team_group: team_group(plan),
+            mine: match plan.me() {
+                Ok(me) if plan.teams.is_some() => plan.teams_with(&me).iter().map(|t| t.name.as_str()).collect(),
+                _ => Vec::new(),
+            },
             bodies,
             at_risk: OnceCell::new(),
             stale: OnceCell::new(),
@@ -753,6 +806,10 @@ pub struct Matcher<'q> {
     query: &'q Query,
     plan: &'q Plan,
     groups: Vec<LabelGroup>,
+    /// See `team_group`.
+    team_group: Option<LabelGroup>,
+    /// The teams that whoever asks is in.
+    mine: Vec<&'q str>,
     /// The items whose bodies hold each text that's asked for, with the title that heads them or without.
     bodies: HashMap<(&'q str, bool), HashSet<Row>>,
     at_risk: OnceCell<HashSet<Row>>,
@@ -762,6 +819,31 @@ pub struct Matcher<'q> {
 impl Matcher<'_> {
     pub fn matches(&self, item: &Item) -> bool {
         self.node(&self.query.tree, item)
+    }
+
+    fn is_of_team(&self, item: &Item, exactly: bool, name: &str) -> bool {
+        if let Some(group) = &self.team_group {
+            let mut had = item.labels.iter().filter(|l| group.labels.contains(l));
+            return match name {
+                NOBODY => had.next().is_none(),
+                ANYBODY => had.next().is_some(),
+                _ => had.any(|l| folded(l) == name),
+            };
+        }
+        let has = self.plan.teams_of(item).teams;
+        let is_in = |team: &str| {
+            let mut has = has.iter();
+            has.any(|t| t.name == team || !exactly && is_within(&t.name, team))
+        };
+        match name {
+            NOBODY => has.is_empty(),
+            ANYBODY => !has.is_empty(),
+            ME => self.mine.iter().any(|team| is_in(team)),
+            _ => {
+                let team = self.plan.teams.as_ref().and_then(|t| t.named(name));
+                team.is_some_and(|t| is_in(&t.name))
+            }
+        }
     }
 
     fn node(&self, node: &Node, item: &Item) -> bool {
@@ -835,6 +917,7 @@ impl Matcher<'_> {
                 };
                 who.is_some_and(|who| role.map_or_else(|| !item.involves(&who).is_empty(), |r| item.has_role(&who, r)))
             }
+            Condition::Team { exactly, name } => self.is_of_team(item, *exactly, name),
             Condition::Is(state) => match state {
                 State::Ready => plan.is_ready(item),
                 State::Blocked => item.status == Status::Todo && plan.is_blocked(item),
@@ -910,6 +993,13 @@ pub fn completions(plan: &Plan, text: &str) -> Vec<(String, String)> {
                 .chain(people.map(|f| (format!("{name}:{}", f.person.handle), f.hint())))
                 .collect();
         }
+        Some(Field::Team) => match team_group(plan) {
+            Some(group) => group.labels,
+            None => {
+                let names = plan.teams.iter().flat_map(|t| t.in_order()).map(|t| t.name.clone());
+                names.chain(owned(&[ME, NOBODY, ANYBODY])).collect()
+            }
+        },
         Some(Field::Title | Field::Text) | None => Vec::new(),
     };
     let values = values.into_iter().filter(|v| more(v));

@@ -16,6 +16,7 @@ hark next --where 'label:cli or label:tui'
 | `is:ready`, `is:blocked`, `is:open`, `is:overdue`, `is:at-risk`, `is:over`, `is:stale`, `is:waiting` | in that state |
 | `impact:<M`, `estimate:>=3d`, `due:<2027-01-31` | with less, more, or as much: `<`, `<=`, `>`, `>=`, or `=` |
 | `owner:ana`, `assignee:me`, `watcher:ana`, `mentions:ana`, `who:ana` | of a person; `who` is any of these |
+| `team:ux.mobile`, `team:=ux.mobile`, `team:me`, `team:none` | of a team and all below it, or with `=` its own only; of your teams; of no team |
 | `type:bug` | with that label from a [group](settings.md#groups-of-labels) |
 | `due:none`, `owner:any` | without one, or with any |
 

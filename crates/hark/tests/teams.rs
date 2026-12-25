@@ -425,3 +425,169 @@ fn an_items_teams_merge_as_a_set() {
     repo.run(&["hooks", "merge-item", "base", "ours", "theirs"]).fine();
     assert_eq!(repo.read("ours"), front("[b, c, d]"));
 }
+
+// -- a team's work --------------------------------------------------------------------------------
+
+/// What a search finds.
+fn found(repo: &Repo, query: &str) -> String {
+    let did = repo
+        .run(&["list", "--where", query, "--format", "json", "--fields", "id"])
+        .fine();
+    let items: serde_json::Value = serde_json::from_str(&did.out).unwrap();
+    let ids = items["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["id"].as_str().unwrap());
+    ids.collect::<Vec<_>>().join(" ")
+}
+
+fn as_someone(repo: &Repo, who: &str, line: &str) -> common::Did {
+    let args: Vec<&str> = line.split(' ').collect();
+    let out = repo.hark(&args).env("HARK_ME", who).output().unwrap();
+    common::Did::from(out)
+}
+
+/// One item for each way of having a team, or none.
+fn with_work() -> Repo {
+    let repo = some();
+    task(&repo, "T00001", "\nteams: [ux]");
+    task(&repo, "T00002", "\nteams: [ux.mobile]");
+    task(&repo, "T00003", "\nparent: T00002\nassignees: [kim]");
+    task(&repo, "T00004", "\nteams: [growth]");
+    task(&repo, "T00005", "\nassignees: [lee]");
+    task(&repo, "T00006", "");
+    repo
+}
+
+#[test]
+fn a_search_finds_a_teams_work_and_all_below_it() {
+    let repo = with_work();
+    for (query, ids) in [
+        ("team:ux", "T00001 T00002 T00003 T00005"),
+        ("team:=ux", "T00001"),
+        ("team:ux.mobile", "T00002 T00003 T00005"),
+        ("team:UX.Mobile", "T00002 T00003 T00005"),
+        ("team:growth", "T00004"),
+        ("team:none", "T00006"),
+        ("team:any -team:ux", "T00004"),
+        ("not team:any", "T00006"),
+    ] {
+        assert_eq!(found(&repo, query), ids, "{query}");
+    }
+    let mine = as_someone(&repo, "lee", "list --where team:me --format json --fields id").fine();
+    assert!(
+        mine.out.contains("T00005") && !mine.out.contains("T00001"),
+        "{}",
+        mine.out
+    );
+    let wrong = repo.run(&["list", "--where", "team:ux.mobil"]);
+    assert_ne!(wrong.code, 0);
+    assert!(wrong.err.contains("maybe you meant ux.mobile?"), "{}", wrong.err);
+}
+
+#[test]
+fn a_group_of_labels_called_team_is_what_it_was_until_there_are_teams() {
+    let repo = with_people();
+    repo.write(".plan/config.yml", "label_groups:\n  team: [web, api]\n");
+    task(&repo, "T00001", "\nlabels: [web]");
+    task(&repo, "T00002", "");
+    assert_eq!(found(&repo, "team:web"), "T00001");
+    assert_eq!(found(&repo, "team:none"), "T00002");
+    assert_eq!(found(&repo, "team:any"), "T00001");
+    assert!(
+        repo.run(&["list", "--where", "team:wbe"])
+            .err
+            .contains("maybe you meant web?")
+    );
+    repo.write(TEAMS, SOME);
+    assert_ne!(repo.run(&["list", "--where", "team:web"]).code, 0);
+    assert_eq!(found(&repo, "team:none"), "T00001 T00002");
+}
+
+#[test]
+fn a_view_for_a_team_has_its_own_level_and_counts_the_others() {
+    let repo = with_work();
+    let json = |who: &str, line: &str| -> serde_json::Value {
+        serde_json::from_str(&as_someone(&repo, who, &format!("{line} --format json")).fine().out).unwrap()
+    };
+    let ids = |value: &serde_json::Value| -> Vec<String> {
+        let all = value.as_array().unwrap().iter();
+        all.map(|i| i["id"].as_str().unwrap().to_owned()).collect()
+    };
+    // dana leads ux, and isn't shown all that's under it.
+    let next = json("dana", "next --team");
+    assert_eq!(next["teams"], serde_json::json!(["ux"]));
+    assert_eq!(ids(&next["ready"]), ["T00001"]);
+    // T00002 isn't work itself, having T00003 under it, so it isn't counted either.
+    assert_eq!(
+        next["around"],
+        serde_json::json!({"below": [{"team": "ux.mobile", "open": 2, "untaken": 0}], "above": []})
+    );
+    let next = json("kim", "next --team");
+    assert_eq!(ids(&next["ready"]), ["T00003", "T00005"]);
+    assert_eq!(
+        next["around"],
+        serde_json::json!({"below": [], "above": [{"team": "ux", "open": 1, "untaken": 1}]})
+    );
+    assert_eq!(ids(&json("kim", "next --team growth")["ready"]), ["T00004"]);
+    assert_eq!(ids(&json("kim", "next --team ux,ads")["ready"]), ["T00001", "T00004"]);
+    let all = json("kim", "next --everyone");
+    assert_eq!((ids(&all["ready"]).len(), &all["teams"]), (5, &serde_json::Value::Null));
+
+    let standup = json("dana", "standup --team");
+    assert_eq!(ids(&standup["untaken"]), ["T00001"]);
+    assert_eq!(json("dana", "standup --everyone")["untaken"], serde_json::Value::Null);
+
+    let people = as_someone(&repo, "kim", "people --team").fine().out;
+    assert!(people.contains("lee") && !people.contains("dana"), "{people}");
+
+    let none = as_someone(&repo, "sam", "next --team");
+    assert_ne!(none.code, 0);
+    assert!(
+        none.err.contains("sam is in no team") && none.err.contains("--everyone"),
+        "{}",
+        none.err
+    );
+    as_someone(&repo, "sam", "standup --team ux").fine();
+    assert_ne!(as_someone(&repo, "sam", "standup --team --everyone").code, 0);
+}
+
+#[test]
+fn whats_untaken_says_how_long_it_has_been_there() {
+    let repo = with_work();
+    repo.git(&["init", "-q"]).fine();
+    repo.git(&["add", ".plan"]).fine();
+    let days_ago = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 9);
+    let mut commit = repo.command("git");
+    commit.args(["commit", "-qm", "Plan"]);
+    let date = days_ago.to_string();
+    commit.env("GIT_AUTHOR_DATE", &date).env("GIT_COMMITTER_DATE", &date);
+    assert!(commit.status().unwrap().success());
+    // A later change to it doesn't start the count again.
+    repo.run(&["impact", "L", "T00001"]).fine();
+    repo.git(&["commit", "-qam", "Impact"]).fine();
+    task(&repo, "T00007", "\nteams: [ux]");
+    let said = as_someone(&repo, "dana", "standup --team").fine().out;
+    let untaken = said.split("Untaken").nth(1).unwrap();
+    let line = |id: &str| untaken.lines().find(|l| l.contains(id)).unwrap();
+    assert!(line("T00001").contains("for 9 days"), "{said}");
+    assert!(line("T00007").contains("new"), "{said}");
+    assert!(untaken.find("T00001") < untaken.find("T00007"), "{said}");
+    // Once someone has it, it's not among them.
+    repo.run(&["assign", "kim", "T00001"]).fine();
+    let said = as_someone(&repo, "dana", "standup --team --format json").fine().out;
+    let said: serde_json::Value = serde_json::from_str(&said).unwrap();
+    assert_eq!(said["untaken"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn with_no_teams_a_teams_view_is_everyones() {
+    let repo = with_people();
+    task(&repo, "T00001", "");
+    for command in ["next", "standup", "people"] {
+        let team = as_someone(&repo, "ana", &format!("{command} --team")).fine().out;
+        let all = as_someone(&repo, "ana", &format!("{command} --everyone")).fine().out;
+        assert_eq!(team, all, "{command}");
+    }
+}

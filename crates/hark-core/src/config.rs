@@ -30,6 +30,7 @@ use crate::{
     format::units::WorkWeek,
     format::yaml::{self, Map, Value},
     plan::Overlay,
+    plan::query::Field,
     plan::report::{self, Severity},
     sites::{self, Sites},
     storage::{Said, Storage},
@@ -519,7 +520,8 @@ fn groups_problem(value: &Value) -> Option<String> {
                 "'{name}': a group's name is lower-case letters, to be asked for as {name}:..."
             ));
         }
-        if crate::plan::query::Field::parse(&name).is_some() {
+        // Plans had groups called team before searches had teams, and keep them.
+        if Field::parse(&name).is_some_and(|f| f != Field::Team) {
             return Some(format!(
                 "'{name}' is a field of a query already, so it can't name a group"
             ));

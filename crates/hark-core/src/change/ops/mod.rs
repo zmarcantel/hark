@@ -41,8 +41,8 @@ pub use new::*;
 pub use relations::NewWait;
 pub(crate) use relations::*;
 pub use status::*;
-pub use teams::TeamChange;
 pub(crate) use teams::*;
+pub use teams::{TeamChange, teams_shown};
 pub use who::*;
 pub use words::*;
 
@@ -179,6 +179,8 @@ pub enum EditError {
     PersonMistaken { handle: String, field: &'static str },
     #[error("{who}'s last day was {day}; if they're back: {NAME} people edit {who} --left none")]
     Gone { who: Handle, day: Date },
+    #[error("{0} is in no team; --team NAME is for one, and --everyone for all")]
+    InNoTeam(Handle),
     #[error("people are either assignees or watchers")]
     NotPeople,
     #[error("a title is one non-empty line")]

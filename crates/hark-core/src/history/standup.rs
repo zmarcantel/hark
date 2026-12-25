@@ -30,9 +30,11 @@ use crate::{
     format::units::{WorkWeek, days_after, days_between},
     history::questions,
     history::since::{self, ChangesSince, since},
+    plan::teamwork::{Around, Untaken},
     plan::work::Ready,
     plan::{Item, Plan, schedule},
     show::export,
+    teams::Team,
 };
 
 const UP_NEXT: usize = 5;
@@ -66,6 +68,17 @@ pub struct Standup<'p> {
     /// Those with an event that's late, or a hold whose day to review has come.
     pub look_again: Vec<&'p Item>,
     pub up_next: Vec<Ready<'p>>,
+    /// If it's for some teams, and not a person or everyone.
+    pub teams: Option<OfTeams<'p>>,
+}
+
+/// What a standup for some teams has besides.
+#[derive(Debug)]
+pub struct OfTeams<'p> {
+    pub teams: Vec<&'p Team>,
+    /// What they have that nobody has taken, the longest there first, but for what a branch has started.
+    pub untaken: Vec<Untaken<'p>>,
+    pub around: Around,
 }
 
 /// An item with a due date of its own, and whether it will be met.
@@ -203,6 +216,22 @@ impl<'p> Standup<'p> {
                 .filter(|i| i.is_open() && mine(i) && plan.waits(i).any(|w| plan.wants_a_look(w)))
                 .collect(),
             up_next: up_next.into_iter().take(UP_NEXT).collect(),
+            teams: None,
+        }
+    }
+
+    /// The same, with what there is for some teams besides. `wanted` as for `new`.
+    pub fn of(self, teams: Vec<&'p Team>, wanted: &dyn Fn(&Item) -> bool) -> Standup<'p> {
+        let mut untaken = self.plan.untaken(wanted);
+        untaken.retain(|u| !self.branches.contains_key(&u.item.id));
+        let teams = OfTeams {
+            around: self.plan.around(&teams),
+            teams,
+            untaken,
+        };
+        Standup {
+            teams: Some(teams),
+            ..self
         }
     }
 
@@ -233,6 +262,7 @@ impl<'p> Standup<'p> {
         self.due.truncate(most);
         self.look_again.truncate(most);
         self.up_next.truncate(most);
+        self.teams.iter_mut().for_each(|of| of.untaken.truncate(most));
     }
 
     pub fn data(&self) -> StandupData<'_> {
@@ -299,6 +329,19 @@ impl<'p> Standup<'p> {
                 })
                 .collect(),
             up_next: self.up_next.iter().map(|r| brief(r.item)).collect(),
+            teams: self
+                .teams
+                .as_ref()
+                .map(|of| of.teams.iter().map(|t| t.name.as_str()).collect()),
+            untaken: self.teams.as_ref().map(|of| {
+                let each = of.untaken.iter().map(|u| Left {
+                    item: brief(u.item),
+                    added: u.added.map(|d| d.to_string()),
+                    days: u.days(self.plan),
+                });
+                each.collect()
+            }),
+            around: self.teams.as_ref().map(|of| &of.around),
         }
     }
 }
@@ -321,6 +364,19 @@ pub struct StandupData<'s> {
     /// Those with an event that's late, or a hold whose day to review has come.
     look_again: Vec<Waits<'s>>,
     up_next: Vec<Brief<'s>>,
+    /// Null, as are those that follow, unless it's for some teams.
+    teams: Option<Vec<&'s str>>,
+    untaken: Option<Vec<Left<'s>>>,
+    around: Option<&'s Around>,
+}
+
+/// What nobody has taken.
+#[derive(Debug, Serialize)]
+struct Left<'s> {
+    #[serde(flatten)]
+    item: Brief<'s>,
+    added: Option<String>,
+    days: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]

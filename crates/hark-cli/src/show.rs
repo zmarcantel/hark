@@ -7,7 +7,8 @@ use serde::Serialize;
 use super::{
     CliError, Context, Outcome, Result,
     args::{
-        CheckArgs, FOUND_SHOWN, Format, LIST_SHOWN, ListArgs, MineArgs, NEXT_SHOWN, NextArgs, SearchArgs, WaitingArgs,
+        CheckArgs, FOUND_SHOWN, Format, LIST_SHOWN, ListArgs, MineArgs, NEXT_SHOWN, NextArgs, SearchArgs, ShownTeams,
+        WaitingArgs,
     },
     item_named,
 };
@@ -25,6 +26,7 @@ use hark_core::{
     plan::query::{Query, QueryError, check_label},
     plan::report::{Part, Report},
     plan::search::{In, Words},
+    plan::teamwork::Around,
     plan::{Item, Plan, Row},
     show::export,
     show::render::{
@@ -32,6 +34,7 @@ use hark_core::{
         turn,
     },
     show::style::{Line, Style},
+    teams::Team,
     text,
 };
 
@@ -453,14 +456,15 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
     let plan = c.valid_plan()?;
     let format = json_if_fields(args.format, &args.fields);
     let who = args.who.as_deref().map(|w| ops::person(&plan, w)).transpose()?;
+    let teams = shown_teams(&plan, &args.teams)?;
     // Your work first, when hark knows who you are: what's assigned to you, then what you own.
     let me = plan.people.as_ref().and_then(|_| plan.me().ok());
     let begun = plan.begun_on_branches();
     let mut lists = plan.work_lists(who.as_ref().or(me.as_ref()).map(Handle::as_str), &begun);
-    if who.is_some() || args.query.is_some() || args.label.is_some() {
+    if who.is_some() || teams.is_some() || args.query.is_some() || args.label.is_some() {
         let query = read_query(&plan, args.query.as_deref())?;
         let wanted = matching(&plan, &query, args.label.as_deref(), |i| {
-            who.as_ref().is_none_or(|w| !i.involves(w).is_empty())
+            who.as_ref().is_none_or(|w| !i.involves(w).is_empty()) && teams.as_ref().is_none_or(|t| plan.is_of(i, t))
         })?;
         lists.started.retain(|i| wanted.contains(&i.row));
         lists.ready.retain(|r| wanted.contains(&r.item.row));
@@ -510,6 +514,10 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
         struct Next<'p> {
             #[serde(rename = "for")]
             who: Option<&'p Handle>,
+            /// Null for everyone's.
+            teams: Option<Vec<&'p str>>,
+            /// The levels below those teams, and above them.
+            around: Option<Around>,
             in_progress: Vec<Started<'p>>,
             ready: Vec<Startable<'p>>,
             decisions: Vec<Owed<'p>>,
@@ -520,6 +528,8 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
             &args.fields,
             &Next {
                 who: who.as_ref(),
+                teams: teams.as_ref().map(|t| names_of(t)),
+                around: teams.as_ref().map(|t| plan.around(t)),
                 in_progress: lists
                     .started
                     .iter()
@@ -559,6 +569,10 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
     }
     if let Some(person) = who.as_ref().and_then(|w| plan.people.as_ref()?.get(w)) {
         c.out.dim(format!("What involves {}", person.label()))?;
+        c.out.blank()?;
+    }
+    if let Some(teams) = &teams {
+        c.out.dim(format!("What {} has", names_of(teams).join(" and ")))?;
         c.out.blank()?;
     }
     let more = |c: &mut Context, all: usize| {
@@ -612,7 +626,46 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
         }
         more(c, lists.decisions.len())?;
     }
+    if let Some(teams) = &teams {
+        say_around(c, &plan.around(teams))?;
+    }
     Ok(Outcome::Fine)
+}
+
+/// The teams asked for; None for everyone.
+pub(super) fn shown_teams<'p>(plan: &'p Plan, asked: &ShownTeams) -> Result<Option<Vec<&'p Team>>> {
+    match &asked.team {
+        Some(typed) => Ok(ops::teams_shown(plan, typed)?),
+        None => Ok(None),
+    }
+}
+
+pub(super) fn names_of<'p>(teams: &[&'p Team]) -> Vec<&'p str> {
+    teams.iter().map(|t| t.name.as_str()).collect()
+}
+
+/// How much there is at the levels that aren't shown, and how to see it.
+pub(super) fn say_around(c: &mut Context, around: &Around) -> Result<()> {
+    if !around.below.is_empty() {
+        c.out.heading("Below", "")?;
+        for level in &around.below {
+            let untaken = match level.untaken {
+                0 => Line::default(),
+                n => Line::plain(", ").with(Style::WARNING, format!("{n} untaken")),
+            };
+            let row = Line::plain("    ").with(Style::BOLD, &level.team);
+            c.out.line(row.and(format!("  {} open", level.open)).join(untaken))?;
+        }
+    }
+    if !around.above.is_empty() {
+        c.out.heading("Above", "")?;
+        for level in &around.above {
+            let row = Line::plain("    ").with(Style::BOLD, &level.team).and("  ");
+            c.out
+                .line(row.with(Style::WARNING, format!("{} untaken", level.untaken)))?;
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn waiting(c: &mut Context, args: &WaitingArgs) -> Result<Outcome> {

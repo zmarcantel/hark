@@ -2,11 +2,12 @@
 id: T00058
 title: Find and show a team's work
 kind: task
-status: todo
+status: done
 parent: T00050
 labels: [feature, cli]
 requires:
   - T00057
+finished: 2026-12-25
 ---
 
 # T00058: Find and show a team's work

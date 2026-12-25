@@ -12,7 +12,7 @@ use super::{
         StandupArgs, UNOWNED_SHOWN,
     },
     item_named,
-    show::{after, holds_up, matching, read_query},
+    show::{after, holds_up, matching, names_of, read_query, say_around, shown_teams},
 };
 use hark_core::{
     NAME,
@@ -25,6 +25,7 @@ use hark_core::{
     history::since::{self, Amount},
     history::standup::{Promise, Standup},
     hooks::{self, Event, Marks, Tone, Verdict},
+    plan::teamwork::Untaken,
     plan::{Item, schedule},
     show::graph::{CROWDED, Choice, Direction, Graph, Options, Shade, Theme},
     show::render::{Badge, line, line_without, started_on, turn},
@@ -127,17 +128,21 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
     // Yours, unless you ask for someone else's or the team's; the team's if it can't tell who you are.
     let (who, unknown) = match &args.who {
         Some(who) => (Some(ops::person(&plan, who)?), None),
-        None if args.team => (None, None),
+        None if args.teams.everyone || args.teams.team.is_some() => (None, None),
         None => match plan.me() {
             Ok(me) => (Some(me), None),
             Err(why) => (None, Some(why)),
         },
     };
+    let teams = shown_teams(&plan, &args.teams)?;
     let query = read_query(&plan, args.query.as_deref())?;
-    let wanted = matching(&plan, &query, None, |_| true)?;
+    let wanted = matching(&plan, &query, None, |i| teams.as_ref().is_none_or(|t| plan.is_of(i, t)))?;
     let mut s = Standup::new(&plan, args.start.as_deref(), who.as_deref(), &|i| {
         wanted.contains(&i.row)
     });
+    if let Some(teams) = teams {
+        s = s.of(teams, &|i| wanted.contains(&i.row));
+    }
     let cap = args.cap.limit(STANDUP_SHOWN, args.format);
     if args.format == Format::Json {
         s.cut_to(cap);
@@ -145,15 +150,21 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
         return Ok(Outcome::Fine);
     }
     let person = who.as_ref().and_then(|w| plan.people.as_ref()?.get(w));
-    let whose = person.map_or_else(
-        || "Standup for the team".to_owned(),
-        |p| format!("Standup for {}", p.label()),
-    );
+    let has_teams = plan.teams.as_ref().is_some_and(|t| !t.is_empty());
+    let whose = match (person, &s.teams) {
+        (Some(p), _) => p.label(),
+        (None, Some(of)) => names_of(&of.teams).join(" and "),
+        (None, None) if has_teams => "everyone".to_owned(),
+        (None, None) => "the team".to_owned(),
+    };
+    let whose = format!("Standup for {whose}");
     c.out
         .line(Line::styled(Style::BOLD, whose).and(format!(", since {}", s.since_words())))?;
     if let Some(why) = unknown {
-        c.out
-            .dim(format!("The team's, because {why}. --for HANDLE gives one person's."))?;
+        c.out.dim(format!(
+            "{}'s, because {why}. --for HANDLE gives one person's.",
+            if has_teams { "Everyone" } else { "The team" }
+        ))?;
     }
     let more = |c: &mut Context, all: usize, cap: usize| -> Result<()> {
         if all > cap {
@@ -240,6 +251,19 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
             })
             .collect(),
     ));
+    if let Some(of) = &s.teams {
+        let age = |days: Option<i64>| match days.and_then(|d| usize::try_from(d).ok()) {
+            None => "new".to_owned(),
+            Some(0) => "since today".to_owned(),
+            Some(days) => format!("for {}", text::count(days, "day")),
+        };
+        let row = |u: &Untaken<'_>| {
+            line(&plan, u.item, "    ")
+                .and("  ")
+                .with(Style::DIM, age(u.days(&plan)))
+        };
+        sections.push(("Untaken", of.untaken.iter().map(row).collect()));
+    }
     // A large team has many that nobody has: those that hold up most, unless more are asked for.
     let decisions_cap = if who.is_some() && args.cap.count.is_none() && !args.cap.all {
         cap.min(s.decisions.len() - s.nobodys + UNOWNED_SHOWN)
@@ -299,6 +323,9 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
         };
         rows.into_iter().take(cap).try_for_each(|r| c.out.line(r))?;
         more(c, all, cap)?;
+    }
+    if let Some(of) = &s.teams {
+        say_around(c, &of.around)?;
     }
     Ok(Outcome::Fine)
 }
