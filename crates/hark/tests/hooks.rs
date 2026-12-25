@@ -872,6 +872,59 @@ fn what_git_doesnt_take_for_a_trailer_is_told_of() {
     assert!(did.err.contains("T00001 done; added to this commit"), "{did:?}");
 }
 
+/// A short id is written in full, as everything that reads the message later goes by it: however the commit is made.
+#[test]
+fn a_short_id_in_a_trailer_is_written_in_full() {
+    let repo = more();
+    let message = || repo.git(&["log", "-1", "--format=%B"]).out.trim_end().to_owned();
+    assert_eq!(tries(&repo, &["-m", "T1 as it's typed\n\nFixes: T1"]).code, 0);
+    assert_eq!(message(), "T1 as it's typed\n\nFixes: T00001");
+    assert_eq!(status(&repo, 1), "done");
+
+    // In an editor, with git's comments under it, and more than one.
+    repo.write(
+        "editor",
+        "#!/bin/sh\nprintf 'Two\\n\\nFixes: T3 in the text.\\n\\nstarts: t-2,T00003\\nSee: t1\\n T7 , t00006\\nReviewed-by: T5\\n' > \"$1.new\"\ncat \"$1\" >> \"$1.new\"\nmv \"$1.new\" \"$1\"\n",
+    );
+    let edit = |args: &[&str]| -> Did {
+        let mut command = repo.command("git");
+        command.args([&["commit", "-q", "--allow-empty"], args].concat());
+        command.env("GIT_EDITOR", format!("sh '{}'", repo.path("editor").display()));
+        command.output().unwrap().into()
+    };
+    edit(&[]).fine();
+    assert_eq!(
+        message(),
+        "Two\n\nFixes: T3 in the text.\n\nstarts: T00002,T00003\nSee: T00001\n T00007 , t00006\nReviewed-by: T5"
+    );
+    assert_eq!(
+        (status(&repo, 2), status(&repo, 3)),
+        ("in-progress".into(), "in-progress".into())
+    );
+
+    // And when a commit is amended: what it no longer says is put back.
+    let did = tries(&repo, &["--amend", "-m", "Two\n\nVerified: T2"]);
+    assert_eq!(did.code, 0, "{did:?}");
+    assert_eq!(message(), "Two\n\nVerified: T00002");
+    assert_eq!((status(&repo, 2), status(&repo, 3)), ("done".into(), "todo".into()));
+    // So the history has it.
+    assert!(repo.run(&["show", "T2"]).fine().out.contains("Two"));
+
+    // A trailer of your own, too; and where git takes it for none, it's still told of.
+    repo.write(".plan/config.yml", "random_length: 0\ntrailers: {ends: done}\n");
+    repo.git(&["add", "-A"]);
+    assert_eq!(tries(&repo, &["-m", "x\n\nEnds: T6"]).code, 0);
+    assert_eq!(
+        (message(), status(&repo, 6)),
+        ("x\n\nEnds: T00006".into(), "done".into())
+    );
+    let did = tries(&repo, &["-m", "Ends: T3"]);
+    assert!(
+        did.code == 0 && did.err.contains("'Ends: T3' changes nothing"),
+        "{did:?}"
+    );
+}
+
 #[test]
 fn a_trailer_that_cant_be_followed_stops_the_commit() {
     let repo = more();
@@ -883,8 +936,9 @@ fn a_trailer_that_cant_be_followed_stops_the_commit() {
             "Fixes: T00001 soon",
             "'Fixes: T00001 soon': 'soon' is not an item id, like T00012",
         ),
-        // Short ones are for typing: a message lasts.
-        ("Fixes: T1", "'T1' is not an item id, like T00012"),
+        // A number could be anything, but it's said how the item's is written.
+        ("Fixes: 3", "'Fixes: 3': '3' is not an item id, like T00003"),
+        ("Fixes: T63", "Fixes: T00063 is not in the plan"),
         ("Fixes: T00099", "Fixes: T00099 is not in the plan"),
         ("Refs: T00099", "Refs: T00099 is not in the plan"),
         (

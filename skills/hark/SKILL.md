@@ -42,7 +42,8 @@ for a status change or a question, this page is enough.
   *blocks*. Nothing passes down the tree: what's under the item doesn't wait, unless the item is on hold. Preferences about order go in prose, in
   the milestone or `.plan/README.md`. Otherwise "blocked" stops meaning blocked, and `next` can't be trusted.
 - **Never delete an item's file or rename it.** Ids are never reused, and links name the file. Drop it instead.
-- **Ids in full in files and commit messages** (`T00009`); in a command, `t9` or `9` will do.
+- **Ids in full in files and commit messages** (`T00009`); in a command, `t9` or `9` will do, and in a trailer `t9`,
+  which the hooks write in full.
 
 `hark` with no command opens the terminal UI. Anywhere but a terminal it's a usage error, so always give a command.
 

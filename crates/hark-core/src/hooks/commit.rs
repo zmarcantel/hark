@@ -7,8 +7,8 @@ use std::{
 };
 
 use super::{
-    GUARD, Hook, HookError, Result, Tone, Verdict, ask, ask_if, changes, git_path, names, passed_over, read_text,
-    reconcile, replaying, trailers, work_out, write_text,
+    GUARD, Hook, HookError, Result, Tone, Verdict, ask, ask_if, changes, git_path, in_full, names, passed_over,
+    read_text, reconcile, replaying, trailers, work_out, write_text,
 };
 use crate::{
     NAME,
@@ -92,6 +92,7 @@ impl Hook<'_> {
         if replaying()? {
             return Ok(Verdict::Proceed);
         }
+        self.write_ids_in_full(message)?;
         match self.check_message(message) {
             Ok(()) => {
                 self.say_passed_over(message)?;
@@ -108,6 +109,19 @@ impl Hook<'_> {
                 );
                 Ok(Verdict::Stop)
             }
+        }
+    }
+
+    /// `Fixes: T12` as `Fixes: T00012`: a message lasts, and a revert, a rebase, and whoever reads the log go by it.
+    fn write_ids_in_full(&self, message: &Path) -> Result<()> {
+        // One in another encoding would be another message.
+        let Ok(text) = fs::read_to_string(message) else {
+            return Ok(());
+        };
+        let config = config::load(Some(&Disk::at(&self.root)), self.env).config;
+        match in_full(&text, &config, &Ids::new(config.id_prefix()))? {
+            Some(full) => write_text(message, &full),
+            None => Ok(()),
         }
     }
 

@@ -4,7 +4,8 @@
 //! the commit's tree before `prepare-commit-msg` and `commit-msg` run, and `pre-commit` runs before
 //! the message exists. So the work is split:
 //!
-//! - `commit-msg` checks. It works on the plan as staged. If the commit changes the plan, that must
+//! - `commit-msg` writes short ids in trailers in full (`T12` as `T00012`), as whatever reads the history needs them,
+//!   and checks. It works on the plan as staged. If the commit changes the plan, that must
 //!   pass `check`. Then it rehearses every trailer's change on it, and aborts the commit, before
 //!   anything is written, if any of them would be refused.
 //! - `post-commit` applies the same changes, stages only the files it changed, and amends the commit,
@@ -339,10 +340,68 @@ fn is_elsewhere(token: &str) -> bool {
     token.rsplit_once('#').is_some_and(|(_, n)| is_number(n)) || has_scheme(token)
 }
 
+/// A message with the short ids in the plan's trailers written in full, or None if there are none. All else in it,
+/// comments too, is as it was.
+fn in_full(message: &str, config: &Config, ids: &Ids) -> Result<Option<String>> {
+    let known: Vec<String> = config.trailers().into_iter().map(|(name, _)| name).collect();
+    // Each trailer's name, and what it says, however it's spaced.
+    let read = |trailer: &str| {
+        let (name, value) = trailer.split_once(':')?;
+        let name = name.trim().to_lowercase();
+        let said = text::join(value.split_whitespace(), " ");
+        known.contains(&name).then_some((name, said))
+    };
+    let is_short = |(_, said): &(String, String)| words(said).any(|t| ids.short(t).is_some());
+    let found = parsed(message)?;
+    let mut left: Vec<(String, String)> = found.lines().filter_map(read).collect();
+    if !left.iter().any(is_short) {
+        return Ok(None);
+    }
+    // From the end, where git found them: a line like one of them may be further up.
+    let mut lines: Vec<String> = message.split_inclusive('\n').map(str::to_owned).collect();
+    let mut end = lines
+        .iter()
+        .position(|l| l.trim_end().ends_with(CUT))
+        .unwrap_or(lines.len());
+    for at in (0..end).rev() {
+        let Some(last) = left.last() else { break };
+        let folded = |l: &String| l.starts_with([' ', '\t']);
+        if lines.get(at).is_none_or(folded) {
+            continue;
+        }
+        let of = lines.get_mut(at..end).unwrap_or_default();
+        let goes_on = of.iter().skip(1).take_while(|l| folded(l)).count();
+        let of = of.get_mut(..=goes_on).unwrap_or_default();
+        end = at;
+        if read(&of.concat()).as_ref() != Some(last) {
+            continue;
+        }
+        left.pop();
+        for line in of {
+            *line = with_whole_ids(line, ids);
+        }
+    }
+    Ok(Some(lines.concat()))
+}
+
+fn with_whole_ids(line: &str, ids: &Ids) -> String {
+    let is_between = |c: char| c == ',' || c.is_whitespace();
+    let whole = |word: &str| {
+        let bare = word.trim_end_matches(is_between);
+        match ids.short(bare) {
+            Some(id) => format!("{id}{}", word.get(bare.len()..).unwrap_or_default()),
+            None => word.to_owned(),
+        }
+    };
+    line.split_inclusive(is_between).map(whole).collect()
+}
+
+/// The line that git puts above what it shows of a change in the editor, and cuts away with all that's under it.
+const CUT: &str = "------------------------ >8 ------------------------";
+
 /// The lines at the end of a message that read as the plan's trailers and name items, but that git doesn't take for
 /// trailers, so neither do the hooks nor the history. And whether each is the message's first line.
 fn passed_over(message: &str, config: &Config, ids: &Ids) -> Result<Vec<(String, bool)>> {
-    const CUT: &str = "------------------------ >8 ------------------------";
     let written = message.lines().take_while(|l| !l.ends_with(CUT));
     let written = git::output_with_input(
         None,
@@ -355,7 +414,7 @@ fn passed_over(message: &str, config: &Config, ids: &Ids) -> Result<Vec<(String,
     let read = |line: &str| {
         let (name, value) = line.split_once(':')?;
         let (name, value) = (name.trim().to_lowercase(), value.trim().to_owned());
-        let names_some = words(&value).any(|t| ids.parse(t).is_some());
+        let names_some = words(&value).any(|t| ids.parse(t).or_else(|| ids.short(t)).is_some());
         (known.contains(&name) && names_some).then_some((name, value))
     };
     let found = parsed(message)?;
@@ -399,7 +458,11 @@ fn trailers(message: &str, config: &Config, ids: &Ids) -> Result<Vec<Want>> {
             let item = item.ok_or_else(|| HookError::NotAnId {
                 line: line.clone(),
                 token: token.to_owned(),
-                example: ids.format(0x12),
+                // A number may well be the item's, and it's said how that's written.
+                example: ids
+                    .typed(token)
+                    .filter(|_| token.bytes().all(|b| b.is_ascii_digit()) || ids.short(token).is_some())
+                    .unwrap_or_else(|| ids.format(0x12)),
             })?;
             wants.push(Want {
                 trailer: name.to_owned(),

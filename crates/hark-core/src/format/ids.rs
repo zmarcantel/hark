@@ -156,6 +156,15 @@ impl Ids {
         number_in(digits).map(|n| self.format(n))
     }
 
+    /// The id for one typed with the prefix, in any case, and without its leading zeros: `t9`, but not `9`, which could
+    /// be anything. None for one that's whole.
+    pub(crate) fn short(&self, typed: &str) -> Option<ItemId> {
+        let rest = strip_ignoring_case(typed, self.letters())?;
+        let digits = rest.strip_prefix('-').unwrap_or(rest);
+        let is_short = digits.len() < DIGITS && is_hex(digits);
+        is_short.then(|| number_in(digits)).flatten().map(|n| self.format(n))
+    }
+
     /// Whether these are what may stand before an id's number, as it's typed: nothing, or the prefix with or without its
     /// hyphen.
     pub fn is_prefix(&self, typed: &str) -> bool {
