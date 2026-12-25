@@ -428,6 +428,25 @@ fn days_that_are_over_go_when_more_are_added() {
     );
 }
 
+/// It says what's saved, not what was typed.
+#[test]
+fn days_that_are_over_already_are_said_to_be_left_out() {
+    let repo = repo(&format!("{ANA}ben:\n"));
+    let did = run(&repo, "people away 2020-12-23,2020-12-24").fine().out;
+    assert!(did.contains("ana: away 2020-12-24\n"), "{did}");
+    let why = "2020-12-23 is over and left out: of days that are over, only the latest are kept";
+    assert!(did.contains(why), "{did}");
+    assert!(repo.read(PEOPLE).contains("  away:\n    - 2020-12-24\n"));
+    // Nothing of what was typed, and so nothing at all.
+    let did = run(&repo, "people away 2020-11-02,2020-11-03").fine().out;
+    assert!(
+        did.contains("ana: no days added\n") && did.contains("2020-11-02, 2020-11-03 are over"),
+        "{did}"
+    );
+    let did = run(&repo, "people away 2099-01-05").fine().out;
+    assert!(did.contains("ana: away 2099-01-05\n") && !did.contains("over"), "{did}");
+}
+
 #[test]
 fn a_mistake_in_someones_days_is_never_lost() {
     for (field, why) in [

@@ -758,7 +758,7 @@ pub enum PeopleAction {
     Add,
     Edit,
     Remove,
-    /// Days that someone doesn't work
+    /// Days that someone doesn't work. When more are added, those that are over are tidied away, but for the latest
     Away,
 }
 
@@ -766,7 +766,7 @@ pub enum PeopleAction {
 pub struct PeopleArgs {
     #[arg(value_enum)]
     pub action: Option<PeopleAction>,
-    /// Who: a handle, or me for edit and remove. For away, the days: each like 2027-05-14, or 2027-03-01..2027-03-12 for the first to the last, with commas between
+    /// Who: a handle, or me for edit and remove. For away, the days: each like 2027-05-14, or 2027-03-01..2027-03-12 for the first to the last, with commas between; of days that are over, only the latest are kept
     pub handle: Option<String>,
     /// away: who, if it isn't you
     #[arg(value_name = "WHO")]

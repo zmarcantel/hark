@@ -214,7 +214,7 @@ pub(crate) fn set_away(plan: &Plan, who: &str, days: &[Days], back: bool) -> Res
     let person = plan.people.as_ref().and_then(|p| p.get(who));
     let was = person.ok_or_else(|| EditError::PersonMissing(who.to_owned()))?;
     let mut now = was.clone();
-    let said = text::join(days, ", ");
+    let mut hint = None;
     let summary = if back {
         if let Some(not) = days.iter().find(|d| !was.away.contains(d)) {
             return Err(EditError::NotAway {
@@ -224,17 +224,30 @@ pub(crate) fn set_away(plan: &Plan, who: &str, days: &[Days], back: bool) -> Res
             });
         }
         now.away.retain(|d| !days.contains(d));
-        format!("{who}: no longer away {said}")
+        format!("{who}: no longer away {}", text::join(days, ", "))
     } else {
         now.away.extend(days.iter().filter(|d| !was.away.contains(d)));
         now.away.sort_by_key(|d| (d.first, d.last));
         let latest = now.away.iter().map(|d| d.last).filter(|last| *last < plan.today).max();
         now.away.retain(|d| Some(d.last) >= latest);
         now.away.dedup();
-        format!("{who}: away {said}")
+        let (kept, over): (Vec<&Days>, Vec<&Days>) = days.iter().partition(|d| now.away.contains(d));
+        if !over.is_empty() {
+            let is = if over.len() == 1 { "is over" } else { "are over" };
+            let over = text::join(over, ", ");
+            hint = Some(format!(
+                "{over} {is} and left out: of days that are over, only the latest are kept"
+            ));
+        }
+        if kept.is_empty() {
+            format!("{who}: no days added")
+        } else {
+            format!("{who}: away {}", text::join(kept, ", "))
+        }
     };
     let mut change = save_person(plan, &now, Some(was))?;
     change.summary = summary;
+    change.hint = hint;
     Ok(change)
 }
 
