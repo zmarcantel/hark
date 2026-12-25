@@ -8,6 +8,7 @@
 pub mod archive;
 pub(crate) mod bulk;
 pub mod edit;
+pub mod entries;
 pub mod init;
 pub(crate) mod list;
 pub mod ops;

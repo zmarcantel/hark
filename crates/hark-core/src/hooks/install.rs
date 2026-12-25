@@ -12,8 +12,10 @@ use crate::{
     format::docs::resolved,
     format::place::{ARCHIVE, TASKS},
     git,
+    people::PEOPLE_FILE,
     storage::files,
     storage::platform,
+    teams::TEAMS_FILE,
     text,
 };
 use strum::{EnumString, IntoStaticStr, VariantArray, VariantNames};
@@ -215,7 +217,7 @@ fn install_driver(here: &Path, program: Option<&Path>) -> Result<Installed> {
     }
     let set =
         |key: &str, value: &str| git::output(Some(here), &["config", "--local", &format!("{DRIVER}.{key}"), value]);
-    set("name", "items of the plan, field by field")?;
+    set("name", "items, people and teams of the plan, field by field")?;
     set("driver", &driver(program))?;
     let had = if path.exists() {
         read_text(&path)?
@@ -227,6 +229,8 @@ fn install_driver(here: &Path, program: Option<&Path>) -> Result<Installed> {
     let each = [TASKS, ARCHIVE]
         .map(|d| format!("/{}/{d}/**/*.md merge={NAME}\n", super::PLAN_DIR))
         .concat();
+    let files = [PEOPLE_FILE, TEAMS_FILE].map(|f| format!("/{}/{f} merge={NAME}\n", super::PLAN_DIR));
+    let each = each + &files.concat();
     write_text(&path, &format!("{rest}{BLOCK_START}\n{each}{BLOCK_END}\n"))?;
     Ok(Installed {
         path,

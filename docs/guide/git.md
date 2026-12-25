@@ -22,6 +22,8 @@ What they do:
   both change the same thing, git shows only that. Two branches that each made an item with the same id and title still
   have two, and one of them gets a new id. If they're the same work, `hark drop --duplicate-of T0002A T0002B` leaves it
   to one of them.
+- **Merge `people.yml` and `teams.yml` by person and team.** Two branches that each add someone, or that change different
+  things about one team, don't conflict.
 - **Act on commit messages.** `Fixes: T00012` marks the item done, in the same commit. See [Trailers](#trailers). When you
   write a message in your editor, the hooks offer the items you're working on.
 - **Refuse what would break the plan**: a commit that adds errors, a trailer that names an item that can't be

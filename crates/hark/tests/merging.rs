@@ -861,7 +861,7 @@ fn it_comes_and_goes_with_the_hooks() {
     }
     let text = repo.read(".git/info/attributes");
     assert!(
-        text.starts_with(theirs) && text.matches("merge=hark").count() == 2,
+        text.starts_with(theirs) && text.matches("merge=hark").count() == 4,
         "{text}"
     );
     let of = |place: &str| repo.git(&["check-attr", "merge", "--", place]).out;
@@ -869,6 +869,7 @@ fn it_comes_and_goes_with_the_hooks() {
         of(".plan/tasks/000/T00001-x.md").ends_with(": hark\n")
             && of(".plan/archive/00A/T00A01-x.md").ends_with(": hark\n")
     );
+    assert!(of(".plan/people.yml").ends_with(": hark\n") && of(".plan/teams.yml").ends_with(": hark\n"));
     assert!(
         of(".plan/README.md").ends_with(": unspecified\n")
             && of("docs/.plan/tasks/000/a.md").ends_with(": unspecified\n")

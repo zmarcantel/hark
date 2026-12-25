@@ -29,7 +29,7 @@ pub struct Marks<'m> {
 }
 
 impl Marks<'_> {
-    fn around(&self, ours: Vec<String>, theirs: Vec<String>) -> Vec<String> {
+    pub(crate) fn around(&self, ours: Vec<String>, theirs: Vec<String>) -> Vec<String> {
         let line = |c: &str, name: &str| format!("{} {name}", c.repeat(self.size)).trim_end().to_owned();
         let start = std::iter::once(line("<", self.ours));
         start
@@ -268,7 +268,7 @@ fn requires(docs: [&Doc; 3]) -> Option<Vec<String>> {
 }
 
 /// What either side added, less what either took out, in the order of ours.
-fn both(was: &[String], mine: Vec<String>, other: Vec<String>) -> Vec<String> {
+pub(crate) fn both(was: &[String], mine: Vec<String>, other: Vec<String>) -> Vec<String> {
     let has = |list: &[String], v: &String| list.contains(v);
     let added: Vec<String> = other
         .iter()

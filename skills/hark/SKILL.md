@@ -244,7 +244,9 @@ isn't pushed. If you see a renumbering left staged after a pull, tell the user; 
 
 If they say that a merge breaks the plan, put it right in a commit of its own: a push is refused until then.
 
-They have git merge items field by field, so two branches that change different things in one item don't conflict.
+They have git merge items field by field, so two branches that change different things in one item don't conflict; and
+`people.yml` and `teams.yml` likewise, by person or team. In a clone whose hooks are from before 0.5, that takes
+`hark hooks install` again.
 Where git still marks a conflict in an item, settle only what's between the markers, then run `hark check`.
 
 They act on commit trailers, one id or several (`Fixes: T00012, T00027`):

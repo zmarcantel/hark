@@ -247,6 +247,27 @@ impl List {
         }
     }
 
+    /// Have the entries that are text as another list has them, where they're there too, with what's said beside them.
+    /// Those that this one says something of itself stay.
+    pub fn take_lines(&mut self, other: &List) {
+        for entry in &mut self.entries {
+            let theirs = other.entries.iter().find(|e| e.value == entry.value);
+            let Some(theirs) = theirs.filter(|_| comments_in(&entry.lines).is_empty() && entry.above.is_empty()) else {
+                continue;
+            };
+            let mut one = List {
+                indent: self.indent.clone(),
+                entries: Vec::new(),
+                head: String::new(),
+                below: Vec::new(),
+            };
+            one.adopt(other, theirs);
+            if let Some(made) = one.entries.pop() {
+                *entry = made;
+            }
+        }
+    }
+
     fn place_of(&self, kind: WaitKind, text: &str) -> Option<usize> {
         let named = |e: &Listed| wait::named(&e.value).is_some_and(|(k, said)| k == kind.word() && said == Some(text));
         self.entries.iter().position(named)

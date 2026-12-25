@@ -36,6 +36,7 @@ pub use self::install::{How, Installed, install, uninstall};
 pub use crate::change::three_way::Marks;
 use crate::{
     change::edit::DocError,
+    change::entries,
     change::ops::{self, EditError},
     change::renumber::RenumberError,
     change::three_way,
@@ -235,7 +236,9 @@ pub fn merge_item(files: [&Path; 3], marks: &Marks<'_>) -> u8 {
             return None;
         }
         let [base, ours, theirs] = files.map(|f| files::read(f).ok().flatten());
-        let merged = three_way::merge(&base?, &ours?, &theirs?, marks)?;
+        let (base, ours, theirs) = (base?, ours?, theirs?);
+        let merged = three_way::merge(&base, &ours, &theirs, marks);
+        let merged = merged.or_else(|| entries::merge(&base, &ours, &theirs, marks))?;
         let [_, into, _] = files;
         files::write_own(into, &merged.data).ok()?;
         Some(if merged.clean { install::MERGED } else { install::MARKED })

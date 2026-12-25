@@ -2,11 +2,14 @@
 id: T00068
 title: Merge people.yml and teams.yml by field
 kind: task
-status: todo
+status: done
 parent: T00050
 labels: [feature, core]
+assignees: [zach]
 requires:
   - T00057
+started: 2026-12-25
+finished: 2026-12-25
 ---
 
 # T00068: Merge people.yml and teams.yml by field
