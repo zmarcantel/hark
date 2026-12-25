@@ -1,6 +1,6 @@
 //! The commands that show the plan: check, list, next, show and mine.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use serde::Serialize;
 
@@ -514,6 +514,11 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
             Line::default()
         }
     };
+    let stale = if lists.started.is_empty() {
+        BTreeSet::new()
+    } else {
+        questions::stale(&plan)
+    };
     // A person can't take in thousands of lines, nor can an agent decide from them: the most urgent of
     // each, and how many more, unless --all.
     let cap = args.cap.limit(NEXT_SHOWN, format);
@@ -530,6 +535,8 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
             item: export::ItemData<'p>,
             /// The branches it was begun on, if it's still todo here.
             started_on: &'p [String],
+            /// It's in progress, and nothing has touched it for a while.
+            stale: bool,
         }
         #[derive(Serialize)]
         struct Startable<'p> {
@@ -576,7 +583,11 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
                         let mut item = export::item(&plan, i);
                         item.started_on = &[];
                         let started_on = begun.get(&i.id).map(Vec::as_slice).unwrap_or_default();
-                        Started { item, started_on }
+                        Started {
+                            item,
+                            started_on,
+                            stale: stale.contains(&i.id),
+                        }
                     })
                     .collect(),
                 ready: lists
@@ -634,6 +645,11 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
                     .and("  ")
                     .join(started_on(on)),
                 None => line(&plan, item, "    "),
+            };
+            let row = if stale.contains(&item.id) {
+                row.and("  ").with(Style::WRONG, "stale")
+            } else {
+                row
             };
             c.out.line(row.join(yours(item)).join(inside(&plan, item)))?;
         }

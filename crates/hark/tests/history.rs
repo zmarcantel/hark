@@ -713,6 +713,23 @@ fn work_is_stale_when_nothing_has_touched_it() {
         "which had a commit 6 days ago"
     );
     assert_eq!(stale(&["--stale-days", "60"]), "", "it hasn't been going that long");
+    // `next` marks the same.
+    let next = |args: &[&str]| repo.run(&[&["next", "--everyone"], args].concat()).fine().out;
+    let marked = |out: &str| {
+        out.lines()
+            .filter(|l| l.contains("stale"))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let said = marked(&next(&[]));
+    assert!(said.len() == 1 && said[0].contains("T00002"), "{said:?}");
+    let told: serde_json::Value = serde_json::from_str(&next(&["--format", "json"])).unwrap();
+    let told = told["in_progress"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["stale"] == true);
+    assert_eq!(told.map(|i| i["id"].as_str().unwrap()).collect::<Vec<_>>(), ["T00002"]);
     let said = repo.run(&["check"]).fine().out;
     assert!(
         said.contains("T00002-x.md: in progress, but nothing has touched it in 14+ days")
