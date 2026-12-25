@@ -47,6 +47,22 @@ impl<K: PartialEq + Clone> List<K> {
         self.keys = keys;
     }
 
+    /// The same, where some keys are only there for context: if what it was on is gone, it goes to the next after it
+    /// that's one of the `wanted`, or else to the last before.
+    pub fn set_wanted(&mut self, keys: Vec<K>, wanted: impl Fn(&K) -> bool) {
+        let is_there = |k: &&K| wanted(k) && keys.contains(k);
+        let (before, after) = self.keys.split_at(self.cursor.min(self.keys.len()));
+        let near = after
+            .iter()
+            .find(is_there)
+            .or_else(|| before.iter().rev().find(is_there));
+        let near = near
+            .filter(|_| self.chosen().is_some_and(|had| !keys.contains(had)))
+            .cloned();
+        self.set(keys);
+        near.iter().for_each(|k| self.choose(k));
+    }
+
     pub fn keys(&self) -> &[K] {
         &self.keys
     }

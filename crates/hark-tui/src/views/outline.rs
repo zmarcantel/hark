@@ -15,7 +15,7 @@ use crate::{
 use hark_core::{
     format::item::ItemId,
     keys::Edit,
-    plan::{Item, Plan, Row},
+    plan::{Item, Row},
     show::render::{self, Beside},
     show::style::{Line, Style},
     text,
@@ -74,7 +74,8 @@ impl Outline {
         }
     }
 
-    fn lay_out(&mut self, plan: &Plan, root: Option<&Item>) {
+    fn lay_out(&mut self, state: &State) {
+        let (plan, root) = (state.plan(), state.root_item());
         let shows = |i: &Item| self.shown.as_ref().is_none_or(|s| s.contains(&i.row));
         let mut keys = Vec::new();
         let mut hanging = Vec::new();
@@ -98,21 +99,19 @@ impl Outline {
             keys.push(item.id.clone());
             hanging.push(Hanging { more, open });
         }
-        // Folded away, the cursor goes to the nearest above it that's still there.
-        let above = was.filter(|w| !keys.contains(&w.id)).and_then(|w| {
+        // Folded away, the cursor goes to the nearest above it that's still there. What a search or a setting hides
+        // now has gone, and it's what comes after it that's next to look at.
+        let above = was.filter(|w| shows(w) && !keys.contains(&w.id)).and_then(|w| {
             plan.ancestors(w)
                 .into_iter()
                 .find_map(|a| keys.iter().position(|k| *k == a.id))
         });
-        self.list.set(keys);
+        self.list
+            .set_wanted(keys, |id| plan.get(id).is_some_and(|i| state.is_shown(i)));
         if let Some(row) = above {
             self.list.go_to(row);
         }
         self.hanging = hanging;
-    }
-
-    fn lay_out_again(&mut self, state: &State) {
-        self.lay_out(state.plan(), state.root_item());
     }
 
     /// Fold or open the branch the cursor is on.
@@ -124,7 +123,7 @@ impl Outline {
             return;
         };
         self.set_open(id, open.unwrap_or(!now));
-        self.lay_out_again(state);
+        self.lay_out(state);
     }
 
     fn set_open(&mut self, id: ItemId, open: bool) {
@@ -156,7 +155,7 @@ impl Outline {
         {
             self.set_open(id, open);
         }
-        self.lay_out_again(state);
+        self.lay_out(state);
     }
 
     fn level(&self, row: usize) -> usize {
@@ -216,7 +215,7 @@ impl View for Outline {
         {
             self.opened.insert(root);
         }
-        self.lay_out(&plan, state.root_item());
+        self.lay_out(state);
     }
 
     fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>, area: Rect) {

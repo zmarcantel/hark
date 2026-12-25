@@ -636,6 +636,44 @@ fn a_due_date_never_hides_a_one_day_bar() {
     assert!(cell.bg != s.buffer[(u16::try_from(at + 3).unwrap(), 30)].bg || cell.modifier.contains(Modifier::REVERSED)); // filled, as the bar is
 }
 
+/// What an edit takes out of the search makes way for the next that's in it, not for what it was under.
+#[test]
+fn the_cursor_goes_on_when_an_edit_leaves_the_search() {
+    let repo = Repo::new();
+    repo.write(".plan/people.yml", "ana:\nbo:\n");
+    for (id, kind, under) in [
+        ("T00001", "milestone", ""),
+        ("T00002", "task", "\nparent: T00001"),
+        ("T00003", "task", "\nparent: T00001"),
+        ("T00004", "milestone", "\nassignees: [ana]"),
+        ("T00005", "task", "\nparent: T00004"),
+    ] {
+        repo.item(id, &format!("title: I {id}\nkind: {kind}\nstatus: todo{under}"), "");
+    }
+    for view in ["3", "4", "6"] {
+        let mut s = main(&repo);
+        s.press("/")
+            .say("kind:task assignee:none is:open")
+            .press("enter")
+            .press(view);
+        while s.current() != "T00002" {
+            s.press("down");
+        }
+        for next in ["T00003", "T00005"] {
+            s.press("a").say("bo").press("enter");
+            assert_eq!(s.current(), next, "{view}: {}", s.text());
+        }
+        // With none after it, the last before; undone, for the next view.
+        s.press("u").press("u");
+        while s.current() != "T00005" {
+            s.press("down");
+        }
+        s.press("a").say("bo").press("enter");
+        assert_eq!(s.current(), "T00003", "{view}: {}", s.text());
+        s.press("u");
+    }
+}
+
 /// What's above it counts the work of what was searched for, shown or not, and nothing that's only there for context.
 #[test]
 fn the_gantts_finish_is_of_what_was_searched_for() {

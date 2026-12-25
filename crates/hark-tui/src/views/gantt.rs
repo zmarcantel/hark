@@ -76,9 +76,13 @@ fn shown(plan: &Plan, root: Option<&Item>, wanted: &[Row]) -> (Vec<(Row, usize)>
 }
 
 impl Gantt {
-    fn show(&mut self, plan: &Plan, schedule: Schedule, rows: &[(Row, usize)], counted: &BTreeSet<Row>) {
+    fn show(&mut self, state: &State, schedule: Schedule, rows: &[(Row, usize)], counted: &BTreeSet<Row>) {
+        let plan = state.plan();
         let items = || rows.iter().filter_map(|(r, depth)| plan.at(*r).map(|i| (i, *depth)));
-        self.list.set(items().map(|(i, _)| i.id.clone()).collect());
+        let keys = items().map(|(i, _)| i.id.clone()).collect();
+        self.list.set_wanted(keys, |id| {
+            plan.get(id).is_some_and(|i| i.is_open() && state.is_shown(i))
+        });
         self.depths = items().map(|(_, depth)| depth).collect();
         let bars: Vec<&Bar> = counted.iter().filter_map(|r| schedule.bars.get(r)).collect();
         self.finish = bars.iter().map(|b| b.end).fold(0.0, f64::max);
@@ -209,7 +213,7 @@ impl View for Gantt {
         if state.plan().len() < BIG {
             let schedule = schedule::build(state.plan(), workers);
             let (rows, counted) = shown(state.plan(), state.root_item(), &wanted);
-            return self.show(state.plan(), schedule, &rows, &counted);
+            return self.show(state, schedule, &rows, &counted);
         }
         let root = state.root.clone();
         state.spawn(Work::Schedule, move |plan| {
@@ -229,7 +233,7 @@ impl View for Gantt {
             counted,
         } = found
         {
-            self.show(state.plan(), Schedule::clone(schedule), shown, counted);
+            self.show(state, Schedule::clone(schedule), shown, counted);
         }
     }
 
