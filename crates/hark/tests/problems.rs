@@ -281,6 +281,8 @@ fn each_mistake_between_items_is_told() {
     item(17, "kind: task\nstatus: todo\nparent: T00010", &[]);
     item(18, "kind: milestone\nstatus: todo\nparent: T00013", &[]);
     item(19, "kind: milestone\nstatus: todo\nparent: T00012", &[]);
+    // Nothing need be under one that nobody will do.
+    item(20, "kind: milestone\nstatus: dropped", &[]);
     assert_eq!(
         told(&repo),
         [

@@ -183,7 +183,7 @@ impl Plan {
         if !item.has_children() {
             // A todo milestone with no children is one not yet broken down, which is normal for
             // milestones further out. Once work has started or finished, it should have some.
-            if item.is_milestone() && item.status != Status::Todo {
+            if item.is_milestone() && !matches!(item.status, Status::Todo | Status::Dropped) {
                 report.warn(
                     part(),
                     item.name(),
