@@ -35,6 +35,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 WORK = Path(os.environ.get("SPEED", "speed")).resolve()
 AGAIN = 5
+COMMIT = ["git", "commit", "--quiet", "--allow-empty", "-m"]
 SLOW = 60  # seconds: a command that takes longer the first time is run again only once
 # At a tag, so that it's the same history whoever runs this.
 FROM = {
@@ -43,6 +44,7 @@ FROM = {
 }
 # None of the user's own settings, of hark or of git, and nothing that git does in the background.
 ENV = {**os.environ, "HARK_CONFIG": "/dev/null", "GIT_CONFIG_GLOBAL": "/dev/null", "NO_COLOR": "1", "LC_ALL": "C"}
+ENV |= {f"GIT_{who}_{what}": value for who in ("AUTHOR", "COMMITTER") for what, value in (("NAME", "A"), ("EMAIL", "a@example.com"))}
 ENV |= {"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "gc.auto", "GIT_CONFIG_VALUE_0": "0"}
 ENV |= {"GIT_CONFIG_KEY_1": "maintenance.auto", "GIT_CONFIG_VALUE_1": "false"}
 
@@ -139,8 +141,11 @@ def commands(where):
     tasks = said("git", "-C", where, "ls-tree", "-r", "--name-only", "HEAD", ".plan/tasks").splitlines()
     ids = [path.rsplit("/", 1)[1].split("-")[0] for path in tasks]
     middle, last = ids[len(ids) // 2], ids[-1]
-    if said("git", "-C", where, "log", "-1", "--format=%s") == "Other estimates":
+    subject = said("git", "-C", where, "log", "-1", "--format=%s")
+    if subject == "Other estimates":
         return [["forecast", last], ["forecast", last, "--since", "HEAD~1"]]
+    # In a made-up plan, a commit too, which the hooks look at: one that names no item, and one that does.
+    commits = [[*COMMIT, "Work {n}"], [*COMMIT, f"Work {{n}}\n\nRefs: {last}"]] if subject == "A plan" else []
     return [
         ["next"],
         ["show", middle],
@@ -150,14 +155,23 @@ def commands(where):
         ["since", f"{int(listed['day'][:4]) - 1}{listed['day'][4:]}", "--summary"],
         # One that writes: another estimate each time.
         ["estimate", "{n}h", last],
+        *commits,
     ]
+
+
+def name_of(args):
+    return re.sub(r"[^\w{}~.-]+", "-", "-".join(args))
+
+
+def as_typed(args):
+    return " ".join(args).replace("{n}", "2").replace("\n\n", " / ") if args[0] == "git" else f"hark {' '.join(args).replace('{n}', '2')}"
 
 
 def timed(hark, args, where):
     """How long it took, the most memory that it had, and what it printed."""
     with tempfile.TemporaryFile() as printed:
         start = time.perf_counter()
-        did = subprocess.Popen([str(hark), *args], cwd=where, env=ENV, stdin=subprocess.DEVNULL, stdout=printed, stderr=printed)
+        did = subprocess.Popen(args if args[0] == "git" else [str(hark), *args], cwd=where, env=ENV, stdin=subprocess.DEVNULL, stdout=printed, stderr=printed)
         _, _, used = os.wait4(did.pid, 0)
         took = time.perf_counter() - start
         did.returncode = 0  # it's been waited for
@@ -197,6 +211,8 @@ def main(name, harks):
         sizes = {}
         for args in asked:
             shutil.rmtree(copy / ".git/hark", ignore_errors=True)
+            if args[0] == "git":
+                run(hark, "hooks", "install", cwd=copy, stdout=subprocess.DEVNULL)
             changes = any("{n}" in arg for arg in args)
             first, most, printed = timed(hark, [arg.replace("{n}", "1") for arg in args], copy)
             again = []
@@ -205,10 +221,10 @@ def main(name, harks):
                 again.append(took)
                 most = max(most, memory)
                 if later != printed and not changes:
-                    (out / f"{n}-{args[0]}-{args[-1]}-again").write_bytes(later)
+                    (out / f"{n}-{name_of(args)}-again").write_bytes(later)
                     print(f"{versions[n]}: `{' '.join(args)}` printed something else the second time", file=sys.stderr)
             sizes |= {file.name: file.stat().st_size for file in (copy / ".git/hark").rglob("*") if file.is_file()}
-            (out / f"{n}-{'-'.join(args)}").write_bytes(printed)
+            (out / f"{n}-{name_of(args)}").write_bytes(printed)
             rows.append((n, args, first, statistics.median(again), printed, most))
             told = f"{shown(first)}, then {shown(rows[-1][3])}, with {most / 1e6:.0f} MB"
             print(f"{versions[n]}: {' '.join(args)}: {told}", file=sys.stderr, flush=True)
@@ -227,18 +243,18 @@ def main(name, harks):
         for n, _, _, _, printed, _ in these[1:]:
             before, now = these[0][4].decode().splitlines(), printed.decode().splitlines()
             changed = [line for line in difflib.unified_diff(before, now, versions[0], versions[n], lineterm="", n=0)]
-            (out / f"{'-'.join(args)}.{n}.diff").write_text("\n".join(changed) + "\n" if changed else "")
+            (out / f"{name_of(args)}.{n}.diff").write_text("\n".join(changed) + "\n" if changed else "")
             many = sum(line[:1] in "+-" and line[:3] not in ("+++", "---") for line in changed)
             same.append(f"no: {many} lines" if many else "yes")
         times = " | ".join(f"{shown(first)} | {shown(later)}" for _, _, first, later, *_ in these)
-        print(f"| `hark {' '.join(args).replace('{n}', '2')}` | {times} | {', '.join(same) or '-'} |")
+        print(f"| `{as_typed(args)}` | {times} | {', '.join(same) or '-'} |")
     sizes = " | ".join(f"| {size / 1e6:.1f} MB" for size in kept)
     print(f"| kept in `.git/hark` {sizes} | |")
     print("\n| Most memory | " + " | ".join(versions) + " |")
     print("| --- |" + " ---: |" * len(harks))
     for args in asked:
         most = " | ".join(f"{row[5] / 1e6:.0f} MB" for row in rows if row[1] == args)
-        print(f"| `hark {' '.join(args).replace('{n}', '2')}` | {most} |")
+        print(f"| `{as_typed(args)}` | {most} |")
     print(f"\nWhat each printed is in {out}")
 
 

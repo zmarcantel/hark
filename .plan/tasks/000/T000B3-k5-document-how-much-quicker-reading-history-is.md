@@ -2,9 +2,10 @@
 id: T000B3
 title: Explain every claim about speed, so that anyone can check it
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [docs]
+finished: 2026-12-26
 ---
 
 # T000B3: Explain every claim about speed, so that anyone can check it

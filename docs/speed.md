@@ -14,22 +14,22 @@ and git 2.54.0:
 
 | | 0.6.0, first | then | 0.6.1, first | then | prints the same |
 | --- | ---: | ---: | ---: | ---: | --- |
-| `hark next` | 1.11 s | 0.21 s | 1.10 s | 0.19 s | yes |
-| `hark show T09CB7` | 106.12 s | 21.23 s | 36.29 s | 0.20 s | yes |
-| `hark show T1396C` | 98.09 s | 21.61 s | 33.95 s | 0.20 s | yes |
-| `hark check` | 318.49 s | 239.41 s | 43.54 s | 0.80 s | yes |
-| `hark since 2025-12-25 --summary` | 82.04 s | 3.62 s | 26.89 s | 3.70 s | yes |
+| `hark next` | 1.15 s | 0.20 s | 1.12 s | 0.19 s | yes |
+| `hark show T09CB7` | 104.60 s | 21.49 s | 36.41 s | 0.20 s | yes |
+| `hark show T1396C` | 99.35 s | 21.38 s | 34.15 s | 0.20 s | yes |
+| `hark check` | 324.42 s | 243.98 s | 43.62 s | 0.80 s | yes |
+| `hark since 2025-12-25 --summary` | 82.24 s | 3.66 s | 26.89 s | 3.68 s | yes |
 | kept in `.git/hark` | 12.7 MB | | 18.8 MB | | |
 
 VS Code's, to 1.107.0, on the same machine: 142,155 commits and 27,026 items.
 
 | | 0.6.0, first | then | 0.6.1, first | then | prints the same |
 | --- | ---: | ---: | ---: | ---: | --- |
-| `hark next` | 0.41 s | 0.17 s | 0.40 s | 0.17 s | yes |
-| `hark show T034CA` | 3.20 s | 0.85 s | 2.91 s | 0.12 s | yes |
-| `hark show T06992` | 3.01 s | 0.84 s | 2.73 s | 0.11 s | yes |
-| `hark check` | 7.59 s | 5.18 s | 3.45 s | 0.27 s | yes |
-| `hark since 2025-12-26 --summary` | 1.05 s | 0.81 s | 1.00 s | 0.82 s | yes |
+| `hark next` | 0.38 s | 0.15 s | 0.41 s | 0.17 s | yes |
+| `hark show T034CA` | 2.89 s | 0.78 s | 3.15 s | 0.13 s | yes |
+| `hark show T06992` | 2.72 s | 0.78 s | 2.89 s | 0.13 s | yes |
+| `hark check` | 6.92 s | 4.86 s | 3.66 s | 0.30 s | yes |
+| `hark since 2025-12-26 --summary` | 1.13 s | 0.89 s | 1.06 s | 0.88 s | yes |
 | kept in `.git/hark` | 4.0 MB | | 5.5 MB | | |
 
 *First* is with nothing kept from before, as in a new clone. *Then* is the middle one of five more runs, or of one where
@@ -78,7 +78,7 @@ rebased, and thrown away; and what's found of the last days, with clocks that ar
   authors are the projects' own, but the days are moved so that the last is today's. A plan kept by people would be of
   another shape.
 - **They're large.** What's saved grows with the history. On the plan [below](#a-plan-of-30000-items), with one commit,
-  nothing got faster, and `check` takes 0.02 s longer. `next` is no faster on any of them, nor is `since` after its
+  nothing got faster, and `check` takes 0.01 s longer. `next` is no faster on any of them, nor is `since` after its
   first run.
 - **It's one machine**, with a quick disk, and nothing else running. Compare the columns rather than count on the
   seconds.
@@ -94,17 +94,29 @@ machine:
 
 | | 0.6.0 | 0.6.1 | prints the same |
 | --- | ---: | ---: | --- |
-| most memory | 1,414 MB | 343 MB | yes |
-| time, the middle of five runs | 6.13 s | 5.67 s | |
+| most memory | 1,405 MB | 347 MB | yes |
+| time, the middle of five runs | 6.68 s | 6.08 s | |
 
 It's the memory that this is about: it takes about as long as it did. With more cores there are more copies, so more
 memory.
 
 ## What 0.6.1 made slower
 
-A command that changes the plan takes some 6 ms more. On a plan of 100 items (`plan-100`), `hark estimate 2h T00064`
-went from 7.4 ms to 13.5 ms, whichever version was measured first. hark now has the disk confirm that a change is over
-before it says so. Without that, if the power went just then, the next command could have undone it.
+On a plan of 100 items (`plan-100`), whichever version is measured first:
+
+| | 0.6.0 | 0.6.1 |
+| --- | ---: | ---: |
+| `hark estimate 2h T00064`, or any command that changes the plan | 7.3 ms | 13.0 ms |
+| `hark check` | 51 ms | 61 ms |
+| `git commit`, with the hooks | 41 ms | 51 ms |
+| the same, with `Refs: T00064` in its message | 0.12 s | 0.14 s |
+
+- **To change the plan**, hark now has the disk confirm that a change is over before it says so. Without that, if the
+  power went just then, the next command could have undone it.
+- **`check`** asks git two more questions: whether all of the plan is checked out, and where the clone keeps what hark
+  knows of its history.
+- **A commit's hooks** note what it's made on, so that of commits made at once in one folder, each gets its own changes.
+  In 0.6.0 about half of those lost them.
 
 ## A plan of 30,000 items
 
@@ -112,11 +124,11 @@ Made up, and all in one commit, on the same machine:
 
 | | 0.6.0, first | then | 0.6.1, first | then | prints the same |
 | --- | ---: | ---: | ---: | ---: | --- |
-| `hark next` | 0.50 s | 0.22 s | 0.51 s | 0.22 s | yes |
+| `hark next` | 0.49 s | 0.21 s | 0.49 s | 0.21 s | yes |
 | `hark show T03A99` | 0.33 s | 0.10 s | 0.33 s | 0.10 s | yes |
-| `hark show T07530` | 0.33 s | 0.10 s | 0.33 s | 0.10 s | yes |
-| `hark check` | 0.32 s | 0.10 s | 0.34 s | 0.12 s | yes |
-| `hark since 2025-12-26 --summary` | 0.79 s | 0.56 s | 0.77 s | 0.54 s | yes |
+| `hark show T07530` | 0.32 s | 0.10 s | 0.32 s | 0.10 s | yes |
+| `hark check` | 0.31 s | 0.10 s | 0.32 s | 0.11 s | yes |
+| `hark since 2025-12-26 --summary` | 0.77 s | 0.55 s | 0.74 s | 0.52 s | yes |
 | kept in `.git/hark` | 4.9 MB | | 4.9 MB | | |
 
 This is the time to read the plan itself, with next to no history. The first run makes the store that later ones read.
@@ -135,5 +147,6 @@ scripts/speed/measure moved-10000 old/bin/hark target/release/hark
 scripts/speed/measure plan-100 old/bin/hark target/release/hark
 ```
 
-Each prints a table like those above, with the machine it ran on. All that each version printed is left beside it, with
-the differences, if there are any. Given the path to a repository of your own, it measures that, on a copy.
+Each prints a table like those above, with a few rows more, and the machine it ran on. All that each version printed is
+left beside it, with the differences, if there are any. Given the path to a repository of your own, it measures that, on
+a copy.
