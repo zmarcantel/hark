@@ -143,6 +143,10 @@ fn plan_on(repo: &Repo) -> Plan {
     Loaded::load(&repo.plan(), &Arc::new(env)).plan
 }
 
+fn json_of(repo: &Repo, args: &[&str]) -> Value {
+    serde_json::from_str(&repo.run(&[args, &["--format", "json"]].concat()).fine().out).unwrap()
+}
+
 fn json(repo: &Repo, args: &[&str]) -> Value {
     serde_json::from_str(&report(repo, &[args, &["--format", "json"]].concat())).unwrap()
 }
@@ -1087,6 +1091,36 @@ fn it_looks_as_the_project_does() {
         "report: {colors: {dark: {accent: 'red; }'}}}",
         "dark.accent: a colour like",
     );
+}
+
+#[test]
+fn a_logo_that_would_swell_the_page_is_refused() {
+    let repo = plan();
+    repo.write(".plan/config.yml", "report: {logo: logo.svg}\n");
+    let of = |bytes: usize| {
+        let around = "<svg xmlns=\"http://www.w3.org/2000/svg\"><!-- --></svg>";
+        repo.write(
+            ".plan/logo.svg",
+            &around.replace("<!-- ", &format!("<!-- {}", "x".repeat(bytes - around.len()))),
+        );
+        repo.run(&["report", "--format", "html"])
+    };
+    of(1024 * 1024).fine();
+    let did = of(1024 * 1024 + 1).refused();
+    assert!(did.err.contains("logo.svg") && did.out.is_empty(), "{}", did.err);
+}
+
+/// `0.6` is a version only if git knows nothing by that name.
+#[test]
+fn a_branch_named_as_a_version_is_the_branch() {
+    let repo = finished_in_turn();
+    let until = |repo: &Repo| json(repo, &["--until", "0.6"])["until"].clone();
+    assert_eq!(until(&repo), "v0.6.0");
+    repo.git(&["branch", "0.6", "v0.5.0"]).fine();
+    assert_eq!(until(&repo), "0.6");
+    // Where a tag of that version is what's meant, it's the tag that's said.
+    let since = |from: &str| json_of(&repo, &["since", from])["start"].clone();
+    assert_eq!((since("0.5"), since("0.6")), ("v0.5.0".into(), "0.6".into()));
 }
 
 #[cfg(unix)]

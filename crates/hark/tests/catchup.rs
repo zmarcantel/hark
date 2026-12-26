@@ -526,3 +526,34 @@ fn a_long_note_and_many_items_are_cut() {
     let all = repo.run(&["catchup", "--all"]).fine().out;
     assert!((1..=5).all(|n| all.contains(&format!("Fin {n}."))), "{all}");
 }
+
+/// What someone else has isn't next, however pressing.
+#[test]
+fn whats_next_is_theirs_or_nobodys() {
+    let repo = plan();
+    put(&repo, "T00020", "assignees: [ben]\nimpact: XL\n", "");
+    put(&repo, "T00021", "impact: L\n", "");
+    put(&repo, "T00022", "assignees: [ana, ben]\nimpact: L\n", "");
+    commit(&repo, "ben", "2026-12-11", "More");
+    let next = |who: &str| -> Vec<String> {
+        let args = [
+            "catchup",
+            "--since",
+            "2026-12-12",
+            "--mine",
+            "--for",
+            who,
+            "--format",
+            "json",
+        ];
+        let said: serde_json::Value = serde_json::from_str(&repo.run(&args).fine().out).unwrap();
+        let next = said["mine"]["next"].as_array().unwrap().iter();
+        next.map(|n| n["id"].as_str().unwrap().to_owned()).collect()
+    };
+    assert!(next("ben").contains(&"T00020".to_owned()), "{:?}", next("ben"));
+    let anas = next("ana");
+    assert!(
+        !anas.contains(&"T00020".to_owned()) && anas.contains(&"T00022".to_owned()),
+        "{anas:?}"
+    );
+}

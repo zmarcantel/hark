@@ -13,8 +13,6 @@ use crate::{
     storage::files::FileError,
 };
 
-/// The most that a logo may be, as it's in every page that's written.
-const LOGO_BYTES: usize = 1024 * 1024;
 /// What text has to have against what's behind it to be read with ease, by WCAG 2.2, 1.4.3.
 const LEAST_CONTRAST: f64 = 4.5;
 
@@ -104,8 +102,6 @@ pub struct Look {
 pub enum LogoError {
     #[error("report.logo: there's no .plan/{0}")]
     Missing(String),
-    #[error("report.logo: .plan/{0} is over a megabyte, and it would be in every page")]
-    TooBig(String),
     #[error("report.logo: {0}")]
     File(#[from] FileError),
 }
@@ -210,11 +206,9 @@ pub(crate) fn is_logo(place: &str) -> bool {
 }
 
 fn logo(plan: &Plan, place: &str) -> Result<String, LogoError> {
+    // It's in every page that's written, but no file of a plan is read that's over a megabyte.
     let data = plan.storage.read_own(place)?;
     let data = data.ok_or_else(|| LogoError::Missing(place.to_owned()))?;
-    if data.len() > LOGO_BYTES {
-        return Err(LogoError::TooBig(place.to_owned()));
-    }
     let kind = kind_of(place).unwrap_or("image/png");
     Ok(format!("data:{kind};base64,{}", base64(&data)))
 }

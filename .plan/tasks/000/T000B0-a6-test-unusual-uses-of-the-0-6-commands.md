@@ -2,9 +2,10 @@
 id: T000B0
 title: Test unusual uses of the 0.6 commands
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [test, core]
+finished: 2026-12-26
 ---
 
 # T000B0: Test unusual uses of the 0.6 commands

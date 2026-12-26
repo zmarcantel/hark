@@ -507,3 +507,28 @@ fn the_terminal_ui_shows_it_first_and_hands_it_on() {
         (&json!(["carla"]), &json!("handed-off"))
     );
 }
+
+/// It can't have happened yet; a day it was finished before goes; and nobody who's gone is asked to watch.
+#[test]
+fn a_hand_off_leaves_nothing_that_isnt_so() {
+    let repo = repo();
+    let before = repo.read(T1);
+    let did = hand(&repo, "uma", &["--on", "2999-01-01"]).refused();
+    assert!(did.err.contains("2999-01-01"), "{did:?}");
+    assert_eq!(repo.read(T1), before);
+
+    repo.run(&["status", "done", "T1"]).fine();
+    assert!(repo.read(T1).contains("finished: "));
+    hand(&repo, "uma", &[]).fine();
+    assert!(!repo.read(T1).contains("finished: "), "{}", repo.read(T1));
+
+    // Uma has left since, and what she had goes to Ben.
+    repo.write(
+        ".plan/people.yml",
+        &PEOPLE.replace("[uma@x.org]", "[uma@x.org], left: 2020-01-31"),
+    );
+    hand(&repo, "ben", &[]).fine();
+    let item = &show(&repo);
+    assert_eq!(item["assignees"], json!(["ben"]));
+    assert_eq!(item["watchers"], json!(["carla"]), "{item}");
+}

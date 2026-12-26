@@ -230,3 +230,35 @@ fn a_first_push_has_nothing_to_go_by() {
     assert!(did.err.contains("no commit to read from"), "{did:?}");
     since(&repo, "nowhere").refused();
 }
+
+/// A hand-off that did nothing is said, unless the work has gone further since, or was dropped or archived.
+#[test]
+fn whats_gone_further_than_a_trailer_asked_is_fine() {
+    let repo = repo();
+    repo.write(".plan/people.yml", "ana: {name: Ana}\numa: {name: Uma}\n");
+    repo.commit("Us");
+    work(&repo, "Do it\n\nHands-off: T00001 uma\nFixes: T00002");
+    let both = ["`Hands-off: T00001`", "--assign uma", "`Fixes: T00002`"];
+    says(&since(&repo, "v0"), &both);
+    repo.run(&["status", "in-progress", "T00001", "--assign", "ana"]).fine();
+    says(&since(&repo, "v0"), &both);
+    repo.run(&["drop", "not needed", "T00002"]).fine();
+    let did = since(&repo, "v0");
+    says(&did, &both[..2]);
+    assert!(!format!("{}{}", did.out, did.err).contains("T00002"), "{did:?}");
+    repo.run(&["status", "done", "T00001"]).fine();
+    since(&repo, "v0").fine();
+    repo.run(&["archive"]).fine();
+    assert!(!repo.plan().join("tasks/000/T00001-first-thing.md").exists());
+    since(&repo, "v0").fine();
+    repo.commit("Put it away");
+    since(&repo, "v0").fine();
+    // One that wasn't made yet when the commit named it: git has no file of it from then.
+    let before = sha(&repo);
+    work(&repo, "Do more\n\nFixes: T00003");
+    says(&since(&repo, &before), &["`Fixes: T00003`", "no such item"]);
+    repo.made("T00003", "Third thing", "");
+    repo.run(&["status", "done", "T00003"]).fine();
+    repo.run(&["archive"]).fine();
+    since(&repo, &before).fine();
+}
