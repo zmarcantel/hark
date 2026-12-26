@@ -12,8 +12,8 @@ use std::{
 use jiff::{Timestamp, tz::TimeZone};
 
 use super::{
-    Branches, Commit, FileChange, History, HistoryError, Identity, Known, MainLine, Mention, Result, Revert, Strayed,
-    Trailer,
+    Branches, Commit, FileChange, History, HistoryError, Identity, Known, MainLine, Mention, Message, Result, Revert,
+    Strayed, Trailer,
 };
 use crate::{
     config::Env,
@@ -380,6 +380,73 @@ impl History for Git {
             &["rev-parse", "--verify", "--quiet", &format!("{tag}{name}^{{commit}}")],
         )
         .ok())
+    }
+
+    fn messages(&self, after: &str, end: &str) -> Result<Vec<Message>> {
+        self.within()?;
+        let field = field();
+        let format = format!("--format=%x00%H{field}{TRAILERS_FORMAT}{field}%B");
+        let range = format!("{after}..{end}");
+        let said = git::output(Some(&self.root), &["log", "--topo-order", &format, &range, "--"])?;
+        let each = said.split(RECORD).filter_map(|commit| {
+            let mut parts = commit.splitn(3, field);
+            let (sha, trailers, body) = (parts.next()?, parts.next()?, parts.next()?);
+            Some(Message {
+                sha: sha.to_owned(),
+                trailers: trailers.to_owned(),
+                reverts: gitlog::reverts(body).map(str::to_owned).collect(),
+            })
+        });
+        Ok(each.collect())
+    }
+
+    fn held_since(&self, commit: &str, name: &str) -> Result<Vec<Vec<u8>>> {
+        let Within { top, plan } = self.within()?;
+        // A new id changes only the start of a file's name.
+        let end = name.find('-').and_then(|n| name.get(n..)).unwrap_or(name);
+        let end: String = end
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || "-_.".contains(c) {
+                    c
+                } else {
+                    '?'
+                }
+            })
+            .collect();
+        let spec = format!(":(top,glob){plan}/**/*{end}");
+        let range = format!("{commit}..HEAD");
+        // A merge that settled the file itself has what neither side had.
+        let args = [
+            "log",
+            "-c",
+            "--raw",
+            "--no-abbrev",
+            "--no-renames",
+            "-z",
+            "--format=",
+            &range,
+            "--",
+            &spec,
+        ];
+        let said = git::output(Some(top), &args)?;
+        let there = |blob: &&str| !blob.bytes().all(|b| b == b'0');
+        let mut names: Vec<String> = Vec::new();
+        for change in said
+            .split('\0')
+            .map(|w| w.trim_start_matches('\n'))
+            .filter(|w| w.starts_with(':'))
+        {
+            // `:100644 100644 was now M`, with a mode and a blob more for each other parent.
+            let blob = change.split(' ').rev().nth(1);
+            names.extend(blob.filter(there).map(str::to_owned));
+        }
+        let listed = git::output(Some(top), &["ls-tree", "-r", "-z", commit, "--", &format!("{plan}/")])?;
+        let listed = listed.split('\0').filter_map(|line| line.split_once('\t'));
+        let then = listed.filter(|(_, path)| path.rsplit('/').next() == Some(name));
+        names.extend(then.filter_map(|(what, _)| what.split(' ').nth(2)).map(str::to_owned));
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        Ok(gitlog::read_objects(&names, top)?.into_iter().flatten().collect())
     }
 
     fn is_branch(&self, name: &str) -> bool {

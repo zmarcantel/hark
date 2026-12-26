@@ -129,8 +129,16 @@ jobs:
         with:
           fetch-depth: 0
       - run: pipx install hark-tasks
-      - run: hark check
+      - run: hark check --commits "$FROM"
+        env:
+          FROM: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
 ```
 
-`hark check --new` fails only for errors a branch adds, for a plan that has some already, and `--format json` gives
-them to a script.
+`--commits` is for the trailers. A `Fixes: T00012` acts through the git hooks, so in a commit made where they don't run,
+as in a clone without them or by GitHub's merge button, it does nothing, and the item stays open. With `--commits FROM`,
+the check reads the commits since that one, and fails if a trailer in them asked for a change that was never made. It
+names the item, the commit, and the command that makes the change. A commit that's reverted, or an item that was
+reopened since, is no error. Only those commits are read, so it's as quick on a long history as on a short one.
+
+`hark check --new` fails only for errors a branch adds, for a plan that has some already, and checks the trailers of the
+branch's own commits. `--format json` gives them to a script.

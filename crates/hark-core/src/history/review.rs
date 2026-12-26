@@ -6,6 +6,7 @@ use thiserror::Error;
 use crate::{
     config::{OtherFormat, REPO_FILES},
     history::HistoryError,
+    history::idle,
     history::questions,
     history::since::{self, SinceError},
     people::PEOPLE_FILE,
@@ -87,6 +88,17 @@ pub fn plan_at(plan: &Plan, point: &str) -> Result<Plan> {
         .into()),
         None => Ok(there),
     }
+}
+
+/// Add the trailers that did nothing to what `check` tells, of the commits after a point: those of a branch since it left
+/// the main line, or of a push.
+pub fn idle_trailers(plan: &Plan, after: &str, to: &mut Report) -> Result<()> {
+    Ok(idle::report(plan, after, to)?)
+}
+
+/// A point that commits are given from, by its commit.
+pub fn point(plan: &Plan, name: &str) -> Result<String> {
+    commit_of(plan, name)
 }
 
 /// All that `check` tells of a plan.

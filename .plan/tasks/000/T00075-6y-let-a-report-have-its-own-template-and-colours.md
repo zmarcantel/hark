@@ -5,6 +5,7 @@ kind: task
 status: todo
 parent: T00073
 labels: [feature, cli]
+assignees: [zach]
 requires:
   - T00074
 ---

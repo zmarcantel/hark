@@ -11,6 +11,7 @@ pub mod forecast;
 mod git;
 pub(crate) mod gitlog;
 pub mod handoffs;
+pub(crate) mod idle;
 pub mod merged;
 pub mod questions;
 pub mod review;
@@ -127,6 +128,12 @@ pub trait History: fmt::Debug + Send + Sync {
 
     /// The point that someone means by a name, if any. An error if there's nowhere to look.
     fn resolve(&self, name: &str) -> Result<Option<String>>;
+
+    /// What each commit says that's after one point and in another's past, merges too, the newest first.
+    fn messages(&self, after: &str, end: &str) -> Result<Vec<Message>>;
+
+    /// What a file held in a commit, and in each since that changed it, whatever its item's id was then.
+    fn held_since(&self, commit: &str, name: &str) -> Result<Vec<Vec<u8>>>;
 
     /// Whether a name is a branch's, or HEAD: where work goes on, and not a point in the past.
     fn is_branch(&self, name: &str) -> bool;
@@ -370,6 +377,16 @@ pub struct Trailer {
     pub value: String,
 }
 
+/// What a commit says, as far as the plan goes.
+#[derive(Debug, Clone)]
+pub struct Message {
+    pub sha: String,
+    /// One on each line, as git reads them.
+    pub trailers: String,
+    /// The commits that it says it reverts, as it names them.
+    pub reverts: Vec<String>,
+}
+
 /// The main line of work, as others have it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MainLine {
@@ -467,6 +484,14 @@ impl History for Nothing {
     }
 
     fn resolve(&self, _name: &str) -> Result<Option<String>> {
+        none()
+    }
+
+    fn messages(&self, _after: &str, _end: &str) -> Result<Vec<Message>> {
+        none()
+    }
+
+    fn held_since(&self, _commit: &str, _name: &str) -> Result<Vec<Vec<u8>>> {
         none()
     }
 

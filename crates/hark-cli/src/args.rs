@@ -676,6 +676,9 @@ pub struct CheckArgs {
     /// Since it left this branch instead of main; implies --new
     #[arg(long, value_name = "BRANCH")]
     pub against: Option<String>,
+    /// Also whether each trailer did what it says, like Fixes: T00012, in the commits since this one; --new does so for the branch's own
+    #[arg(long, value_name = "FROM", conflicts_with_all = ["new", "against"])]
+    pub commits: Option<String>,
     /// json lists each error and warning with its file and item
     #[arg(long, value_enum, default_value_t)]
     pub format: Format,

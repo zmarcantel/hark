@@ -311,18 +311,18 @@ fn write_text(path: &Path, text: &str) -> Result<()> {
 
 /// What one trailer asks for one item.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Want {
+pub(crate) struct Want {
     /// As written, for messages.
-    trailer: String,
+    pub trailer: String,
     /// Which of the message's trailers it's from.
     line: usize,
-    item: ItemId,
+    pub item: ItemId,
     /// None: only to mention it.
-    status: Option<Status>,
+    pub status: Option<Status>,
     /// The commits that it was seen to hold in, as written.
     as_of: Vec<String>,
     /// Who it's handed to, as written.
-    to: Vec<String>,
+    pub to: Vec<String>,
 }
 
 /// What a trailer would do to an item.
@@ -452,10 +452,14 @@ fn passed_over(message: &str, config: &Config, ids: &Ids) -> Result<Vec<(String,
 /// The plan's trailers in a commit message. Git decides what counts as a trailer, so this agrees with
 /// every other tool that reads them.
 fn trailers(message: &str, config: &Config, ids: &Ids) -> Result<Vec<Want>> {
-    let found = parsed(message)?;
+    wants(&parsed(message)?, config, ids)
+}
+
+/// The plan's, of the trailers that git found in a message: one on each line.
+pub(crate) fn wants(found: &str, config: &Config, ids: &Ids) -> Result<Vec<Want>> {
     let known: HashMap<String, Option<Status>> = config.trailers().into_iter().collect();
     let mut wants = Vec::new();
-    for (at, (name, value)) in gitlog::trailer_lines(&found).enumerate() {
+    for (at, (name, value)) in gitlog::trailer_lines(found).enumerate() {
         let Some(status) = known.get(&name.to_lowercase()) else {
             continue;
         };

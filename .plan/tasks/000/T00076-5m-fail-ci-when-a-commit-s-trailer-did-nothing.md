@@ -2,9 +2,12 @@
 id: T00076
 title: Fail CI when a commit's trailer did nothing
 kind: task
-status: todo
+status: done
 parent: T00073
 labels: [feature, cli, ci]
+assignees: [zach]
+started: 2026-12-25
+finished: 2026-12-25
 ---
 
 # T00076: Fail CI when a commit's trailer did nothing

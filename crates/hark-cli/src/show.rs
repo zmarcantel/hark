@@ -91,10 +91,24 @@ pub(super) fn check(c: &mut Context, args: &CheckArgs) -> Result<Outcome> {
     let new = if args.new || args.against.is_some() {
         let left = review::left(&plan, "HEAD", args.against.as_deref())?;
         let before = review::plan_at(&plan, &left.at)?;
-        Some((left, review::added(&review::problems(&before), &report)))
+        let mut added = review::added(&review::problems(&before), &report);
+        let mut idle = Report::default();
+        review::idle_trailers(&plan, &left.at, &mut idle)?;
+        added.errors.extend(idle.errors());
+        added.warnings.extend(idle.warnings());
+        Some((left, added))
     } else {
         None
     };
+    if let Some(from) = &args.commits {
+        // What GitHub gives for a branch's first push. There's nothing before it to go by.
+        if from.bytes().all(|b| b == b'0') {
+            c.err
+                .warning("there's no commit to read from, so no trailers were checked")?;
+        } else {
+            review::idle_trailers(&plan, &review::point(&plan, from)?, &mut report)?;
+        }
+    }
     let errors = new
         .as_ref()
         .map_or_else(|| report.errors().len(), |(_, added)| added.errors.len());
