@@ -4267,3 +4267,115 @@ fn a_problem_about_no_item_doesnt_offer_to_open_one() {
     let mut s = main(&repo);
     s.press("!").sees("people.yml").misses("enter opens the item");
 }
+
+/// Many changes to items, of every kind and in any order, each to what the ones before left: undone one by one, every file is byte
+/// for byte as it was before each, and done again, as it was after.
+#[test]
+fn a_long_mix_of_changes_is_undone_and_done_again() {
+    // On an item's page: a name, the keys, what's typed, and the keys that end it.
+    const CHANGES: &[(&str, &[(&str, &str)])] = &[
+        ("start", &[("s home down enter", "")]),
+        ("back to todo", &[("s home enter", "")]),
+        ("hand off", &[("s home down down tab ctrl+u", "ana"), ("enter", "")]),
+        ("done", &[("s home down down down enter", "")]),
+        ("all of it done", &[("s end enter", "Left."), ("enter", "")]),
+        ("due", &[("d ctrl+u", "2031-01-01"), ("enter", "")]),
+        ("not due", &[("d ctrl+u enter", "")]),
+        ("estimate", &[("p ctrl+u", "3d/1d"), ("enter", "")]),
+        ("title", &[("t ctrl+u", "Called — “another” thing"), ("enter y", "")]),
+        ("new under it", &[("n", "Another"), ("enter", "")]),
+        ("new at the top", &[("N", "Apart"), ("enter", "")]),
+        ("drop", &[("x", "not needed"), ("enter", "")]),
+        ("impact", &[("i up enter", "")]),
+        ("labels", &[("l ctrl+u", "io net"), ("enter", "")]),
+        ("other labels", &[("l ctrl+u", "net"), ("enter", "")]),
+        ("require", &[("r", "T00002"), ("enter", "")]),
+        ("event", &[("r", "event it's here 2099-01-01"), ("enter", "")]),
+        ("unrequire", &[("R enter", "")]),
+        ("move", &[("m ctrl+u", "T00001"), ("enter", "")]),
+        ("to the top", &[("m ctrl+u enter", "")]),
+        ("assign", &[("a ctrl+u", "meg ana"), ("enter", "")]),
+        ("owner", &[("o enter ctrl+u", "ana"), ("enter", "")]),
+        ("watch", &[("w", "")]),
+        (
+            "text",
+            &[("e ctrl+end", "\u{e9}t\u{e9} @ana, a last line"), ("ctrl+s", "")],
+        ),
+    ];
+    let mut worked = std::collections::BTreeSet::new();
+    for seed in 1..=std::env::var("SEEDS").map_or(2, |n| n.parse().unwrap()) {
+        let repo = people();
+        repo.item(
+            "T00005",
+            "title: Which?\nkind: decision\nstatus: todo\nparent: T00001",
+            "\nSee [T00003: B](T00003-x.md).\n\n## Outcome\n",
+        );
+        // With what an editor may leave: spaces, a comment, no line break at the end, those of Windows.
+        repo.item(
+            "T00006",
+            "title:   Over  # for now\nkind: task\nstatus: done\nfinished: 2026-01-01",
+            "\nIt was.  ",
+        );
+        repo.write(
+            &place("T00004"),
+            "---\r\nid: T00004\r\ntitle: Windows\r\nkind: task\r\nstatus: todo\r\ndue: 2030-05-05\r\nrequires: [T00006]\r\n---\r\n\r\n# T00004: Windows\r\n\r\n## Links\r\n\r\n- Requires: [T00006: Over](T00006-x.md)\r\n",
+        );
+        sound(&repo);
+        let mut any = scattered(seed);
+        let mut s = main(&repo);
+        let mut states = vec![repo.files()];
+        let mut names = Vec::new();
+        let mut id = 1;
+        for n in 0..3 * CHANGES.len() {
+            // Each as often as any other, and often to the same item as the one before.
+            let (mut name, mut steps) = CHANGES[(n * 5 + n / CHANGES.len()) % CHANGES.len()];
+            id = if any(2) == 0 { id } else { 1 + any(6) };
+            // Those that there's seldom a chance for later come first, to an item that they're for.
+            if let Some((first, to)) = [("require", 5), ("not due", 4), ("done", 3)].get(n) {
+                (name, steps) = *CHANGES.iter().find(|(name, _)| name == first).unwrap();
+                id = *to;
+            }
+            s.press(":").say(&id.to_string()).press("enter");
+            for (keys, typed) in steps {
+                if !keys.is_empty() {
+                    s.press(keys);
+                }
+                s.say(typed);
+            }
+            // Out of whatever's still open, as after what was refused, with nothing more changed.
+            while !s.shows("1 For me") || s.shows("╭─") {
+                s.press("escape");
+                if s.shows("Close without") {
+                    s.press("y");
+                }
+            }
+            let is = repo.files();
+            if is != *states.last().unwrap() {
+                states.push(is);
+                names.push(name);
+                worked.insert(name);
+            }
+        }
+        let told = |s: &Screen, n: usize| format!("seed {seed}, {n} of {names:?}: {}\n{}", s.said(), s.text());
+        for (n, state) in states.iter().enumerate().rev().skip(1) {
+            s.press("u");
+            assert!(repo.files() == *state, "{}", told(&s, n));
+        }
+        s.press("u");
+        assert_eq!(s.said(), "Nothing to undo.");
+        for (n, state) in states.iter().enumerate().skip(1) {
+            s.press("ctrl+r");
+            assert!(repo.files() == *state, "{}", told(&s, n));
+        }
+        s.press("ctrl+r");
+        assert_eq!(s.said(), "Nothing to redo.");
+        sound(&repo);
+        for _ in 1..states.len() {
+            s.press("u");
+        }
+        assert!(repo.files() == states[0], "{}", told(&s, 0));
+    }
+    let all = CHANGES.iter().map(|(name, _)| *name);
+    let never: Vec<&str> = all.filter(|name| !worked.contains(name)).collect();
+    assert!(never.is_empty(), "never changed anything: {never:?}");
+}

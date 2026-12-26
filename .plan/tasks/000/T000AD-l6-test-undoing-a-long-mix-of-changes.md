@@ -2,9 +2,10 @@
 id: T000AD
 title: Test undoing a long mix of changes
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [test, tui]
+finished: 2026-12-26
 ---
 
 # T000AD: Test undoing a long mix of changes
