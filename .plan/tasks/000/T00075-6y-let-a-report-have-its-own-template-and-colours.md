@@ -17,6 +17,7 @@ The report in a company's own look, or with something added or left out.
 
 - **Colours, a logo, and a title** as settings in `.plan/config.yml`, which is as far as most need to go.
 - **`--template N`,** a path, or a name in `.plan/templates/reports/`: `acme` is `acme.html` there for a report in HTML. Those for new items are in `tasks/` beside it. It writes the final file, whatever that is: nothing is turned from Markdown into HTML. It may take the built-in one and replace only the sections it names, or be a whole one.
+- **For a CSV with other columns,** a template has every item that the report may show, and a filter that quotes a value as CSV needs it.
 - **`--print-template`** gives the built-in one, to begin from.
 - **A section of one's own** can go inside any of ours, and be replaced by a template that builds on that one. One that has no place to go, as when it's misspelled or we've renamed ours, is an error, as Tera has it, and so is text outside of any.
 - **A field that isn't there is an error,** with the line, and not a gap.
