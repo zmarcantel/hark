@@ -39,6 +39,8 @@ A name with a dot in it is one inside another: `tui.editor` is `editor` under `t
 | `graph.colors` | your colours, a set per theme (light, dark), each over that theme's own: a fill, border, and text per status; background, lines, boxes | none | either |
 | `graph.font` | the font to draw in; unset, the renderer's own | none | either |
 | `graph.renderer` | for images: mermaid, graphviz, or auto (graphviz for dense graphs); unset, whichever is installed | none | either |
+| `report.sort.milestones` | what order a report has milestones in: newest, for the latest worked on first; late, for the latest by its due date first; or plan, for the plan's own | `newest` | the project's |
+| `report.sort.items` | what order a report has a milestone's finished items in: impact, for what matters the most first; newest; or plan | `impact` | the project's |
 | `me` | your handle in people.yml, when git's user.email doesn't say | none | yours |
 | `tui.opening_tab` | the tab the TUI opens on: auto (For me when it has something, else Now), forme, now, outline, browse, stack, gantt, decisions, or coverage | `auto` | yours |
 | `tui.hide_done` | start with finished items hidden | `false` | yours |
@@ -86,6 +88,10 @@ graph:
       background: "#101418"
   font: Inter
   renderer: graphviz
+report:
+  sort:
+    milestones: late
+    items: newest
 ```
 
 Times are kept in UTC. How many hours make a day, and which days make a week, is the project's to say, since an

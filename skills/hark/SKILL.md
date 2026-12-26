@@ -302,6 +302,7 @@ trailers: {fixes: done, closes: done, verified: done, starts: in-progress, hands
 work: {hours_per_day: 8, days: [mon, tue, wed, thu, fri]}   # what 1d and 1w are
 gantt: {workers: assigned}
 graph: {direction: TB, detail: false, theme: light}
+report: {sort: {milestones: newest, items: impact}}
 branches: {main: main, window_days: 90, pattern: "{me}/{id}-{slug}", trailer: true}
 label_groups:                  # an item has at most one label from each group
   type: {labels: [bug, feature, chore], required: true}   # and every open task one from this

@@ -13,6 +13,7 @@ use std::{
 
 use jiff::civil::Date;
 use serde::Serialize;
+use strum::{EnumString, IntoStaticStr, VariantArray, VariantNames};
 
 pub use draw::{Form, ReportError, draw};
 
@@ -51,7 +52,8 @@ pub struct Asked<'a> {
 }
 
 /// What order milestones are in.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, IntoStaticStr, EnumString, VariantArray, VariantNames)]
+#[strum(serialize_all = "lowercase")]
 pub enum MilestoneOrder {
     /// The latest worked on first, then those that are next.
     #[default]
@@ -61,8 +63,11 @@ pub enum MilestoneOrder {
     Plan,
 }
 
+words!(MilestoneOrder);
+
 /// What order the items of a milestone are in.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, IntoStaticStr, EnumString, VariantArray, VariantNames)]
+#[strum(serialize_all = "lowercase")]
 pub enum ItemOrder {
     /// What matters the most first, then the newest.
     #[default]
@@ -70,6 +75,8 @@ pub enum ItemOrder {
     Newest,
     Plan,
 }
+
+words!(ItemOrder);
 
 /// The whole of a report, as its JSON has it, and as a template is given it.
 #[derive(Debug, Serialize)]
@@ -287,6 +294,24 @@ impl<'a> Maker<'a> {
     fn milestone_over(&self, item: &Item) -> Option<&'a Item> {
         let mut above = self.plan.ancestors(item).into_iter();
         above.find(|a| a.is_milestone() && self.may_show(a))
+    }
+
+    /// Whether an item is only kept for another time: it's on hold, or under something that is, with no day given; and
+    /// no milestone has it or waits for it.
+    fn is_put_aside(&self, item: &Item) -> bool {
+        let plan = self.plan;
+        let above = plan.ancestors(item);
+        let is_held = |i: &Item| {
+            let mut waits = plan.waits(i);
+            waits.any(|w| matches!(w, Wait::Hold { until: None, .. }))
+        };
+        let has_milestone = |i: &Item| i.is_milestone() || plan.ancestors(i).iter().any(|a| a.is_milestone());
+        if has_milestone(item) || !above.iter().copied().chain([item]).any(is_held) {
+            return false;
+        }
+        let under = plan.descendants(item).into_iter().filter_map(|r| plan.at(r));
+        let mut held = under.filter(|i| i.is_open()).chain([item]);
+        !held.any(|i| has_milestone(i) || plan.waiting_for(i).into_iter().any(has_milestone))
     }
 
     fn milestone_of(&self, item: &Item) -> Option<String> {
@@ -802,9 +827,11 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
         Some(Milestone { depth, ..told })
     });
 
+    // Unless it's what was asked about.
+    let is_aside = |item: &Item| asked.root.is_none() && maker.is_put_aside(item);
     let decisions = plan
         .in_order()
-        .filter(|i| i.is_decision() && i.is_open() && is_in(&needed, i));
+        .filter(|i| i.is_decision() && i.is_open() && is_in(&needed, i) && !is_aside(i));
     let decisions = decisions.map(|item| Decision {
         id: item.id.clone(),
         title: item.title.clone(),
@@ -817,7 +844,7 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
     let mut decisions: Vec<Decision> = decisions.collect();
     decisions.sort_by_key(|d| (Reverse(d.days_overdue), Reverse(d.holds_up)));
 
-    let waits = waits::waited(plan, &|i| is_in(&needed, i)).into_iter();
+    let waits = waits::waited(plan, &|i| is_in(&needed, i) && !is_aside(i)).into_iter();
     let waits: Vec<Waiting> = waits.filter_map(|w| maker.waiting(w)).collect();
     let items = schedule::tree_rows(plan, asked.root).into_iter();
     let items = items.filter_map(|(row, _)| plan.at(row)).filter(|i| maker.may_show(i));

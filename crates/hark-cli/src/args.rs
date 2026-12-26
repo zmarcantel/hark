@@ -7,6 +7,7 @@ use clap::{ArgAction, ArgGroup, Args, Parser, Subcommand, ValueEnum};
 use hark_core::{
     NAME,
     show::graph::{Choice, Direction, Image, Renderer, Shade},
+    show::report::{ItemOrder, MilestoneOrder},
 };
 
 /// Items per section of `next`, unless -n or --all.
@@ -651,12 +652,12 @@ pub struct ReportArgs {
     /// The plan as it was there, in the same forms, and all that was finished by then or since FROM
     #[arg(long, value_name = "TO")]
     pub until: Option<String>,
-    /// What order milestones are in, and what was finished in them: newest is the latest worked on, and late has the latest by its due date first
-    #[arg(long, value_enum, default_value_t)]
-    pub sort_milestones: MilestoneOrder,
-    /// What order the items of each are in; impact has the newest first of those that matter as much
-    #[arg(long, value_enum, default_value_t)]
-    pub sort_items: ItemOrder,
+    /// What order milestones are in, and what was finished in them: newest is the latest worked on, and late has the latest by its due date first (default: the project's setting, else newest)
+    #[arg(long, value_parser = one_of(MilestoneOrder::WORDS, MilestoneOrder::parse))]
+    pub sort_milestones: Option<MilestoneOrder>,
+    /// What order the items of each are in; impact has the newest first of those that matter as much (default: the project's setting, else impact)
+    #[arg(long, value_parser = one_of(ItemOrder::WORDS, ItemOrder::parse))]
+    pub sort_items: Option<ItemOrder>,
     /// Only items matching a query; nothing else is named or counted
     #[arg(long = "where", value_name = "QUERY")]
     pub query: Option<String>,
@@ -669,22 +670,6 @@ pub struct ReportArgs {
     /// Write here: .html, .md, .csv (a row for each item), or .json
     #[arg(short, long)]
     pub output: Option<PathBuf>,
-}
-
-#[derive(Debug, Clone, Copy, Default, ValueEnum)]
-pub enum MilestoneOrder {
-    #[default]
-    Newest,
-    Late,
-    Plan,
-}
-
-#[derive(Debug, Clone, Copy, Default, ValueEnum)]
-pub enum ItemOrder {
-    #[default]
-    Impact,
-    Newest,
-    Plan,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, strum::IntoStaticStr)]

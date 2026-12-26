@@ -47,6 +47,10 @@ exit 0
                    ‹2›the font to draw in; unset, the renderer's own‹0›
   graph.renderer   unset  ‹2›(default; either)‹0›
                    ‹2›for images: mermaid, graphviz, or auto (graphviz for dense graphs); unset, whichever is installed‹0›
+  report.sort.milestones newest  ‹2›(default; repository)‹0›
+                   ‹2›what order a report has milestones in: newest, for the latest worked on first; late, for the latest by its due date first; or plan, for the plan's own‹0›
+  report.sort.items impact  ‹2›(default; repository)‹0›
+                   ‹2›what order a report has a milestone's finished items in: impact, for what matters the most first; newest; or plan‹0›
   me               unset  ‹2›(default; personal)‹0›
                    ‹2›your handle in people.yml, when git's user.email doesn't say‹0›
   tui.opening_tab  auto  ‹2›(default; personal)‹0›

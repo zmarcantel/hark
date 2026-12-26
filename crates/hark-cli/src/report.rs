@@ -6,6 +6,7 @@ use std::{
 };
 
 use hark_core::{
+    config::Setting,
     history::forecast,
     plan::Plan,
     show::report::{Asked, Form, ItemOrder, MilestoneOrder, draw, report as made},
@@ -14,7 +15,7 @@ use hark_core::{
 
 use crate::{
     CliError, Context, Outcome, Result,
-    args::{self, ReportArgs, ReportFormat},
+    args::{ReportArgs, ReportFormat},
     history::write_out,
     item_named,
     show::{matching, read_query},
@@ -54,22 +55,22 @@ pub(super) fn report(c: &mut Context, args: &ReportArgs) -> Result<Outcome> {
     let root = args.item.as_deref().map(|id| item_named(plan, id)).transpose()?;
     let query = read_query(plan, args.query.as_deref())?;
     let wanted = matching(plan, &query, None, |_| true)?;
+    // As they are now, even for a report of an earlier point.
+    let set = |setting| here.config.text(setting);
     let asked = Asked {
         root,
         since: args.since.as_deref(),
         wanted: &|item| wanted.contains(&item.row),
         is_narrowed: !query.is_everything(),
         people: args.people,
-        milestones: match args.sort_milestones {
-            args::MilestoneOrder::Newest => MilestoneOrder::Newest,
-            args::MilestoneOrder::Late => MilestoneOrder::Late,
-            args::MilestoneOrder::Plan => MilestoneOrder::Plan,
-        },
-        items: match args.sort_items {
-            args::ItemOrder::Impact => ItemOrder::Impact,
-            args::ItemOrder::Newest => ItemOrder::Newest,
-            args::ItemOrder::Plan => ItemOrder::Plan,
-        },
+        milestones: args
+            .sort_milestones
+            .or_else(|| MilestoneOrder::parse(set(Setting::ReportSortMilestones)?))
+            .unwrap_or_default(),
+        items: args
+            .sort_items
+            .or_else(|| ItemOrder::parse(set(Setting::ReportSortItems)?))
+            .unwrap_or_default(),
     };
     let form = match format {
         ReportFormat::Html => Form::Html,

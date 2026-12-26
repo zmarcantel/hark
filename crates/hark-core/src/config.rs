@@ -32,6 +32,7 @@ use crate::{
     plan::Overlay,
     plan::query::Field,
     plan::report::{self, Severity},
+    show::report::{ItemOrder, MilestoneOrder},
     sites::{self, Sites},
     storage::{Said, Storage},
     text,
@@ -213,6 +214,8 @@ settings! {
     GraphColors: "graph.colors", Both, "your colours, a set per theme (light, dark), each over that theme's own: a fill, border, and text per status; background, lines, boxes";
     GraphFont: "graph.font", Both, "the font to draw in; unset, the renderer's own";
     GraphRenderer: "graph.renderer", Both, "for images: mermaid, graphviz, or auto (graphviz for dense graphs); unset, whichever is installed";
+    ReportSortMilestones: "report.sort.milestones", Plan, "what order a report has milestones in: newest, for the latest worked on first; late, for the latest by its due date first; or plan, for the plan's own";
+    ReportSortItems: "report.sort.items", Plan, "what order a report has a milestone's finished items in: impact, for what matters the most first; newest; or plan";
     Me: "me", Personal, "your handle in people.yml, when git's user.email doesn't say";
     TuiOpeningTab: "tui.opening_tab", Personal, "the tab the TUI opens on: auto (For me when it has something, else Now), forme, now, outline, browse, stack, gantt, decisions, or coverage";
     TuiHideDone: "tui.hide_done", Personal, "start with finished items hidden";
@@ -282,6 +285,8 @@ impl Setting {
             Setting::TuiFoldDone => Value::Bool(true),
             Setting::TuiEditor => word(Editor::Default.word()),
             Setting::GraphTheme => word("light"),
+            Setting::ReportSortMilestones => word(MilestoneOrder::default().word()),
+            Setting::ReportSortItems => word(ItemOrder::default().word()),
             Setting::GraphColors | Setting::Keys | Setting::LabelGroups | Setting::Sites => Value::Map(Map::default()),
             Setting::TuiOpeningTab => word(Tab::Auto.word()),
             Setting::Releases
@@ -363,6 +368,8 @@ impl Setting {
             }
             Setting::GraphDirection => one_of(&["TB", "LR"]),
             Setting::GraphTheme => one_of(GRAPH_THEMES),
+            Setting::ReportSortMilestones => one_of(MilestoneOrder::WORDS),
+            Setting::ReportSortItems => one_of(ItemOrder::WORDS),
             Setting::GraphRenderer => one_of(&["mermaid", "graphviz", "auto"]),
             Setting::TuiOpeningTab => one_of(Tab::WORDS),
             Setting::TuiEditor => one_of(Editor::WORDS),

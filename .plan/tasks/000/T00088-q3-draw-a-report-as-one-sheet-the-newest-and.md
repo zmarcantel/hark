@@ -2,11 +2,12 @@
 id: T00088
 title: Draw a report as one sheet, the newest and weightiest first
 kind: task
-status: in-progress
+status: done
 parent: T00073
 labels: [feature, cli]
 assignees: [zach]
 started: 2026-12-25
+finished: 2026-12-25
 ---
 
 # T00088: Draw a report as one sheet, the newest and weightiest first

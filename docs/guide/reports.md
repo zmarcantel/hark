@@ -12,8 +12,9 @@ hark report                                        # as Markdown, here in the te
 It begins with what's overdue or likely to be late, in a sentence. Then it has each open milestone, how much of it is
 done, when it's due and when it's likely done, and why, if it's late or has no date; the decisions still to be made;
 what's waited for or on hold; and what's in progress. With `--since`, it also has what was finished and how far each
-date moved. `--since` takes what `hark since` does: a tag, a branch, a commit, a date, a time like
-`2w`, or `last-release`. A version will do for its tag: `0.6` is `v0.6.0`. The likely dates are those of [`hark forecast`](people.md#likely-dates).
+date moved. `--since` takes what `hark since` does: a tag, a branch, a commit, a date, a time like `2w`, or
+`last-release`. A version will do for its tag: `0.6` is `v0.6.0`. The likely dates are those of [`hark
+forecast`](people.md#likely-dates).
 
 `--until` tells of the plan as it was at such a point: what was open then, when that was likely done, and all that had
 been finished by then, that point included. With `--since` too, it's what was finished between the two.
@@ -24,9 +25,18 @@ hark report --since 0.5 --until 0.6 -o 0.6.html    # only what 0.6 added
 ```
 
 A milestone that's in another comes right after it, further in, and what the outer one says is done takes in all that's
-inside it. The milestones worked on the latest come first, and in each, what has the greatest impact, with the newest first of what
-matters as much. `--sort-milestones late` begins with what can't say when it will be done, then what's the most days
-late; `plan` keeps to the order of the plan. `--sort-items` takes `newest` or `plan`.
+inside it. The milestones worked on the latest come first, and in each, what has the greatest impact, with the newest
+first of what matters as much. `--sort-milestones late` begins with what can't say when it will be done, then what's the
+most days late; `plan` keeps to the order of the plan. `--sort-items` takes `newest` or `plan`. A project can choose its
+own, for when neither is given:
+
+```yaml
+# .plan/config.yml
+report:
+  sort:
+    milestones: late
+    items: newest
+```
 
 The file's name says what's written, or `--format` does:
 
@@ -45,6 +55,9 @@ before it.
 A report never has the text of an item, a commit, or an email address. It says who does what, and whose days off make
 something late, only with `--people`; without it, a date that's late for someone's days off says only that fewer people
 are there.
+
+A backlog is left out too, but for its rows in the CSV and the JSON's `items`: that's what is on hold with no day given,
+or under something that is, where no milestone has it or waits for it. `hark report T00062` still tells of one.
 
 `--where` leaves items out altogether: they're neither named nor counted.
 

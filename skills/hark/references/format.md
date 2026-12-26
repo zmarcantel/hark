@@ -35,7 +35,7 @@ beside them. This document is the specification. The `hark` command implements i
   `decision.md` are for new items of each kind, instead of hark's outline; an empty one gives only the heading. Links
   in one are as from an item's directory. Nothing holds an item to the template it was made with.
 - **Settings** live in two places. `.plan/config.yml` holds the plan's policy, shared by everyone: `id_prefix`, `random_length`, `stale_days`,
-  `releases` (the tag pattern), `trailers`, `branches.main`, and defaults for `gantt.workers`, `graph.*`,
+  `releases` (the tag pattern), `trailers`, `branches.main`, `report.*`, and defaults for `gantt.workers`, `graph.*`,
   `branches.window_days`, `branches.pattern`, and `branches.trailer`. A personal file holds preferences: `me`, `keys`, `tui.*`, and your own
   `gantt.workers`, `graph.*`, and `branches.*`. The personal file is the first of
   `~/.hark`, `~/.hark.yml`, `~/.hark.yaml`, `$XDG_CONFIG_HOME/hark.yml` and `.yaml` (`~/.config` by default),

@@ -628,6 +628,60 @@ fn a_milestone_has_those_inside_it() {
     assert_eq!(hidden["milestones"][1]["within"], "Goal T00001", "{hidden:#}");
 }
 
+#[test]
+fn a_project_can_choose_the_order() {
+    let repo = finished_in_turn();
+    let order = |args: &[&str]| {
+        let did = repo.run(&[&["report", "--since", "0.5", "--format", "json"], args].concat());
+        let said: Value = serde_json::from_str(&did.out).unwrap();
+        let groups = said["finished"].as_array().unwrap().iter();
+        let ids = groups.flat_map(|g| g["items"].as_array().unwrap());
+        ids.map(|i| i["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    let (usual, newest) = (order(&[]), order(&["--sort-items", "newest"]));
+    assert_ne!(usual, newest);
+    repo.write(".plan/config.yml", "report: {sort: {items: newest}}\n");
+    assert_eq!(order(&[]), newest);
+    assert_eq!(order(&["--sort-items", "impact"]), usual);
+    repo.write(".plan/config.yml", "report: {sort: {milestones: soonest}}\n");
+    let did = repo.run(&["check"]);
+    let why = "report.sort.milestones: must be one of newest, late, plan";
+    assert!(did.out.contains(why) || did.err.contains(why), "{did:?}");
+}
+
+/// A backlog isn't waiting for anything that a reader should know of, unless a milestone needs something in it.
+#[test]
+fn what_is_put_aside_is_left_out() {
+    let repo = Repo::with_git();
+    let hold = "\nrequires:\n  - {hold: {why: not planned yet}}";
+    repo.item("T00001", &format!("title: Backlog\nkind: task\nstatus: todo{hold}"), "");
+    repo.item(
+        "T00002",
+        "title: Which one?\nkind: decision\nstatus: todo\nparent: T00001",
+        "",
+    );
+    repo.item(
+        "T00003",
+        "title: Some day\nkind: task\nstatus: todo\nparent: T00001",
+        "",
+    );
+    repo.item("T00004", "title: Launch\nkind: milestone\nstatus: todo", "");
+    let count = |args: &[&str]| {
+        let said = json(&repo, args);
+        let count = |of: &str| said[of].as_array().unwrap().len();
+        (count("waits"), count("decisions"), count("items"))
+    };
+    assert_eq!(count(&[]), (0, 0, 4));
+    assert_eq!(count(&["T00001"]), (1, 1, 3));
+    assert!(!report(&repo, &["--format", "html"]).contains("on hold"));
+    repo.item(
+        "T00004",
+        "title: Launch\nkind: milestone\nstatus: todo\nrequires: [T00003]",
+        "",
+    );
+    assert_eq!(count(&[]).0, 1);
+}
+
 /// The guide has every name that's in the JSON.
 #[test]
 fn the_guide_says_what_the_json_has() {
