@@ -167,7 +167,13 @@ fn claim(c: &mut Context, started_from: &Plan, item: &Item) -> Result<Outcome> {
         }
         .to(Items::from(item));
         space.apply(&request).map_err(|e| failed(e.to_string()))?;
-        done.push(format!("assigned to {me}"));
+        let others = text::join(&assignees, ", ");
+        let with = if others.is_empty() {
+            others
+        } else {
+            format!(" with {others}")
+        };
+        done.push(format!("assigned to {me}{with}"));
     }
     if status == Status::Todo {
         let status = Status::InProgress.word().to_owned();

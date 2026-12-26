@@ -609,3 +609,14 @@ fn whats_begun_on_a_branch_isnt_called_ready() {
     let said = repo.run(&["next", "--everyone", "--format", "json"]).fine().out;
     assert_eq!(said.matches("\"started_on\"").count(), 1, "{said}");
 }
+
+/// Taking up what someone has already leaves it theirs too, and says so.
+#[test]
+fn whoever_has_the_item_already_is_named() {
+    let repo = Repo::with_git();
+    repo.write(".plan/people.yml", "ana:\n  emails: [ana@example.com]\nben:\n");
+    repo.item("T00001", "title: Queue\nkind: task\nstatus: todo\nassignees: [ben]", "");
+    repo.commit("Start");
+    let did = repo.run(&["branch", "T00001"]).fine();
+    assert!(did.out.contains("assigned to ana with ben and in progress"), "{did:?}");
+}
