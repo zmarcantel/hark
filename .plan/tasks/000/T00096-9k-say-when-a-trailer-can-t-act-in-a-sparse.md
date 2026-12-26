@@ -9,14 +9,9 @@ labels: [bug, core]
 
 # T00096: Say when a trailer can't act in a sparse checkout
 
-TODO: what this is and why.
-
-## Scope
-
-## Out of scope
+With `git sparse-checkout set src`, a commit with `Fixes: T00001` is made, nothing is done, and nothing is said. With only part of `.plan/tasks` checked out, an item can be finished though it requires one that's open and not there, and `hark check` tells of errors that aren't. Large repositories are where sparse checkouts are usual.
 
 ## Done when
 
-## Notes
-
-## Links
+- A trailer that can't be judged on the whole plan isn't acted on, and the message says to run `git sparse-checkout add .plan`.
+- `hark check` says that the plan isn't all there, and not that links are broken.
