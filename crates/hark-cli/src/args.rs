@@ -651,7 +651,7 @@ pub struct ReportArgs {
     /// The plan as it was there, in the same forms, and all that was finished by then or since FROM
     #[arg(long, value_name = "TO")]
     pub until: Option<String>,
-    /// What order milestones are in, and what was finished in them: newest is the latest worked on
+    /// What order milestones are in, and what was finished in them: newest is the latest worked on, and late has the latest by its due date first
     #[arg(long, value_enum, default_value_t)]
     pub sort_milestones: MilestoneOrder,
     /// What order the items of each are in; impact has the newest first of those that matter as much
@@ -675,6 +675,7 @@ pub struct ReportArgs {
 pub enum MilestoneOrder {
     #[default]
     Newest,
+    Late,
     Plan,
 }
 

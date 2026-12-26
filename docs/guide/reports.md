@@ -9,9 +9,10 @@ hark report T00001 --since 2w -o status.html       # one milestone, and what cha
 hark report                                        # as Markdown, here in the terminal
 ```
 
-It has each open milestone, how much of it is done, when it's due and when it's likely done, and why that's late if it
-is; the decisions still to be made; and what's waited for or on hold. With `--since`, it also has what was finished
-and how far each date moved. `--since` takes what `hark since` does: a tag, a branch, a commit, a date, a time like
+It begins with what's overdue or likely to be late, in a sentence. Then it has each open milestone, how much of it is
+done, when it's due and when it's likely done, and why, if it's late or has no date; the decisions still to be made;
+what's waited for or on hold; and what's in progress. With `--since`, it also has what was finished and how far each
+date moved. `--since` takes what `hark since` does: a tag, a branch, a commit, a date, a time like
 `2w`, or `last-release`. A version will do for its tag: `0.6` is `v0.6.0`. The likely dates are those of [`hark forecast`](people.md#likely-dates).
 
 `--until` tells of the plan as it was at such a point: what was open then, when that was likely done, and all that had
@@ -22,9 +23,10 @@ hark report --until 0.6 -o 0.6.html                # everything up to and includ
 hark report --since 0.5 --until 0.6 -o 0.6.html    # only what 0.6 added
 ```
 
-The milestones worked on the latest come first, and in each, what has the greatest impact, with the newest first of what
-matters as much. `--sort-milestones plan` has them in the order of the plan, and `--sort-items` takes `newest` or
-`plan`.
+A milestone that's in another comes right after it, further in, and what the outer one says is done takes in all that's
+inside it. The milestones worked on the latest come first, and in each, what has the greatest impact, with the newest first of what
+matters as much. `--sort-milestones late` begins with what can't say when it will be done, then what's the most days
+late; `plan` keeps to the order of the plan. `--sort-items` takes `newest` or `plan`.
 
 The file's name says what's written, or `--format` does:
 
@@ -96,18 +98,24 @@ list.
 
 - `title`; `day`, which it's of; `until`, the tag, branch, or day that was asked for; `since`, the same for what it's
   compared with, and `since_day`; and `people`, whether it says who does what.
-- `milestones`: those that are open.
-  - `id`, `title`, `status`, and `within`, the title of the milestone it's in.
-  - `done` of `work`, and `decided` of `decisions`: what's right under it.
-  - `due`, `likely`, and `finished`; `late`, and by how many days, `days_late`.
+- `headline`, how the open milestones are doing; how many are overdue or likely to be `late`; and `summary`, what was
+  finished and what's to be decided.
+- `milestones`: those that are open, each right after the one that it's in.
+  - `id`, `title`, `status`, `within`, the title of the milestone it's in, and `depth`, how many of those listed it's
+    in.
+  - `done` of `work`, and `decided` of `decisions`: its tasks and decisions, with those of every milestone in it.
+  - `due`, `likely`, and `finished`; `late`, and by how many days, `days_late`; and `days_overdue`, how many days ago
+    it was due.
   - `why`: a few lines on why it's late, has no likely date, or moved.
   - With `--since`: `was_there`, `was_due`, `was_likely`, and `moved_days`, which is less than none if it's sooner.
   - `owner` and `assignees`, with `--people`.
-- `finished`, with `--since` or `--until`: each milestone that anything was finished in, by `id` and `title`, with
-  whether it's `done` and the day it was `finished`; and its `items`, each with `id`, `title`, `kind`, `impact`, and
+- `finished`, with `--since` or `--until`: each milestone that anything was finished in, by `id` and `title`, the
+  milestone it's `within`, whether it's `done` the day it was `finished`, and how many `days_late` that was; and its `items`, each with `id`, `title`, `kind`, `impact`, and
   `day`. What's in no milestone is last, under one with no `id`.
-- `decisions` still to be made: `id`, `title`, `milestone`, `due`, `owner`, and how many items each `holds_up`.
+- `decisions` still to be made: `id`, `title`, `milestone`, `due`, `days_overdue`, `owner`, and how many items
+  each `holds_up`.
 - `waits`: `kind` (`event`, `link`, or `hold`), `what` for, its `url`, `until` when, whether that's `late`, `since`
   when, the `id`, `title`, and `milestone` of the item that waits, how many it `holds_up`, and who to `ask`.
+- `in_progress`: `id`, `title`, `milestone`, `status`, the day it was `started`, and `assignees`.
 - `items`: a row of the CSV each: `id`, `title`, `kind`, `status`, `milestone`, `due`, `likely`, `late`, `started`,
   `finished`, `owner`, and `assignees`.

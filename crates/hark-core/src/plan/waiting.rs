@@ -109,7 +109,7 @@ impl Plan {
 
     /// The first day that work which waits for this can start on, as far as that's known. A late event is taken to come
     /// today, and no sooner.
-    fn free_on(&self, wait: &Wait) -> Option<Date> {
+    pub(crate) fn free_on(&self, wait: &Wait) -> Option<Date> {
         match wait {
             Wait::Event { expected, .. } | Wait::Link { expected, .. } => {
                 expected.map(|day| days_after(day.max(self.today), 1))

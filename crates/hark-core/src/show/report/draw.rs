@@ -71,7 +71,7 @@ fn fill(name: &'static str, template: &str, report: &Report) -> Result<String, R
 
 /// A day as people write it, with the year if it's another than the report's, or it's asked for in full. What isn't a
 /// day is as it was, as a report may be compared with a tag.
-fn day(said: &str, today: Date, in_full: bool) -> String {
+pub(super) fn day(said: &str, today: Date, in_full: bool) -> String {
     match said.parse::<Date>() {
         Ok(day) if in_full => day.strftime("%B %-d, %Y").to_string(),
         Ok(day) if day.year() == today.year() => day.strftime("%b %-d").to_string(),

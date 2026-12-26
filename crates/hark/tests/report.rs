@@ -115,6 +115,7 @@ fn report(repo: &Repo, args: &[&str]) -> String {
         people: args.contains(&"--people"),
         milestones: match after("--sort-milestones") {
             Some("plan") => MilestoneOrder::Plan,
+            Some("late") => MilestoneOrder::Late,
             _ => MilestoneOrder::Newest,
         },
         items: match after("--sort-items") {
@@ -213,7 +214,7 @@ fn what_a_query_leaves_out_is_neither_named_nor_counted() {
     }
     let all = report(&repo, &["--format", "md"]);
     assert!(
-        all.contains("no date yet: event \"The bank says yes\" on T00006"),
+        all.contains("- Buy the rival waits for The bank says yes, with no day given"),
         "{all}"
     );
 }
@@ -240,7 +241,7 @@ fn it_says_whats_late_and_what_moved() {
     );
     let why = first["why"].to_string();
     assert!(
-        why.contains("Print the labels: estimate 2d → 9d (6 working days later)"),
+        why.contains("Print the labels: now estimated at 9d, not 2d (6 working days later)"),
         "{why}"
     );
     assert_eq!(said["finished"][0]["title"], "The first release");
@@ -475,6 +476,156 @@ fn it_can_be_of_a_point_gone_by() {
         let why = repo.run(&["since", other]).refused().err;
         assert!(why.contains(&format!("{other}: not a commit, tag, or branch")), "{why}");
     }
+}
+
+/// What to worry about is said first, and in words.
+#[test]
+fn it_begins_with_what_to_worry_about() {
+    let repo = plan();
+    later(&repo);
+    // The decision's day is its milestone's, the 28th; and one of its own has gone by.
+    repo.item(
+        "T00008",
+        "title: Which paper?\nkind: decision\nstatus: todo\nparent: T00005\ndue: 2026-12-15",
+        "",
+    );
+    commit_on(&repo, "2026-12-16", "Ask");
+    let said = json(&repo, &["--since", "v1"]);
+    assert_eq!(said["headline"], "1 of 2 milestones is likely to be late.");
+    assert_eq!(said["late"], 1);
+    assert_eq!(
+        said["summary"],
+        "1 item finished since v1. 2 decisions to make, 1 of them overdue."
+    );
+    assert_eq!(
+        (&said["decisions"][0]["title"], &said["decisions"][0]["days_overdue"]),
+        (&"Which paper?".into(), &2.into())
+    );
+    assert_eq!(said["in_progress"][0]["title"], "Print the labels");
+    assert_eq!(said["in_progress"][0]["milestone"], "The first release");
+    let page = report(&repo, &["--since", "v1", "--format", "html"]);
+    assert!(
+        page.contains("Due Dec 15, 2 days ago") && page.contains("compared with v1 (Dec 14)"),
+        "{page}"
+    );
+    // With no date to meet, it says what's next: not that all is well.
+    let none = finished_in_turn();
+    let said = json(&none, &["--since", "0.5"]);
+    let next = "2 milestones are open. The next, Item T00002, is likely done Dec 17.";
+    assert_eq!((&said["headline"], &said["late"]), (&next.into(), &0.into()));
+    let page = report(&none, &["--format", "html"]);
+    assert!(!page.contains(">Due<") && !page.contains("Since"), "{page}");
+}
+
+#[test]
+fn the_latest_can_come_first() {
+    let repo = Repo::with_git();
+    let put = |id: &str, rest: &str| repo.item(id, &format!("title: Item {id}\n{rest}"), "");
+    for (n, more) in [
+        (1, ""),
+        (2, "due: 2026-12-18"),
+        (3, "due: 2026-12-01"),
+        (4, "due: 2027-06-01"),
+    ] {
+        put(&format!("T0000{n}"), &format!("kind: milestone\nstatus: todo\n{more}"));
+        let held = if n == 4 {
+            "\nrequires:\n  - {hold: {why: until spring}}"
+        } else {
+            ""
+        };
+        put(
+            &format!("T0001{n}"),
+            &format!("kind: task\nstatus: todo\nparent: T0000{n}\nestimate: {{total: 1d}}{held}"),
+        );
+    }
+    repo.commit("Plan");
+    let said = json(&repo, &["--sort-milestones", "late"]);
+    let ids: Vec<&str> = said["milestones"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["T00004", "T00003", "T00002", "T00001"]);
+    assert_eq!(said["milestones"][0]["why"][0], "Item T00014 is on hold until spring");
+    assert_eq!(said["milestones"][1]["days_overdue"], 16);
+    // One that has the latest inside it comes with it.
+    put("T00005", "kind: milestone\nstatus: todo\ndue: 2027-12-01");
+    put(
+        "T00003",
+        "kind: milestone\nstatus: todo\nparent: T00005\ndue: 2026-12-01",
+    );
+    let said = json(&repo, &["--sort-milestones", "late"]);
+    let ids = said["milestones"].as_array().unwrap().iter();
+    let ids: Vec<&str> = ids.map(|m| m["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["T00004", "T00005", "T00003", "T00002", "T00001"]);
+}
+
+/// An outer milestone counts what's in those inside it, and they come right after it, whatever the order.
+#[test]
+fn a_milestone_has_those_inside_it() {
+    let repo = Repo::with_git();
+    let milestone = |id: &str, rest: &str| {
+        repo.item(
+            id,
+            &format!("title: Goal {id}\nkind: milestone\nstatus: todo{rest}"),
+            "",
+        );
+    };
+    let task = |id: &str, over: &str, rest: &str| {
+        repo.item(id, &format!("title: Task {id}\nkind: task\nparent: {over}\n{rest}"), "");
+    };
+    milestone("T00001", "");
+    milestone("T00002", "\nparent: T00001");
+    milestone("T00003", "\nparent: T00002");
+    milestone("T00004", "");
+    task("T00005", "T00001", "status: todo");
+    task("T00006", "T00002", "status: todo");
+    task("T00007", "T00003", "status: todo");
+    task("T00008", "T00004", "status: todo");
+    commit_on(&repo, "2026-12-13", "Plan");
+    repo.git(&["tag", "v1"]);
+    let done = |day: &str| format!("status: done\nstarted: {day}\nfinished: {day}");
+    task("T00008", "T00004", &done("2026-12-15"));
+    commit_on(&repo, "2026-12-15", "Four");
+    task("T00007", "T00003", &done("2026-12-16"));
+    commit_on(&repo, "2026-12-16", "Three");
+    let said = json(&repo, &["--since", "v1"]);
+    let rows = said["milestones"].as_array().unwrap().iter();
+    let rows: Vec<String> = rows
+        .map(|m| format!("{} {} {}/{}", m["id"], m["depth"], m["done"], m["work"]))
+        .collect();
+    // The third was worked on the last, so what it's in comes before the fourth, and it comes with that.
+    assert_eq!(
+        rows,
+        [
+            "\"T00001\" 0 1/3",
+            "\"T00002\" 1 1/2",
+            "\"T00003\" 2 1/1",
+            "\"T00004\" 0 1/1"
+        ]
+    );
+    let groups: Vec<_> = said["finished"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| (&g["title"], &g["within"]))
+        .collect();
+    assert_eq!(
+        groups,
+        [
+            (&"Goal T00003".into(), &"Goal T00002".into()),
+            (&"Goal T00004".into(), &Value::Null)
+        ]
+    );
+    // Of one inside, it's the first; and it still says what it's in only if that may be shown.
+    let part = json(&repo, &["T00002"]);
+    assert_eq!(part["milestones"][0]["depth"], 0);
+    let note = "takes in those inside it";
+    assert!(report(&repo, &["--format", "html"]).contains(note));
+    assert!(!report(&repo, &["T00004", "--format", "html"]).contains(note));
+    let hidden = json(&repo, &["--where", "not id:T00002"]);
+    assert_eq!(hidden["milestones"][1]["within"], "Goal T00001", "{hidden:#}");
 }
 
 /// The guide has every name that's in the JSON.

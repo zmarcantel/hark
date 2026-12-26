@@ -47,6 +47,9 @@ pub enum Done {
         /// The same without the names of people and teams.
         #[serde(skip)]
         nameless: String,
+        /// The item that it's for want of.
+        #[serde(skip)]
+        on: ItemId,
     },
     Dropped,
     /// It can't be worked out, as for what's in a loop.
@@ -91,6 +94,9 @@ pub struct Cause {
     /// Whether it's about what an item waits for from outside the plan.
     #[serde(skip)]
     pub is_wait: bool,
+    /// Whether it's only that days went by.
+    #[serde(skip)]
+    pub is_time: bool,
 }
 
 impl Cause {
@@ -151,7 +157,8 @@ fn done_in(plan: &Plan, laid_out: &Schedule, id: &ItemId, from: Date, week: &Wor
     };
     if let Some(on) = laid_out.undated.get(&item.row).and_then(|r| plan.at(*r)) {
         let (why, nameless) = (plan.with_no_day(on), plan.with_no_day_or_names(on));
-        return (Done::Waiting { why, nameless }, None);
+        let on = on.id.clone();
+        return (Done::Waiting { why, nameless, on }, None);
     }
     match (laid_out.likely(item.row), laid_out.extent(item.row)) {
         (Some(day), Some((_, end))) => {
@@ -483,6 +490,7 @@ fn moved_by(Then { there, was, day, then }: &Then<'_>, plan: &Plan, id: &ItemId)
                 },
                 effect,
                 is_wait: step.is_some_and(|s| matches!(s.turn, Turn::Wait | Turn::WaitEnded)),
+                is_time: n == 0,
             });
         }
     }

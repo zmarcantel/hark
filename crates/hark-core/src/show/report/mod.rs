@@ -25,14 +25,14 @@ use crate::{
     history::forecast::{self, Cause, Done, Effect, Start, Then, Until},
     history::review::ReviewError,
     history::waits,
-    plan::{Item, Plan, Row, schedule},
+    plan::{Item, Plan, Progress, Row, schedule},
     text,
 };
 
 /// How many milestones are told what moved them, as each takes the plan being laid out for every change.
 const EXPLAINED: usize = 10;
 /// How many reasons each has.
-const REASONS: usize = 3;
+const REASONS: usize = 2;
 
 /// What someone asks for.
 pub struct Asked<'a> {
@@ -56,6 +56,8 @@ pub enum MilestoneOrder {
     /// The latest worked on first, then those that are next.
     #[default]
     Newest,
+    /// The latest by its due date first, after those that there's no telling of.
+    Late,
     Plan,
 }
 
@@ -82,12 +84,20 @@ pub struct Report {
     pub since_day: Option<Date>,
     /// Whether it says who does what.
     pub people: bool,
+    /// What to worry about, in a sentence. None if no milestone is open.
+    pub headline: Option<String>,
+    /// How many milestones are likely to be late.
+    pub late: usize,
+    /// How much was finished, and is to be decided.
+    pub summary: String,
     /// Those that are open.
     pub milestones: Vec<Milestone>,
+    /// Tasks that are being worked on, and those that are handed off, what matters the most first.
+    pub in_progress: Vec<Doing>,
     /// Finished since then, or by the point that it's of, under the milestone each is in. Nothing if it's of now, and
     /// isn't compared.
     pub finished: Vec<Group>,
-    /// Those still to be made, what holds up the most first.
+    /// Those still to be made: what's overdue first, and then what holds up the most.
     pub decisions: Vec<Decision>,
     /// What's waited for from outside, and what's on hold, the oldest first.
     pub waits: Vec<Waiting>,
@@ -101,8 +111,10 @@ pub struct Milestone {
     pub title: String,
     /// The milestone that it's in.
     pub within: Option<String>,
+    /// How many of those before it in the list it's in: it comes right after them.
+    pub depth: usize,
     pub status: Status,
-    /// Of the work right under it.
+    /// Of the tasks in it, and in every milestone in it.
     pub done: usize,
     pub work: usize,
     pub decided: usize,
@@ -113,6 +125,8 @@ pub struct Milestone {
     pub late: bool,
     /// From when it's due to when it's likely done, or to today if that's to come and it's due already.
     pub days_late: Option<i64>,
+    /// How many days ago it was due, if it was.
+    pub days_overdue: Option<i64>,
     /// Why it's late, has no likely date, or moved.
     pub why: Vec<String>,
     /// Whether it was in the plan then. None if nothing is compared.
@@ -131,10 +145,20 @@ pub struct Group {
     /// None for what's in no milestone.
     pub id: Option<ItemId>,
     pub title: Option<String>,
+    /// The milestone that this one is in.
+    pub within: Option<String>,
     /// Whether the milestone is done too, and when, if its file says.
     pub done: bool,
     pub finished: Option<Date>,
+    /// By how many days it was finished late.
+    pub days_late: Option<i64>,
     pub items: Vec<Finished>,
+    /// The id of what it's in.
+    #[serde(skip)]
+    parent: Option<ItemId>,
+    /// Whether it's only here for what's in it, as nothing right under it was finished.
+    #[serde(skip)]
+    is_above: bool,
     /// Its place in the plan.
     #[serde(skip)]
     place: usize,
@@ -152,6 +176,25 @@ pub struct Finished {
     place: usize,
 }
 
+/// These, each right after what it's in, and otherwise in the order they come; with how deep each is.
+fn nested<T>(all: Vec<T>, id: impl Fn(&T) -> Option<ItemId>, parent: impl Fn(&T) -> Option<ItemId>) -> Vec<(T, usize)> {
+    let there: HashSet<ItemId> = all.iter().filter_map(&id).collect();
+    let mut under: HashMap<Option<ItemId>, Vec<T>> = HashMap::new();
+    for one in all {
+        let above = parent(&one).filter(|p| there.contains(p));
+        under.entry(above).or_default().push(one);
+    }
+    let mut out = Vec::new();
+    let with_depth = |all: Vec<T>, depth: usize| all.into_iter().rev().map(move |one| (one, depth));
+    let mut left: Vec<(T, usize)> = with_depth(under.remove(&None).unwrap_or_default(), 0).collect();
+    while let Some((one, depth)) = left.pop() {
+        let inside = id(&one).and_then(|id| under.remove(&Some(id))).unwrap_or_default();
+        left.extend(with_depth(inside, depth + 1));
+        out.push((one, depth));
+    }
+    out
+}
+
 /// Where one goes among milestones, by the last day of any work on it: the latest first, and of those that are as late,
 /// the open ones as they come, and then what's done, the last first.
 fn newest(day: Option<Date>, is_done: bool, place: usize) -> (Reverse<Option<Date>>, bool, isize) {
@@ -160,11 +203,23 @@ fn newest(day: Option<Date>, is_done: bool, place: usize) -> (Reverse<Option<Dat
 }
 
 #[derive(Debug, Serialize)]
+pub struct Doing {
+    pub id: ItemId,
+    pub title: String,
+    pub milestone: Option<String>,
+    pub status: Status,
+    pub started: Option<Date>,
+    pub assignees: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
 pub struct Decision {
     pub id: ItemId,
     pub title: String,
     pub milestone: Option<String>,
     pub due: Option<Date>,
+    /// How many days ago it was due, if it was.
+    pub days_overdue: Option<i64>,
     /// How many items can't go on without it.
     pub holds_up: usize,
     pub owner: Option<String>,
@@ -271,9 +326,17 @@ impl<'a> Maker<'a> {
             _ => cause.change.as_str(),
         };
         let change = if self.names_hidden(change) { "changed" } else { change };
+        if cause.is_time {
+            return Some("Less was finished meanwhile than was planned".to_owned());
+        }
+        let sizes = change.strip_prefix("estimate ").and_then(|c| c.split_once(" → "));
+        let change = match sizes.filter(|(was, is)| *was != "none" && *is != "none") {
+            Some((was, is)) => format!("now estimated at {is}, not {was}"),
+            None => change.to_owned(),
+        };
         let what = match &cause.title {
             Some(title) => format!("{}: {change}", one_run(title)),
-            None => change.to_owned(),
+            None => change,
         };
         let by = match cause.effect? {
             Effect::MovedHours(by) => self.later(by),
@@ -294,30 +357,67 @@ impl<'a> Maker<'a> {
     /// Why a milestone is late, or has no likely date, by what the plan says today.
     fn why(&self, told: &forecast::Milestone) -> Vec<String> {
         let mut out = Vec::new();
-        if let Done::Waiting { why, nameless } = &told.done {
-            let why = if self.asked.people { why } else { nameless };
-            out.push(if self.names_hidden(why) {
-                "something it needs has no date yet".to_owned()
-            } else {
-                format!("no date yet: {why}")
-            });
+        if let Done::Waiting { on, .. } = &told.done {
+            out.push(self.no_date(on, &told.id));
         }
         if !told.late_for.is_empty() {
             out.push(if self.asked.people {
-                format!("it would be in time but for {}", schedule::whose_days(&told.late_for))
+                format!("It would be in time but for {}", schedule::whose_days(&told.late_for))
             } else {
-                "fewer people are there on some of the days".to_owned()
+                "Fewer people are there on some of the days".to_owned()
             });
         }
         out
     }
 
-    /// How much there's to do, for want of any other reason.
-    fn still_to_do(&self, item: &Item) -> Option<String> {
-        let left = self.plan.must_be_done(item).into_iter().filter_map(|r| self.plan.at(r));
-        let left = left.filter(|i| i.is_open() && i.row != item.row && self.may_show(i) && self.plan.is_leaf(i));
-        let left = left.count();
-        (left > 0).then(|| format!("{} still to do before it", text::count(left, "item")))
+    /// Why there's no telling when something is done, by the item that it's for want of.
+    fn no_date(&self, on: &ItemId, milestone: &ItemId) -> String {
+        let Some(on) = self.plan.get(on).filter(|on| self.may_show(on)) else {
+            return "Something it needs has no date yet".to_owned();
+        };
+        let dayless = self.plan.waits(on).filter(|w| self.plan.free_on(w).is_none());
+        let said = dayless.filter_map(|wait| match wait {
+            Wait::Event { what, .. } => Some(format!("waits for {}, with no day given", one_run(what))),
+            Wait::Link { what, url, .. } => {
+                let what = what.as_ref().unwrap_or(url);
+                Some(format!("waits for {}, with no day given", one_run(what)))
+            }
+            // As most of them are written: on hold until something.
+            Wait::Hold { why, .. } if why.starts_with("until ") => Some(format!("is on hold {}", one_run(why))),
+            Wait::Hold { why, .. } => Some(format!("is on hold: {}", one_run(why))),
+            Wait::Unread(_) => None,
+        });
+        let said = text::join(said, ", and ");
+        let title = one_run(&on.title);
+        match (said.is_empty(), on.id == *milestone) {
+            (true, _) => format!("Nobody is there to do {title}"),
+            (false, true) => format!("It {said}"),
+            (false, false) => format!("{title} {said}"),
+        }
+    }
+
+    /// For how many days a day has passed, if it has.
+    fn days_since(&self, day: Option<Date>) -> Option<i64> {
+        day.map(|day| days_between(day, self.plan.today))
+            .filter(|days| *days > 0)
+    }
+
+    /// How far along the tasks in a milestone are, with those of every milestone in it: so what each says adds up. A
+    /// task counts once, whatever is under it.
+    fn progress(&self, milestone: &Item) -> Progress {
+        let mut counted = Progress::default();
+        let mut seen = HashSet::new();
+        let mut left = vec![milestone];
+        while let Some(over) = left.pop() {
+            for item in self.plan.children(over).filter(|c| c.is_live() && self.may_show(c)) {
+                if !item.is_milestone() {
+                    counted = counted + self.plan.alone(item);
+                } else if seen.insert(item.row) {
+                    left.push(item);
+                }
+            }
+        }
+        counted
     }
 
     fn milestone(
@@ -340,17 +440,21 @@ impl<'a> Maker<'a> {
             Effect::LostDate => true,
             Effect::GainedDate => false,
         });
-        if let Some(then) = then.filter(|_| is_worse && *may_explain > 0) {
+        // What keeps it from having a date is enough: what else moved it meanwhile can't matter yet.
+        let is_dayless = likely.is_none() && !why.is_empty();
+        if let Some(then) = then.filter(|_| is_worse && !is_dayless && *may_explain > 0) {
             *may_explain -= 1;
             let causes = then.before(plan, &told.id).causes;
-            why.extend(causes.iter().filter_map(|c| self.cause(c)).take(REASONS));
+            // Time alone is the reason only if there's no other.
+            let (time, others): (Vec<&Cause>, Vec<&Cause>) = causes.iter().partition(|c| c.is_time);
+            let mut reasons: Vec<String> = others.into_iter().filter_map(|c| self.cause(c)).collect();
+            if reasons.is_empty() && why.is_empty() {
+                reasons.extend(time.into_iter().filter_map(|c| self.cause(c)));
+            }
+            why.extend(reasons.into_iter().take(REASONS));
         }
-        if told.is_late && why.is_empty() {
-            why.extend(self.still_to_do(item));
-        }
-        let counted = plan.children(item).filter(|c| c.is_live() && self.may_show(c));
-        let counted = counted.map(|c| plan.alone(c)).fold(Default::default(), |a, b| a + b);
-        let crate::plan::Progress {
+        let counted = self.progress(item);
+        let Progress {
             done,
             work,
             decided,
@@ -360,6 +464,7 @@ impl<'a> Maker<'a> {
         let before = then.and_then(|t| t.plan().get(&told.id).map(|i| (t.plan(), i)));
         Some(Milestone {
             within: self.milestone_of(item),
+            depth: 0,
             status: item.status,
             done,
             work,
@@ -374,6 +479,7 @@ impl<'a> Maker<'a> {
                 .filter(|_| told.is_late)
                 .map(|due| days_between(due, likely.unwrap_or(plan.today).max(plan.today)))
                 .filter(|days| *days > 0),
+            days_overdue: self.days_since(told.due).filter(|_| item.is_open()),
             why,
             was_there: was.map(|b| b.done.is_some()),
             was_due: before.and_then(|(plan, i)| plan.effective_due(i)).map(|(due, _)| due),
@@ -396,14 +502,14 @@ impl<'a> Maker<'a> {
         for item in here.filter(|i| about.contains(&i.row) && self.may_show(i)) {
             let place = ranks.get(&item.row).copied().unwrap_or_default();
             if item.is_milestone() {
-                groups
-                    .entry(Some(item.id.clone()))
-                    .or_insert_with(|| self.group(item, &ranks));
+                let group = groups.entry(Some(item.id.clone()));
+                group.or_insert_with(|| self.group(item, &ranks)).is_above = false;
                 continue;
             }
             let over = self.milestone_over(item);
             let group = groups.entry(over.map(|m| m.id.clone()));
             let group = group.or_insert_with(|| over.map(|m| self.group(m, &ranks)).unwrap_or_default());
+            group.is_above = false;
             group.items.push(Finished {
                 id: item.id.clone(),
                 title: item.title.clone(),
@@ -417,6 +523,30 @@ impl<'a> Maker<'a> {
         if !self.asked.is_narrowed {
             self.put_away(was, &mut groups);
         }
+        for id in groups.keys().flatten().cloned().collect::<Vec<_>>() {
+            let above = plan.get(&id).map(|i| plan.ancestors(i)).unwrap_or_default();
+            for milestone in above.into_iter().filter(|a| a.is_milestone() && self.may_show(a)) {
+                let group = groups.entry(Some(milestone.id.clone()));
+                group.or_insert_with(|| self.group(milestone, &ranks));
+            }
+        }
+        // The last day of each, or of anything in it.
+        let mut last: HashMap<ItemId, Option<Date>> = HashMap::new();
+        for group in groups.values() {
+            let day = group
+                .items
+                .iter()
+                .map(|f| f.day)
+                .chain([group.finished])
+                .max()
+                .flatten();
+            let mut at = group.id.clone();
+            while let Some(id) = at {
+                let known = last.entry(id.clone()).or_default();
+                *known = day.max(*known);
+                at = groups.get(&Some(id)).and_then(|g| g.parent.clone());
+            }
+        }
         let mut groups: Vec<Group> = groups.into_values().collect();
         for group in &mut groups {
             let weight = |f: &Finished| Reverse(f.impact.unwrap_or(Impact::UNSAID));
@@ -426,20 +556,31 @@ impl<'a> Maker<'a> {
                 ItemOrder::Plan => group.items.sort_by_key(|f| f.place),
             }
         }
-        let last = |g: &Group| g.items.iter().map(|f| f.day).chain([g.finished]).max().flatten();
+        let last = |g: &Group| g.id.as_ref().and_then(|id| last.get(id).copied().flatten());
         match self.asked.milestones {
-            MilestoneOrder::Newest => groups.sort_by_key(|g| (g.id.is_none(), newest(last(g), g.done, g.place))),
+            MilestoneOrder::Newest | MilestoneOrder::Late => {
+                groups.sort_by_key(|g| (g.id.is_none(), newest(last(g), g.done, g.place)));
+            }
             MilestoneOrder::Plan => groups.sort_by_key(|g| (g.id.is_none(), g.place)),
         }
-        groups
+        let groups = nested(groups, |g| g.id.clone(), |g| g.parent.clone());
+        groups.into_iter().map(|(g, _)| g).filter(|g| !g.is_above).collect()
     }
 
     fn group(&self, milestone: &Item, ranks: &HashMap<Row, usize>) -> Group {
+        let over = self.milestone_over(milestone);
         Group {
+            within: over.map(|m| m.title.clone()),
+            parent: over.map(|m| m.id.clone()),
+            is_above: true,
             id: Some(milestone.id.clone()),
             title: Some(milestone.title.clone()),
             done: milestone.status == Status::Done,
             finished: milestone.finished,
+            days_late: (self.plan.effective_due(milestone).map(|(due, _)| due))
+                .zip(milestone.finished)
+                .map(|(due, finished)| days_between(due, finished))
+                .filter(|days| *days > 0),
             place: ranks.get(&milestone.row).copied().unwrap_or_default(),
             items: Vec::new(),
         }
@@ -538,6 +679,74 @@ impl<'a> Maker<'a> {
     }
 }
 
+fn is_likely_late(m: &Milestone) -> bool {
+    m.days_overdue.is_some() || m.late && m.likely.is_some()
+}
+
+/// How the open milestones are doing: what's wrong, or if nothing is, which is the next to be done.
+fn headline(milestones: &[Milestone], today: Date) -> Option<String> {
+    let open: Vec<&Milestone> = milestones.iter().filter(|m| m.finished.is_none()).collect();
+    let overdue = open.iter().filter(|m| m.days_overdue.is_some()).count();
+    let late = open.iter().filter(|m| is_likely_late(m)).count() - overdue;
+    let unknown = open.iter().filter(|m| m.likely.is_none() && !is_likely_late(m)).count();
+    let all = text::count(open.len(), "milestone");
+    let is = |n: usize| if n == 1 { "is" } else { "are" };
+    let has = if unknown == 1 { "has" } else { "have" };
+    let wrong = [
+        (overdue, format!("{} overdue", is(overdue))),
+        (late, format!("{} likely to be late", is(late))),
+        (unknown, format!("{has} no likely date")),
+    ];
+    let mut wrong = wrong.into_iter().filter(|(n, _)| *n > 0);
+    if let Some((n, what)) = wrong.next() {
+        let more: Vec<String> = wrong.map(|(n, what)| format!("{n} more {what}")).collect();
+        let more = match more.as_slice() {
+            [] => String::new(),
+            [one] => format!(", and {one}"),
+            [one, two, ..] => format!(", {one}, and {two}"),
+        };
+        return Some(format!("{n} of {all} {what}{more}."));
+    }
+    let next = open.iter().filter_map(|m| Some((m.likely?, &m.title)));
+    let (on, title) = next.min_by_key(|(day, _)| *day)?;
+    let (on, title) = (draw::day(&on.to_string(), today, false), one_run(title));
+    Some(match open.len() {
+        1 => format!("{title} is likely done {on}."),
+        _ => format!("{all} are open. The next, {title}, is likely done {on}."),
+    })
+}
+
+/// How much was finished, and what's to be decided or is late in coming. `finished`: None if nothing is compared.
+fn summary(finished: Option<&[Group]>, since: Option<&str>, decisions: &[Decision], waits: &[Waiting]) -> String {
+    let mut out = Vec::new();
+    if let Some(finished) = finished {
+        let items: usize = finished.iter().map(|g| g.items.len()).sum();
+        let whole = finished.iter().filter(|g| g.done).count();
+        let whole = if whole > 0 {
+            format!("{} and ", text::count(whole, "milestone"))
+        } else {
+            String::new()
+        };
+        let since = since.map(|s| format!(" since {s}")).unwrap_or_default();
+        out.push(format!("{whole}{} finished{since}.", text::count(items, "item")));
+    }
+    if !decisions.is_empty() {
+        let late = decisions.iter().filter(|d| d.days_overdue.is_some()).count();
+        let late = if late > 0 {
+            format!(", {late} of them overdue")
+        } else {
+            String::new()
+        };
+        out.push(format!("{} to make{late}.", text::count(decisions.len(), "decision")));
+    }
+    match waits.iter().filter(|w| w.late).count() {
+        0 => {}
+        1 => out.push("1 thing that's waited for is late.".to_owned()),
+        late => out.push(format!("{late} things that are waited for are late.")),
+    }
+    text::join(out, " ")
+}
+
 /// Where a plan stands today, or stood at a point. `here`: the plan that's checked out, which every other is read against.
 /// What's asked is of the plan at `end`, if there's one.
 pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Report, ReviewError> {
@@ -561,6 +770,23 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
         is_in(&under, i) && (i.is_open() || is_root(i))
     });
     let mut told = told;
+    if asked.milestones == MilestoneOrder::Late {
+        let days = |m: &forecast::Milestone| match (m.due, &m.done) {
+            (Some(due), Done::Likely { day }) => days_between(due, *day),
+            (Some(_), _) => i64::MAX,
+            (None, _) => i64::MIN,
+        };
+        // An outer one goes by the worst in it, so that what's late inside isn't lost under one that's in time.
+        let mut worst: HashMap<ItemId, i64> = HashMap::new();
+        for milestone in &told {
+            let above = plan.get(&milestone.id).map(|i| plan.ancestors(i)).unwrap_or_default();
+            for id in above.into_iter().map(|i| &i.id).chain([&milestone.id]) {
+                let known = worst.entry(id.clone()).or_insert(i64::MIN);
+                *known = days(milestone).max(*known);
+            }
+        }
+        told.sort_by_key(|m| Reverse(worst.get(&m.id).copied()));
+    }
     if asked.milestones == MilestoneOrder::Newest {
         let place: HashMap<ItemId, usize> = told.iter().enumerate().map(|(n, m)| (m.id.clone(), n)).collect();
         told.sort_by_cached_key(|m| {
@@ -568,10 +794,13 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
             newest(day, false, place.get(&m.id).copied().unwrap_or_default())
         });
     }
+    let over = |m: &forecast::Milestone| maker.milestone_over(plan.get(&m.id)?).map(|over| over.id.clone());
+    let told = nested(told, |m| Some(m.id.clone()), over);
     let mut explained = EXPLAINED;
-    let milestones = told
-        .into_iter()
-        .filter_map(|m| maker.milestone(m, then.as_ref(), &mut explained));
+    let milestones = told.into_iter().filter_map(|(m, depth)| {
+        let told = maker.milestone(m, then.as_ref(), &mut explained)?;
+        Some(Milestone { depth, ..told })
+    });
 
     let decisions = plan
         .in_order()
@@ -581,13 +810,15 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
         title: item.title.clone(),
         milestone: maker.milestone_of(item),
         due: plan.effective_due(item).map(|(due, _)| due),
+        days_overdue: maker.days_since(plan.effective_due(item).map(|(due, _)| due)),
         holds_up: plan.held_up_by(item),
         owner: item.owner.as_ref().and_then(|h| maker.name(h)),
     });
     let mut decisions: Vec<Decision> = decisions.collect();
-    decisions.sort_by_key(|d| Reverse(d.holds_up));
+    decisions.sort_by_key(|d| (Reverse(d.days_overdue), Reverse(d.holds_up)));
 
-    let waits = waits::waited(plan, &|i| is_in(&needed, i));
+    let waits = waits::waited(plan, &|i| is_in(&needed, i)).into_iter();
+    let waits: Vec<Waiting> = waits.filter_map(|w| maker.waiting(w)).collect();
     let items = schedule::tree_rows(plan, asked.root).into_iter();
     let items = items.filter_map(|(row, _)| plan.at(row)).filter(|i| maker.may_show(i));
     let items = items.map(|item| Listed {
@@ -604,6 +835,25 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
         owner: item.owner.as_ref().and_then(|h| maker.name(h)),
         assignees: maker.names(&item.assignees),
     });
+    let doing = plan
+        .in_order()
+        .filter(|i| i.status.is_under_way() && i.kind == Kind::Task && is_in(&under, i));
+    let doing = doing.map(|item| Doing {
+        id: item.id.clone(),
+        title: item.title.clone(),
+        milestone: maker.milestone_of(item),
+        status: item.status,
+        started: item.started,
+        assignees: maker.names(&item.assignees),
+    });
+    let milestones: Vec<Milestone> = milestones.collect();
+    let finished = if then.is_some() || end.is_some() {
+        maker.finished(then.as_ref().map(Then::plan), &under)
+    } else {
+        Vec::new()
+    };
+    let since = start.as_ref().map(|s| s.name.clone());
+    let late = milestones.iter().filter(|m| is_likely_late(m)).count();
     Ok(Report {
         title: asked
             .root
@@ -611,17 +861,22 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
             .map_or_else(|| "Where the plan stands".to_owned(), |r| r.title.clone()),
         day: plan.today,
         until: end.map(|e| e.name.clone()),
-        since: start.as_ref().map(|s| s.name.clone()),
+        headline: headline(&milestones, plan.today),
+        late,
+        summary: summary(
+            (since.is_some() || end.is_some()).then_some(&finished),
+            since.as_ref().map(|s| draw::day(s, plan.today, false)).as_deref(),
+            &decisions,
+            &waits,
+        ),
+        since,
         since_day: start.as_ref().map(|s| s.day),
         people: asked.people,
-        milestones: milestones.collect(),
-        finished: if then.is_some() || end.is_some() {
-            maker.finished(then.as_ref().map(Then::plan), &under)
-        } else {
-            Vec::new()
-        },
+        milestones,
+        in_progress: doing.collect(),
+        finished,
         decisions,
-        waits: waits.into_iter().filter_map(|w| maker.waiting(w)).collect(),
+        waits,
         items: items.collect(),
     })
 }

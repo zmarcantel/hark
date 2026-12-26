@@ -62,6 +62,7 @@ pub(super) fn report(c: &mut Context, args: &ReportArgs) -> Result<Outcome> {
         people: args.people,
         milestones: match args.sort_milestones {
             args::MilestoneOrder::Newest => MilestoneOrder::Newest,
+            args::MilestoneOrder::Late => MilestoneOrder::Late,
             args::MilestoneOrder::Plan => MilestoneOrder::Plan,
         },
         items: match args.sort_items {
