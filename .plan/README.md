@@ -56,6 +56,8 @@ person has, people who are part-time or away, what one team waits for from anoth
 [a report](tasks/000/T00074-z3-report-where-a-plan-stands-to-people-without.md) for people who won't install it. The rest is being chosen from
 what eight people missed, who tried v0.5 on projects of every size.
 
+**[v0.7](tasks/000/T0007F-3z-release-v0-7.md)** has what was accepted for later than v0.6, and isn't planned beyond that.
+
 **[The backlog](tasks/000/T00062-23-backlog.md) is what's wanted and in no version.** Something goes under a release when it's chosen
 for it, so that it isn't moved from each release to the next. It's on
 hold, so that `hark next` offers only what's in a release; what's chosen moves out from under the hold.
