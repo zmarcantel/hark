@@ -88,6 +88,54 @@ fn is_in_lines(lines: &[String]) -> bool {
         .is_some_and(|l| l == "-" || l.starts_with("- "))
 }
 
+/// An estimate that has each part on a line of its own, with these in their place and all else as it was. None if it
+/// isn't written so.
+fn estimate_in_lines(lines: &[String], total: &str, remaining: Option<&str>) -> Option<Vec<String>> {
+    let (first, rest) = lines.split_first()?;
+    if first.split_once(':')?.1.trim_start().starts_with(|c| c != '#') {
+        return None;
+    }
+    let mut out = vec![first.clone()];
+    let (mut has_total, mut has_remaining) = (false, false);
+    let part = |line: &str, name: &str, value: &str| {
+        let space = line.len() - line.trim_start().len();
+        format!("{}{name}: {value}{}", text::slice_to(line, space), comment_of(line))
+    };
+    let mut at_total = 0;
+    for line in rest {
+        if is_comment(line) || line.trim().is_empty() {
+            out.push(line.clone());
+            continue;
+        }
+        match line.split_once(':')?.0.trim() {
+            "total" if !has_total => {
+                has_total = true;
+                out.push(part(line, "total", total));
+                at_total = out.len();
+            }
+            "remaining" if !has_remaining => {
+                has_remaining = true;
+                match remaining {
+                    Some(left) => out.push(part(line, "remaining", left)),
+                    None => out.extend(
+                        Some(comment_of(line).trim())
+                            .filter(|c| !c.is_empty())
+                            .map(|c| format!("  {c}")),
+                    ),
+                }
+            }
+            _ => return None,
+        }
+    }
+    if let Some(left) = remaining.filter(|_| !has_remaining) {
+        let space = out
+            .get(at_total.checked_sub(1)?)
+            .map(|l| l.len() - l.trim_start().len())?;
+        out.insert(at_total, format!("{}remaining: {left}", " ".repeat(space)));
+    }
+    has_total.then_some(out)
+}
+
 /// Whether a line of frontmatter is only a comment.
 pub(crate) fn is_comment(line: &str) -> bool {
     line.trim_start().starts_with('#')
@@ -478,6 +526,15 @@ impl Doc {
                 list.write()
             });
             if let Some(lines) = changed {
+                self.put_lines(key.name(), lines);
+                return;
+            }
+            above = comments_in(more).into_iter().map(str::to_owned).collect();
+        }
+        if let Some(FieldValue::Estimate { total, remaining }) = &value
+            && !comments_in(more).is_empty()
+        {
+            if let Some(lines) = estimate_in_lines(&lines, total, remaining.as_deref()) {
                 self.put_lines(key.name(), lines);
                 return;
             }

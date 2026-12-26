@@ -389,6 +389,48 @@ fn items_move_only_where_they_can_be() {
     assert_eq!(field(&repo, 3, "parent"), "-");
 }
 
+/// Only what's changed in an estimate is.
+#[test]
+fn an_estimate_keeps_its_comments() {
+    let repo = Repo::new();
+    let set = |estimate: &str, args: &[&str]| {
+        let front = format!("title: A\nkind: task\nstatus: todo\n{estimate}\ndue: 2999-01-01");
+        repo.item("T00001", &front, "");
+        repo.run(&[&["estimate"], args, &["T00001"]].concat()).fine();
+        repo.run(&["check"]).fine();
+        let said = repo.read(".plan/tasks/000/T00001-x.md");
+        let (_, from) = said.split_once("status: todo\n").unwrap();
+        from.split_once("\ndue:").unwrap().0.to_owned()
+    };
+    let lines = "estimate:  # with Ben\n  # A guess.\n  total: 3d  # from Ana\n  remaining: 2d # as of Monday";
+    for (was, args, now) in [
+        (lines, &["4d"][..], lines.replace("3d", "4d")),
+        (lines, &["--remaining", "1d"], lines.replace("2d", "1d")),
+        (
+            lines,
+            &["4d", "--remaining", "3h"],
+            lines.replace("3d", "4d").replace("2d", "3h"),
+        ),
+        (
+            "estimate:\n  total: 3d # from Ana\n  # and that's all",
+            &["--remaining", "1d"],
+            "estimate:\n  total: 3d # from Ana\n  remaining: 1d\n  # and that's all".to_owned(),
+        ),
+        (
+            "estimate: {total: 3d} # a guess",
+            &["4d"],
+            "estimate: {total: 4d} # a guess".to_owned(),
+        ),
+        (
+            "estimate: {total: 3d, # from Ana\n  remaining: 1d}",
+            &["4d"],
+            "estimate: {total: 4d, remaining: 1d} # from Ana".to_owned(),
+        ),
+    ] {
+        assert_eq!(set(was, args), now, "{was}");
+    }
+}
+
 /// What wasn't given stays as it was written.
 #[test]
 fn an_estimate_keeps_the_half_that_isnt_given() {

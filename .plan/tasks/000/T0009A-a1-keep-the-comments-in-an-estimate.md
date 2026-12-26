@@ -2,9 +2,10 @@
 id: T0009A
 title: Keep the comments in an estimate
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [bug, core]
+finished: 2026-12-26
 ---
 
 # T0009A: Keep the comments in an estimate
