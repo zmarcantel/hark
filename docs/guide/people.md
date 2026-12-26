@@ -98,8 +98,10 @@ Once work has estimates, hark lays it all out in time. The Gantt chart draws tha
 item's date, and `hark forecast` that of every open milestone. What they go by:
 
 - **The order of `hark next`.** What's in progress is finished first. Then whoever is free takes what matters most.
-- **Who has it.** Nobody does two things at once. Work that nobody has goes to whoever is free, or will be sooner; if it's
-  a team's, to someone in that team or one below it.
+- **Who has it.** Nobody does two things at once. Work that nobody has goes to whoever is free, or will be sooner; of
+  several, to who would have it done first. If it's a team's, it goes to someone in that team or one below it.
+- **What's left of it.** What's in progress counts in full until you say what remains:
+  `hark estimate --remaining 1d T00004`.
 - **The days they work**, as above.
 - **What it waits for**: other items, and events, links, and holds outside the plan.
 

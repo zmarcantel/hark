@@ -334,3 +334,24 @@ fn the_same_plan_is_laid_out_the_same_each_time() {
         }
     }
 }
+
+/// By hand, from Monday the 14th: two days are 16 hours, which cal has done on Tuesday, and bea, who works two hours each
+/// Monday, on the eighth of them, the 1st of February.
+#[test]
+fn what_nobody_has_goes_to_whoever_is_done_first() {
+    let people = "bea: {work: {days: [mon], hours_per_day: 2}}\ncal: {}\n";
+    let teams = "app: {members: [bea, cal]}\n";
+    let likely = |items: &[(&str, u32, &str)]| -> Vec<String> {
+        let plan = with_people(people, teams, items);
+        let made = build(&plan, Workers::Assigned);
+        let row = |id: &str| plan.items().find(|i| i.id.to_string() == id).unwrap().row;
+        items
+            .iter()
+            .map(|(id, ..)| made.likely(row(id)).unwrap().to_string())
+            .collect()
+    };
+    for whose in ["", "teams: [app]"] {
+        assert_eq!(likely(&[("T00001", 16, whose)]), ["2026-12-15"], "{whose}");
+    }
+    assert_eq!(likely(&[("T00001", 16, "assignees: [bea]")]), ["2027-02-01"]);
+}

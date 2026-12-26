@@ -5,8 +5,8 @@
 //! counting the plan's working days from today.
 //!
 //! Assigned work waits for whoever has it, the first of them to be free, and nobody does two things at
-//! once. Work that nobody has goes to whoever is free first, or if a team has it, to whoever that team has: see `pools`.
-//! With nobody there to do it, it has no place here, nor has what follows it. A decision is its owner's, unless it's
+//! once. Work that nobody has goes to whoever is free first, and of several, to who would have it done the soonest; or if
+//! a team has it, to whoever that team has: see `pools`. With nobody there to do it, it has no place here, nor has what follows it. A decision is its owner's, unless it's
 //! assigned.
 //!
 //! People may work other days than the project does, or fewer hours, or be away: see `calendar`. Who leaves begins
@@ -310,13 +310,14 @@ struct Crew {
 }
 
 impl Crew {
-    /// Of some people, whoever is free, will be there until something is done, and has the least left to do.
-    fn freest(&self, among: impl Iterator<Item = usize>, is_there: impl Fn(usize) -> bool) -> Option<usize> {
+    /// Of some people, whoever is free and would have something done the soonest, then who has the least left to do.
+    fn freest(&self, among: impl Iterator<Item = usize>, end: impl Fn(usize) -> Option<f64>) -> Option<usize> {
         among
             .filter_map(|who| Some((who, self.people.get(who)?)))
-            .filter(|(who, person)| person.is_free && person.is_on && is_there(*who))
-            .min_by_key(|(who, person)| (At(person.owed), *who))
-            .map(|(who, _)| who)
+            .filter(|(_, person)| person.is_free && person.is_on)
+            .filter_map(|(who, person)| Some((At(end(who)?), At(person.owed), who)))
+            .min()
+            .map(|(.., who)| who)
     }
 
     /// Pass over what's begun in what no one person has.
@@ -377,8 +378,9 @@ impl Crew {
                 person.ready.pop();
             }
         }
-        // In order, and for one thing that several could do, whose own team has it, then who has the least left to do.
-        let mut first: Option<(Choice, At, usize)> = None;
+        // In order, and for one thing that several could do, whose own team has it, then who would have it done the
+        // soonest, then who has the least left to do.
+        let mut first: Option<(Choice, At, At, usize)> = None;
         for (who, person) in self.people.iter().enumerate() {
             if !person.is_free || !person.is_on {
                 continue;
@@ -391,7 +393,10 @@ impl Crew {
                 |row| end(who, row),
                 |row| self.is_anothers(who, reach.who_may(row), |other| end(other, row).is_some(), &through),
             );
-            let choice = choice.map(|choice| (choice, At(person.owed), who));
+            let choice = choice.map(|choice| {
+                let (.., row) = choice.0;
+                (choice, At(end(who, row).unwrap_or(f64::INFINITY)), At(person.owed), who)
+            });
             first = first.into_iter().chain(choice).min();
         }
         let unassigned = self.unassigned.peek().map(|Reverse(p)| *p);
@@ -405,7 +410,7 @@ impl Crew {
                     && has_own
                     && self.is_anothers(who, all.clone(), |other| end(other, row).is_some(), &through)
             };
-            self.freest(all.clone(), |who| end(who, row).is_some() && !is_left(who))
+            self.freest(all.clone(), |who| end(who, row).filter(|_| !is_left(who)))
         });
         if let Some(priority) = unassigned
             && (is_spare || anyone.is_some())
@@ -414,7 +419,7 @@ impl Crew {
             self.unassigned.pop();
             return Some((priority.3, if is_spare { None } else { anyone }));
         }
-        let (((.., row), _), _, who) = first?;
+        let (((.., row), _), .., who) = first?;
         Some((row, Some(who)))
     }
 

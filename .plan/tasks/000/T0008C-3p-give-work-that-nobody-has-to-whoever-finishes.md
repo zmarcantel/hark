@@ -2,9 +2,10 @@
 id: T0008C
 title: Give work that nobody has to whoever finishes it soonest
 kind: task
-status: todo
+status: done
 parent: T00073
 labels: [bug, core]
+finished: 2026-12-26
 ---
 
 # T0008C: Give work that nobody has to whoever finishes it soonest
