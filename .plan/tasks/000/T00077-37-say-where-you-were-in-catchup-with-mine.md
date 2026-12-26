@@ -2,9 +2,12 @@
 id: T00077
 title: Say where you were in catchup, with --mine
 kind: task
-status: todo
+status: done
 parent: T00073
 labels: [feature, cli]
+assignees: [zach]
+started: 2026-12-25
+finished: 2026-12-25
 ---
 
 # T00077: Say where you were in catchup, with --mine

@@ -353,3 +353,172 @@ fn it_is_said_and_given_to_scripts() {
     let none = repo.run(&["catchup", "--since", "now"]).fine().out;
     assert!(none.contains("Nothing"), "{none}");
 }
+
+// -- where someone was ----------------------------------------------------------------------------
+
+/// Someone who works alone, and wrote a few notes.
+fn alone() -> Repo {
+    let repo = Repo::with_git();
+    put(&repo, "T00001", "kind: milestone\n", "");
+    put(
+        &repo,
+        "T00002",
+        "parent: T00001\nstatus: done\nfinished: 2026-12-10\n",
+        "\n## Notes\n\nIt went well.\n",
+    );
+    put(
+        &repo,
+        "T00003",
+        "parent: T00001\nstatus: done\nfinished: 2026-12-10\n",
+        "",
+    );
+    put(
+        &repo,
+        "T00004",
+        "parent: T00001\nstatus: in-progress\nstarted: 2026-12-11\n",
+        "\n## Notes\n\nThe first thing.\n\nThe parser is in; the printer\nstill drops the last row.\n\n## Links\n\nNone.\n",
+    );
+    for id in ["T00005", "T00006", "T00007", "T00008"] {
+        put(&repo, id, "parent: T00001\n", "");
+    }
+    commit(&repo, "ana", "2026-12-10", "Start");
+    put(
+        &repo,
+        "T00002",
+        "parent: T00001\nstatus: done\nfinished: 2026-12-10\nimpact: L\n",
+        "\n## Notes\n\nIt went well.\n",
+    );
+    commit(&repo, "ana", "2026-12-11", "Print it\n\nFixes: T00002");
+    commit(&repo, "ana", "2026-12-11", "Parse one\n\nRefs: T00004");
+    commit(&repo, "ana", "2026-12-11", "Parse them all\n\nRefs: T00004");
+    commit(&repo, "ana", "2026-12-11", "Tidy the parser of T00004");
+    repo
+}
+
+#[test]
+fn someone_alone_is_told_where_they_were() {
+    let repo = alone();
+    let said = repo.run(&["catchup"]).fine().out;
+    let wanted = [
+        "Where you were",
+        "T00004  Item T00004  in progress since 2026-12-11",
+        "│ The parser is in; the printer",
+        "│ still drops the last row.",
+        "Tidy the parser of T00004",
+        "Parse them all",
+        "Next",
+        "T00005",
+        "T00007",
+    ];
+    for text in wanted {
+        assert!(said.contains(text), "{text}: {said}");
+    }
+    // Two commits, three to go on with, and nothing of what's over, or of nothing having changed.
+    for text in ["The first thing", "Parse one", "T00008", "T00002", "Nothing"] {
+        assert!(!said.contains(text), "{text}: {said}");
+    }
+    let json = repo.run(&["catchup", "--format", "json"]).fine().out;
+    let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let mine = &json["mine"];
+    assert_eq!(
+        mine["in_progress"][0]["note"],
+        "The parser is in; the printer\nstill drops the last row."
+    );
+    assert_eq!(mine["next"].as_array().unwrap().len(), 3);
+    assert!(mine["finished"].is_null());
+}
+
+#[test]
+fn with_nothing_in_progress_its_the_last_thing_finished() {
+    let repo = alone();
+    put(&repo, "T00004", "parent: T00001\nstatus: todo\n", "");
+    commit(&repo, "ana", "2026-12-11", "Not yet");
+    // Two were finished on the last day: the one whose file changed the latest.
+    let said = repo.run(&["catchup"]).fine().out;
+    assert!(
+        said.contains("T00002  Item T00002  the last you finished, 2026-12-10"),
+        "{said}"
+    );
+    assert!(said.contains("│ It went well.") && !said.contains("T00003  "), "{said}");
+}
+
+#[test]
+fn it_needs_no_break_and_no_commits() {
+    let repo = Repo::with_git();
+    put(&repo, "T00001", "status: in-progress\n", "");
+    let said = repo.run(&["catchup"]).fine().out;
+    assert!(
+        said.contains("T00001") && said.contains("no main branch to read yet"),
+        "{said}"
+    );
+    repo.commit("Now");
+    let said = repo.run(&["catchup"]).fine().out;
+    assert!(
+        said.contains("Nothing more to tell: no break of three working days"),
+        "{said}"
+    );
+    // Asked for from a day, that's still an error.
+    repo.run(&["catchup", "--since", "2020-01-01"]).refused();
+}
+
+#[test]
+fn one_of_several_asks_for_it() {
+    let repo = plan();
+    put(
+        &repo,
+        "T00002",
+        &format!("parent: T00001\nassignees: [ana]\nstatus: in-progress\nstarted: 2026-12-11\n{EST}"),
+        "\n## Notes\n\nInk runs.\n",
+    );
+    put(
+        &repo,
+        "T00006",
+        &format!("teams: [ads]\nassignees: [ben]\nstatus: in-progress\nstarted: 2026-12-10\n{EST}"),
+        "\n## Notes\n\nBen's.\n",
+    );
+    commit(&repo, "ben", "2026-12-11", "Begin");
+    let without = repo.run(&["catchup", "--since", "2026-12-12"]).fine().out;
+    assert!(!without.contains("Where"), "{without}");
+    let mine = repo.run(&["catchup", "--since", "2026-12-12", "--mine"]).fine().out;
+    assert!(
+        mine.starts_with("Where you were\n    T00002") && mine.contains("Ink runs."),
+        "{mine}"
+    );
+    assert!(
+        !mine.contains("Ben's") && mine.contains("What happened since"),
+        "{mine}"
+    );
+    let bens = repo
+        .run(&["catchup", "--since", "2026-12-12", "--mine", "--for", "ben"])
+        .fine()
+        .out;
+    assert!(
+        bens.starts_with("Where ben was\n    T00006") && !bens.contains("Ink runs."),
+        "{bens}"
+    );
+}
+
+#[test]
+fn a_long_note_and_many_items_are_cut() {
+    let repo = Repo::with_git();
+    let note = "Word upon word of it. ".repeat(60);
+    for n in 1..=5 {
+        let front = format!("status: in-progress\nstarted: 2026-12-0{n}\n");
+        put(
+            &repo,
+            &format!("T0000{n}"),
+            &front,
+            &format!("\n## Notes\n\n{note}Fin {n}.\n"),
+        );
+    }
+    repo.commit("Start");
+    let said = repo.run(&["catchup"]).fine().out;
+    assert_eq!(
+        (said.matches("│ ").count(), said.matches('\u{2026}').count()),
+        (15, 3),
+        "{said}"
+    );
+    assert!(said.contains("T00001") && !said.contains("Fin"), "{said}");
+    let all = repo.run(&["catchup", "--all"]).fine().out;
+    assert!((1..=5).all(|n| all.contains(&format!("Fin {n}."))), "{all}");
+}

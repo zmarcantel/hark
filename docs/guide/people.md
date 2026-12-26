@@ -140,3 +140,8 @@ other teams comes first, and what they wait for from it, with the last day each 
 now, and which likely dates moved and why. It starts from your last commit before a break of three working days or
 more; `--since 2w` says otherwise. `hark catchup T00001` is about one milestone and all that it needs, and
 `--for ana` is for someone else.
+
+`--mine` begins with where you were: each item you have in progress, with the last paragraph of its notes and its last
+commits, or with none in progress, the last one you finished; and the first three of what's next. That's by the plan
+that's checked out, where you were working. In a plan with nobody else in it, `hark catchup` does so by itself. So the
+last thing to write in an item's notes, before you stop, is what you'd want to read when you're back.

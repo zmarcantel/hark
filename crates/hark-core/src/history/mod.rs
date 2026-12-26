@@ -14,6 +14,7 @@ pub mod handoffs;
 pub(crate) mod idle;
 pub mod merged;
 pub mod questions;
+pub mod resume;
 pub mod review;
 pub mod shown;
 pub mod since;

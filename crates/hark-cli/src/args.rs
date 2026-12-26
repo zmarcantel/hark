@@ -612,6 +612,9 @@ pub struct CatchupArgs {
     /// For someone else who was away
     #[arg(long = "for", value_name = "HANDLE")]
     pub who: Option<String>,
+    /// Begin with where you were: what you have in progress, its last note and commits, and what's next. On by itself in a plan with nobody else
+    #[arg(long)]
+    pub mine: bool,
     #[command(flatten)]
     pub teams: ShownTeams,
     #[command(flatten)]

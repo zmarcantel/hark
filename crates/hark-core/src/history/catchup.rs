@@ -39,11 +39,15 @@ pub enum CatchupError {
     #[error(transparent)]
     Review(#[from] ReviewError),
     #[error(
-        "no break of three working days or more in {0}'s commits or days away: say from when, like --since 2026-12-11"
+        "no break of three working days or more in {0} commits or days away: say from when, like --since 2026-12-11"
     )]
     NoBreak(String),
     #[error("can't tell who you are, so not when you left: {0}. Say from when, like --since 2026-12-11")]
     Nobody(String),
+    #[error(
+        "there's no main branch to read yet. It's named in .plan/config.yml, as main in branches, if hark can't tell"
+    )]
+    NoMain,
     #[error("{main} has nothing from before {day}")]
     Nothing { main: String, day: Date },
 }
@@ -69,6 +73,8 @@ pub struct Asked<'a> {
     /// Whoever was away; or why that can't be told.
     pub who: Option<&'a str>,
     pub unknown: Option<String>,
+    /// Whether there's nobody else, so that whoever commits here is who was away.
+    pub alone: bool,
     /// Whose work it's about, besides theirs. None for everyone's.
     pub teams: Option<Vec<String>>,
     pub milestone: Option<&'a ItemId>,
@@ -178,18 +184,24 @@ fn began(plan: &Plan, asked: &Asked<'_>, main: &super::MainLine) -> Result<Start
             }
         }
     } else {
-        let Some(who) = asked.who else {
-            return Err(CatchupError::Nobody(asked.unknown.clone().unwrap_or_default()));
+        let mine = plan.history.me().email.filter(|_| asked.alone);
+        let (who, emails) = match (asked.who, mine) {
+            (Some(who), _) => (who, Vec::new()),
+            (None, Some(mine)) => ("you", vec![mine]),
+            (None, None) => return Err(CatchupError::Nobody(asked.unknown.clone().unwrap_or_default())),
         };
         let person = plan.people.as_ref().and_then(|p| p.get(who));
         let commits = plan
             .history
-            .times_of(&person.map(|p| p.emails.clone()).unwrap_or_default());
+            .times_of(&person.map(|p| p.emails.clone()).unwrap_or(emails));
         let away = person.map(|p| p.away.as_slice()).unwrap_or_default();
         let is_worked = |day| works_on(person, &plan.week, day);
         let found = latest_break(&commits, away, &is_worked, &plan.zone, plan.today);
-        let found = found.ok_or_else(|| CatchupError::NoBreak(who.to_owned()))?;
-        let is_me = plan.me().is_ok_and(|me| me.as_str() == who);
+        let found = found.ok_or_else(|| {
+            let is_me = asked.who.is_none() || plan.me().is_ok_and(|me| me.as_str() == who);
+            CatchupError::NoBreak(if is_me { "your".to_owned() } else { format!("{who}'s") })
+        })?;
+        let is_me = asked.who.is_none() || plan.me().is_ok_and(|me| me.as_str() == who);
         let whose = if is_me { "your".to_owned() } else { format!("{who}'s") };
         let day = gitlog::date_of(found.from, &plan.zone);
         let words = if found.is_given {
@@ -347,6 +359,18 @@ pub struct Catchup {
 }
 
 impl Catchup {
+    /// Whether nothing changed that it's about.
+    pub fn is_empty(&self) -> bool {
+        self.yours.is_empty()
+            && self.finished.is_empty()
+            && self.decisions.is_empty()
+            && self.blocked.is_empty()
+            && self.due_changed.is_empty()
+            && self.moved.is_empty()
+            && self.added.is_empty()
+            && self.dropped.is_empty()
+    }
+
     /// No more than so many of each.
     pub fn cut_to(&mut self, most: usize) {
         self.yours.truncate(most);
@@ -424,7 +448,7 @@ fn paragraph(body: &str, heading: &str) -> String {
 
 pub fn catchup(plan: &Plan, asked: &Asked<'_>) -> Result<Catchup> {
     plan.history.resolve("HEAD")?; // with no history, that's what to say
-    let main = plan.history.main_line(plan.known()).ok_or(ReviewError::NoMain)?;
+    let main = plan.history.main_line(plan.known()).ok_or(CatchupError::NoMain)?;
     let since = began(plan, asked, &main)?;
     let fetched = plan.history.fetched(&main.name);
     let fetched = fetched.map(|time| gitlog::date_of(time, &plan.zone));

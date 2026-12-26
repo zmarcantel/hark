@@ -5,6 +5,8 @@ use std::{
     path::Path,
 };
 
+use serde::Serialize;
+
 use super::{
     CliError, Context, Outcome, Result,
     args::{
@@ -21,9 +23,10 @@ use hark_core::{
     config::Setting,
     format::item::Status,
     git,
-    history::catchup::{self, Asked, Moved},
+    history::catchup::{self, Asked, Catchup, Moved},
     history::forecast::{self, Cause, Done, Effect, Until},
     history::handoffs::Handed,
+    history::resume::{self, Resume},
     history::review,
     history::since::{self, Amount},
     history::standup::{Promise, Standup},
@@ -257,23 +260,60 @@ pub(super) fn catchup(c: &mut Context, args: &CatchupArgs) -> Result<Outcome> {
     };
     let milestone = args.item.as_deref().map(|id| item_named(&plan, id)).transpose()?;
     let cap = args.cap.limit(STANDUP_SHOWN, args.format);
-    let mut told = catchup::catchup(
+    let alone = resume::is_alone(&plan);
+    let mine = args.mine || alone && milestone.is_none();
+    let full = args.cap.limit(MINE_SHOWN, args.format);
+    let mine = mine.then(|| resume::resume(&plan, who.as_deref(), full));
+    let told = catchup::catchup(
         &plan,
         &Asked {
             since: args.start.as_deref(),
             who: who.as_deref(),
             unknown,
+            alone,
             teams,
             milestone: milestone.map(|i| &i.id),
             explain: cap.min(STANDUP_SHOWN),
         },
-    )?;
+    );
+    // Where they were can be told with no break to go by, and with no history at all.
+    let (mut told, why_not) = match told {
+        Ok(told) => (Some(told), None),
+        Err(why) if mine.is_some() && args.start.is_none() => (None, Some(why)),
+        Err(why) => return Err(why.into()),
+    };
     if args.format == Format::Json {
-        told.cut_to(cap);
-        c.out.json(&told)?;
+        #[derive(Serialize)]
+        struct Both {
+            #[serde(skip_serializing_if = "Option::is_none")]
+            mine: Option<Resume>,
+            #[serde(flatten)]
+            rest: Option<Catchup>,
+        }
+        if let Some(told) = &mut told {
+            told.cut_to(cap);
+        }
+        if let Some(why) = &why_not {
+            c.err.warning(format!("only where you were: {why}"))?;
+        }
+        c.out.json(&Both { mine, rest: told })?;
         return Ok(Outcome::Fine);
     }
-    let is_me = plan.me().is_ok_and(|me| Some(&me) == who.as_ref());
+    let is_me = who.is_none() || plan.me().is_ok_and(|me| Some(&me) == who.as_ref());
+    if let Some(mine) = &mine {
+        let whose = who.as_deref().filter(|_| !is_me);
+        say_resumed(c, mine, whose, full, args.cap.all)?;
+        if let Some(why) = &why_not {
+            c.out.blank()?;
+            c.out.dim(format!("Nothing more to tell: {why}"))?;
+        }
+    }
+    let Some(told) = told.filter(|told| !(alone && mine.is_some() && told.is_empty())) else {
+        return Ok(Outcome::Fine);
+    };
+    if mine.is_some() {
+        c.out.blank()?;
+    }
     c.out
         .line(Line::styled(Style::BOLD, "What happened").and(format!(" since {}", told.since.words)))?;
     let until = &told.until;
@@ -390,6 +430,65 @@ pub(super) fn catchup(c: &mut Context, args: &CatchupArgs) -> Result<Outcome> {
         }
     }
     Ok(Outcome::Fine)
+}
+
+/// How many items are told of in full, by where someone was with them.
+const MINE_SHOWN: usize = 3;
+/// How many rows of a note, and how wide they are.
+const NOTE_ROWS: usize = 5;
+const NOTE_WIDTH: usize = 100;
+
+/// Where someone was. `whose`: their handle, if it isn't who asks.
+fn say_resumed(c: &mut Context, mine: &Resume, whose: Option<&str>, full: usize, all: bool) -> Result<()> {
+    let title = whose.map_or_else(|| "Where you were".to_owned(), |who| format!("Where {who} was"));
+    c.out.line(Line::styled(Style::BOLD, title))?;
+    if mine.in_progress.is_empty() && mine.finished.is_none() {
+        c.out.dim("    nothing in progress, and nothing finished")?;
+    }
+    for (n, item) in mine.in_progress.iter().chain(&mine.finished).enumerate() {
+        let how = match (item.status, item.started, item.finished) {
+            (Status::Done, _, Some(day)) => format!("the last you finished, {day}"),
+            (Status::Done, _, None) => "finished".to_owned(),
+            _ if !item.branches.is_empty() => format!("started on {}", text::join(&item.branches, ", ")),
+            (_, Some(day), _) => format!("in progress since {day}"),
+            (_, None, _) => "in progress".to_owned(),
+        };
+        let how = match whose {
+            Some(who) => how.replace("you finished", &format!("{who} finished")),
+            None => how,
+        };
+        c.out
+            .line(Line::plain(format!("    {}  {}", item.id, item.title)).with(Style::DIM, format!("  {how}")))?;
+        if n >= full {
+            continue;
+        }
+        if let Some(note) = &item.note {
+            let mut rows: Vec<String> = note.lines().flat_map(|l| text::wrap(l, NOTE_WIDTH)).collect();
+            if !all && rows.len() > NOTE_ROWS {
+                rows.truncate(NOTE_ROWS);
+                if let Some(last) = rows.last_mut() {
+                    last.push_str(" \u{2026}");
+                }
+            }
+            c.out.lines(
+                rows.into_iter()
+                    .map(|row| Line::plain("        ").with(Style::DIM, "│ ").and(row)),
+            )?;
+        }
+        c.out.lines(item.commits.iter().map(|m| {
+            let dim = Line::plain("        ").with(Style::DIM, format!("{} {}  ", m.short, m.date));
+            dim.and(&m.subject)
+        }))?;
+    }
+    if !mine.next.is_empty() {
+        c.out.heading("Next", "")?;
+        c.out.lines(
+            mine.next
+                .iter()
+                .map(|n| Line::plain(format!("    {}  {}", n.id, n.title))),
+        )?;
+    }
+    Ok(())
 }
 
 fn likely(day: Option<impl std::fmt::Display>) -> String {
