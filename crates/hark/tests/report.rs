@@ -759,7 +759,9 @@ fn a_backlog_is_one_line() {
     };
     assert_eq!(counts(&[]), (0, 0, 8, 1));
     // Of it alone, all of it's told.
-    assert_eq!(counts(&["T00001"]), (1, 1, 7, 0));
+    assert_eq!(counts(&["T00001"]), (1, 1, 7, 1));
+    assert!(report(&repo, &["T00001"]).contains("Triage: 4 items, not planned yet"));
+    assert_eq!(counts(&["T00004"]).3, 0);
     // What's hidden isn't counted.
     let shown = repo.run(&["report", "--where", "-label:internal"]).fine().out;
     assert!(shown.contains("Triage: 3 items, not planned yet"), "{shown}");

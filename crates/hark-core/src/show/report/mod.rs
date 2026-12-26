@@ -366,13 +366,13 @@ impl<'a> Maker<'a> {
     }
 
     /// The outermost backlogs that no milestone has, with something open in them.
-    fn backlogs(&self) -> Vec<Backlog> {
+    fn backlogs(&self, is_in: &dyn Fn(&Item) -> bool) -> Vec<Backlog> {
         let plan = self.plan;
         let has_milestone = |i: &Item| i.is_milestone() || plan.ancestors(i).iter().any(|a| a.is_milestone());
         let mut found: Vec<Backlog> = Vec::new();
         for item in plan
             .in_order()
-            .filter(|i| i.is_open() && !i.status.is_under_way() && self.may_show(i))
+            .filter(|i| i.is_open() && !i.status.is_under_way() && self.may_show(i) && is_in(i))
         {
             let Some(on) = plan.backlog_of(item).filter(|on| self.may_show(on)) else {
                 continue;
@@ -1041,11 +1041,7 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
         finished,
         decisions,
         waits,
-        backlogs: if asked.root.is_none() {
-            maker.backlogs()
-        } else {
-            Vec::new()
-        },
+        backlogs: maker.backlogs(&|i| is_in(&under, i)),
         items: items.collect(),
     })
 }
