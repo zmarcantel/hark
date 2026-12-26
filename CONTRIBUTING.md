@@ -153,6 +153,18 @@ It's compared as typed now, and trimmed only when it's saved.
 Fixes: T00042
 ```
 
+## Claims about speed
+
+"Many times faster" makes people doubt it, and they should. So anything said of hark's speed, in the docs, release
+notes, or a commit message, is measured and can be measured again:
+
+- **Measure both versions**, on the same machine, with `scripts/speed/measure`. An estimate is never given as a result.
+- **Say what was slow, what was changed, and what that costs**: the first run apart from later ones, and any space it
+  takes.
+- **Show that what it prints is the same**, or say why it isn't.
+- **Say what the figure doesn't show**: which plans gain nothing, and what's made up.
+- **Add it to [docs/speed.md](docs/speed.md)**, and what it takes to measure it to `scripts/speed`, if that isn't there.
+
 ## Pull requests
 
 A pull request is rebased onto `main` with its commits as they are, so each has a message in the form above. Then its

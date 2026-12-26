@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Time versions of hark on the same repository, and compare what they print. docs/speed.md says what came of it.
+
+    scripts/speed/measure REPOSITORY HARK [HARK ...]
+
+REPOSITORY is one of these, or a directory with a plan in it, which is only read:
+
+    linux        Linux's history to v6.18, made to use hark: 2 GB to download, and 10 minutes to convert
+    vscode       the same of VS Code's, to 1.107.0
+    plan-30000   a made-up plan of so many items, in one commit; or of any other number
+    moved-10000  the same, all under one milestone, and a second commit that gives a fifth of them another estimate
+
+Each HARK is a program: `cargo install --locked --root old hark-tasks@0.6.0` leaves one at old/bin/hark. Each gets a copy
+of its own. Each command is run with nothing kept from before, then again five times, or once if it took over a minute, or
+for a second if it's quick.
+The time given for those is the middle one. The memory is the most that the program had at once, in any of the runs. What
+the first version prints is compared with what each of the others does.
+
+Everything goes in ./speed, or $SPEED: what's downloaded or made is used again for a week, and
+what was printed stays there.
+"""
+import difflib
+import json
+import os
+import platform
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+WORK = Path(os.environ.get("SPEED", "speed")).resolve()
+AGAIN = 5
+SLOW = 60  # seconds: a command that takes longer the first time is run again only once
+# At a tag, so that it's the same history whoever runs this.
+FROM = {
+    "linux": ("https://github.com/torvalds/linux", "v6.18"),
+    "vscode": ("https://github.com/microsoft/vscode", "1.107.0"),
+}
+# None of the user's own settings, of hark or of git, and nothing that git does in the background.
+ENV = {**os.environ, "HARK_CONFIG": "/dev/null", "GIT_CONFIG_GLOBAL": "/dev/null", "NO_COLOR": "1", "LC_ALL": "C"}
+ENV |= {"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "gc.auto", "GIT_CONFIG_VALUE_0": "0"}
+ENV |= {"GIT_CONFIG_KEY_1": "maintenance.auto", "GIT_CONFIG_VALUE_1": "false"}
+
+
+def run(*args, **more):
+    return subprocess.run([str(a) for a in args], check=True, env=ENV, **more)
+
+
+def said(*args):
+    return run(*args, capture_output=True, text=True).stdout.strip()
+
+
+def repository(name, harks):
+    """Where it is, made if it isn't there yet."""
+    if (Path(name) / ".plan").is_dir():
+        return Path(name).resolve()
+    made = WORK / name
+    if made.is_dir():
+        days = (time.time() - int(said("git", "-C", made, "log", "-1", "--format=%ct"))) / (24 * 60 * 60)
+        if days < 7:
+            return made
+        # What was lately isn't any more, and `check` would have less to do.
+        print(f"{made} was made {days:.0f} days ago: making it again", file=sys.stderr)
+        shutil.rmtree(made)
+    making = WORK / f"{name}.making"
+    shutil.rmtree(making, ignore_errors=True)
+    WORK.mkdir(parents=True, exist_ok=True)
+    if name in FROM:
+        url, tag = FROM[name]
+        source = WORK / f"{name}.source"
+        if not source.is_dir():
+            part = WORK / f"{name}.part"
+            shutil.rmtree(part, ignore_errors=True)
+            # The names of its files, and not what's in them.
+            run("git", "clone", "--bare", "--filter=blob:none", "--single-branch", "--branch", tag, url, part)
+            part.rename(source)
+        run(sys.executable, HERE / "convert", source, making)
+        run("git", "-C", making, "read-tree", "HEAD")
+        run("git", "-C", making, "checkout", "--quiet", "HEAD", "--", ".plan")
+        # Only the plan is in the folder, and git isn't to look for the rest.
+        run("git", "-C", making, "sparse-checkout", "set", "--no-cone", "/.plan/")
+    elif match := re.fullmatch(r"(plan|moved)-(\d+)", name):
+        made_up(making, int(match[2]), harks[0], match[1] == "moved")
+    else:
+        sys.exit(f"{name}: no such repository\n{__doc__}")
+    making.rename(made)
+    return made
+
+
+def made_up(where, many, hark, moves):
+    """Items in tens: one with nine under it, each of which waits for the one before. If it `moves`, see above."""
+    run("git", "init", "--quiet", "--initial-branch=main", where)
+    run(hark, "init", "--yes", "--no-hooks", "--no-me", "--prefix", "T", cwd=where, stdout=subprocess.DEVNULL)
+    of = lambda n: f"T{n:05X}"
+    for n in range(1, many + 1):
+        kind = "milestone" if moves and n == many else "task"
+        front = f"id: {of(n)}\ntitle: Item number {n}\nkind: {kind}\nstatus: todo\n"
+        links = ""
+        if n % 10:
+            front += f"parent: {of(n - n % 10)}\n" if n > 10 else ""
+        elif moves and n < many:
+            front += f"parent: {of(many)}\n"
+        if n % 10 > 1:
+            front += f"requires:\n  - {of(n - 1)}\n"
+            links = f"\n## Links\n\n- Requires: [{of(n - 1)}: Item number {n - 1}]({file_of(n - 1, n)})\n"
+        front += f"impact: {'SML'[n % 3]}\nestimate: {{total: {n % 4 + 1}d}}\n"
+        path = where / ".plan/tasks" / f"{n >> 8:03X}" / f"{of(n)}-item.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        body = "What and why.\n\n## Done when\n\n- It's done.\n"
+        path.write_text(f"---\n{front}---\n\n# {of(n)}: Item number {n}\n\n{body}{links}")
+    commit = ["git", "-C", where, "-c", "user.name=A", "-c", "user.email=a@example.com", "commit", "--quiet", "-m"]
+    run("git", "-C", where, "add", "-A")
+    run(*commit, "A plan")
+    if moves:
+        for n in range(1, many, 5):
+            path = where / ".plan/tasks" / f"{n >> 8:03X}" / f"{of(n)}-item.md"
+            path.write_text(re.sub(r"total: (\d)d", lambda m: f"total: {int(m[1]) + 1}d", path.read_text()))
+        run("git", "-C", where, "add", "-A")
+        run(*commit, "Other estimates")
+    run("git", "-C", where, "gc", "--quiet")
+
+
+def file_of(n, by):
+    """The path to one item's file from another's."""
+    folder = "" if n >> 8 == by >> 8 else f"../{n >> 8:03X}/"
+    return f"{folder}T{n:05X}-item.md"
+
+
+def commands(where):
+    """What's timed: what reads the plan, then what reads history. The items shown are the same for every version."""
+    listed = json.loads(
+        said("git", "-C", where, "log", "-1", "--format={\"day\": \"%cs\"}", "HEAD")
+    )
+    tasks = said("git", "-C", where, "ls-tree", "-r", "--name-only", "HEAD", ".plan/tasks").splitlines()
+    ids = [path.rsplit("/", 1)[1].split("-")[0] for path in tasks]
+    middle, last = ids[len(ids) // 2], ids[-1]
+    if said("git", "-C", where, "log", "-1", "--format=%s") == "Other estimates":
+        return [["forecast", last], ["forecast", last, "--since", "HEAD~1"]]
+    return [
+        ["next"],
+        ["show", middle],
+        ["show", last],
+        ["check"],
+        # A year of it: the same days, whenever this is run.
+        ["since", f"{int(listed['day'][:4]) - 1}{listed['day'][4:]}", "--summary"],
+        # One that writes: another estimate each time.
+        ["estimate", "{n}h", last],
+    ]
+
+
+def timed(hark, args, where):
+    """How long it took, the most memory that it had, and what it printed."""
+    with tempfile.TemporaryFile() as printed:
+        start = time.perf_counter()
+        did = subprocess.Popen([str(hark), *args], cwd=where, env=ENV, stdin=subprocess.DEVNULL, stdout=printed, stderr=printed)
+        _, _, used = os.wait4(did.pid, 0)
+        took = time.perf_counter() - start
+        did.returncode = 0  # it's been waited for
+        printed.seek(0)
+        return took, used.ru_maxrss * (1 if sys.platform == "darwin" else 1024), printed.read()
+
+
+def shown(seconds):
+    return f"{seconds:.2f} s" if seconds >= 0.1 else f"{seconds * 1000:.1f} ms"
+
+
+def machine():
+    chip = platform.processor()
+    if sys.platform == "darwin":
+        chip = said("sysctl", "-n", "machdep.cpu.brand_string")
+    elif (info := Path("/proc/cpuinfo")).exists():
+        chip = next((line.split(": ", 1)[1] for line in info.read_text().splitlines() if "model name" in line), chip)
+    return f"{chip}, {os.cpu_count()} cores; {platform.system()} {platform.release()}; {said('git', '--version')}"
+
+
+def main(name, harks):
+    harks = [Path(shutil.which(hark) or sys.exit(f"{hark}: no such program")).resolve() for hark in harks]
+    versions = [said(hark, "--version") for hark in harks]
+    if len(set(versions)) < len(versions):
+        versions = [f"{version} ({n})" for n, version in enumerate(versions, 1)]
+    source = repository(name, harks)
+    asked = commands(source)
+    out = WORK / f"{Path(name).name}.out"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    rows, kept = [], []
+    for n, hark in enumerate(harks):
+        copy = WORK / "copy"
+        shutil.rmtree(copy, ignore_errors=True)
+        # On a Mac this shares the space.
+        run("cp", *(["-cR"] if sys.platform == "darwin" else ["-R", "--reflink=auto"]), source, copy)
+        sizes = {}
+        for args in asked:
+            shutil.rmtree(copy / ".git/hark", ignore_errors=True)
+            changes = any("{n}" in arg for arg in args)
+            first, most, printed = timed(hark, [arg.replace("{n}", "1") for arg in args], copy)
+            again = []
+            while len(again) < (1 if first > SLOW else AGAIN) or sum(again) < 1:
+                took, memory, later = timed(hark, [arg.replace("{n}", str(len(again) % 2 + 2)) for arg in args], copy)
+                again.append(took)
+                most = max(most, memory)
+                if later != printed and not changes:
+                    (out / f"{n}-{args[0]}-{args[-1]}-again").write_bytes(later)
+                    print(f"{versions[n]}: `{' '.join(args)}` printed something else the second time", file=sys.stderr)
+            sizes |= {file.name: file.stat().st_size for file in (copy / ".git/hark").rglob("*") if file.is_file()}
+            (out / f"{n}-{'-'.join(args)}").write_bytes(printed)
+            rows.append((n, args, first, statistics.median(again), printed, most))
+            told = f"{shown(first)}, then {shown(rows[-1][3])}, with {most / 1e6:.0f} MB"
+            print(f"{versions[n]}: {' '.join(args)}: {told}", file=sys.stderr, flush=True)
+        kept.append(sum(sizes.values()))
+        shutil.rmtree(copy, ignore_errors=True)
+
+    commits = said("git", "-C", source, "rev-list", "--count", "HEAD")
+    tasks = len(said("git", "-C", source, "ls-tree", "-r", "--name-only", "HEAD", ".plan/tasks").splitlines())
+    print(f"{name}: {int(commits):,} commits, {tasks:,} items, at {said('git', '-C', source, 'rev-parse', 'HEAD')[:12]}")
+    print(f"{machine()}\n")
+    print("| | " + " | ".join(f"{version}, first | then" for version in versions) + " | prints the same |")
+    print("| --- |" + " ---: | ---: |" * len(harks) + " --- |")
+    for args in asked:
+        these = [row for row in rows if row[1] == args]
+        same = []
+        for n, _, _, _, printed, _ in these[1:]:
+            before, now = these[0][4].decode().splitlines(), printed.decode().splitlines()
+            changed = [line for line in difflib.unified_diff(before, now, versions[0], versions[n], lineterm="", n=0)]
+            (out / f"{'-'.join(args)}.{n}.diff").write_text("\n".join(changed) + "\n" if changed else "")
+            many = sum(line[:1] in "+-" and line[:3] not in ("+++", "---") for line in changed)
+            same.append(f"no: {many} lines" if many else "yes")
+        times = " | ".join(f"{shown(first)} | {shown(later)}" for _, _, first, later, *_ in these)
+        print(f"| `hark {' '.join(args).replace('{n}', '2')}` | {times} | {', '.join(same) or '-'} |")
+    sizes = " | ".join(f"| {size / 1e6:.1f} MB" for size in kept)
+    print(f"| kept in `.git/hark` {sizes} | |")
+    print("\n| Most memory | " + " | ".join(versions) + " |")
+    print("| --- |" + " ---: |" * len(harks))
+    for args in asked:
+        most = " | ".join(f"{row[5] / 1e6:.0f} MB" for row in rows if row[1] == args)
+        print(f"| `hark {' '.join(args).replace('{n}', '2')}` | {most} |")
+    print(f"\nWhat each printed is in {out}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 3:
+        sys.exit(__doc__)
+    main(sys.argv[1], sys.argv[2:])

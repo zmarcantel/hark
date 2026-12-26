@@ -43,8 +43,9 @@ same commands and the rules that keep a plan trustworthy. There's no server, no 
 - **Agents are first-class users.** The skill tells an agent when to look at the plan and how to change it: which
   questions are decisions for a person, why a preference isn't a requirement, and never to mark your decisions done
   for you.
-- **It's fast.** One program, written in Rust. On a plan of 30,000 items, on an Apple M4, `hark next` answers in 0.06
-  seconds once its store is made, and in 0.3 the first time; `hark check` reads and checks every file in under a second.
+- **It's fast.** One program, written in Rust. On a plan of 30,000 items, on an Apple M5 Pro, `hark next` answers in 0.5
+  seconds the first time and 0.2 after that, and `hark check` in 0.3 and 0.1. [Here's how that's measured](docs/speed.md),
+  on histories of over a million commits too, and how to do it yourself.
 
 ## A look around
 
@@ -332,7 +333,7 @@ scripts/targets      # check that it compiles for macOS, Linux, and Windows, fro
 ```
 
 On macOS, the first run of each new test binary waits on a code-signing check. Add your terminal under System
-Settings → Privacy & Security → Developer Tools, and keep Spotlight out of `target/`, for a much faster suite.
+Settings → Privacy & Security → Developer Tools, and keep Spotlight out of `target/`, so that they needn't.
 
 ## License
 

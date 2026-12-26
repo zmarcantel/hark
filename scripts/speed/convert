@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+"""Write a repository's history as it might be if it had used hark, to see how hark does on it.
+
+    scripts/speed/convert FROM TO
+
+FROM is a clone, which needs no files: git clone --bare --filter=blob:none. TO is made, and borrows FROM's objects.
+It has the same commits, authors, and merges, and at the top a plan. Every date is moved by the same number of days, so
+that the last commit is from today: `hark check` looks at the last 90 days, and would find nothing in an old history.
+
+- Each commit that a later one names in `Fixes: 1a2b3c4d5e6f ("...")`, as Linux's do, has a task. It's filed in that
+  commit, and the first that fixes it finishes it. The line names the task instead.
+- So does each issue that a commit fixes, as in `fixes #1234`. It's filed and finished by the first that does, which
+  gets a `Fixes:` line for it.
+- `This reverts commit ...` names what that commit is here.
+- After one fix in twenty, the next commit says `Verified:` of it.
+
+Two runs of it on the same commit and the same day give the same history, hash for hash.
+"""
+import bisect
+import collections
+import re
+import subprocess
+import sys
+import threading
+import time
+
+FIXES_COMMIT = re.compile(rb"(?mi)^Fixes:[ \t]*(?:commit[ \t]+)?([0-9a-f]{7,40})\b.*$")
+FIXES_ISSUE = re.compile(rb"(?i)\b(?:fix|fixe[sd]|close[sd]?|resolve[sd]?):?[ \t]+(?:[\w.-]+/[\w.-]+)?#([0-9]{1,7})\b")
+REVERTS = re.compile(rb"(This reverts commit )([0-9a-f]{12,40})")
+
+
+def git(where, *args, **more):
+    return subprocess.Popen(["git", "-C", where, *args], stdout=subprocess.PIPE, stdin=subprocess.PIPE, **more)
+
+
+def feed(process, lines):
+    """Ask for all of these without waiting for the answers, which would fill the pipe."""
+
+    def write():
+        for line in lines:
+            process.stdin.write(line.encode() + b"\n")
+        process.stdin.close()
+
+    threading.Thread(target=write, daemon=True).start()
+DAY = 24 * 60 * 60
+
+
+class Source:
+    def __init__(self, where):
+        self.where = where
+        listed = subprocess.run(
+            ["git", "-C", where, "rev-list", "--topo-order", "--reverse", "--parents", "HEAD"],
+            capture_output=True, text=True, check=True,
+        )
+        self.commits = [line.split() for line in listed.stdout.splitlines()]
+        self.at = {commit[0]: n for n, commit in enumerate(self.commits)}
+        self.sorted = sorted(self.at)
+
+    def named(self, start):
+        """The commit whose hash starts so, if there's one."""
+        start = start.decode().lower()
+        n = bisect.bisect_left(self.sorted, start)
+        found = [sha for sha in self.sorted[n:n + 2] if sha.startswith(start)]
+        return found[0] if len(found) == 1 else None
+
+    def messages(self):
+        """Who wrote and committed each, as git has it but for the days, and what they said."""
+        last = subprocess.run(["git", "-C", self.where, "log", "-1", "--format=%ct"], capture_output=True, check=True)
+        moved = (int(time.time()) - int(last.stdout)) // DAY * DAY
+
+        def later(line):
+            who, when, zone = line.rsplit(b" ", 2)
+            return b"%s %d %s" % (who, int(when) + moved, zone)
+
+        reader = git(self.where, "cat-file", "--batch")
+        feed(reader, (commit[0] for commit in self.commits))
+        for _ in self.commits:
+            size = int(reader.stdout.readline().split()[2])
+            head, _, message = reader.stdout.read(size).partition(b"\n\n")
+            reader.stdout.read(1)
+            who = [line for line in head.split(b"\n") if line.startswith((b"author ", b"committer "))][:2]
+            yield [later(line) for line in who], message
+
+
+def main(source, target):
+    subprocess.run(["git", "init", "--quiet", "--initial-branch=main", target], check=True)
+    objects = subprocess.run(["git", "-C", source, "rev-parse", "--path-format=absolute", "--git-path", "objects"],
+                             capture_output=True, text=True, check=True).stdout
+    with open(f"{target}/.git/objects/info/alternates", "w") as file:
+        file.write(objects)
+
+    source = Source(source)
+    commits, at = source.commits, source.at
+    said, fixes, issues = [], {}, {}
+    for n, (who, message) in enumerate(source.messages()):
+        fixed = [source.named(m[1]) for m in FIXES_COMMIT.finditer(message)]
+        fixed = [sha for sha in fixed if sha and sha != commits[n][0]]
+        for issue in FIXES_ISSUE.findall(message):
+            issues.setdefault(int(issue), n)
+            fixed.append(int(issue))
+        if fixed:
+            fixes[n] = fixed
+        said.append((who, message))
+    # Numbered in the order that they're filed.
+    filed_at = {sha: at[sha] for some in fixes.values() for sha in some if isinstance(sha, str)} | issues
+    task = {what: n for n, what in enumerate(sorted(filed_at, key=lambda what: (filed_at[what], str(what))), 1)}
+    filed_by = collections.defaultdict(list)
+    for what, n in filed_at.items():
+        filed_by[n].append(task[what])
+    print(f"{len(commits)} commits, {len(task)} tasks, {len(fixes)} commits that finish them", flush=True)
+
+    title = {}
+    for what, number in task.items():
+        words = said[filed_at[what]][1].split(b"\n")[0].decode("utf8", "replace")
+        words = " ".join(re.sub(r"[^A-Za-z0-9 _.,()/-]", " ", words).split())[:90].strip()
+        title[number] = f"Fix {words or 'x'}"
+
+    def file_of(number, finished):
+        front = f'id: T{number:05X}\ntitle: "{title[number]}"\nkind: task\n'
+        front += f"status: done\nstarted: {finished}\nfinished: {finished}\n" if finished else "status: todo\n"
+        return f"---\n{front}---\n\n# T{number:05X}: {title[number]}\n\nWhat was wrong with it, as someone found.\n".encode()
+
+    writer = git(target, "fast-import", "--quiet", "--force", "--cat-blob-fd=1", bufsize=1 << 20)
+    write = writer.stdin.write
+
+    def data(content):
+        write(b"data %d\n" % len(content) + content + b"\n")
+
+    def new_name(n):
+        write(b"get-mark :%d\n" % (n + 1))
+        writer.stdin.flush()
+        return writer.stdout.readline().strip()
+
+    trees = git(source.where, "diff-tree", "--stdin", "--raw", "--no-abbrev", "--root", "--diff-merges=first-parent",
+                "--no-renames")
+    feed(trees, (commit[0] for commit in commits))
+    line = trees.stdout.readline()
+    left = collections.Counter(parent for commit in commits for parent in commit[1:])
+    # What each commit has filed and finished, a bit for each task: only of those that a later one comes from.
+    state, finished_on, last_fix = {}, {}, {}
+    start = time.time()
+    for n, (sha, *parents) in enumerate(commits):
+        who, message = said[n]
+        done_here = [task[what] for what in fixes.get(n, ())]
+
+        def named(match):
+            what = source.named(match[1])
+            return b"Fixes: T%05X" % task[what] if what in task and what != sha else match[0]
+
+        def reverted(match):
+            what = source.named(match[2])
+            return match[1] + new_name(at[what]) if what and at[what] < n else match[0]
+
+        message = REVERTS.sub(reverted, FIXES_COMMIT.sub(named, message))
+        more = [b"Fixes: T%05X" % task[what] for what in dict.fromkeys(fixes.get(n, ())) if isinstance(what, int)]
+        if len(parents) == 1 and last_fix.get(parents[0], 1) % 20 == 0:
+            more.append(b"Verified: T%05X %s" % (last_fix[parents[0]], new_name(at[parents[0]])[:12]))
+        if more:
+            message = message.rstrip(b"\n") + b"\n\n" + b"\n".join(more) + b"\n"
+
+        filed = done = 0
+        before = state[parents[0]] if parents else (0, 0)
+        for parent in parents:
+            filed, done = filed | state[parent][0], done | state[parent][1]
+            left[parent] -= 1
+            if not left[parent]:
+                del state[parent]
+        day = time.strftime("%Y-%m-%d", time.gmtime(int(who[1].split()[-2])))
+        for number in filed_by.get(n, ()):
+            filed |= 1 << number
+        for number in done_here:
+            filed |= 1 << number
+            if not done >> number & 1:
+                done |= 1 << number
+                finished_on.setdefault(number, day)
+        state[sha] = (filed, done)
+        if done_here:
+            last_fix[sha] = done_here[0]
+
+        if not parents:
+            write(b"reset refs/heads/main\n\n")
+        write(b"commit refs/heads/main\nmark :%d\n" % (n + 1) + b"\n".join(who) + b"\n")
+        data(message)
+        for which, parent in enumerate(parents):
+            write((b"merge" if which else b"from") + b" :%d\n" % (at[parent] + 1))
+        if not parents:
+            write(b"deleteall\nM 100644 inline .plan/config.yml\n")
+            data(b"id_prefix: T\n")
+        # The same folders at the top as it had, by their hashes. Files there are left out: a clone may not have them.
+        if line.startswith(sha.encode()):
+            line = trees.stdout.readline()
+            while line.startswith(b":"):
+                change, name = line.rstrip(b"\n").split(b"\t", 1)
+                was, now, _, tree, _ = change.split()
+                if now == b"040000":
+                    write(b"M 040000 %s %s\n" % (tree, name))
+                elif was == b":040000":
+                    write(b"D %s\n" % name)
+                line = trees.stdout.readline()
+        changed = (filed ^ before[0]) | (done ^ before[1])
+        while changed:
+            number = (changed & -changed).bit_length() - 1
+            changed &= changed - 1
+            write(b"M 100644 inline .plan/tasks/%03X/T%05X-x.md\n" % (number >> 8, number))
+            data(file_of(number, finished_on[number] if done >> number & 1 else None))
+        write(b"\n")
+        if n % 200_000 == 0 and n:
+            print(f"{n} commits, {time.time() - start:.0f} s", flush=True)
+    writer.stdin.close()
+    if writer.wait():
+        sys.exit("git fast-import failed")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    main(*sys.argv[1:])
