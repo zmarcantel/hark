@@ -2,9 +2,10 @@
 id: T000AB
 title: Test merging every field an item can have
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [test, core]
+finished: 2026-12-26
 ---
 
 # T000AB: Test merging every field an item can have

@@ -14,6 +14,7 @@ use std::fs;
 
 use common::{Did, Repo};
 use hark_core::change::three_way;
+use hark_core::format::front::Field;
 use hark_core::hooks::Marks;
 
 const MARKS: Marks<'static> = Marks {
@@ -92,6 +93,75 @@ fn each_field_is_merged_by_itself() {
         &estimate("{total: 3d, remaining: 1d}"),
         &estimate("{total: 5d, remaining: 1d}"),
     );
+}
+
+/// Every field that an item can have, by the program's own list of them: changed on one side, taken out on one, changed
+/// alike on both, and changed on each to something else.
+#[test]
+fn every_field_is_merged_by_itself() {
+    // What it is, what each side has instead, and what comes of the two, if they can be put together.
+    let sides = |field: &str| -> [&str; 4] {
+        match field {
+            "id" => ["T00001", "T00002", "T00003", ""],
+            "title" => ["One", "Two", "Three", ""],
+            "kind" => ["task", "milestone", "decision", ""],
+            "status" => ["todo", "in-progress", "done", ""],
+            "parent" | "duplicate" => ["T00004", "T00005", "T00006", ""],
+            // Each on a line of its own, as hark writes them.
+            "requires" => [
+                "\n  - T00004",
+                "\n  - T00004\n  - T00005",
+                "\n  - T00006",
+                "\n  - T00005\n  - T00006",
+            ],
+            "labels" | "teams" | "assignees" | "watchers" => ["[a, b]", "[a, b, c]", "[b, d]", "[b, c, d]"],
+            "impact" => ["S", "M", "L", ""],
+            "estimate" => ["{total: 1d}", "{total: 2d}", "{total: 3d}", ""],
+            "due" => ["2026-01-05", "2026-01-06", "2026-01-07", ""],
+            // The first of the two days.
+            "started" | "finished" => ["2026-01-05", "2026-01-03", "2026-01-04", "2026-01-03"],
+            "owner" => ["ana", "ben", "cy", ""],
+            _ => panic!("say here how '{field}' is merged"),
+        }
+    };
+    for field in Field::NAMES {
+        let [was, one, other, both] = sides(field);
+        let with = |value: Option<&str>| -> String {
+            let mut front = vec![("id", "T00001"), ("title", "One"), ("kind", "task"), ("status", "todo")];
+            front.retain(|(name, _)| name != field);
+            front.extend(value.map(|v| (*field, v)));
+            front.sort_by_key(|(name, _)| Field::rank(name));
+            let front: Vec<String> = front
+                .iter()
+                .map(|(name, v)| format!("{name}: {v}\n").replace(": \n", ":\n"))
+                .collect();
+            let of = |name: &str| front.iter().find_map(|l| l.strip_prefix(name)).unwrap().trim();
+            format!("---\n{}---\n\n# {}: {}\n", front.concat(), of("id: "), of("title: "))
+        };
+        let (base, mine, theirs) = (with(Some(was)), with(Some(one)), with(Some(other)));
+        for side in [&mine, &theirs] {
+            clean(&base, side, &base, side);
+            clean(&base, side, side, side);
+        }
+        if !Field::REQUIRED.iter().any(|f| f.name() == *field) {
+            let none = with(None);
+            clean(&base, &none, &base, &none);
+            clean(&base, &none, &none, &none);
+            clean(&none, &mine, &none, &mine);
+        }
+        if !both.is_empty() {
+            clean(&base, &mine, &theirs, &with(Some(both)));
+            continue;
+        }
+        for (ours, theirs) in [(&mine, &theirs), (&theirs, &mine)] {
+            let (found, fine) = merged(&base, ours, theirs);
+            assert!(!fine, "{field}:\n{found}");
+            let lines = |value: &str| format!("{field}: {value}\n");
+            let of = |text: &str| if text == mine { lines(one) } else { lines(other) };
+            let marked = format!("<<<<<<< HEAD\n{}=======\n{}>>>>>>> other\n", of(ours), of(theirs));
+            assert!(found.contains(&marked), "{field}:\n{found}");
+        }
+    }
 }
 
 /// A list that's written over several lines ends where YAML has it end, whatever is between its entries.
