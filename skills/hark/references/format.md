@@ -594,8 +594,8 @@ It reports these as warnings.
 - A label that isn't lowercase, or has spaces in it.
 - An `@handle` mention of someone who isn't in `people.yml`. Without a `people.yml`, mentions aren't checked.
 - The first heading does not match `# <id>: <title>`.
-- A milestone with no children that is not `todo`. A `todo` milestone with no children is one not broken down yet,
-  which is normal for milestones further out. Its body lists what it will hold, in prose.
+- A milestone with no children that is not `todo` or `dropped`. A `todo` milestone with no children is one not broken
+  down yet, which is normal for milestones further out. Its body lists what it will hold, in prose.
 - A parent whose children are all finished, but which is not `done`.
 - A `duplicate` on an item that isn't `dropped`.
 - A `started` date on a `todo` item, a `finished` date on an open item, or a `finished` date before `started`.

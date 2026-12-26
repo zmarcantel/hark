@@ -62,19 +62,20 @@ A short id with its letters will do: `Fixes: t12` is written into the message as
 as it could be anything.
 
 Git takes lines for trailers only in the last paragraph of a message, after the first line, and only if it's made up of
-them. The hooks say so if a `Fixes: T00012` is anywhere else at the end, where it does nothing. Issues of another
-tracker, such as `#412` or `acme/pod#412`, may stand beside the ids, and are passed over. So is a line that names only a
-commit, as Linux's do: `Fixes: 1a2b3c4d5e6f ("mm: count pages")`. No item is looked for in it, and the commit still
-counts as any other does. An item beside a commit is refused, except in `Verified:`.
+them. An empty line before a `Co-authored-by:` that comes after it is enough to lose one. The hooks say so if a
+`Fixes: T00012` is on a line anywhere else, where it does nothing, and so does the check [in CI](#on-ci). Issues of
+another tracker, such as `#412` or `acme/pod#412`, may stand beside the ids, and are passed over. So is a line that
+names only a commit, as Linux's do: `Fixes: 1a2b3c4d5e6f ("mm: count pages")`. No item is looked for in it, and the
+commit still counts as any other does. An item beside a commit is refused, except in `Verified:`.
 
 `trailers` in the [settings](settings.md) says what each does, and can add your own.
 
 ## Branches
 
 Main is the plan, and a branch is a proposal until it's merged. An item that's in progress on a branch is still todo on
-main, so hark reads the branches in your clone too, and says of it `started on ana/T00012-retry`. It's then not ready:
-not in `hark next`, nor by `is:ready`, nor in the terminal UI, and `ready` is `false` in JSON, with the branches in
-`started_on`.
+main, so hark reads the branches in your clone too, and says of it `started on ana/T00012-retry`. It's then not ready
+for anyone else to start: `hark next` has it with what's in progress, `is:ready` leaves it out, and `ready` is `false`
+in JSON, with the branches in `started_on`.
 
 If the newest branch for an item hands it to someone, main says that too: `started on ana/T00012-retry, handed to uma`.
 Uma has it in `hark next` before anything is merged, which is when a review is.

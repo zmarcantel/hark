@@ -22,7 +22,7 @@ been finished by then, that point included. With `--since` too, it's what was fi
 
 ```sh
 hark report --until 0.6 -o 0.6.html                # everything up to and including 0.6, and its patches
-hark report --since 0.5 --until 0.6 -o 0.6.html    # only what 0.6 added
+hark report --since 0.5 --until 0.6 -o 0.6.html    # all that was finished since 0.5.0
 ```
 
 A milestone that's in another comes right after it, further in, and what the outer one says is done takes in all that's
@@ -63,14 +63,18 @@ are there.
 
 [A backlog](waiting.md#the-backlog) is one line at the end, by its own title: "Backlog: 8 items, not planned yet".
 There's none if nothing is open in it. What's in it isn't listed, nor are its decisions, unless a milestone waits for
-them; all of it is still in the CSV and the JSON's `items`. To report on a backlog itself, name it:
-`hark report T00062`. What's in progress in a backlog is shown with the rest, as "not in a planned milestone".
+them; all of it is still in the CSV and the JSON's `items`. `hark report T00062`, of that one, says how many are in it,
+and with `--format csv`, which. What's in progress in a backlog is shown with the rest, as "not in a planned milestone".
 
 `--where` leaves items out altogether: they're neither named nor counted.
 
 ```sh
 hark report --where '-label:internal' -o status.html
 ```
+
+A label that no item has is an error, so that a slip in its name can't let into a report what was to be left out. To
+have one that's known even when nothing has it, as a report made by itself each morning needs, name it in the settings,
+in a [group of labels](settings.md#groups-of-labels).
 
 Titles, and what's waited for or why it's on hold, are in it as you wrote them. If those name someone, or say what a
 client shouldn't read, so does the report: look it over before you send it.

@@ -149,7 +149,7 @@ take several items, or every item a query matches (`--where`), as one change: `h
 | `hark edit T00004 --section Outcome [--create] < text` | Replaces one section; `--create` adds it if it's missing. |
 | `hark edit T00004 --append Notes [--create] < text` | Adds a paragraph to the end of one section; `--create` adds the section if it's missing. |
 | `hark edit T00004 < body.md` | Replaces the whole body. Without input, in a terminal, it opens `$VISUAL` or `$EDITOR`: that's for the user. |
-| `hark branch T00004 [--from REF] [--no-claim]` | Makes a branch for the item (`ana/T00004-download-queue`) and switches to it, and claims the item: assigns you and starts it, staged for the branch's first commit. An existing branch is just switched to, and one that someone else has for the item is mentioned: ask the user before going on with a second. |
+| `hark branch T00004 [--from REF] [--no-claim]` | Makes a branch for the item (`ana/T00004-download-queue`) and switches to it, and claims the item: assigns you, beside anyone who has it already, and starts it, staged for the branch's first commit. An existing branch is just switched to, and one that someone else has for the item is mentioned: ask the user before going on with a second. |
 | `hark branch link T00004 [BRANCH]`, `hark branch unlink T00004 [BRANCH]` | Says which item a branch is for, when its name doesn't; kept in this clone only. |
 | `hark archive [T00001 …]`, `hark unarchive T00004` | Moves whole finished trees that open work doesn't need into `.plan/archive/`, rewriting links to them; or brings one back. |
 | `hark renumber T00004 [T00007 …] [--to T00060]`, `hark renumber T00010..T00018` | New ids, with every reference updated. Name the file instead of the id when two share it. |
@@ -178,9 +178,9 @@ you may. When the user stops partway through something, offer to write where the
 
 **A status for someone else.** For a client, a manager, or anyone without hark, make a report and don't write one of
 your own: `hark report --since 2w -o status.html`, or as Markdown for an email. Ask who it's for: that says whether to
-leave work out (`--where '-label:internal'`), and whether to name people (`--people`), which is only for the user to
-say. Then have them read it before it's sent. For the user's own question, "are we late?" or "why did it slip?",
-`hark forecast [--since 2w]` answers in the terminal.
+leave work out (`--where '-label:internal'`, with a label that the plan has), and whether to name people (`--people`),
+which is only for the user to say. Then have them read it before it's sent. For the user's own question, "are we late?"
+or "why did it slip?", `hark forecast [--since 2w]` answers in the terminal.
 
 **When a date moves.** `hark forecast <id> --since FROM` says why; tell the user the reasons it gives, and none of your
 own. "What if" is a change, then `hark forecast --since HEAD`, and then it's undone, unless the user wants it kept.
@@ -199,11 +199,12 @@ decision only groups what's under it, as pre-work: any kind of item, milestones 
 finished whenever its own requirements allow. Nothing under a decision is made to require it.
 
 **Waiting and pausing.** For something outside the plan, a delivery or someone's approval, use `--event`, or `--link` if
-it has an address to look at, such as a pull request in a library; to pause work, put a hold on the item above it all,
-and lift it to go on: nothing under it needs changing. Holding, lifting, and the days are the user's to decide. Never
-say that an event has happened, or what's linked to is done, because its day has passed: ask, or look at the address.
-hark never looks itself. In JSON, `waits` has each, with the item it's `from` and whether it's `late`. "What are we
-waiting for?" is `hark waiting`, and of another team, `hark waiting --team`.
+it has an address to look at, such as a pull request in a library. Either holds up only the item that it's on: when all
+of a milestone waits, ask whether to put it on each item that can't start, or a hold on the milestone. To pause work,
+put a hold on the item above it all, and lift it to go on: nothing under it needs changing. Holding, lifting, and the
+days are the user's to decide. Never say that an event has happened, or what's linked to is done, because its day has
+passed: ask, or look at the address. hark never looks itself. In JSON, `waits` has each, with the item it's `from` and
+whether it's `late`. "What are we waiting for?" is `hark waiting`, and of another team, `hark waiting --team`.
 
 **The backlog.** Something wanted but not planned goes in the backlog: an item on hold with no `--until`, whatever it's
 called (Backlog, Triage, Icebox), and what's under it. Find it with `hark waiting`, and don't make a second. If there's
@@ -300,11 +301,12 @@ They act on commit trailers, one id or several (`Fixes: T00012, T00027`):
 | `Hands-off:` | marks the item `handed-off`, to whoever comes after it: `Hands-off: T00012 uma` |
 | `Refs:` or `See:` | nothing, but the ids must exist |
 
-They go in the message's last paragraph, after an empty line, with nothing else in it but other trailers: a `Fixes
-#470` line there, with no colon, has git take none of them. The hooks warn of one that does nothing. `Fixes: #412` is
-an issue elsewhere, and passed over, as is a line that names only a commit: `Fixes: 1a2b3c4d5e6f ("mm: count pages")`.
-An item beside a commit is refused, but in `Verified:`. In the message of a merge commit, a trailer does nothing: run
-the command that the hooks give, and commit what it changes.
+They go in the message's last paragraph, after an empty line, with nothing else in it but other trailers: a `Fixes #470`
+line there, with no colon, has git take none of them. An empty line between a trailer and a `Co-authored-by:` loses it
+too. The hooks warn of a `Fixes: T00012` that does nothing, and `check --commits` finds it. `Fixes: #412` is an issue
+elsewhere, and passed over, as is a line that names only a commit: `Fixes: 1a2b3c4d5e6f ("mm: count pages")`. An item
+beside a commit is refused, but in `Verified:`. In the message of a merge commit, a trailer does nothing: run the
+command that the hooks give, and commit what it changes.
 
 Use `Verified:` for an item that waited on a check, such as a CI run that has since passed, in whichever commit comes
 next: `Fixes:` there would say that commit did the work. One commit can have both, for different items. Name the commit

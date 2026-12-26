@@ -20,6 +20,8 @@ hark next --where 'label:cli or label:tui'
 | `type:bug` | with that label from a [group](settings.md#groups-of-labels) |
 | `due:none`, `owner:any` | without one, or with any |
 
+A label, person, or team that the plan doesn't have is an error, which names the nearest: it's likelier a slip.
+
 A field's name always has a colon after it, even before a `<`. To look for text that's written like a field, quote it:
 `"impact<M"`.
 
