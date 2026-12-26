@@ -2,9 +2,10 @@
 id: T000A7
 title: Sync the plan's folder once a change is over
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [bug, core]
+finished: 2026-12-26
 ---
 
 # T000A7: Sync the plan's folder once a change is over

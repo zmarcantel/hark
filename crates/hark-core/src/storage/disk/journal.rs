@@ -77,10 +77,13 @@ impl Journal {
         self.directories.iter().for_each(|d| platform::settle(d));
         files::remove_own(&self.path).map_err(|source| {
             ChangeError::Failed(FileError::Io {
-                path: self.path,
+                path: self.path.clone(),
                 source,
             })
-        })
+        })?;
+        // Or a power cut could bring the journal back, and undo a change that was said to be made.
+        self.path.parent().into_iter().for_each(platform::settle);
+        Ok(())
     }
 }
 
@@ -130,6 +133,7 @@ pub(super) fn undo(root: &Path) -> Option<String> {
     }
     save::directories(root, &edits).iter().for_each(|d| platform::settle(d));
     files::remove_own(&path).ok()?;
+    platform::settle(root);
     if undone.files == 0 && undone.changed.is_empty() {
         return None; // none of it had been done
     }
