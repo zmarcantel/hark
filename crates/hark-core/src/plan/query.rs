@@ -692,7 +692,12 @@ impl Query {
                 Condition::Person(role, _) => {
                     let people = plan.people.iter().flat_map(|p| p.iter()).map(|p| p.handle.as_str());
                     let mentioned = plan.items().filter(|_| matches!(role, None | Some(Role::Mentioned)));
-                    let known = people.chain(mentioned.flat_map(|i| i.mentions.iter().map(|h| h.as_str())));
+                    // Work can be a team's to do too.
+                    let teams = plan.teams.iter().flat_map(|t| t.iter()).map(|t| t.name.as_str());
+                    let teams = teams.filter(|_| matches!(role, None | Some(Role::Assignee)));
+                    let known = people
+                        .chain(teams)
+                        .chain(mentioned.flat_map(|i| i.mentions.iter().map(|h| h.as_str())));
                     check_known(
                         format!("no one in {PEOPLE_FILE} is called"),
                         &term.written,
@@ -836,7 +841,8 @@ impl Matcher<'_> {
                 _ => had.any(|l| folded(l) == name),
             };
         }
-        let has = self.plan.teams_of(item).teams;
+        let mut has = self.plan.teams_of(item).teams;
+        has.extend(self.plan.assigned_teams(item));
         let is_in = |team: &str| {
             let mut has = has.iter();
             has.any(|t| t.name == team || !exactly && is_within(&t.name, team))
@@ -921,7 +927,7 @@ impl Matcher<'_> {
                 } else {
                     Some(who.clone())
                 };
-                who.is_some_and(|who| role.map_or_else(|| !item.involves(&who).is_empty(), |r| item.has_role(&who, r)))
+                who.is_some_and(|who| role.map_or_else(|| plan.involves(item, &who), |r| item.has_role(&who, r)))
             }
             Condition::Team { exactly, name } => self.is_of_team(item, *exactly, name),
             Condition::Is(state) => match state {

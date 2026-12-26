@@ -76,9 +76,22 @@ impl NewEstimate {
 
 pub(crate) fn estimate(plan: &Plan, item: &Item, new: &NewEstimate) -> Result<Change> {
     let mut doc = doc_to_change(plan, item)?;
+    let planned = planned(plan, item, new)?;
+    let summary = match &planned {
+        None => format!("{}: estimate removed", item.id),
+        Some(Planned { total, remaining }) => {
+            let left = remaining.as_ref().unwrap_or(total);
+            format!("{}: estimate {left} left of {total}", item.id)
+        }
+    };
+    doc.set(Entry::Estimate(planned));
+    Ok(Change::from_docs([doc], summary))
+}
+
+/// An item's estimate with this made of it; None if it's taken away.
+pub(super) fn planned(plan: &Plan, item: &Item, new: &NewEstimate) -> Result<Option<Planned>> {
     let NewEstimate::Set { total, remaining } = new else {
-        doc.set(Entry::Estimate(None));
-        return Ok(Change::from_docs([doc], format!("{}: estimate removed", item.id)));
+        return Ok(None);
     };
     // A duration the user did not give keeps exactly the spelling it has in the file.
     let total = match (total, &item.estimate) {
@@ -91,13 +104,7 @@ pub(crate) fn estimate(plan: &Plan, item: &Item, new: &NewEstimate) -> Result<Ch
         Some(left) => Some(canonical_duration(&plan.week, left)?.0),
         None => item.estimate.as_ref().and_then(|e| e.raw_remaining.clone()),
     };
-    let summary = format!(
-        "{}: estimate {} left of {total}",
-        item.id,
-        remaining.as_ref().unwrap_or(&total)
-    );
-    doc.set(Entry::Estimate(Some(Planned { total, remaining })));
-    Ok(Change::from_docs([doc], summary))
+    Ok(Some(Planned { total, remaining }))
 }
 
 /// An impact as typed; nothing, or `none`, is none.

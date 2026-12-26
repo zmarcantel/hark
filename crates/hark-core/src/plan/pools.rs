@@ -78,7 +78,7 @@ impl Reach {
             all.sort_unstable();
         }
         let has = |item: &'p Item| -> Vec<usize> {
-            let teams = plan.teams_of(item).teams;
+            let teams = plan.teams_to_do(item);
             teams
                 .iter()
                 .filter_map(|t| places.get(t.name.as_str()).copied())

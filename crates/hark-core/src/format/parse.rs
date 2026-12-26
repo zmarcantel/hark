@@ -9,6 +9,7 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    NAME,
     change::edit::{end_of, field_of},
     change::list::in_shape,
     format::characters::{emoji_in, harmless, is_control, is_line_end, line_problem},
@@ -344,7 +345,10 @@ fn read_record(meta: &Map, name: &str, body: &str, ids: &Ids, problems: &mut Pro
     if let Some(word) = &status
         && Status::parse(word).is_none()
     {
-        problems.error(format!("status '{word}' is not one of {}", Status::WORDS.join(", ")));
+        problems.error(format!(
+            "status '{word}' is not one of {}; if it isn't a slip, it may be from a newer {NAME}: upgrade this one",
+            Status::WORDS.join(", ")
+        ));
     }
     if let Some(word) = &impact
         && Impact::parse(word).is_none()
@@ -414,6 +418,14 @@ fn check_record(item: &Record, body: &str, ids: &Ids, problems: &mut Problems) {
     }
     if item.started.is_some() && item.status == Status::Todo {
         problems.warn("has a 'started' date but is todo");
+    }
+    if item.status == Status::HandedOff {
+        let mut slip = |why: &str| problems.0.push((Severity::Slip, why.to_owned()));
+        if item.kind != Kind::Task {
+            slip("is handed off, and only a task can be");
+        } else if item.assignees.is_empty() {
+            slip("is handed off, and to nobody: assign it to whoever has it now");
+        }
     }
     if item.finished.is_some() && item.is_open() {
         problems.warn(format!("has a 'finished' date but is {}", item.status));

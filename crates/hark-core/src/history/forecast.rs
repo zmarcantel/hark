@@ -118,6 +118,9 @@ pub struct Forecast {
     pub done: Done,
     /// Whose days off make it late, if it would be in time without them.
     pub late_for: Vec<Handle>,
+    /// What it needs, or itself, that's handed off. The day goes by what their estimates have left, with nothing for a
+    /// check that finds something, or for another round.
+    pub handed_off: Vec<ItemId>,
     pub before: Option<Before>,
 }
 
@@ -164,6 +167,13 @@ pub fn forecast(plan: &Plan, item: &Item, since: Option<&str>) -> Result<Forecas
             let made = schedule::build(plan, plan.config.workers());
             let whose = schedule::at_risk_for(plan, &made).remove(&item.row);
             whose.into_iter().flatten().cloned().collect()
+        },
+        handed_off: {
+            let needed = plan.must_be_done(item);
+            let handed = plan
+                .in_order()
+                .filter(|i| i.status == Status::HandedOff && needed.contains(&i.row));
+            handed.map(|i| i.id.clone()).collect()
         },
         before: since.map(|point| before(plan, &item.id, point)).transpose()?,
     })

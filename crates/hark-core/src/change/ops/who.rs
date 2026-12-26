@@ -45,6 +45,15 @@ pub(crate) fn worker(plan: &Plan, typed: &str) -> Result<Handle> {
     }
 }
 
+/// Someone to do an item, or a team, for whoever in it takes it up.
+fn doer(plan: &Plan, typed: &str) -> Result<Handle> {
+    let name = typed.trim().trim_start_matches('@').to_lowercase();
+    match plan.team_called(&name) {
+        Some(team) if name != people::ME => Ok(Handle::from(team.name.as_str())),
+        _ => worker(plan, typed),
+    }
+}
+
 /// Those named to do something, each once; or nobody.
 pub(crate) fn workers_named(plan: &Plan, typed: &[String]) -> Result<Vec<Handle>> {
     if typed.iter().all(|h| is_nobody(plan, h)) {
@@ -52,7 +61,7 @@ pub(crate) fn workers_named(plan: &Plan, typed: &[String]) -> Result<Vec<Handle>
     }
     let mut out: Vec<Handle> = Vec::new();
     for one in typed {
-        let who = worker(plan, one)?;
+        let who = doer(plan, one)?;
         if !out.contains(&who) {
             out.push(who);
         }
@@ -98,9 +107,13 @@ pub(crate) fn set_people(plan: &Plan, item: &Item, role: Role, new: &NewPeople) 
     };
     let mut doc = doc_to_change(plan, item)?;
     let named = |typed: &[String]| {
+        let who = |h: &String| match role {
+            Role::Assignee if plan.team_called(&h.trim_start_matches('@').to_lowercase()).is_some() => doer(plan, h),
+            _ => person(plan, h),
+        };
         typed
             .iter()
-            .map(|h| Ok(person(plan, h)?.to_string()))
+            .map(|h| Ok(who(h)?.to_string()))
             .collect::<Result<Vec<_>>>()
     };
     // Someone who has left may stay on what they had, and is given nothing more.
@@ -108,7 +121,7 @@ pub(crate) fn set_people(plan: &Plan, item: &Item, role: Role, new: &NewPeople) 
         let named = named(typed)?;
         let there = doc.list(field);
         let new = named.iter().filter(|h| role == Role::Assignee && !there.contains(h));
-        new.map(|h| worker(plan, h)).collect::<Result<Vec<_>>>()?;
+        new.map(|h| doer(plan, h)).collect::<Result<Vec<_>>>()?;
         Ok::<_, EditError>(named)
     };
     let now = match new {

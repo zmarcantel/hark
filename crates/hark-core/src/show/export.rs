@@ -47,6 +47,7 @@ pub(crate) struct ElsewhereData<'p> {
     size: RollupData,
     work: usize,
     done: usize,
+    handed_off: usize,
     decided: usize,
 }
 
@@ -57,6 +58,7 @@ impl<'p> From<Elsewhere<'p>> for ElsewhereData<'p> {
             size: e.size.into(),
             work: e.progress.work,
             done: e.progress.done,
+            handed_off: e.progress.handed,
             decided: e.progress.decided,
         }
     }
@@ -86,6 +88,9 @@ pub struct ItemData<'p> {
     /// The branches it was begun on, if it's still to do here.
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     pub started_on: &'p [String],
+    /// Who has it next, by the newest branch for it, where the plan here doesn't say so.
+    #[serde(skip_serializing_if = "<[Handle]>::is_empty")]
+    handed_on_branch: &'p [Handle],
     impact: Option<Impact>,
     estimate: Option<EstimateData<'p>>,
     children_estimate: Option<RollupData>,
@@ -208,6 +213,7 @@ pub fn item<'p>(plan: &'p Plan, it: &'p Item) -> ItemData<'p> {
         },
         ready: plan.is_ready(it),
         started_on: plan.started_on(it),
+        handed_on_branch: plan.handed_on_branch(it).map(|on| on.to.as_slice()).unwrap_or_default(),
         impact: it.impact,
         estimate: it.estimate.as_ref().map(|e| EstimateData {
             total: &e.raw_total,

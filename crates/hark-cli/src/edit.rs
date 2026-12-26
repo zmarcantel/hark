@@ -426,16 +426,37 @@ fn change<'c>(command: &'c EachCommand, given: &mut Given<'_>) -> Result<ItemCha
             on,
             assign,
             no_claim,
+            why,
+            remaining,
             ..
         } => {
             let status = given.value("a status")?;
-            if (*cascade || !answer.is_empty()) && Status::parse(&status).is_some_and(|s| s != Status::Done) {
+            let is_not = |wanted: &[Status]| Status::parse(&status).is_some_and(|s| !wanted.contains(&s));
+            if (*cascade || !answer.is_empty()) && is_not(&[Status::Done]) {
                 let option = if *cascade { "--cascade" } else { "--answer" };
                 return refuse(format!("{option} is for finishing items: {NAME} status done"));
             }
-            if (*no_claim || !assign.is_empty()) && Status::parse(&status).is_some_and(|s| s != Status::InProgress) {
-                let option = if *no_claim { "--no-claim" } else { "--assign" };
-                return refuse(format!("{option} is for starting items: {NAME} status in-progress"));
+            if *no_claim && is_not(&[Status::InProgress]) {
+                return refuse(format!("--no-claim is for starting items: {NAME} status in-progress"));
+            }
+            if !assign.is_empty() && is_not(&[Status::InProgress, Status::HandedOff]) {
+                return refuse(format!(
+                    "--assign is for starting items, or handing them off: {NAME} status in-progress, or handed-off"
+                ));
+            }
+            if (why.is_some() || remaining.is_some()) && is_not(&[Status::HandedOff]) {
+                let option = if why.is_some() { "--why" } else { "--remaining" };
+                return refuse(format!(
+                    "{option} is for handing items off: {NAME} status handed-off --assign HANDLE"
+                ));
+            }
+            if Status::parse(&status) == Some(Status::HandedOff) && !assign.is_empty() {
+                return Ok(ItemChange::HandOff {
+                    to: assign.join(" ").into(),
+                    why: why.as_deref().map(Into::into),
+                    remaining: remaining.as_deref().map(Into::into),
+                    on: on.as_deref().map(Into::into),
+                });
             }
             let mut answers = Vec::new();
             for one in answer {

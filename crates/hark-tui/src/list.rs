@@ -198,6 +198,8 @@ pub struct Section<K> {
     pub counted: bool,
     /// Rows shown before it scrolls by itself.
     pub most: usize,
+    /// Left out while it's empty: what most never have any of.
+    pub rare: bool,
 }
 
 impl<K: PartialEq + Clone> Section<K> {
@@ -209,7 +211,16 @@ impl<K: PartialEq + Clone> Section<K> {
             text: None,
             counted,
             most,
+            rare: false,
         }
+    }
+
+    pub fn rare(self) -> Section<K> {
+        Section { rare: true, ..self }
+    }
+
+    fn is_left_out(&self) -> bool {
+        self.rare && self.text.is_none() && self.list.is_empty()
     }
 
     pub fn text(title: &'static str) -> Section<K> {
@@ -316,6 +327,10 @@ impl<K: PartialEq + Clone> Sections<K> {
         let mut places = Vec::new();
         let mut at = 0;
         for part in &self.parts {
+            if part.is_left_out() {
+                places.push((at, 0, None));
+                continue;
+            }
             let wrapped = part
                 .text
                 .as_ref()
@@ -348,6 +363,9 @@ impl<K: PartialEq + Clone> Sections<K> {
                 .map(|y| area.y + cells(y))
         };
         for (n, (part, (top, rows, wrapped))) in self.parts.iter_mut().zip(places).enumerate() {
+            if part.is_left_out() {
+                continue;
+            }
             if let Some(y) = y_of(top) {
                 let title = if part.counted {
                     format!("{} ({})", part.title, part.list.len())

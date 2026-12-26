@@ -67,7 +67,7 @@ pub enum EditError {
     Archived(ItemId),
     #[error("{id} {why}")]
     Conflicted { id: ItemId, why: String },
-    #[error("status must be one of todo, in-progress, done; to drop an item, use drop")]
+    #[error("status must be one of todo, in-progress, handed-off, done; to drop an item, use drop")]
     DropWithStatus,
     #[error("two of these changes are to the same file; make them one at a time")]
     SameFile,
@@ -107,6 +107,13 @@ pub enum EditError {
         kind: WaitKind,
         there: Vec<String>,
     },
+    /// Work that's nobody's is forgotten.
+    #[error("say who has it now, as someone has to: {NAME} status handed-off --assign HANDLE")]
+    HandedToNobody,
+    #[error("{id} is a {kind}, and only a task can be handed off")]
+    HandedKind { id: ItemId, kind: Kind },
+    #[error("{id} can't be handed off before what's under it is finished: {}", some(.under))]
+    HandedAbove { id: ItemId, under: Vec<String> },
     /// Decisions can't be finished without an answer, and only a person has those.
     #[error("{} {} with no answer recorded", text::join(.0, ", "), if .0.len() == 1 { "is a decision" } else { "are decisions" })]
     Unanswered(Vec<ItemId>),

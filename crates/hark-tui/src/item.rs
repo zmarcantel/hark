@@ -20,6 +20,7 @@ use super::{
 use hark_core::{
     format::item::ItemId,
     format::wait::Wait,
+    history::handoffs,
     history::{Branch, Mention},
     keys::{Action, Detail, Global, Look},
     plan::{Item, Plan},
@@ -190,6 +191,9 @@ fn about(plan: &Plan, item: &Item) -> Vec<Line> {
     }
     if item.started.is_some() || item.finished.is_some() {
         details.push(Line::dim(render::dates(&plan.week, item)));
+    }
+    if let Some(how) = handoffs::said(plan, item) {
+        details.push(Line::dim(format!("handed off {}", how.words())));
     }
     if let Some(line) = details.into_iter().reduce(|one, two| one.and("  ").join(two)) {
         out.push(line);

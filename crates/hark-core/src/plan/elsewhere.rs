@@ -133,6 +133,7 @@ impl Plan {
                 done: finished,
                 work: 1,
                 waiting: usize::from(self.is_waiting(item)),
+                handed: usize::from(item.status == Status::HandedOff),
                 ..Progress::default()
             }
         }

@@ -10,6 +10,8 @@ use serde::Serialize;
 
 use super::{Item, Plan, shown::View};
 use crate::{
+    format::handoffs::{self, Handoff},
+    format::item::{Handle, Status},
     format::units::days_between,
     history::gitlog::date_of,
     teams::{Team, is_within},
@@ -48,6 +50,63 @@ impl Untaken<'_> {
 }
 
 impl Plan {
+    /// The teams that an item is assigned to, rather than to someone in them.
+    pub fn assigned_teams<'p>(&'p self, item: &'p Item) -> impl Iterator<Item = &'p Team> {
+        item.assignees.iter().filter_map(|h| self.team_called(h))
+    }
+
+    /// The team that an assignee is, if it's one and nobody's handle.
+    pub(crate) fn team_called(&self, name: &str) -> Option<&Team> {
+        let is_person = self.people.as_ref().is_some_and(|p| p.contains(name));
+        self.teams.as_ref().filter(|_| !is_person)?.named(name)
+    }
+
+    /// Whether an item is for someone to do: it's assigned to them, or to a team that they're in, or that a team of
+    /// theirs is in.
+    pub fn is_for(&self, item: &Item, who: &str) -> bool {
+        self.is_one_of(who, &item.assignees)
+    }
+
+    /// Whether someone is among these, by themselves or as one of a team.
+    fn is_one_of(&self, who: &str, these: &[Handle]) -> bool {
+        let is_in = |team: &Team| {
+            let mut all = self.teams.iter().flat_map(|t| t.iter());
+            all.any(|t| t.has(who) && is_within(&t.name, &team.name))
+        };
+        these
+            .iter()
+            .any(|h| h.as_str() == who || self.team_called(h).is_some_and(is_in))
+    }
+
+    /// Whether an item involves someone in any way, by themselves or as one of a team.
+    pub fn involves(&self, item: &Item, who: &str) -> bool {
+        !item.involves(who).is_empty() || self.is_for(item, who) || self.is_handed_to(item, who)
+    }
+
+    /// Whether an item was handed to someone, or to a team of theirs, here or on a branch, and hasn't been taken up.
+    pub fn is_handed_to(&self, item: &Item, who: &str) -> bool {
+        match self.handed_on_branch(item) {
+            Some(on) => self.is_one_of(who, &on.to),
+            None => item.status == Status::HandedOff && self.is_for(item, who),
+        }
+    }
+
+    /// The last hand-off that an item's text tells of, if it's still handed off.
+    pub fn handoff(&self, item: &Item) -> Option<Handoff> {
+        let is_it = item.status == Status::HandedOff;
+        is_it.then(|| handoffs::last(&self.body(item))).flatten()
+    }
+
+    /// The teams that would do an item: those it's assigned to, or else those that have it.
+    pub(crate) fn teams_to_do<'p>(&'p self, item: &'p Item) -> Vec<&'p Team> {
+        let given: Vec<&Team> = self.assigned_teams(item).collect();
+        if given.is_empty() {
+            self.teams_of(item).teams
+        } else {
+            given
+        }
+    }
+
     /// The teams that someone is in, as a member or a lead.
     pub fn teams_with<'p>(&'p self, who: &str) -> Vec<&'p Team> {
         self.teams
@@ -59,10 +118,8 @@ impl Plan {
 
     /// Whether one of these teams has an item itself, not one below it.
     pub fn is_of(&self, item: &Item, teams: &[&Team]) -> bool {
-        self.teams_of(item)
-            .teams
-            .iter()
-            .any(|has| teams.iter().any(|t| t.name == has.name))
+        let has = self.teams_of(item).teams.into_iter().chain(self.assigned_teams(item));
+        has.into_iter().any(|has| teams.iter().any(|t| t.name == has.name))
     }
 
     /// Whether it's work that someone could take, and nobody has.

@@ -1071,8 +1071,13 @@ impl StatusForm {
         let mut options = vec![
             (To::Status(Status::Todo), "todo"),
             (To::Status(Status::InProgress), "in-progress"),
-            (To::Status(Status::Done), "done"),
         ];
+        // It needs someone to have it.
+        let has_people = plan.people.as_ref().is_some_and(|p| !p.is_empty());
+        if item.kind == Kind::Task && has_people && plan.open_children(item).is_empty() {
+            options.push((To::Status(Status::HandedOff), "handed-off, to whoever has it next"));
+        }
+        options.push((To::Status(Status::Done), "done"));
         if !plan.open_children(item).is_empty() {
             options.push((To::All, "done, with everything under it"));
         }
@@ -1081,14 +1086,14 @@ impl StatusForm {
         list.choose(&To::Status(item.status));
         let had = text::join(&item.assignees, " ");
         // Nobody can have it where nobody is known of, and a milestone isn't worked on itself.
-        let asks = !item.is_milestone() && plan.people.as_ref().is_some_and(|p| !p.is_empty());
+        let asks = !item.is_milestone() && has_people;
         StatusForm {
             id: item.id.clone(),
             list,
             words,
             who: asks.then(|| Typed::line(&had)),
             otherwise: match state.me() {
-                _ if !had.is_empty() || item.status == Status::InProgress => "nobody",
+                _ if !had.is_empty() || item.status.is_under_way() => "nobody",
                 Ok(_) => "you",
                 Err(_) => "nobody: hark can't tell who you are",
             },
@@ -1110,9 +1115,9 @@ impl StatusForm {
         closes((self.accept)(state, (to, assign)))
     }
 
-    /// Who has it is asked only of what's put in progress, so giving it to someone chooses that.
+    /// Who has it is asked only of what's put in progress or handed off, so giving it to someone chooses the first.
     fn typed(&mut self) {
-        if self.unsaved() {
+        if self.unsaved() && self.list.chosen() != Some(&To::Status(Status::HandedOff)) {
             self.list.choose(&To::Status(Status::InProgress));
         }
     }

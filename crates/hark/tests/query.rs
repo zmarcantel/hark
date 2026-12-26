@@ -261,7 +261,7 @@ fn a_search_is_completed_from_what_the_plan_has() {
         ("status:d", "status:done status:dropped"),
         (
             "status:",
-            "status:todo status:in-progress status:done status:dropped status:open",
+            "status:todo status:in-progress status:handed-off status:done status:dropped status:open",
         ),
         ("kind:m", "kind:milestone"),
         ("is:o", "is:open is:overdue is:over"),

@@ -16,18 +16,20 @@ use crate::{
 use hark_core::{
     config::Workers,
     format::item::{Handle, ItemId, Role},
+    history::handoffs,
     history::questions,
     plan::schedule,
-    plan::{Begun, Item},
+    plan::{Begun, Item, Plan},
     show::render::{self, Badge, Beside},
     show::style::{Line, Style},
     text,
 };
 
-const STARTED: usize = 0;
-const READY: usize = 1;
-const DECISIONS: usize = 2;
-const DATES: usize = 3;
+const HANDED: usize = 0;
+const STARTED: usize = 1;
+const READY: usize = 2;
+const DECISIONS: usize = 3;
+const DATES: usize = 4;
 /// Rows a section shows before it scrolls by itself.
 const MOST: usize = 12;
 
@@ -61,9 +63,20 @@ fn clicked(sections: &mut Sections<ItemId>, state: &mut State, hit: &Hit) {
     }
 }
 
+fn handed_section() -> Section<ItemId> {
+    Section::new("Handed to you", true, MOST).rare()
+}
+
+fn how_handed(plan: &Plan, items: &[&Item]) -> HashMap<ItemId, Line> {
+    let how = |item: &&Item| Some((item.id.clone(), Line::dim(handoffs::said(plan, item)?.words())));
+    items.iter().filter_map(how).collect()
+}
+
 /// Work in progress, what can start, decisions owed, and dates in trouble.
 pub struct Now {
     sections: Sections<ItemId>,
+    /// Who had each that was handed to you, since when, and why.
+    handed: HashMap<ItemId, Line>,
     /// How much waits for each decision.
     holds: HashMap<ItemId, usize>,
     /// Why each that's ready is where it is, where it doesn't say so itself.
@@ -87,7 +100,12 @@ impl Default for Now {
             "Overdue or at risk",
         ];
         Now {
-            sections: Sections::of(titles.into_iter().map(|t| Section::new(t, true, MOST)).collect()),
+            sections: Sections::of(
+                std::iter::once(handed_section())
+                    .chain(titles.into_iter().map(|t| Section::new(t, true, MOST)))
+                    .collect(),
+            ),
+            handed: HashMap::new(),
             holds: HashMap::new(),
             turns: HashMap::new(),
             overdue: Vec::new(),
@@ -116,7 +134,9 @@ impl Now {
         let decisions = lists.decisions.iter().map(|(i, _)| *i).collect();
         self.workers = schedule::workers(&plan);
         self.overdue = shown(lists.overdue);
+        self.handed = how_handed(&plan, &lists.handed);
         for (n, rows) in [
+            shown(lists.handed),
             shown(lists.started),
             shown(lists.ready.iter().map(|r| r.item).collect()),
             shown(decisions),
@@ -217,6 +237,9 @@ impl View for Now {
             let on = begun.get(id).filter(|_| section == STARTED);
             // Its name is on the item's page: there's no room here for that and for who has it.
             marks.extend(on.map(|_| Line::styled(Style::UNDER_WAY, "branch")));
+            if section == HANDED {
+                marks.extend(self.handed.get(id).cloned());
+            }
             if section == READY {
                 marks.extend(self.turns.get(id).into_iter().flatten().cloned());
             }
@@ -268,7 +291,9 @@ impl View for Now {
 
 /// The open work that involves you: whoever git's user.email belongs to in people.yml.
 pub struct Mine {
+    /// What was handed to you, then a section for each role.
     sections: Sections<ItemId>,
+    handed: HashMap<ItemId, Line>,
     /// You, or why that can't be told.
     me: Result<(Handle, String), String>,
 }
@@ -283,7 +308,12 @@ const ROLES: [(Role, &str); 4] = [
 impl Default for Mine {
     fn default() -> Mine {
         Mine {
-            sections: Sections::of(ROLES.iter().map(|(_, t)| Section::new(t, true, MOST)).collect()),
+            sections: Sections::of(
+                std::iter::once(handed_section())
+                    .chain(ROLES.iter().map(|(_, t)| Section::new(t, true, MOST)))
+                    .collect(),
+            ),
+            handed: HashMap::new(),
             me: Err(String::new()),
         }
     }
@@ -309,14 +339,20 @@ impl View for Mine {
             .as_ref()
             .map(|(me, _)| state.plan().involving(me, false))
             .unwrap_or_default();
+        let plan = state.plan();
+        let me = self.me.as_ref().ok().map(|(me, _)| me.clone());
+        let to_me = |i: &&Item| state.is_shown(i) && me.as_ref().is_some_and(|me| plan.is_handed_to(i, me));
+        let handed: Vec<&Item> = involving.values().flatten().copied().filter(to_me).collect();
+        self.handed = how_handed(plan, &handed);
+        self.sections.set(HANDED, ids(handed));
         for (n, (role, _)) in ROLES.iter().enumerate() {
             let items = involving
                 .get(role)
                 .into_iter()
                 .flatten()
                 .copied()
-                .filter(|i| state.is_shown(i));
-            self.sections.set(n, ids(items));
+                .filter(|i| state.is_shown(i) && !to_me(i));
+            self.sections.set(n + 1, ids(items));
         }
         had.iter().for_each(|had| self.sections.follow(had));
         self.sections.settle();
@@ -346,7 +382,10 @@ impl View for Mine {
             let Some(item) = plan.get(id) else {
                 return Line::default();
             };
-            let here = ROLES.get(section).map(|(r, _)| *r);
+            let here = match section.checked_sub(1) {
+                None => Some(Role::Assignee),
+                Some(n) => ROLES.get(n).map(|(r, _)| *r),
+            };
             let also: Vec<_> = me
                 .map(|me| item.involves(me))
                 .unwrap_or_default()
@@ -363,6 +402,7 @@ impl View for Mine {
                 item,
                 width,
                 Beside {
+                    marks: self.handed.get(id).cloned().into_iter().collect(),
                     side: Some(side.join(inside(plan, item))),
                     plain: true,
                     ..Beside::default()

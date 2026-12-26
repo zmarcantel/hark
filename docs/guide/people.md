@@ -61,6 +61,37 @@ Neither changes an item: the file keeps the old name, and items that have it mea
 `T` does it in the terminal UI, and `team:ux.mobile` in a [search](search.md). You can also
 [choose which teams you're shown](settings.md#which-teams-youre-shown).
 
+## Handing work off
+
+When you've finished your part and someone else has the next, such as a review or a test, hand it to them:
+
+```sh
+hark status handed-off T00012 --assign uma --why "ready to test"
+hark status handed-off T00012 --assign qa      # or a team, for whoever in it takes it up
+hark status in-progress T00012                 # Uma starts on it
+hark status handed-off T00012 --assign ben --why "breaks on Safari"
+hark status done T00012                        # or it's good as it is
+```
+
+- **Whoever is named has it, and nobody else.** Whoever had it before becomes a watcher. Someone has to be named, and it
+  can be `me`.
+- **They see it first,** as `Handed to you`, in `next`, `mine`, `standup`, and the terminal UI, with who it's from, for
+  how long, and why.
+- **It isn't done.** What requires it waits, and a milestone counts it apart: `3/7 done · 1 handed off`.
+- **The estimate stays as it is,** and what's left of it is the next one's work. hark can't know how much that is, so say
+  it with `--remaining 2h`, or let whoever has it now set it. Likely dates go by it, and allow nothing for another round.
+- **`## Handoffs` in the item keeps a line for each,** such as `- 2026-12-19  carla → uma: breaks on Safari`. It's for
+  people to read, and yours to change.
+
+A commit can do it too, with `Hands-off: T00012 uma` as a [trailer](git.md#trailers).
+
+A review is one item, however often it goes back and forth. Pieces that would each have an estimate of their own are
+several items. If you need to tell stages apart, such as `in-review` and `in-testing`, make them a group of labels in the
+[settings](settings.md).
+
+Two branches that hand an item to different people are a conflict when they're merged, for you to settle. A team can't
+have the same name as a person, since an item can be assigned to either.
+
 ## Likely dates
 
 Once work has estimates, hark lays it all out in time. The Gantt chart draws that, and `hark forecast T00001` gives one

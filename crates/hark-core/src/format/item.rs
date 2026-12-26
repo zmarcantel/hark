@@ -172,6 +172,8 @@ words!(Kind);
 pub enum Status {
     Todo,
     InProgress,
+    /// Whoever did the last part has finished it, and whoever has it now hasn't started theirs.
+    HandedOff,
     Done,
     Dropped,
 }
@@ -270,12 +272,17 @@ impl Kind {
 
 impl Status {
     pub fn is_open(self) -> bool {
-        matches!(self, Status::Todo | Status::InProgress)
+        matches!(self, Status::Todo | Status::InProgress | Status::HandedOff)
     }
 
     /// Whether anyone has worked on it.
     pub fn is_begun(self) -> bool {
-        matches!(self, Status::InProgress | Status::Done)
+        matches!(self, Status::InProgress | Status::HandedOff | Status::Done)
+    }
+
+    /// Begun and not over, whether someone is at it or has yet to take it up.
+    pub fn is_under_way(self) -> bool {
+        matches!(self, Status::InProgress | Status::HandedOff)
     }
 
     /// Not dropped.

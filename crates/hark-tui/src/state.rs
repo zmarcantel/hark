@@ -327,10 +327,14 @@ struct TeamsShown {
 
 impl TeamsShown {
     fn has(&self, plan: &Plan, item: &Item) -> bool {
-        plan.teams_of(item).teams.iter().any(|has| {
-            let mut names = self.names.iter();
-            names.any(|name| has.name == *name || self.below && is_within(&has.name, name))
-        })
+        plan.teams_of(item)
+            .teams
+            .into_iter()
+            .chain(plan.assigned_teams(item))
+            .any(|has| {
+                let mut names = self.names.iter();
+                names.any(|name| has.name == *name || self.below && is_within(&has.name, name))
+            })
     }
 }
 

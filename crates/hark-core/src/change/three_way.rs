@@ -16,6 +16,7 @@ use crate::{
     change::list::List,
     format::front::{Entry, Field, Planned},
     format::ids::{Ids, split_any_name},
+    format::item::Status,
     format::yaml::{self, Value},
     text,
 };
@@ -237,6 +238,14 @@ fn by_value(field: &str, base: &Doc, ours: &Doc, theirs: &Doc) -> Took {
     };
     if key == Field::Requires && values.iter().flatten().any(Value::has_others) {
         return requires([base, ours, theirs]).map_or(Took::Neither, Took::Lines);
+    }
+    // Handed to one here and another there, it isn't both of theirs.
+    let is_handed = |d: &Doc| {
+        let status = d.get(Field::Status.name());
+        status.is_some_and(|s| s.as_str() == Some(Status::HandedOff.word()))
+    };
+    if key == Field::Assignees && (is_handed(ours) || is_handed(theirs)) {
+        return Took::Neither;
     }
     if LISTS.contains(&key) && values.iter().all(is_list) {
         let [was, mine, other] = [base, ours, theirs].map(|d| d.list(field));

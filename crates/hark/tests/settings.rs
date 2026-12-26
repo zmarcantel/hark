@@ -171,7 +171,7 @@ fn a_bad_setting_is_said_and_the_default_stands() {
         (
             "trailers: {fixes: dropped}",
             "trailers",
-            "fixes: must be done, in-progress, or null",
+            "fixes: must be done, in-progress, handed-off, or null",
         ),
         (
             "branches: {pattern: '{me}/{slug}'}",

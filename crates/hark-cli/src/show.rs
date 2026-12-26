@@ -17,9 +17,10 @@ use hark_core::{
     change::archive,
     change::ops,
     format::characters::folded,
-    format::item::{Handle, ItemId, Kind, Role},
+    format::item::{Handle, ItemId, Kind, Role, Status},
     format::parse,
     history::Mention,
+    history::handoffs::{self, Handed},
     history::questions,
     history::review,
     history::waits::{self, Waited},
@@ -500,9 +501,9 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
     if who.is_some() || teams.is_some() || args.query.is_some() || args.label.is_some() {
         let query = read_query(&plan, args.query.as_deref())?;
         let wanted = matching(&plan, &query, args.label.as_deref(), |i| {
-            who.as_ref().is_none_or(|w| !i.involves(w).is_empty())
-                && teams.as_ref().is_none_or(|v| plan.is_of(i, &v.teams))
+            who.as_ref().is_none_or(|w| plan.involves(i, w)) && teams.as_ref().is_none_or(|v| plan.is_of(i, &v.teams))
         })?;
+        lists.handed.retain(|i| wanted.contains(&i.row));
         lists.started.retain(|i| wanted.contains(&i.row));
         lists.ready.retain(|r| wanted.contains(&r.item.row));
         lists.decisions.retain(|(i, _)| wanted.contains(&i.row));
@@ -525,6 +526,8 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
     // A person can't take in thousands of lines, nor can an agent decide from them: the most urgent of
     // each, and how many more, unless --all.
     let cap = args.cap.limit(NEXT_SHOWN, format);
+    let handed: Vec<&Item> = lists.handed.iter().take(cap).copied().collect();
+    let handed = handoffs::handed(&plan, &handed);
     if format == Format::Json {
         #[derive(Serialize)]
         struct Owed<'p> {
@@ -549,7 +552,14 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
             early_before: Option<&'p ItemId>,
         }
         #[derive(Serialize)]
+        struct Given<'p> {
+            #[serde(flatten)]
+            item: export::ItemData<'p>,
+            handed: Handed,
+        }
+        #[derive(Serialize)]
         struct Counts {
+            handed_to_you: usize,
             in_progress: usize,
             ready: usize,
             decisions: usize,
@@ -564,6 +574,7 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
             teams_chosen: Option<String>,
             /// The levels below those teams, and above them.
             around: Option<Around>,
+            handed_to_you: Vec<Given<'p>>,
             in_progress: Vec<Started<'p>>,
             ready: Vec<Startable<'p>>,
             decisions: Vec<Owed<'p>>,
@@ -577,6 +588,16 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
                 teams: teams.as_ref().map(View::names),
                 teams_chosen: chosen_in(teams.as_ref()),
                 around: teams.as_ref().map(|t| plan.around(t)),
+                handed_to_you: lists
+                    .handed
+                    .iter()
+                    .take(cap)
+                    .zip(handed)
+                    .map(|(i, handed)| Given {
+                        item: export::item(&plan, i),
+                        handed,
+                    })
+                    .collect(),
                 in_progress: lists
                     .started
                     .iter()
@@ -613,6 +634,7 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
                     })
                     .collect(),
                 counts: Counts {
+                    handed_to_you: lists.handed.len(),
                     in_progress: lists.started.len(),
                     ready: lists.ready.len(),
                     decisions: lists.decisions.len(),
@@ -638,6 +660,16 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
         }
         Ok::<(), CliError>(())
     };
+    if !lists.handed.is_empty() {
+        c.out
+            .line(Line::styled(Style::BOLD, "Handed to you").and(format!(" ({})", lists.handed.len())))?;
+        for (item, how) in lists.handed.iter().zip(&handed) {
+            c.out
+                .line(line(&plan, item, "    ").join(how.line()).join(inside(&plan, item)))?;
+        }
+        more(c, lists.handed.len())?;
+        c.out.blank()?;
+    }
     if !lists.started.is_empty() {
         c.out
             .line(Line::styled(Style::BOLD, "In progress").and(format!(" ({})", lists.started.len())))?;
@@ -646,7 +678,7 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
                 // The plan here has it as ready, which isn't to be said of it.
                 Some(on) => line_without(&plan, item, "    ", &[Badge::State])
                     .and("  ")
-                    .join(started_on(on)),
+                    .join(started_on(&plan, item, on)),
                 None => line(&plan, item, "    "),
             };
             let row = if stale.contains(&item.id) {
@@ -1040,6 +1072,12 @@ fn show_item(c: &mut Context, plan: &Plan, item: &Item) -> Result<()> {
         c.out
             .line(Line::plain("    ").with(Style::DIM, dates(&plan.week, item)))?;
     }
+    if item.status == Status::HandedOff
+        && let Some(how) = handoffs::handed(plan, &[item]).pop()
+        && !how.words().is_empty()
+    {
+        c.out.line(field("handed off", false, how.words()))?;
+    }
     if let Some(of) = &item.duplicate {
         c.out.line(field("duplicate of", false, named(plan, of)))?;
     }
@@ -1132,10 +1170,16 @@ pub(super) fn mine(c: &mut Context, args: &MineArgs) -> Result<Outcome> {
         .and_then(|p| p.get(&handle))
         .cloned()
         .unwrap_or_default();
-    let groups = plan.involving(&handle, args.all);
-    read_begun(&plan, groups.values().flatten().copied());
+    plan.begun_on_branches(); // which can hand it to them too
+    let mut groups = plan.involving(&handle, args.all);
+    let mut handed: Vec<&Item> = Vec::new();
+    for items in groups.values_mut() {
+        let (theirs, others) = items.iter().partition(|i| plan.is_handed_to(i, &handle));
+        *items = others;
+        handed.extend::<Vec<&Item>>(theirs);
+    }
     let commits = plan.history.authored_by(&person.emails, args.days, COMMITS, &plan.zone);
-    if groups.values().all(Vec::is_empty) && commits.is_empty() {
+    if handed.is_empty() && groups.values().all(Vec::is_empty) && commits.is_empty() {
         c.out.text(format!(
             "nothing {}involves {handle}",
             if args.all { "" } else { "open " }
@@ -1145,6 +1189,17 @@ pub(super) fn mine(c: &mut Context, args: &MineArgs) -> Result<Outcome> {
     c.out.line(Line::styled(Style::BOLD, person.label()))?;
     // -n and --all go together here: --all also says which.
     let cap = args.count.unwrap_or(if args.all { usize::MAX } else { NEXT_SHOWN });
+    if !handed.is_empty() {
+        c.out.heading("Handed over", format!(" ({})", handed.len()))?;
+        let shown = handed.get(..cap.min(handed.len())).unwrap_or_default();
+        for (item, how) in shown.iter().zip(handoffs::handed(&plan, shown)) {
+            c.out.line(render::line(&plan, item, "    ").join(how.line()))?;
+        }
+        if handed.len() > cap {
+            c.out
+                .dim(format!("    and {} more: -n N, or --all", handed.len() - cap))?;
+        }
+    }
     for (role, items) in groups.iter().filter(|(_, items)| !items.is_empty()) {
         c.out.heading(role_heading(*role), format!(" ({})", items.len()))?;
         for item in items.iter().take(cap) {

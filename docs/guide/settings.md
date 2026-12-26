@@ -22,7 +22,7 @@ A name with a dot in it is one inside another: `tui.editor` is `editor` under `t
 | `random_length` | random letters and digits after the id in a new file's name, 0 to 8, so that two people's items never share a file; 0 for none | `2` | the project's |
 | `stale_days` | in-progress work untouched this many days is stale | `14` | the project's |
 | `releases` | which tags are releases, as a pattern like v*; unset, any tag | none | the project's |
-| `trailers` | commit trailers the hooks act on, and the status each sets (null: only mention) | `{"fixes": "done", "closes": "done", "verified": "done", "starts": "in-progress", "refs": null, "see": null}` | the project's |
+| `trailers` | commit trailers the hooks act on, and the status each sets (null: only mention) | `{"fixes": "done", "closes": "done", "verified": "done", "starts": "in-progress", "hands-off": "handed-off", "refs": null, "see": null}` | the project's |
 | `label_groups` | sets of labels an item has at most one of, each by its name: {type: [bug, feature]}, or {type: {labels: [bug, feature], required: true}} for one every open task needs | none | the project's |
 | `sites` | places that items wait for things at, each by its name: {bugs: {url: 'https://bugs.example.com/{number}'}} has `hark require --link bugs:1234`; github, gitlab, and codeberg are always there | none | the project's |
 | `default_site` | the one of those sites that's meant when a link names none, as in --link 1234 | none | the project's |

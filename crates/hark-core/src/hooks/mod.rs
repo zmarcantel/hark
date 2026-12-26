@@ -76,6 +76,8 @@ pub enum HookError {
         commit: String,
         example: ItemId,
     },
+    #[error("{trailer}: {item} needs who has it now after it, like {item} ana")]
+    HandedToNobody { trailer: String, item: ItemId },
     #[error("{trailer}: {item} {commit}: there's no commit {commit} in this branch's history")]
     NoCommit {
         trailer: String,
@@ -319,6 +321,27 @@ struct Want {
     status: Option<Status>,
     /// The commits that it was seen to hold in, as written.
     as_of: Vec<String>,
+    /// Who it's handed to, as written.
+    to: Vec<String>,
+}
+
+/// What a trailer would do to an item.
+struct Wanted<'p> {
+    item: &'p Item,
+    status: Status,
+    /// Who it's handed to.
+    to: Vec<String>,
+}
+
+impl<'p> Wanted<'p> {
+    fn to_be(item: &'p Item, status: Status) -> Wanted<'p> {
+        // Given back to whoever has it still, where it was handed off before.
+        let to = match status {
+            Status::HandedOff => item.assignees.iter().map(ToString::to_string).collect(),
+            _ => Vec::new(),
+        };
+        Wanted { item, status, to }
+    }
 }
 
 /// The trailers that git finds in a message, as it prints them.
@@ -455,6 +478,14 @@ fn trailers(message: &str, config: &Config, ids: &Ids) -> Result<Vec<Want>> {
                 want.as_of.push(token.to_owned());
                 continue;
             }
+            // Who it's handed to comes after it: `Hands-off: T00012 uma`.
+            if item.is_none()
+                && *status == Some(Status::HandedOff)
+                && let Some(want) = wants.last_mut().filter(|w: &&mut Want| w.line == at)
+            {
+                want.to.push(token.to_owned());
+                continue;
+            }
             let item = item.ok_or_else(|| HookError::NotAnId {
                 line: line.clone(),
                 token: token.to_owned(),
@@ -469,6 +500,7 @@ fn trailers(message: &str, config: &Config, ids: &Ids) -> Result<Vec<Want>> {
                 item,
                 status: *status,
                 as_of: Vec::new(),
+                to: Vec::new(),
                 line: at,
             });
         }
@@ -478,13 +510,14 @@ fn trailers(message: &str, config: &Config, ids: &Ids) -> Result<Vec<Want>> {
 
 /// The statuses that would change something, children before parents, so that a milestone
 /// fixed in the same commit as its last task is done after it.
-fn changes<'p>(plan: &'p Plan, wants: &[Want]) -> Result<Vec<(&'p Item, Status)>> {
+fn changes<'p>(plan: &'p Plan, wants: &[Want]) -> Result<Vec<Wanted<'p>>> {
     let ranks = plan.ranks();
-    let mut out: Vec<(&Item, Status)> = Vec::new();
+    let mut out: Vec<Wanted<'_>> = Vec::new();
     for Want {
         trailer,
         item: id,
         status,
+        to,
         ..
     } in wants
     {
@@ -498,35 +531,53 @@ fn changes<'p>(plan: &'p Plan, wants: &[Want]) -> Result<Vec<(&'p Item, Status)>
                 Some(_) => return Err(HookError::Archived { trailer, item }),
             }
         };
-        let Some(status) = status.filter(|s| *s != item.status) else {
+        let Some(status) = status.filter(|s| *s != item.status || *s == Status::HandedOff) else {
             continue;
         };
-        if status == Status::InProgress && item.status != Status::Todo {
-            continue; // Starts: only moves an item out of todo, never back from done
+        if status == Status::InProgress && !matches!(item.status, Status::Todo | Status::HandedOff) {
+            continue; // Starts: only takes up what nobody is at, and nothing that's done
         }
-        match out.iter_mut().find(|(i, _)| i.row == item.row) {
-            Some((_, to)) => *to = status,
-            None => out.push((item, status)),
+        if status == Status::HandedOff && to.is_empty() {
+            return Err(HookError::HandedToNobody {
+                trailer: trailer.clone(),
+                item: id.clone(),
+            });
+        }
+        let to = to.clone();
+        match out.iter_mut().find(|w| w.item.row == item.row) {
+            Some(before) => (before.status, before.to) = (status, to),
+            None => out.push(Wanted { item, status, to }),
         }
     }
-    out.sort_by_key(|(item, _)| ranks.get(&item.row).copied().unwrap_or(usize::MAX));
+    out.sort_by_key(|w| ranks.get(&w.item.row).copied().unwrap_or(usize::MAX));
     Ok(out)
 }
 
 /// The change that makes these, checked together, as the commit makes them: one may finish both an
 /// item and what it was waiting for. Writes nothing.
 /// `by`: who made the commit, and so has what it starts, if nobody has.
-fn work_out(plan: &Plan, wanted: &[(&Item, Status)], by: Option<Handle>) -> Result<Change> {
+fn work_out(plan: &Plan, wanted: &[Wanted<'_>], by: Option<Handle>) -> Result<Change> {
     if wanted.is_empty() {
         return Ok(Change::default());
     }
-    let change = ops::set_statuses(
-        plan,
-        wanted,
-        &[],
-        None,
-        &by.map_or(ops::Taken::AsItIs, ops::Taken::IfFree),
-    )?;
+    let (handed, others): (Vec<&Wanted<'_>>, Vec<&Wanted<'_>>) =
+        wanted.iter().partition(|w| w.status == Status::HandedOff);
+    let others: Vec<(&Item, Status)> = others.iter().map(|w| (w.item, w.status)).collect();
+    let said = ops::HandOff {
+        by: by.clone(),
+        ..ops::HandOff::default()
+    };
+    let taken = by.map_or(ops::Taken::AsItIs, ops::Taken::IfFree);
+    let mut all = vec![ops::set_statuses(plan, &others, &[], None, &taken)?];
+    for one in handed {
+        all.push(ops::hand_off(
+            plan,
+            one.item,
+            &ops::workers_named(plan, &one.to)?,
+            &said,
+        )?);
+    }
+    let change = ops::together(all)?;
     change.check(plan)?;
     Ok(change)
 }

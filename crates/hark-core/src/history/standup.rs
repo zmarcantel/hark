@@ -28,6 +28,7 @@ use crate::{
     config::Workers,
     format::item::{Handle, ItemId, Kind, Status},
     format::units::{WorkWeek, days_after, days_between},
+    history::handoffs::{self, Handed},
     history::questions,
     history::since::{self, ChangesSince, since},
     plan::shown::{View, chosen_in},
@@ -52,6 +53,8 @@ pub struct Standup<'p> {
     pub who: Option<String>,
     /// Or why there's none, such as no git.
     pub changed: Result<ChangesSince, since::SinceError>,
+    /// What was handed to them, or to a team of theirs, for them to take up.
+    pub handed: Vec<(&'p Item, Handed)>,
     pub in_progress: Vec<&'p Item>,
     pub stale: BTreeSet<ItemId>,
     /// The branches for each item in progress, those with open work only.
@@ -133,17 +136,23 @@ impl<'p> Standup<'p> {
     /// `wanted`: whether an item is to be in it at all.
     pub fn new(plan: &'p Plan, start: Option<&str>, who: Option<&str>, wanted: &dyn Fn(&Item) -> bool) -> Standup<'p> {
         let start = start.map_or_else(|| default_start(&plan.week, plan.today), str::to_owned);
-        let mine = |it: &Item| wanted(it) && who.is_none_or(|who| !it.involves(who).is_empty());
+        let mine = |it: &Item| wanted(it) && who.is_none_or(|who| plan.involves(it, who));
         // Work on a branch is under way, though the plan here hears of it only once that's merged.
         let on_branches = plan.begun_on_branches().clone();
-        let under_way =
-            |i: &Item| !i.is_milestone() && (i.status == Status::InProgress || on_branches.contains_key(&i.id));
-        let nobodys = |i: &Item| plan.doing(i).is_empty() && plan.answering(i).is_none();
+        let under_way = |i: &Item| !i.is_milestone() && (i.status.is_under_way() || on_branches.contains_key(&i.id));
+        let nobodys = |i: &Item| {
+            let is_someones = plan.assigned_teams(i).next().is_some() || plan.handed_on_branch(i).is_some();
+            !is_someones && plan.doing(i).is_empty() && plan.answering(i).is_none()
+        };
         let (mut in_progress, others): (Vec<&Item>, Vec<&Item>) = plan
             .in_order()
             .filter(|i| under_way(i) && wanted(i))
             .partition(|i| mine(i));
         in_progress.extend(others.into_iter().filter(|i| nobodys(i)));
+        let to_them = |i: &&Item| who.is_some_and(|who| plan.is_handed_to(i, who));
+        let (handed, in_progress): (Vec<&Item>, Vec<&Item>) = in_progress.into_iter().partition(to_them);
+        let how = handoffs::handed(plan, &handed);
+        let handed = handed.into_iter().zip(how).collect();
         let mut branches = BTreeMap::new();
         for item in &in_progress {
             let names = plan
@@ -180,7 +189,7 @@ impl<'p> Standup<'p> {
             None => ready,
             Some(who) => {
                 let (yours, others): (Vec<Ready<'_>>, Vec<Ready<'_>>) =
-                    ready.into_iter().partition(|r| !r.item.involves(who).is_empty());
+                    ready.into_iter().partition(|r| plan.involves(r.item, who));
                 yours
                     .into_iter()
                     .chain(others.into_iter().filter(|r| plan.doing(r.item).is_empty()))
@@ -201,6 +210,7 @@ impl<'p> Standup<'p> {
             } else {
                 questions::stale(plan)
             },
+            handed,
             in_progress,
             branches,
             merged: crate::history::questions::perhaps_done(plan)
@@ -255,6 +265,7 @@ impl<'p> Standup<'p> {
         if let Ok(report) = &mut self.changed {
             report.changes.truncate(most);
         }
+        self.handed.truncate(most);
         self.in_progress.truncate(most);
         self.merged.truncate(most);
         self.blocked.truncate(most);
@@ -276,6 +287,14 @@ impl<'p> Standup<'p> {
                 Workers::Limit(n) => Some(n),
                 Workers::Assigned | Workers::All => None,
             },
+            handed_to_you: self
+                .handed
+                .iter()
+                .map(|(i, how)| Given {
+                    item: brief(i),
+                    handed: how,
+                })
+                .collect(),
             in_progress: self
                 .in_progress
                 .iter()
@@ -354,6 +373,8 @@ pub struct StandupData<'s> {
     changed_error: Option<String>,
     /// How many people `done_by` counts on; null for as many as the work allows.
     workers: Option<usize>,
+    /// What was handed to whom it's for, or to a team of theirs.
+    handed_to_you: Vec<Given<'s>>,
     in_progress: Vec<Started<'s>>,
     merged_not_done: Vec<Merged<'s>>,
     blocked: Vec<Blocked<'s>>,
@@ -396,6 +417,13 @@ fn brief(item: &Item) -> Brief<'_> {
         owner: item.owner.as_ref(),
         assignees: &item.assignees,
     }
+}
+
+#[derive(Debug, Serialize)]
+struct Given<'s> {
+    #[serde(flatten)]
+    item: Brief<'s>,
+    handed: &'s Handed,
 }
 
 #[derive(Debug, Serialize)]

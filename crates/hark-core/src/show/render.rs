@@ -11,7 +11,7 @@ use crate::{
     history::Mention,
     plan::waiting::Waiting,
     plan::work::Ready,
-    plan::{HasBy, Item, Plan},
+    plan::{HandedOn, HasBy, Item, Plan},
     show::style::{Line, Style},
     text,
 };
@@ -21,6 +21,7 @@ pub(crate) fn status_mark(status: Status) -> (&'static str, Style) {
     match status {
         Status::Todo => ("○", Style::PLAIN),
         Status::InProgress => ("◐", Style::UNDER_WAY),
+        Status::HandedOff => ("◑", Style::UNDER_WAY),
         Status::Done => ("●", Style::DIM),
         Status::Dropped => ("✕", Style::DROPPED),
     }
@@ -184,7 +185,8 @@ fn badges(plan: &Plan, item: &Item, skip: &[Badge]) -> Vec<(Badge, Line)> {
         let is_late = waiting.iter().any(|w| plan.is_late(w.wait));
         if item.status != Status::Todo {
             let text = format!("waiting for {}", text::join(waits, ", "));
-            return (!waiting.is_empty()).then(|| held(is_late, text));
+            let on_branch = || plan.handed_on_branch(item).map(|on| Line::dim(handed_on(on)));
+            return (!waiting.is_empty()).then(|| held(is_late, text)).or_else(on_branch);
         }
         let blockers = plan.blockers(item).into_iter().map(|b| b.id.to_string());
         let all: Vec<String> = blockers.chain(waits).collect();
@@ -194,7 +196,7 @@ fn badges(plan: &Plan, item: &Item, skip: &[Badge]) -> Vec<(Badge, Line)> {
         }
         match plan.started_on(item) {
             [] => plan.is_ready(item).then(|| Line::styled(Style::READY, "ready")),
-            on => Some(started_on(on)),
+            on => Some(started_on(plan, item, on)),
         }
     });
     add(Badge::Impact, &|| item.impact.map(|i| Line::dim(format!("impact {i}"))));
@@ -240,8 +242,20 @@ pub fn turn(ready: &Ready<'_>) -> Vec<Line> {
 }
 
 /// That work on an item is on branches, and the plan here doesn't have it yet.
-pub fn started_on(branches: &[String]) -> Line {
-    Line::dim(format!("started on {}", text::join(branches, ", ")))
+pub fn started_on(plan: &Plan, item: &Item, branches: &[String]) -> Line {
+    let handed = plan.handed_on_branch(item).map(|on| match branches {
+        [_] => format!(", handed to {}", text::join(&on.to, ", ")),
+        _ => format!(", {}", handed_on(on)),
+    });
+    Line::dim(format!(
+        "started on {}{}",
+        text::join(branches, ", "),
+        handed.unwrap_or_default()
+    ))
+}
+
+fn handed_on(on: &HandedOn) -> String {
+    format!("handed to {} on {}", text::join(&on.to, ", "), on.branch)
 }
 
 /// `line`, but for some badges.

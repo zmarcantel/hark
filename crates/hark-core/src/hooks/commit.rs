@@ -7,7 +7,7 @@ use std::{
 };
 
 use super::{
-    GUARD, Hook, HookError, Result, Tone, Verdict, ask, ask_if, changes, git_path, in_full, names, passed_over,
+    GUARD, Hook, HookError, Result, Tone, Verdict, Wanted, ask, ask_if, changes, git_path, in_full, names, passed_over,
     read_text, reconcile, replaying, trailers, work_out, write_text,
 };
 use crate::{
@@ -227,10 +227,10 @@ impl Hook<'_> {
         text::join(others, "\n")
     }
 
-    fn files_of(&self, wanted: &[(&Item, Status)]) -> Vec<String> {
+    fn files_of(&self, wanted: &[Wanted<'_>]) -> Vec<String> {
         wanted
             .iter()
-            .map(|(i, _)| i.place.on_disk(&self.root).to_string_lossy().into_owned())
+            .map(|w| w.item.place.on_disk(&self.root).to_string_lossy().into_owned())
             .collect()
     }
 
@@ -288,13 +288,14 @@ impl Hook<'_> {
         };
         let starts = |item: &Item, to: Status| to == Status::InProgress && ops::is_free(&plan, item);
         let summary = text::join(
-            wanted.iter().map(|(item, status)| match &by {
+            wanted.iter().map(|Wanted { item, status, to }| match &by {
+                _ if *status == Status::HandedOff => format!("{} handed to {}", item.id, text::join(to, ", ")),
                 Some(who) if starts(item, *status) => format!("{} {status} and assigned to {who}", item.id),
                 _ => format!("{} {status}", item.id),
             }),
             ", ",
         );
-        if by.is_none() && plan.people.is_some() && wanted.iter().any(|(i, to)| starts(i, *to)) {
+        if by.is_none() && plan.people.is_some() && wanted.iter().any(|w| starts(w.item, w.status)) {
             let why = match &author {
                 Some(who) => format!("people.yml says {who} has left"),
                 None => "no one in people.yml has the email of this commit's author".to_owned(),
@@ -323,7 +324,7 @@ impl Hook<'_> {
     fn put_in_commit(
         &mut self,
         plan: &Plan,
-        wanted: &[(&Item, Status)],
+        wanted: &[Wanted<'_>],
         by: Option<Handle>,
         held: &PlanLock,
     ) -> Result<Option<bool>> {
@@ -409,6 +410,15 @@ impl Hook<'_> {
         if undo.is_empty() {
             return Ok(());
         }
+        // A hand-off changed who has it too, and wrote a line: whoever took it back knows what's to be said.
+        let (handed, undo): (Vec<Did>, Vec<Did>) = undo.into_iter().partition(|did| did.to == Status::HandedOff);
+        if !handed.is_empty() {
+            let which = text::join(handed.iter().map(|did| &did.item), ", ");
+            self.say(
+                Tone::Warn,
+                format!("the commit no longer says that it handed off {which}, but it still does: check who has it"),
+            );
+        }
         let held = Disk::at(&self.root).hold(WAIT)?;
         let plan = self.plan();
         // Only what that commit changed, and nobody has since.
@@ -416,11 +426,9 @@ impl Hook<'_> {
         let wanted = undo
             .iter()
             .filter_map(|did| Some((plan.get(&did.item).filter(|i| i.status == did.to)?, was(did)?)));
-        let wanted: Vec<(&Item, Status)> = wanted.collect();
+        let wanted: Vec<Wanted<'_>> = wanted.map(|(item, status)| Wanted::to_be(item, status)).collect();
         let each = text::join(
-            wanted
-                .iter()
-                .map(|(item, status)| format!("{} is back to {status}", item.id)),
+            wanted.iter().map(|w| format!("{} is back to {}", w.item.id, w.status)),
             "; ",
         );
         match self.put_in_commit(&plan, &wanted, None, &held) {
@@ -431,7 +439,7 @@ impl Hook<'_> {
                 format!("{each}; the files are changed, but amending the commit failed"),
             ),
             Err(why) => {
-                let which = text::join(wanted.iter().map(|(i, _)| &i.id), ", ");
+                let which = text::join(wanted.iter().map(|w| &w.item.id), ", ");
                 self.say(
                     Tone::Warn,
                     format!("{why}; the commit no longer says that it changed {which}, so check their status"),
@@ -607,10 +615,10 @@ impl Hook<'_> {
             .iter()
             .filter_map(|i| plan.get(i))
             .filter(|i| i.status == Status::Done);
-        let still_done: Vec<(&Item, Status)> = still_done.map(|i| (i, Status::InProgress)).collect();
+        let still_done: Vec<Wanted<'_>> = still_done.map(|i| Wanted::to_be(i, Status::InProgress)).collect();
         match self.put_in_commit(&plan, &still_done, None, held) {
             Err(why) => {
-                let first = still_done.first().map(|(i, _)| i.id.as_str()).unwrap_or_default();
+                let first = still_done.first().map(|w| w.item.id.as_str()).unwrap_or_default();
                 let how = format!("{NAME} status in-progress {first}");
                 self.say(
                     Tone::Warn,
@@ -619,7 +627,7 @@ impl Hook<'_> {
                 return Ok(());
             }
             Ok(Some(false)) => {
-                let which = text::join(still_done.iter().map(|(i, _)| &i.id), ", ");
+                let which = text::join(still_done.iter().map(|w| &w.item.id), ", ");
                 self.say(
                     Tone::Warn,
                     format!("{which} reopened, but amending the commit failed; the files are changed"),
@@ -691,10 +699,12 @@ fn template(plan: &Plan, char: &str) -> Vec<String> {
         .filter(|i| i.is_open())
         .collect();
     let me = plan.me().ok();
-    let mine = |it: &Item| me.as_ref().is_none_or(|me| !it.involves(me).is_empty());
+    let mine = |it: &Item| me.as_ref().is_none_or(|me| plan.involves(it, me));
     let started = plan
         .in_order()
-        .filter(|i| i.status == Status::InProgress && !i.is_milestone());
+        .filter(|i| i.status.is_under_way() && !i.is_milestone())
+        // What's been handed to someone else is theirs to finish.
+        .filter(|i| i.status == Status::InProgress || me.as_ref().is_none_or(|me| plan.is_for(i, me)));
     let others: Vec<&Item> = started
         .filter(|i| mine(i) && !for_branch.iter().any(|b| b.row == i.row))
         .collect();
@@ -722,7 +732,8 @@ fn template(plan: &Plan, char: &str) -> Vec<String> {
             format!("{char} Suggested, for this branch ({}):", branch.name),
         ]);
         for item in &for_branch {
-            let trailer = if item.status == Status::Todo { &start } else { &mention };
+            let to_start = matches!(item.status, Status::Todo | Status::HandedOff);
+            let trailer = if to_start { &start } else { &mention };
             lines.extend([
                 format!("{char}   {}", item.shown()),
                 format!("{char} {trailer}: {}", item.id),

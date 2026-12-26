@@ -66,7 +66,7 @@ fn each_mistake_in_frontmatter_is_told() {
             &[
                 "w unknown field 'zebra'; a newer hark may know it",
                 "e kind 'thing' is not one of task, milestone, decision",
-                "e status 'later' is not one of todo, in-progress, done, dropped",
+                "e status 'later' is not one of todo, in-progress, handed-off, done, dropped; if it isn't a slip, it may be from a newer hark: upgrade this one",
             ],
         ),
         (

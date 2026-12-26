@@ -239,7 +239,8 @@ impl Plan {
     fn check_people(&self, item: &Item, report: &mut Report) {
         let known = |who: &Handle| self.people.as_ref().is_some_and(|p| p.contains(who));
         let part = || Part::People(item.id.clone());
-        for who in item.named().filter(|w| !known(w)) {
+        let is_team = |who: &Handle| item.assignees.contains(who) && self.team_called(who).is_some();
+        for who in item.named().filter(|w| !known(w) && !is_team(w)) {
             report.error(
                 part(),
                 item.name(),
@@ -283,6 +284,14 @@ impl Plan {
         for why in self.teams.iter().flat_map(|t| t.problems(is_known)) {
             report.add(Part::TeamsFile, Severity::Slip, TEAMS_FILE, why);
         }
+        // An item can be assigned to either, by name.
+        for team in self.teams.iter().flat_map(|t| t.iter()).filter(|t| is_known(&t.name)) {
+            let why = format!(
+                "{0}: there's a person called {0} too; give one of them another name",
+                team.name
+            );
+            report.add(Part::TeamsFile, Severity::Slip, TEAMS_FILE, why);
+        }
     }
 
     /// Every team an item names must be there, by its name or an old one. And someone who does what a team has
@@ -311,9 +320,10 @@ impl Plan {
             let mut theirs = all.iter().filter(|t| t.has(who));
             theirs.any(|t| has.teams.iter().any(|above| is_within(&t.name, &above.name)))
         };
-        if !has.teams.is_empty() && !item.assignees.iter().any(is_in) {
+        let doing = self.doing(item);
+        if !has.teams.is_empty() && !doing.iter().any(|who| is_in(who)) {
             let teams = text::join(has.teams.iter().map(|t| &t.name), ", ");
-            let who = text::join(&item.assignees, ", ");
+            let who = text::join(doing, ", ");
             report.warn(
                 part(),
                 item.name(),

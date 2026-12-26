@@ -407,8 +407,8 @@ impl<'p> Graph<'p> {
             return Look::Outside;
         }
         match item.status {
-            Status::InProgress if self.stale.contains(&item.row) => Look::Stale,
-            Status::InProgress => Look::InProgress,
+            Status::InProgress | Status::HandedOff if self.stale.contains(&item.row) => Look::Stale,
+            Status::InProgress | Status::HandedOff => Look::InProgress,
             Status::Todo if self.plan.is_blocked(item) => Look::Blocked,
             Status::Todo if !self.plan.started_on(item).is_empty() => Look::InProgress,
             Status::Todo => Look::Ready,

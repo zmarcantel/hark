@@ -53,7 +53,10 @@ pub struct Cli {
 /// A change to any number of items.
 #[derive(Debug, Subcommand)]
 pub enum EachCommand {
-    /// Set the status of items: todo, in-progress, or done
+    /// Set the status of items: todo, in-progress, handed-off, or done
+    ///
+    /// Handed off, a part of the work is done and someone else has the next: a review, a test, a fix that a review asks
+    /// for. --assign says who, a person or a team, in place of whoever had it, who watches it from then on.
     #[command(after_help = format!("For example: {}", example::STATUS))]
     Status {
         #[command(flatten)]
@@ -67,12 +70,18 @@ pub enum EachCommand {
         /// The day it happened, if not today, as YYYY-MM-DD: when work started or finished
         #[arg(long, value_name = "DATE")]
         on: Option<String>,
-        /// in-progress: who is doing it, instead of you if nobody is yet; repeat or separate with commas
+        /// in-progress: who is doing it, instead of you if nobody is yet; handed-off: who has it now; repeat or separate with commas
         #[arg(long, value_name = "HANDLE", conflicts_with = "no_claim")]
         assign: Vec<String>,
         /// in-progress: don't assign it to you
         #[arg(long)]
         no_claim: bool,
+        /// handed-off: why, in a few words
+        #[arg(long, value_name = "TEXT")]
+        why: Option<String>,
+        /// handed-off: how much there is for the next one to do, like 4h, if not what the estimate has left
+        #[arg(long, value_name = "DURATION")]
+        remaining: Option<String>,
     },
     /// Make items require others, wait for something outside the plan, or put them on hold
     ///

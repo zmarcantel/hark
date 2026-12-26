@@ -38,7 +38,7 @@ pub use check::{normal, relative};
 pub use elsewhere::Elsewhere;
 pub use listing::Overlay;
 pub(crate) use listing::{Files, TaskFile};
-pub use work::{Begun, Involving, WorkLists};
+pub use work::{Begun, HandedOn, Involving, WorkLists};
 
 use crate::{
     NAME,
@@ -399,6 +399,8 @@ pub struct Progress {
     pub work: usize,
     /// How much of the work is held by an event or a hold.
     pub waiting: usize,
+    /// How much of it is handed off: some of it done, and with someone who hasn't taken it up.
+    pub handed: usize,
     pub decided: usize,
     pub decisions: usize,
 }
@@ -417,20 +419,22 @@ impl Add for Progress {
             done: self.done + other.done,
             work: self.work + other.work,
             waiting: self.waiting + other.waiting,
+            handed: self.handed + other.handed,
             decided: self.decided + other.decided,
             decisions: self.decisions + other.decisions,
         }
     }
 }
 
-/// `2/7 done · 1/2 decided`, each part only if there's any of it.
+/// `2/7 done · 1 handed off · 1/2 decided`, each part only if there's any of it.
 impl fmt::Display for Progress {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let work = (self.work > 0).then(|| format!("{}/{} done", self.done, self.work));
         let decisions = (self.decisions > 0).then(|| format!("{}/{} decided", self.decided, self.decisions));
+        let handed = (self.handed > 0).then(|| format!("{} handed off", self.handed));
         let waiting = (self.waiting > 0).then(|| format!("{} waiting", self.waiting));
         f.write_str(&crate::text::join(
-            work.into_iter().chain(waiting).chain(decisions),
+            work.into_iter().chain(handed).chain(waiting).chain(decisions),
             " · ",
         ))
     }
@@ -989,7 +993,8 @@ impl Plan {
                 by: HasBy::Above(above),
             };
         }
-        let theirs = once_each(item.assignees.iter().flat_map(|who| teams.of(who)));
+        let of_people = item.assignees.iter().flat_map(|who| teams.of(who));
+        let theirs = once_each(self.assigned_teams(item).chain(of_people));
         if theirs.is_empty() {
             return none;
         }

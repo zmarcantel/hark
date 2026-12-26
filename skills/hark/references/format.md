@@ -141,11 +141,11 @@ What the task is, in a paragraph or two.
 | `id`       | Yes      | The item's id. It must match the filename.                                  |
 | `title`    | Yes      | One line.                                                                   |
 | `kind`     | Yes      | `task`, `milestone`, or `decision`.                                         |
-| `status`   | Yes      | `todo`, `in-progress`, `done`, or `dropped`.                                |
+| `status`   | Yes      | `todo`, `in-progress`, `handed-off` (tasks only), `done`, or `dropped`.     |
 | `parent`   | No       | The id of the item this one is part of. See [The tree](#the-tree).          |
 | `labels`   | No       | A list of topic names: `[offline, net]`. Lowercase, hyphens for spaces.      |
 | `owner`    | No       | The handle of who answers for it. See [People](#people).                    |
-| `assignees`| No       | Handles of who is doing it: `[zach, ana]`.                                  |
+| `assignees`| No       | Handles of who is doing it, `[zach, ana]`, or a team's name: `[qa]`.        |
 | `watchers` | No       | Handles of who wants to hear about it.                                      |
 | `teams`    | No       | The teams that have it: `[ux.mobile, ads]`. See [Teams](#teams). |
 | `requires` | No       | What must be over before this one can be done: ids, events, links, and holds. See [What an item waits for](#what-an-item-waits-for). |
@@ -172,6 +172,21 @@ and while git is in the middle of a merge, a rebase, or the like.
 `in-progress` sets `started` unless it is already set, `done` sets `finished`, going back to `in-progress` clears
 `finished`, and going back to `todo` clears both. Dropping an item leaves them as they were; one that's `done` has to go back to `todo` before it can be dropped. Set them by hand only to
 correct them.
+
+`handed-off` is for work whose last part is done, and whose next part someone else has and hasn't started, such as a
+review. Its `assignees` are exactly those who have it now, at least one; those who had it are added to `watchers`.
+`started` and `estimate` stay as they were, but for a `remaining` that's given. `hark status handed-off` also adds a line
+to the item's `## Handoffs`, made if it's missing: the day, from whom, to whom, and why, if it's said:
+
+```markdown
+## Handoffs
+
+- 2026-12-18  → carla
+- 2026-12-19  carla → uma: breaks on Safari
+```
+
+The last line that names whoever has it now says since when. If there's none, it's since the commit that handed it off, as
+"at least". Nothing else is worked out from them, so they may be changed as any text may.
 
 `duplicate` is on an item that was dropped because another covers it: `hark drop --duplicate-of T00001 T00002` drops
 T00002, writes `duplicate: T00001` in it, and points whatever required T00002 at T00001. Setting its status again takes
@@ -286,7 +301,7 @@ ads:
 ```
 
 - **A name is one or more words with dots between,** each written as a handle is. `ux.mobile` is in `ux`, which has to be
-  in the file too. `none`, `any`, and `me` can't be teams.
+  in the file too. `none`, `any`, and `me` can't be teams, nor can a handle in `people.yml`.
 - **`members` do the work, and `leads` answer for it.** Both are handles from `people.yml`. Someone can be in several
   teams, and can both lead one and be a member of it. A team may have nobody.
 - **`was` is what a team used to be called.** An item that has an old name means the team that has it now, so renaming a
@@ -531,9 +546,11 @@ A date may be quoted or not, and has to be in that form.
 - A `- Requires:` item in `## Links` that does not list exactly the ids in `requires`. A file with `requires` needs the
   item; a file without it must not have one.
 - A link to an item file that does not exist, in an item or in `.plan/README.md`.
-- An `owner`, `assignees`, or `watchers` entry naming someone who isn't in `people.yml`, or used with no `people.yml`.
+- An `owner`, `assignees`, or `watchers` entry naming someone who isn't in `people.yml`, or used with no `people.yml`. In
+  `assignees`, a team in `teams.yml` will do.
+- An item that's `handed-off` and isn't a task, or is assigned to nobody.
 - A `teams` entry that isn't in `teams.yml`, by its name or an old one, or used with no `teams.yml`.
-- In `teams.yml`: a name that isn't one, a team whose parent isn't there, a member or a lead who isn't in `people.yml`, or
+- In `teams.yml`: a name that isn't one, or is also a person's handle, a team whose parent isn't there, a member or a lead who isn't in `people.yml`, or
   a name in `was` that's another team's, now or before.
 - In `people.yml`: a `work` that `config.yml` couldn't have, an `away` or a `left` that isn't a real date, or a range that
   ends before it starts.

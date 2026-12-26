@@ -51,9 +51,9 @@ for a status change or a question, this page is enough.
 
 | Command | What it does |
 | --- | --- |
-| `hark next [--for HANDLE \| --team [TEAM] \| --everyone] [--label L] [--where Q] [-n N \| --all]` | What's in progress (stale marked), what's ready to start, and which decisions work is waiting on (JSON: `decisions`, each with `holds_up`, how many items it holds up). Each section has its 50 most urgent: yours first, then the soonest due, then plan order. What's ready goes by what it matters and unlocks: yours, then what isn't early (its milestone waits for another: `early_before`), pieces of something in progress, the greatest impact it has or `unlocks`, the soonest due, the least work left. When it says "and N more", narrow it with `--where` rather than list it all. |
+| `hark next [--for HANDLE \| --team [TEAM] \| --everyone] [--label L] [--where Q] [-n N \| --all]` | What was handed to you (JSON: `handed_to_you`, each with `handed`: from whom, since when, and why), what's in progress (stale marked), what's ready to start, and which decisions work is waiting on (JSON: `decisions`, each with `holds_up`, how many items it holds up). Each section has its 50 most urgent: yours first, then the soonest due, then plan order. What's ready goes by what it matters and unlocks: yours, then what isn't early (its milestone waits for another: `early_before`), pieces of something in progress, the greatest impact it has or `unlocks`, the soonest due, the least work left. When it says "and N more", narrow it with `--where` rather than list it all. |
 | `hark mine [HANDLE \| --for HANDLE] [-n N] [--all] [--days N]` | Open work that involves you or someone else: assigned, owned, mentioning, watched; and their commits of the last 14 days. `--all` adds finished work. |
-| `hark standup [--since FROM] [--for HANDLE \| --team [TEAM] \| --everyone] [--where Q] [-n N \| --all]` | What changed since the last working day, what's in progress (stale marked, and what a branch has started), what's blocked, decisions owed (theirs, then those with no owner), what's due and whether it will be met, or whose days off make it late, and the next five ready. Ten of each otherwise, unless `-n` or `--all` says. |
+| `hark standup [--since FROM] [--for HANDLE \| --team [TEAM] \| --everyone] [--where Q] [-n N \| --all]` | What changed since the last working day, what was handed to them, what's in progress (stale marked, and what a branch has started), what's blocked, decisions owed (theirs, then those with no owner), what's due and whether it will be met, or whose days off make it late, and the next five ready. Ten of each otherwise, unless `-n` or `--all` says. |
 | `hark waiting [--for HANDLE \| --team [TEAM] \| --everyone] [--where Q] [-n N \| --all]` | What the plan waits for outside of it, and what's on hold, the oldest first: for how many days, how many items it holds up, and who to ask. With `--team`, first what the team waits for from other teams, and what they wait for from it: each with the last day it can be done for what needs it to be on time, when it's likely done, and what needs it, the latest first (JSON: `from_others`, `for_others`, and the rest as `outside`). |
 | `hark forecast T00001 [--since FROM] [-n N \| --all]` | When an item is likely done; with `--since` (as `hark since` takes it), when it was likely done then, and what moved it: days gone by, work finished, added, or moved, estimates, requirements, waits, someone's days off or leaving, the teams, settings, and the rest of the plan. Each with how much working time later or sooner it made it, which add up. For "why did the date slip?". |
 | `hark list [T00001] [--depth N] [--open] [--label L] [--where Q] [-n N \| --all] [--parents]` | The tree in order, from the top or from one item, with what blocks each, estimates, and due dates. The first 200 items; `--depth 1` for an overview of a big plan. A match is shown under its parents; JSON holds only matches unless `--parents`, and `deeper`, how many are below `--depth`. |
@@ -90,7 +90,7 @@ on `list`, `search`, `next`, or `show` keeps only those fields, and implies `--f
 | --- | --- |
 | `foo`, `"two words"` | Id, title, labels, or body containing it, in any case |
 | `title:foo`, `text:foo` | The title only, or the body only |
-| `label:io` `status:todo` `kind:decision` `id:T00004` | As they say; `status:open` is todo or in-progress |
+| `label:io` `status:todo` `kind:decision` `id:T00004` | As they say; `status:open` is todo, in-progress, or handed-off |
 | `in:T00001` | That item and everything under it |
 | `is:ready` `is:blocked` `is:open` `is:overdue` `is:at-risk` `is:over` `is:stale` `is:waiting` | What the views work out. `waiting` is held by an event, a link, or a hold, its own or one above it. `over` is past its estimate; `stale` is in progress with no commit or change for 14 days (`--stale-days N`) |
 | `due:<2027-02-01` `due:none` | By its own due date or one it inherits: `<`, `<=`, `>`, `>=`, or the date alone; `none` or `any` |
@@ -123,6 +123,7 @@ matched and asks first unless given `--yes`; anywhere else it doesn't ask, so lo
 | `hark new --from FILE` | Many items in one change, from JSON: a list, or an object a line. Each has a `title`, and may have `name`, `kind`, `parent`, `labels`, `requires`, `impact`, `estimate`, `due`, `owner`, `assignees`, `teams`, and `body`; `parent` and `requires` may give another's `name`. Use it whenever you'd make more than two. |
 | `hark status todo\|in-progress\|done T00004 …` | Sets the status, and the `started` and `finished` dates, as today's. `in-progress` assigns an item nobody has to whoever runs it (whoever git's `user.email` is), or to nobody where `people.yml` has no one; and it says what the item still waits for. `--assign ana` gives it to someone else, and says who had it, and `--no-claim` to nobody. `done` is refused while anything it requires is open, or anything under it, unless that's finished in the same command. A decision is the exception: it may be settled whenever its answer is known. Rarely, `--on` a past day records when it really happened. |
 | `hark status done T00001 --cascade [--answer T00007='Postgres' …]` | Finishes everything under an item too. A decision among them needs its answer: in a terminal it asks; anywhere else it writes nothing and lists the decisions to answer with `--answer`. |
+| `hark status handed-off T00004 --assign uma [--why TEXT] [--remaining 2h]` | Hands a task to whoever has the next part of it, a person or a team, such as for a review. They have it in place of whoever did, who watches it from then on, and a line under `## Handoffs` says so. Someone has to be named, and nothing under it may be open. `in-progress` takes it up, and `done` finishes it from there. The estimate stays as it is: it says how much is left, and `--remaining` changes that. |
 | `hark require --on T00005[,T00006] T00011 …`, `hark unrequire --on T00005 T00011 …` | Adds or removes requirements, keeping the `- Requires:` line in step. |
 | `hark require T00004 --event "supplier delivers" [--expected 2027-03-03]` | Has items wait for something outside the plan. It delays the item, not what's under it, and ends only when someone says that it has happened. |
 | `hark require T00004 --link github:acme/parser#1234 [--what "streaming support"] [--expected 2027-03-03]` | The same for something at an address: an issue or a pull request elsewhere, a parcel, a permit. A whole `https://…` address, or as a site has it: `github:owner/repo#12` (`#pr/12` for a pull request), `gitlab:group/repo#issue/12` or `#mr/12`, `codeberg:…`, those under `sites` in the settings, or with no site's name for the `default_site`. |
@@ -193,6 +194,11 @@ met; a milestone only when its test passes. `estimate --remaining` for what's le
 all of it is done. When you commit work that finishes an item and the hooks are installed, a `Fixes:` trailer does it;
 don't also run `status`.
 
+**Handing off.** When the user says that someone else has an item next, for a review, a test, or a fix that one asked for,
+`status handed-off --assign` them, with their reason as `--why`. Who that is, and how much is left for them, is the user's
+to say: ask who if it wasn't said, and mention what's left, as the command does, rather than guess `--remaining`. It isn't
+done until someone says it is. A review is one item, however often it goes back and forth.
+
 **Branches.** Main is the plan, and a branch is a proposal until it's merged. "Started on" a branch means that its own
 commits left the item in progress or done, or, if they never set its status, that its name, a link, or a trailer names the
 item. It's a hint, as of the last fetch: don't start such an item without asking, and never take its absence for proof that
@@ -261,7 +267,8 @@ They act on commit trailers, one id or several (`Fixes: T00012, T00027`):
 | --- | --- |
 | `Fixes:` or `Closes:` | marks the items `done`: this commit finishes the work, or settles the decision, whose `## Outcome` it has to have |
 | `Verified:` | marks the items `done`: the work was in earlier commits, and has now been seen to hold |
-| `Starts:` | marks `todo` items `in-progress`, and assigns those that nobody has to the commit's author |
+| `Starts:` | marks `todo` and `handed-off` items `in-progress`, and assigns those that nobody has, or a team has, to the commit's author |
+| `Hands-off:` | marks the item `handed-off`, to whoever comes after it: `Hands-off: T00012 uma` |
 | `Refs:` or `See:` | nothing, but the ids must exist |
 
 They go in the message's last paragraph, after an empty line, with nothing else in it but other trailers: a `Fixes
@@ -290,7 +297,7 @@ id_prefix: T                   # fixed once the plan has ids
 random_length: 2               # of the random part of new files' names; 0 for none
 stale_days: 14
 releases: "v*"                 # which tags are releases
-trailers: {fixes: done, closes: done, verified: done, starts: in-progress, refs: null, see: null}
+trailers: {fixes: done, closes: done, verified: done, starts: in-progress, hands-off: handed-off, refs: null, see: null}
 work: {hours_per_day: 8, days: [mon, tue, wed, thu, fri]}   # what 1d and 1w are
 gantt: {workers: assigned}
 graph: {direction: TB, detail: false, theme: light}

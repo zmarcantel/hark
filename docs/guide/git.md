@@ -50,6 +50,7 @@ Fixes: T00012
 | --- | --- |
 | `Fixes:` or `Closes:` | Marks the item done, in the same commit |
 | `Starts:` | Marks it in progress, and assigns it to the commit's author if nobody has it |
+| `Hands-off:` | [Hands it to someone](people.md#handing-work-off), who comes after the item: `Hands-off: T00012 uma` |
 | `Verified:` | Marks it done too, but says that earlier commits did the work, and it has now been seen to hold: a CI run passed, say. `Verified: T00009 79c137a` names the commit that was checked, and `hark show` lists both |
 | `Refs:` or `See:` | Only mentions it, so that `hark show` lists the commit |
 
@@ -69,9 +70,12 @@ main, so hark reads the branches in your clone too, and says of it `started on a
 not in `hark next`, nor by `is:ready`, nor in the terminal UI, and `ready` is `false` in JSON, with the branches in
 `started_on`.
 
+If the newest branch for an item hands it to someone, main says that too: `started on ana/T00012-retry, handed to uma`.
+Uma has it in `hark next` before anything is merged, which is when a review is.
+
 A branch has started an item if:
 
-- **its own commits set the item's status,** and left it in progress or done. One that set it back to todo, or dropped
+- **its own commits set the item's status,** and left it in progress, handed off, or done. One that set it back to todo, or dropped
   it, hasn't, whatever else says so;
 - or, if they didn't touch the status, the branch is **named** for the item, as `hark branch` names one, or **linked**
   to it with `hark branch link`, or a commit on it has a **trailer** such as `Starts:`. `Refs:` only mentions an item.

@@ -3,6 +3,7 @@
 pub mod characters;
 pub mod docs;
 pub mod front;
+pub mod handoffs;
 pub mod ids;
 pub mod item;
 pub mod parse;

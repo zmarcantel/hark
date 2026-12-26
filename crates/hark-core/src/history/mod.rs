@@ -10,6 +10,7 @@ pub mod followed;
 pub mod forecast;
 mod git;
 pub(crate) mod gitlog;
+pub mod handoffs;
 pub mod merged;
 pub mod questions;
 pub mod review;
@@ -271,6 +272,8 @@ pub struct Branch {
     /// The status there of each item that its own commits changed the status of, also where they changed it back.
     /// One that can't be told, as where history is cut off, isn't among them.
     pub set: BTreeMap<ItemId, Status>,
+    /// Of those that it leaves handed off, to whom.
+    pub handed: BTreeMap<ItemId, Vec<Handle>>,
     pub current: bool,
     /// Merged, as far as git can tell: it had commits of its own and main has them all now, or the
     /// branch it tracked was deleted, as a host does when a pull request merges, squashed or not. A new

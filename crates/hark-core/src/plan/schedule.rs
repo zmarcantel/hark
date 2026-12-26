@@ -31,7 +31,7 @@ use rayon::prelude::*;
 
 use crate::{
     config::Workers,
-    format::item::{Handle, Status},
+    format::item::Handle,
     format::units::{Hours, WorkWeek, days_after},
     people::Person,
     plan::calendar::{self, Pace},
@@ -623,7 +623,7 @@ impl Builder<'_> {
 
     fn priority(&self, row: Row) -> Priority {
         let item = self.plan.at(row);
-        let is_started = item.is_some_and(|i| i.status == Status::InProgress);
+        let is_started = item.is_some_and(|i| i.status.is_under_way());
         let turn = item.map_or(usize::MAX, |i| self.plan.turn(i));
         (!is_started, !is_started && self.early.contains_key(&row), turn, row)
     }

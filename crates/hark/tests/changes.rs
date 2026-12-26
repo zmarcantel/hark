@@ -123,7 +123,11 @@ fn a_status_dates_what_happened() {
     repo.run(&["status", "todo", "T6"]).fine();
     assert_eq!(field(&repo, 6, "status"), "todo");
     refused(&repo, &["status", "dropped", "T8"], "to drop an item, use drop");
-    refused(&repo, &["status", "finished", "T8"], "todo, in-progress, done");
+    refused(
+        &repo,
+        &["status", "finished", "T8"],
+        "todo, in-progress, handed-off, done",
+    );
 }
 
 #[test]

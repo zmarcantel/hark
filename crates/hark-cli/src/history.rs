@@ -22,6 +22,7 @@ use hark_core::{
     git,
     history::catchup::{self, Asked, Moved},
     history::forecast::{self, Cause, Done, Effect},
+    history::handoffs::Handed,
     history::review,
     history::since::{self, Amount},
     history::standup::{Promise, Standup},
@@ -72,6 +73,14 @@ pub(super) fn forecast(c: &mut Context, args: &ForecastArgs) -> Result<Outcome> 
         let whose = schedule::whose_days(&told.late_for);
         c.out
             .line(Line::plain("    ").with(Style::WRONG, format!("after it's due, for {whose}")))?;
+    }
+    if !told.handed_off.is_empty() {
+        let is = if told.handed_off.len() == 1 { "is" } else { "are" };
+        c.out.dim(format!(
+            "    {} {is} handed off: this goes by what's left of the estimate, with nothing for a check that finds \
+             something, or for another round",
+            text::join(&told.handed_off, ", ")
+        ))?;
     }
     let Some(before) = &told.before else {
         return Ok(Outcome::Fine);
@@ -407,7 +416,7 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
             Line::default()
         };
         match s.branches.get(&item.id) {
-            Some(on) if item.status == Status::Todo => stale.and("  ").join(started_on(on)),
+            Some(on) if item.status == Status::Todo => stale.and("  ").join(started_on(&plan, item, on)),
             Some(on) => stale.and("  ").with(Style::DIM, format!("on {}", on.join(", "))),
             None => stale,
         }
@@ -415,7 +424,12 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
     let merged = |branch: &str| Line::plain("  ").with(Style::WARNING, format!("{branch} merged"));
     let plain = |items: &[&Item]| items.iter().map(|i| line(&plan, i, "    ")).collect::<Vec<_>>();
     let blocked: Vec<&Item> = s.blocked.iter().map(|(i, _)| *i).collect();
-    let mut sections = vec![(
+    let mut sections = Vec::new();
+    if !s.handed.is_empty() {
+        let row = |(i, how): &(&Item, Handed)| line(&plan, i, "    ").join(how.line());
+        sections.push(("Handed to you", s.handed.iter().map(row).collect::<Vec<_>>()));
+    }
+    sections.push((
         "In progress",
         s.in_progress
             .iter()
@@ -425,7 +439,7 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
                 line_without(&plan, i, "    ", skip).join(progress(i))
             })
             .collect::<Vec<_>>(),
-    )];
+    ));
     if !s.merged.is_empty() {
         sections.push((
             "Merged, not done?",

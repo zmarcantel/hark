@@ -212,7 +212,8 @@ ignores them.
   an issue, a pull request, a parcel. `hark require T00001 --hold "waiting on budget"` pauses an item and all that's under
   it, until `hark unrequire T00001 --hold`. Likely dates count them all, and `hark waiting` lists them, with
   for how long and who to ask.
-- **Statuses** are `todo`, `in-progress`, `done`, and `dropped`. "Ready" and "blocked" are never written down: hark
+- **Statuses** are `todo`, `in-progress`, `handed-off`, `done`, and `dropped`. An item is
+  [handed off](docs/guide/people.md#handing-work-off) while whoever has the next part, such as a review, hasn't started it. "Ready" and "blocked" are never written down: hark
   works them out.
 - **Ids** are a prefix and five hex digits, in buckets of 256 (`tasks/000/`, `tasks/001/`, and so on). When two branches
   add items with the same id, hark renumbers one after the merge or rebase, and every link follows it.

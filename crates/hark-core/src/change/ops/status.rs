@@ -1,6 +1,10 @@
 //! How an item's status changes: starting, finishing, settling and dropping.
 
 use super::*;
+use crate::{
+    format::characters::one_line,
+    format::handoffs::{HANDOFFS, Handoff},
+};
 
 /// The outcomes of decisions.
 pub(crate) type Answers<'a> = [(&'a Item, &'a str)];
@@ -29,6 +33,7 @@ impl Taken {
 
 /// Whether starting an item would give it to whoever does.
 pub(crate) fn is_free(plan: &Plan, item: &Item) -> bool {
+    // One that's in progress and a team's may have someone at it who isn't said.
     item.status != Status::InProgress && plan.doing(item).is_empty() && !item.is_milestone()
 }
 
@@ -73,6 +78,9 @@ pub(crate) fn set_statuses(
     }
     let mut going: Vec<(&Item, Status)> = Vec::new();
     for (item, status) in wanted {
+        if *status == Status::HandedOff {
+            return Err(EditError::HandedToNobody);
+        }
         if *status == Status::Dropped {
             return Err(EditError::DropWithStatus);
         }
@@ -233,6 +241,99 @@ fn status_change(
         doc.set(Entry::Assignees(who));
     }
     Ok(Change::from_docs([doc], format!("{}: {did}", item.id)))
+}
+
+/// What's said of a hand-off besides who has it now.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HandOff<'a> {
+    pub why: Option<&'a str>,
+    /// What the next one has to do, where it isn't what the estimate has left.
+    pub remaining: Option<&'a str>,
+    pub on: Option<Date>,
+    /// Who hands it off, if nobody has it.
+    pub by: Option<Handle>,
+}
+
+/// Give a task to whoever has the next part of it. Those who had it watch it from then on.
+pub(crate) fn hand_off(plan: &Plan, item: &Item, to: &[Handle], said: &HandOff<'_>) -> Result<Change> {
+    let day = said.on.unwrap_or(plan.today);
+    if day > plan.today {
+        return Err(EditError::Later(day));
+    }
+    if to.is_empty() {
+        return Err(EditError::HandedToNobody);
+    }
+    let id = || item.id.clone();
+    if item.kind != Kind::Task {
+        let kind = item.kind;
+        return Err(EditError::HandedKind { id: id(), kind });
+    }
+    let under: Vec<String> = plan.open_children(item).iter().map(|c| c.id.to_string()).collect();
+    if !under.is_empty() {
+        return Err(EditError::HandedAbove { id: id(), under });
+    }
+    let names = |all: &[Handle]| -> Vec<String> { all.iter().map(ToString::to_string).collect() };
+    let now = names(to);
+    let named = text::join(&now, ", ");
+    let why = said
+        .why
+        .map(|w| one_line(w.trim()).into_owned())
+        .filter(|w| !w.is_empty());
+    let has = |all: &[Handle], who: &Handle| all.contains(who);
+    let is_theirs = to.len() == item.assignees.len() && to.iter().all(|who| has(&item.assignees, who));
+    let is_again = item.status == Status::HandedOff && is_theirs && why.is_none() && said.on.is_none();
+    if is_again && said.remaining.is_none() {
+        return Ok(Change {
+            summary: format!("{}: handed to {named} already", item.id),
+            ..Change::default()
+        });
+    }
+    let mut doc = doc_to_change(plan, item)?;
+    let mut hint = None;
+    match (said.remaining, &item.estimate) {
+        (Some(left), _) => {
+            let new = NewEstimate::typed(None, Some(left))?;
+            doc.set(Entry::Estimate(planned(plan, item, &new)?));
+        }
+        // Whether it's right for the next one, only they know.
+        (None, Some(estimate)) => {
+            let left = plan.week.show(estimate.left(Status::HandedOff, &plan.week));
+            hint = Some(format!(
+                "{}: its estimate has {left} left of {}; --remaining says what the next one has to do",
+                item.id, estimate.raw_total
+            ));
+        }
+        (None, None) => {}
+    }
+    if !is_again {
+        doc.set(Entry::Status(Status::HandedOff));
+        doc.set(Entry::Duplicate(None));
+        doc.set(Entry::Finished(None));
+        let from = if item.assignees.is_empty() {
+            said.by.iter().map(ToString::to_string).collect()
+        } else {
+            names(&item.assignees)
+        };
+        let line = Handoff {
+            on: day,
+            from,
+            to: now.clone(),
+            why,
+        };
+        doc.append_line(HANDOFFS, &line.written())?;
+        let before = item.assignees.iter().filter(|who| {
+            let is_person = plan.people.as_ref().is_some_and(|p| p.contains(who)) && !plan.is_gone(who);
+            is_person && !has(to, who) && !has(&item.watchers, who)
+        });
+        doc.set(Entry::Assignees(now));
+        let watchers: Vec<String> = item.watchers.iter().chain(before).map(ToString::to_string).collect();
+        if watchers.len() > item.watchers.len() {
+            doc.set(Entry::Watchers(watchers));
+        }
+    }
+    let mut change = Change::from_docs([doc], format!("{}: handed to {named}", item.id));
+    change.hint = hint;
+    Ok(change)
 }
 
 /// Drop an item, saying why. `along_with`: what's being dropped in the same change.

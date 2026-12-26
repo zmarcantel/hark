@@ -11,13 +11,46 @@ use super::{Item, Plan, Row, schedule::At};
 use crate::format::item::{Handle, Impact, ItemId, Role, Status};
 
 /// Items that are todo in the plan here, and have been begun on branches that aren't merged, with those branches.
-pub type Begun = BTreeMap<ItemId, Vec<String>>;
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Begun {
+    /// For each that's still to do here, the branches that began it.
+    on: BTreeMap<ItemId, Vec<String>>,
+    /// Those that the last of their branches hands off, which the plan here doesn't say.
+    handed: BTreeMap<ItemId, HandedOn>,
+}
+
+/// A hand-off that's on a branch only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HandedOn {
+    pub branch: String,
+    pub to: Vec<Handle>,
+}
+
+impl Begun {
+    pub fn new() -> Begun {
+        Begun::default()
+    }
+
+    pub fn get(&self, id: &ItemId) -> Option<&Vec<String>> {
+        self.on.get(id)
+    }
+
+    pub fn contains_key(&self, id: &ItemId) -> bool {
+        self.on.contains_key(id)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.on.is_empty()
+    }
+}
 
 /// What to look at now, each in order of urgency: yours first, then the soonest due, an item's own
 /// date or an ancestor's, then plan order. What's ready is by `Turn`. Decisions are by how much each holds up
 /// first.
 #[derive(Debug)]
 pub struct WorkLists<'p> {
+    /// Handed to whoever asks, or to a team of theirs. What's handed to others is with what's started.
+    pub handed: Vec<&'p Item>,
     pub started: Vec<&'p Item>,
     pub ready: Vec<Ready<'p>>,
     /// Each with how much it holds up.
@@ -68,9 +101,9 @@ type Turn = (Reverse<bool>, Reverse<bool>, Reverse<Gravity>, Date, At, usize);
 pub type Involving<'p> = BTreeMap<Role, Vec<&'p Item>>;
 
 /// Yours first: what's assigned to you, then what you own.
-fn rank(item: &Item, me: Option<&str>) -> u8 {
+fn rank(plan: &Plan, item: &Item, me: Option<&str>) -> u8 {
     match me {
-        Some(me) if item.is_assigned(me) => 0,
+        Some(me) if plan.is_for(item, me) => 0,
         Some(me) if item.owner.as_deref() == Some(me) => 1,
         _ => 2,
     }
@@ -93,6 +126,15 @@ impl Plan {
         on.map(Vec::as_slice).unwrap_or_default()
     }
 
+    /// Who has an item next by a branch that isn't merged, as far as that's been read.
+    pub fn handed_on_branch(&self, item: &Item) -> Option<&HandedOn> {
+        let known = self.begun.get().or_else(|| self.begun_before.get())?;
+        let on = known.handed.get(&item.id)?;
+        // Once one of them is at it here, it has been taken up.
+        let is_taken = item.status == Status::InProgress && on.to.iter().any(|who| item.is_assigned(who));
+        (matches!(item.status, Status::Todo | Status::InProgress) && !is_taken).then_some(on)
+    }
+
     /// What was begun when another plan was read, to go by until this one's is known.
     pub fn recall_begun(&self, begun: Begun) {
         let _ = self.begun_before.set(begun);
@@ -100,13 +142,21 @@ impl Plan {
 
     fn read_begun(&self) -> Begun {
         let mut out = Begun::new();
+        let mut seen: HashSet<&ItemId> = HashSet::new();
         for branch in self.branches().into_iter().flat_map(|b| &b.all) {
             for id in branch.begun() {
-                if self
-                    .get(id)
-                    .is_some_and(|i| i.status == Status::Todo && !i.is_milestone())
+                let Some(item) = self.get(id).filter(|i| !i.is_milestone()) else {
+                    continue;
+                };
+                if item.status == Status::Todo {
+                    out.on.entry(id.clone()).or_default().push(branch.name.clone());
+                }
+                // The newest comes first, and says how it stands.
+                if seen.insert(id)
+                    && let Some(to) = branch.handed.get(id).filter(|to| !to.is_empty())
                 {
-                    out.entry(id.clone()).or_default().push(branch.name.clone());
+                    let (branch, to) = (branch.name.clone(), to.clone());
+                    out.handed.insert(id.clone(), HandedOn { branch, to });
                 }
             }
         }
@@ -118,7 +168,13 @@ impl Plan {
         let above = self.dues();
         let due = |i: &Item| above.get(&i.row).copied().flatten();
         let ranks = self.ranks();
-        let urgency = |i: &&Item| (rank(i, me), due(i).unwrap_or(Date::MAX), ranks.get(&i.row).copied());
+        let urgency = |i: &&Item| {
+            (
+                rank(self, i, me),
+                due(i).unwrap_or(Date::MAX),
+                ranks.get(&i.row).copied(),
+            )
+        };
         let chosen = |wanted: &dyn Fn(&Item) -> bool| {
             let mut out: Vec<&Item> = self.in_order().filter(|i| wanted(i)).collect();
             out.sort_by_key(urgency);
@@ -129,10 +185,13 @@ impl Plan {
                 .into_iter()
                 .map(|d| (d, self.held_up_by(d)))
                 .collect();
-        decisions.sort_by_key(|(d, holds)| (rank(d, me), Reverse(*holds)));
+        decisions.sort_by_key(|(d, holds)| (rank(self, d, me), Reverse(*holds)));
+        let is_mine = |i: &Item| me.is_some_and(|me| self.is_handed_to(i, me));
         WorkLists {
+            handed: chosen(&is_mine),
             started: chosen(&|i| {
-                i.status == Status::InProgress && !i.is_milestone() || begun.contains_key(&i.id) && !i.is_decision()
+                i.status.is_under_way() && !i.is_milestone() && !is_mine(i)
+                    || begun.contains_key(&i.id) && !i.is_decision() && !is_mine(i)
             }),
             ready: {
                 let mut ready = self.ready(me);
@@ -160,7 +219,7 @@ impl Plan {
                 Ready { item, unlocks, before }
             })
             .collect();
-        out.sort_by_key(|r| (rank(r.item, me), r.before.is_some(), self.turn(r.item)));
+        out.sort_by_key(|r| (rank(self, r.item, me), r.before.is_some(), self.turn(r.item)));
         out
     }
 
@@ -183,7 +242,7 @@ impl Plan {
         let turn = |item: &Item| -> Turn {
             let due = dues.get(&item.row).copied().flatten().unwrap_or(Date::MAX);
             let rank = ranks.get(&item.row).copied().unwrap_or(usize::MAX);
-            if item.status == Status::InProgress {
+            if item.status.is_under_way() {
                 return (
                     Reverse(true),
                     Reverse(false),
@@ -193,7 +252,7 @@ impl Plan {
                     rank,
                 );
             }
-            let is_piece = self.ancestors(item).iter().any(|a| a.status == Status::InProgress);
+            let is_piece = self.ancestors(item).iter().any(|a| a.status.is_under_way());
             let gravity = gravities.get(item.row.index()).copied().unwrap_or_default();
             (
                 Reverse(false),
@@ -320,9 +379,10 @@ impl Plan {
         person.is_some_and(|p| p.is_gone(self.today))
     }
 
-    /// Who is doing an item: those it's assigned to who haven't left.
+    /// Who is doing an item: those it's assigned to who haven't left. What's assigned to a team, nobody is yet.
     pub fn doing<'p>(&self, item: &'p Item) -> Vec<&'p Handle> {
-        item.assignees.iter().filter(|h| !self.is_gone(h)).collect()
+        let is_someone = |h: &&Handle| !self.is_gone(h) && self.team_called(h).is_none();
+        item.assignees.iter().filter(is_someone).collect()
     }
 
     /// Who answers for it, unless they've left.
@@ -335,7 +395,10 @@ impl Plan {
     pub fn involving(&self, who: &str, finished: bool) -> Involving<'_> {
         let mut out: Involving<'_> = Role::ALL.iter().map(|r| (*r, Vec::new())).collect();
         for item in self.in_order().filter(|i| finished || i.is_open()) {
-            if let Some(role) = Role::ALL.iter().find(|r| item.has_role(who, **r)) {
+            if let Some(role) = Role::ALL.iter().find(|r| {
+                item.has_role(who, **r)
+                    || **r == Role::Assignee && (self.is_for(item, who) || self.is_handed_to(item, who))
+            }) {
                 out.entry(*role).or_default().push(item);
             }
         }

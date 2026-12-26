@@ -40,6 +40,7 @@ use crate::{
     format::item::{ItemId, Status},
     format::parse,
     format::place::TASKS,
+    format::yaml::Value,
     git::{self, GitError},
     history::followed::Names,
     history::gitlog::{self, RECORD, TRAILERS_FORMAT, field, ids_in, trailer_lines},
@@ -118,6 +119,7 @@ impl Remembered {
                 items: BTreeMap::new(),
                 named: BTreeSet::new(),
                 set: BTreeMap::new(),
+                handed: BTreeMap::new(),
                 ..scan.clone()
             };
             let ours = out.entry(name.clone()).or_insert_with(unread);
@@ -142,7 +144,13 @@ struct Scan {
     /// The status it leaves each item with, of those whose status its own commits changed.
     #[serde(default)]
     set: BTreeMap<Meant, Status>,
+    /// Of those that it leaves handed off, to whom.
+    #[serde(default)]
+    handed: BTreeMap<Meant, Vec<String>>,
 }
+
+/// How a branch leaves an item: its status, and who it's assigned to.
+type Left = (Status, Vec<String>);
 
 /// What a commit named: the name of the file that had that id there, or the id alone if none did.
 type Meant = String;
@@ -294,6 +302,11 @@ impl Scanner<'_> {
         for (id, _) in set.iter().filter(|(_, to)| to.is_begun()) {
             items.entry(id.clone()).or_insert(How::Status);
         }
+        let handed = scan.handed.iter().filter_map(|(was, to)| {
+            let to = to.iter().map(|who| who.as_str().into()).collect();
+            Some((now(was)?, to))
+        });
+        let handed = handed.collect();
         let does_more = |id: &ItemId| trailers.iter().any(|(i, acts)| i == id && *acts);
         let mentioned = items
             .iter()
@@ -308,6 +321,7 @@ impl Scanner<'_> {
             items,
             mentioned,
             set,
+            handed,
             current: r.head,
             merged: (scan.ahead == 0 && scan.had_own) || r.track == "[gone]",
         }
@@ -326,7 +340,7 @@ impl Scanner<'_> {
             .parent()
             .and_then(|git| fs::read_to_string(git.join("shallow")).ok())
             .unwrap_or_default();
-        let salt = format!("4 {} {:?}", self.ids.prefix, self.trailers);
+        let salt = format!("5 {} {:?}", self.ids.prefix, self.trailers);
         let remembered = Remembered::read(&path);
         let mut known = remembered.scans(&salt);
         if remembered.shallow != shallow {
@@ -368,6 +382,8 @@ impl Scanner<'_> {
             }
             let had_own =
                 ahead > 0 || was.is_some_and(|w| w.had_own && self.is_still(r, &w.tip)) || self.moved(r, main_tip);
+            let left = set.remove(r.name).unwrap_or_default();
+            let handed = left.iter().filter(|(_, (to, _))| *to == Status::HandedOff);
             known.insert(
                 r.name.to_owned(),
                 Scan {
@@ -377,7 +393,8 @@ impl Scanner<'_> {
                     had_own,
                     items,
                     named,
-                    set: set.remove(r.name).unwrap_or_default(),
+                    handed: handed.map(|(item, (_, who))| (item.clone(), who.clone())).collect(),
+                    set: left.into_iter().map(|(item, (status, _))| (item, status)).collect(),
                 },
             );
         }
@@ -532,7 +549,7 @@ impl Scanner<'_> {
         &self,
         refs: &[&Ref<'_>],
         reached: &[Reached],
-    ) -> Result<HashMap<String, BTreeMap<Meant, Status>>, GitError> {
+    ) -> Result<HashMap<String, BTreeMap<Meant, Left>>, GitError> {
         let asked: Vec<(&str, &str, String)> = refs
             .iter()
             .zip(reached)
@@ -543,12 +560,12 @@ impl Scanner<'_> {
             .collect();
         let names: Vec<&str> = asked.iter().map(|(_, _, name)| name.as_str()).collect();
         let held = gitlog::read_objects_here(&names, self.top)?;
-        let mut out: HashMap<String, BTreeMap<Meant, Status>> = HashMap::new();
+        let mut out: HashMap<String, BTreeMap<Meant, Left>> = HashMap::new();
         for ((branch, path, _), data) in asked.iter().zip(held) {
-            if let (Some(status), Some(file)) = (data.and_then(|d| status_in(&d)), path.rsplit('/').next()) {
+            if let (Some(left), Some(file)) = (data.and_then(|d| left_in(&d)), path.rsplit('/').next()) {
                 out.entry((*branch).to_owned())
                     .or_default()
-                    .insert(file.to_owned(), status);
+                    .insert(file.to_owned(), left);
             }
         }
         Ok(out)
@@ -612,6 +629,16 @@ fn merge(into: &mut BTreeMap<Meant, bool>, from: &BTreeMap<Meant, bool>) {
 /// Whether git means by this name that there was no file.
 fn is_none(blob: &str) -> bool {
     blob.bytes().all(|b| b == b'0')
+}
+
+fn left_in(file: &[u8]) -> Option<Left> {
+    let front = parse::loosely(file).0;
+    let status = front.get(Field::Status)?.as_str()?.parse().ok()?;
+    let who = match front.get(Field::Assignees) {
+        Some(Value::List(who)) => who.iter().filter_map(|w| Some(w.as_str()?.to_owned())).collect(),
+        _ => Vec::new(),
+    };
+    Some((status, who))
 }
 
 fn status_in(file: &[u8]) -> Option<Status> {

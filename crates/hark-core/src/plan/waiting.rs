@@ -10,7 +10,7 @@ use jiff::civil::Date;
 
 use super::{Item, Plan, Row};
 use crate::{
-    format::{item::Status, units::days_after, wait::Wait},
+    format::{units::days_after, wait::Wait},
     text,
 };
 
@@ -141,7 +141,7 @@ impl Plan {
             .filter_map(|r| self.at(r))
             .filter(|i| i.is_open())
             .collect();
-        let begun = under.iter().filter(|i| i.status == Status::InProgress).count();
+        let begun = under.iter().filter(|i| i.status.is_under_way()).count();
         (!under.is_empty()).then(|| {
             let begun = if begun > 0 {
                 format!(", {begun} in progress")

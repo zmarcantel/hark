@@ -268,7 +268,7 @@ impl Setting {
             Setting::RandomLength => Value::Int(2),
             Setting::StaleDays => Value::Int(14),
             Setting::Trailers => {
-                yaml::load("{fixes: done, closes: done, verified: done, starts: in-progress, refs: null, see: null}")
+                yaml::load("{fixes: done, closes: done, verified: done, starts: in-progress, hands-off: handed-off, refs: null, see: null}")
                     .unwrap_or(Value::Null)
             }
             Setting::BranchesWindowDays => Value::Int(90),
@@ -425,8 +425,9 @@ fn trailers_problem(value: &Value) -> Option<String> {
         if name.as_str().is_some_and(|n| n.to_lowercase().ends_with("-by")) {
             return Some(format!("{name} names a person, not an item"));
         }
-        let fine = matches!(effect, Value::Null) || matches!(effect.as_str(), Some("done" | "in-progress"));
-        (!fine).then(|| format!("{name}: must be done, in-progress, or null to only mention"))
+        let fine =
+            matches!(effect, Value::Null) || matches!(effect.as_str(), Some("done" | "in-progress" | "handed-off"));
+        (!fine).then(|| format!("{name}: must be done, in-progress, handed-off, or null to only mention"))
     })
 }
 

@@ -76,6 +76,7 @@ pub enum Happened {
     Finished,
     Dropped,
     Started,
+    HandedOff,
     Reopened,
     Added,
     ReEstimated,
@@ -90,10 +91,11 @@ pub enum Happened {
 }
 
 impl Happened {
-    const ALL: [Happened; 11] = [
+    const ALL: [Happened; 12] = [
         Happened::Finished,
         Happened::Dropped,
         Happened::Started,
+        Happened::HandedOff,
         Happened::Reopened,
         Happened::Added,
         Happened::ReEstimated,
@@ -109,6 +111,7 @@ impl Happened {
             Happened::Finished => "finished",
             Happened::Dropped => "dropped",
             Happened::Started => "started",
+            Happened::HandedOff => "handed off",
             Happened::Reopened => "reopened",
             Happened::Added => "added",
             Happened::ReEstimated => "re-estimated",
@@ -822,6 +825,7 @@ fn classify(old: Option<&Old>, new: Option<&Old>) -> Option<(Happened, String)> 
             (_, "dropped") => Some(Happened::Dropped),
             ("done" | "dropped", _) => Some(Happened::Reopened),
             (_, "in-progress") => Some(Happened::Started),
+            (_, "handed-off") => Some(Happened::HandedOff),
             _ => None,
         };
         if let Some(happened) = happened {

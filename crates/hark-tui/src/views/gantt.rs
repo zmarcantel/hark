@@ -20,7 +20,7 @@ use crate::{
 };
 use hark_core::{
     config::Workers,
-    format::item::{ItemId, Status},
+    format::item::ItemId,
     format::units::{Hours, weekday},
     keys::{Action, Look},
     plan::schedule::{self, Bar, Schedule},
@@ -150,7 +150,7 @@ impl Chart<'_> {
                 Some(bar) if bar.placeholder => ("░", theme.faint()),
                 Some(_) => ("█", theme.text()),
             };
-            if bar.is_some() && item.status == Status::InProgress {
+            if bar.is_some() && item.status.is_under_way() {
                 style = theme.drawn(Style::UNDER_WAY);
             }
             if bar.is_some_and(|b| b.critical) {

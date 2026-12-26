@@ -28,8 +28,13 @@ pub(crate) fn questions(plan: &Plan) -> Vec<(&Item, String)> {
         out.push((
             item,
             format!(
-                "in progress, but nothing has touched it in {days}+ days: no commit mentions it or changes its file, and no \
-                 branch for it has new commits. Still going, paused, or done?"
+                "{}, but nothing has touched it in {days}+ days: no commit mentions it or changes its file, and no \
+                 branch for it has new commits. Still going, paused, or done?",
+                if item.status == Status::HandedOff {
+                    "handed off"
+                } else {
+                    "in progress"
+                }
             ),
         ));
     }
@@ -103,7 +108,7 @@ pub fn stale(plan: &Plan) -> BTreeSet<ItemId> {
     let cutoff = days_after(plan.today, -plan.config.stale_days());
     let candidates: Vec<&ItemId> = plan
         .items()
-        .filter(|i| i.status == Status::InProgress && !i.is_milestone() && i.started.is_none_or(|s| s <= cutoff))
+        .filter(|i| i.status.is_under_way() && !i.is_milestone() && i.started.is_none_or(|s| s <= cutoff))
         // It's no news that nothing happens to what waits.
         .filter(|i| !plan.is_waiting(i))
         .map(|i| &i.id)

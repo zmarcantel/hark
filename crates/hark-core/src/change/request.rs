@@ -73,6 +73,15 @@ pub enum ItemChange<'a> {
         on: Option<Input<'a>>,
         assign: Assign<'a>,
     },
+    /// Hand them to whoever has the next part.
+    HandOff {
+        to: Input<'a>,
+        why: Option<Input<'a>>,
+        /// What they have to do, if that isn't what the estimate has left.
+        remaining: Option<Input<'a>>,
+        /// The day it happened, if not today.
+        on: Option<Input<'a>>,
+    },
     Drop {
         reason: Input<'a>,
     },
@@ -375,10 +384,13 @@ fn status(
     let status = Status::parse(typed.trim())
         .filter(|s| *s != Status::Dropped)
         .ok_or_else(|| Refused::NoStatus(typed.to_owned()))?;
-    let on = on
-        .map(|on| crate::format::units::parse_date(on.trim()))
-        .transpose()
-        .map_err(EditError::from)?;
+    if status == Status::HandedOff && !cascade && answers.is_empty() {
+        let Assign::Only(to) = assign else {
+            return Err(EditError::HandedToNobody.into());
+        };
+        return hand_off(plan, items, to, None, None, on);
+    }
+    let on = day(on)?;
     if status != Status::Done {
         if cascade || !answers.is_empty() {
             return Err(Refused::NotFinishing(if cascade {
@@ -414,12 +426,16 @@ fn status(
         let others = me.iter().flat_map(|me| {
             let begun = items
                 .iter()
-                .filter(|i| status == Status::InProgress && i.status == status);
+                .filter(|i| status == Status::InProgress && i.status.is_under_way());
             let having = begun.map(|i| (i, plan.doing(i)));
             let theirs = having.filter(move |(_, who)| !who.is_empty() && !who.contains(&me));
             theirs.map(|(i, who)| {
                 let has = if who.len() == 1 { "has" } else { "have" };
-                format!("{} is in progress already: {} {has} it", i.id, text::join(who, ", "))
+                let who = text::join(who, ", ");
+                if i.status == Status::HandedOff {
+                    return format!("{} was handed to {who}, who still {has} it", i.id);
+                }
+                format!("{} is in progress already: {who} {has} it", i.id)
             })
         });
         let hints: Vec<String> = hint.into_iter().chain(others).chain(change.hint).collect();
@@ -434,6 +450,32 @@ fn status(
         Err(EditError::Unanswered(decisions)) => Err(Stop::Ask(Question::Answers(decisions))),
         other => Ok(other?),
     }
+}
+
+fn day(typed: Option<&str>) -> Result<Option<jiff::civil::Date>, EditError> {
+    let day = typed
+        .map(|on| crate::format::units::parse_date(on.trim()))
+        .transpose()?;
+    Ok(day)
+}
+
+fn hand_off(
+    plan: &Plan,
+    items: &[&Item],
+    to: &str,
+    why: Option<&str>,
+    remaining: Option<&str>,
+    on: Option<&str>,
+) -> Worked<Change> {
+    let to = ops::workers_named(plan, &words(to))?;
+    let said = ops::HandOff {
+        why,
+        remaining,
+        on: day(on)?,
+        by: plan.me().ok(),
+    };
+    let each = items.iter().map(|i| ops::hand_off(plan, i, &to, &said));
+    Ok(ops::together(each.collect::<Result<Vec<_>, _>>()?)?)
 }
 
 fn write(plan: &Plan, item: &str, part: &Part, text: &str, was: Option<&str>, create: bool) -> Worked<Change> {
@@ -476,6 +518,9 @@ fn each(plan: &Plan, items: &[&Item], change: &ItemChange<'_>) -> Worked<Change>
             on,
             assign,
         } => status(plan, items, word, *cascade, answers, on.as_deref(), assign),
+        ItemChange::HandOff { to, why, remaining, on } => {
+            hand_off(plan, items, to, why.as_deref(), remaining.as_deref(), on.as_deref())
+        }
         ItemChange::Drop { reason } => to_each(&|i| ops::drop_item(plan, i, reason, items)),
         ItemChange::Duplicate { of } => Ok(ops::drop_duplicates(plan, items, ops::item(plan, of)?)?),
         ItemChange::Require { on } => {

@@ -697,6 +697,22 @@ impl Doc {
         Ok(())
     }
 
+    /// Add a line at the end of a list that is a section, made if it's missing.
+    pub(crate) fn append_line(&mut self, name: &str, line: &str) -> Result<(), DocError> {
+        let (mut lines, section) = self.section_or_new(name, true)?;
+        let inside = section.start + 1..section.end;
+        let mut before = lines.get(inside.clone()).unwrap_or_default().iter();
+        let Some(last) = before.rposition(|l| !l.trim().is_empty()) else {
+            return self.append_to_section(name, line, true);
+        };
+        let last = inside.start + last;
+        let is_item = lines.get(last).is_some_and(|l| l.starts_with(['-', '*']));
+        let new = (!is_item).then(String::new).into_iter().chain([line.to_owned()]);
+        lines.splice(last + 1..last + 1, new);
+        self.body = lines.join("\n");
+        Ok(())
+    }
+
     /// Replace everything after the frontmatter. The body keeps the format's leading blank line.
     pub(crate) fn set_body(&mut self, text: &str) {
         self.body = format!("\n{}\n", text.trim_matches('\n'));
