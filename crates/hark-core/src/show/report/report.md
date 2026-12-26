@@ -26,7 +26,7 @@
 {% endfor %}
 {% endif %}{% endblock waits %}{% block progress %}{% if in_progress %}## In progress
 
-{% for i in in_progress %}- {{ i.title }}{% if i.milestone %} ({{ i.milestone }}){% endif %}{% if i.status == "handed-off" %}, handed off{% endif %}{% if i.assignees %}, {{ i.assignees | join(sep=", ") }}{% endif %}
+{% for i in in_progress %}- {{ i.title }}{% if i.milestone %} ({{ i.milestone }}){% elif i.backlog %} (not in a planned milestone){% endif %}{% if i.status == "handed-off" %}, handed off{% endif %}{% if i.assignees %}, {{ i.assignees | join(sep=", ") }}{% endif %}
 {% endfor %}
 {% endif %}{% endblock progress %}{% block finished %}{% if since or until %}## Finished {% if since %}since {{ since | day }}{% else %}by {{ until | day }}{% endif %}
 
@@ -36,4 +36,6 @@
 {% endfor %}
 {% else %}Nothing yet.
 
-{% endfor %}{% endif %}{% endblock finished %}{% block footer %}{% endblock footer %}
+{% endfor %}{% endif %}{% endblock finished %}{% block backlog %}{% if backlogs %}{% for b in backlogs %}{{ b.title }}: {{ b.items }} item{{ b.items | pluralize }}, not planned yet
+
+{% endfor %}{% endif %}{% endblock backlog %}{% block footer %}{% endblock footer %}

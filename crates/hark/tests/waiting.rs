@@ -431,6 +431,68 @@ fn work_that_waits_isnt_stale() {
     assert_eq!(stale, ["T00001"]);
 }
 
+/// Work that's begun in a backlog is either planned after all, or not to be done. What was begun before the hold is only
+/// paused by it.
+#[test]
+fn whats_begun_in_a_backlog_is_asked_about() {
+    let repo = Repo::with_git();
+    let task = |id: &str, rest: &str| repo.item(id, &format!("title: {id}\nkind: task\n{rest}"), "");
+    task("T00001", "status: todo\nrequires: [hold: {why: not planned yet}]");
+    let mut commit = repo.command("git");
+    repo.git(&["add", "-A"]);
+    commit
+        .args(["commit", "-q", "-m", "Hold it"])
+        .env("GIT_COMMITTER_DATE", "2026-12-10T12:00:00Z")
+        .env("GIT_AUTHOR_DATE", "2026-12-10T12:00:00Z");
+    assert!(commit.status().unwrap().success());
+    let begun = |day: &str| format!("status: in-progress\nstarted: 2026-12-{day}\n");
+    task("T00002", &format!("{}parent: T00001", begun("09")));
+    task("T00003", &format!("{}parent: T00001", begun("10")));
+    task("T00004", &format!("{}parent: T00001", begun("11")));
+    task("T00005", "status: todo\nparent: T00001");
+    task("T00006", &format!("{}parent: T00005", begun("11")));
+    // Its own hold is only a pause; and one that isn't in history yet can't be told from one.
+    task("T00007", &format!("{}requires: [hold: {{why: x}}]", begun("11")));
+    task("T00008", "status: todo\nrequires: [hold: {why: new}]");
+    task("T00009", &format!("{}parent: T00008", begun("11")));
+    let plan = load(&repo.plan());
+    let told = |of: &[(&hark_core::plan::Item, &hark_core::plan::Item)]| -> Vec<String> {
+        of.iter().map(|(i, on)| format!("{} {}", i.id, on.id)).collect()
+    };
+    assert_eq!(
+        told(&questions::begun_on_hold(&plan)),
+        ["T00004 T00001", "T00006 T00001"]
+    );
+    let checked = repo.run(&["check"]).fine();
+    let all = format!("{}{}", checked.out, checked.err);
+    let why = "in progress, but T00001 was on hold already when it was started. Move it to where it's planned, \
+               hark move --to ID T00004, or lift the hold: hark unrequire T00001 --hold";
+    assert!(
+        all.contains(why) && !all.contains("T00002: ") && !all.contains("--to ID T00009"),
+        "{all}"
+    );
+    let standup = repo.run(&["standup"]).fine().out;
+    assert_eq!(
+        standup.matches("begun though T00001 is on hold").count(),
+        2,
+        "{standup}"
+    );
+    let data: serde_json::Value = serde_json::from_str(&repo.run(&["standup", "--format", "json"]).fine().out).unwrap();
+    let held = data["in_progress"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["on_hold"] == "T00001");
+    assert_eq!(held.count(), 2);
+    // A day when it goes on makes it a pause, whoever began what.
+    task(
+        "T00001",
+        "status: todo\nrequires: [hold: {why: not planned yet, until: 2099-01-01}]",
+    );
+    let checked = repo.run(&["check"]).fine();
+    assert!(!format!("{}{}", checked.out, checked.err).contains("was on hold already"));
+}
+
 #[test]
 fn a_day_that_passes_never_fails_check() {
     let done = "status: done\nstarted: 2026-01-05\nfinished: 2026-01-06\n";

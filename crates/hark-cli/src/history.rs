@@ -621,7 +621,10 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
         }
     }
     let progress = |item: &Item| {
-        let stale = if s.stale.contains(&item.id) {
+        let held = s.on_hold.get(&item.id);
+        let stale = if let Some(held) = held {
+            Line::plain("  ").with(Style::WRONG, format!("begun though {held} is on hold"))
+        } else if s.stale.contains(&item.id) {
             Line::plain("  ").with(Style::WRONG, "stale")
         } else {
             Line::default()

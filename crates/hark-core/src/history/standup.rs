@@ -57,6 +57,8 @@ pub struct Standup<'p> {
     pub handed: Vec<(&'p Item, Handed)>,
     pub in_progress: Vec<&'p Item>,
     pub stale: BTreeSet<ItemId>,
+    /// Those of what's in progress that were begun in a backlog, each with what's on hold.
+    pub on_hold: BTreeMap<ItemId, ItemId>,
     /// The branches for each item in progress, those with open work only.
     pub branches: BTreeMap<&'p ItemId, Vec<String>>,
     /// Open, but its branch has merged.
@@ -210,6 +212,10 @@ impl<'p> Standup<'p> {
             } else {
                 questions::stale(plan)
             },
+            on_hold: questions::begun_on_hold(plan)
+                .into_iter()
+                .map(|(item, held)| (item.id.clone(), held.id.clone()))
+                .collect(),
             handed,
             in_progress,
             branches,
@@ -301,6 +307,7 @@ impl<'p> Standup<'p> {
                 .map(|i| Started {
                     item: brief(i),
                     stale: self.stale.contains(&i.id),
+                    on_hold: self.on_hold.get(&i.id),
                     branches: self.branches.get(&i.id).map(Vec::as_slice).unwrap_or_default(),
                 })
                 .collect(),
@@ -431,6 +438,8 @@ struct Started<'s> {
     #[serde(flatten)]
     item: Brief<'s>,
     stale: bool,
+    /// What it was begun under, that was on hold already.
+    on_hold: Option<&'s ItemId>,
     branches: &'s [String],
 }
 

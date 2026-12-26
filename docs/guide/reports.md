@@ -61,8 +61,10 @@ A report never has the text of an item, a commit, or an email address. It says w
 something late, only with `--people`; without it, a date that's late for someone's days off says only that fewer people
 are there.
 
-A backlog is left out too, but for its rows in the CSV and the JSON's `items`: that's what is on hold with no day given,
-or under something that is, where no milestone has it or waits for it. `hark report T00062` still tells of one.
+[A backlog](waiting.md#the-backlog) is one line at the end, by its own title: "Backlog: 8 items, not planned yet". There's
+none if nothing is open in it. What's in it isn't listed, nor are its decisions, unless a milestone waits for them; all of
+it is still in the CSV and the JSON's `items`, and `hark report T00062` tells of that one. What's in progress in a backlog
+is shown with the rest, as "not in a planned milestone".
 
 `--where` leaves items out altogether: they're neither named nor counted.
 
@@ -111,7 +113,7 @@ It can take hark's and replace only some of its blocks:
 hark report --since 2w --template acme -o status.html
 ```
 
-The blocks are `header`, `summary`, `milestones`, `decisions`, `waits`, `progress`, `finished`, and `footer`; and in the
+The blocks are `header`, `summary`, `milestones`, `decisions`, `waits`, `progress`, `finished`, `backlog`, and `footer`; and in the
 page, `title`, for the browser's tab, `style`, and `policy`, which lets the page load nothing from elsewhere.
 `{{ super() }}` in one is what hark's has there. Or start from the whole of it: `hark report --print-template --format
 html` prints it.
@@ -196,6 +198,7 @@ list.
   each `holds_up`.
 - `waits`: `kind` (`event`, `link`, or `hold`), `what` for, its `url`, `until` when, whether that's `late`, `since`
   when, the `id`, `title`, and `milestone` of the item that waits, how many it `holds_up`, and who to `ask`.
-- `in_progress`: `id`, `title`, `milestone`, `status`, the day it was `started`, and `assignees`.
+- `backlogs`: `id`, `title`, and how many `items` are open in it, but for what's in progress.
+- `in_progress`: `id`, `title`, `milestone`, the `backlog` that it's in if no milestone has it, `status`, the day it was `started`, and `assignees`.
 - `items`: a row of the CSV each: `id`, `title`, `kind`, `status`, `milestone`, `due`, `likely`, `late`, `started`,
   `finished`, `owner`, and `assignees`.

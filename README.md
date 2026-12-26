@@ -213,7 +213,8 @@ ignores them.
   for something outside the plan, and `hark require T00007 --link github:acme/parser#1234` for something at an address:
   an issue, a pull request, a parcel. `hark require T00001 --hold "waiting on budget"` pauses an item and all that's under
   it, until `hark unrequire T00001 --hold`. Likely dates count them all, and `hark waiting` lists them, with
-  for how long and who to ask.
+  for how long and who to ask. [A backlog](docs/guide/waiting.md#the-backlog) is an item on hold with no day given, and
+  what's under it.
 - **Statuses** are `todo`, `in-progress`, `handed-off`, `done`, and `dropped`. An item is
   [handed off](docs/guide/people.md#handing-work-off) while whoever has the next part, such as a review, hasn't started it. "Ready" and "blocked" are never written down: hark
   works them out.
@@ -286,6 +287,8 @@ It's safe to look at a plan you cloned: nothing in a repository gets hark to run
 - **[Starting items your own way](docs/guide/templates.md)**: templates for new tasks, milestones, and decisions.
 - **[People, teams, and dates](docs/guide/people.md)**: who does what and when they work, how likely dates are worked
   out, and what happened while you were away.
+- **[Waiting, pausing, and the backlog](docs/guide/waiting.md)**: what holds work up besides other work, and where ideas
+  go that aren't planned yet.
 - **[Reports](docs/guide/reports.md)**: a page that says where the plan stands, for people without hark.
 - **[Git](docs/guide/git.md)**: the hooks, trailers in commit messages, merging, and CI.
 

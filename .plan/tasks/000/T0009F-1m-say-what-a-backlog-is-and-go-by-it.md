@@ -2,9 +2,10 @@
 id: T0009F
 title: Say what a backlog is, and go by it
 kind: task
-status: todo
+status: done
 parent: T00073
 labels: [feature, core]
+finished: 2026-12-25
 ---
 
 # T0009F: Say what a backlog is, and go by it

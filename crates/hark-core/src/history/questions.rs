@@ -3,12 +3,16 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use jiff::civil::Date;
+
 use crate::{
     NAME,
     format::item::{ItemId, Status},
     format::units::days_after,
+    format::wait::Wait,
     history::gitlog::{VERIFIED, ids_in, start_of},
     history::merged,
+    history::waits,
     history::{Mention, Revert},
     plan::report::{Part, Report},
     plan::{Item, Plan},
@@ -35,6 +39,23 @@ pub(crate) fn questions(plan: &Plan) -> Vec<(&Item, String)> {
                 } else {
                     "in progress"
                 }
+            ),
+        ));
+    }
+    for (item, held) in begun_on_hold(plan) {
+        out.push((
+            item,
+            format!(
+                "{}, but {} was on hold already when it was started. Move it to where it's planned, {NAME} move --to ID \
+                 {}, or lift the hold: {NAME} unrequire {} --hold",
+                if item.status == Status::HandedOff {
+                    "handed off"
+                } else {
+                    "in progress"
+                },
+                held.id,
+                item.id,
+                held.id
             ),
         ));
     }
@@ -134,6 +155,28 @@ pub fn stale(plan: &Plan) -> BTreeSet<ItemId> {
         .filter(|i| !active.contains(*i))
         .cloned()
         .collect()
+}
+
+/// What's in progress in a backlog, with what's on hold. Not what was begun before the hold, which is only paused by it.
+pub fn begun_on_hold(plan: &Plan) -> Vec<(&Item, &Item)> {
+    let begun = plan.items().filter(|i| i.status.is_under_way() && i.started.is_some());
+    let begun: Vec<(&Item, &Item)> = begun.filter_map(|i| Some((i, plan.backlog_of(i)?))).collect();
+    if begun.is_empty() {
+        return Vec::new();
+    }
+    let held: HashSet<&ItemId> = begun.iter().map(|(_, on)| &on.id).collect();
+    let mut since: HashMap<&ItemId, Date> = HashMap::new();
+    for waited in waits::waited(plan, &|i| held.contains(&i.id)) {
+        if let (Wait::Hold { until: None, .. }, Some(day)) = (waited.wait, waited.since) {
+            since
+                .entry(&waited.on.id)
+                .and_modify(|had| *had = day.min(*had))
+                .or_insert(day);
+        }
+    }
+    // On the same day, there's no telling which came first.
+    let is_after = |(item, on): &(&Item, &Item)| since.get(&on.id).is_some_and(|day| item.started > Some(*day));
+    begun.into_iter().filter(is_after).collect()
 }
 
 // -- reverted work --------------------------------------------------------------------------------

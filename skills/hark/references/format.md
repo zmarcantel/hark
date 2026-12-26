@@ -388,6 +388,7 @@ event, a link, or a hold isn't ready and can't be done, though it may be started
   look at it again, when its owner's `standup` says so.
 - **A hold is on everything under the item too,** at any depth, and an event isn't. Nothing is written on what's under
   it. Work under a hold may still be finished.
+- **A backlog is an item on hold with no `until`, and what's under it,** whatever it's called. Nothing else marks one.
 - **Likely dates count both.** Work goes on from a hold's `until`, or from the working day after an event's `expected`;
   a late event is taken to come today. An event on a milestone delays the milestone and not the work under it. Without a
   day to go by there's no likely date, nor for anything that requires the item or has it open under it, but for a
@@ -579,6 +580,7 @@ It reports these as warnings.
 - A field or a setting it doesn't know, in an item, `people.yml`, `teams.yml`, or `config.yml`, that isn't a slip for one it does. A
   newer hark may have written it, so it's left out of every view, and kept by every change.
 - An item in progress that nothing has touched for `stale_days`: no commit mentions it or changes its file.
+- An item in progress under one that was on hold already, with no day given, when it was started: it's in a backlog.
 - An open item whose branch has merged: is it done? Not once a newer branch is for it, or a later commit names it.
 - A `done` item whose finishing commits were all reverted.
 - An open item with a team from above, when none of its assignees is in that team or one below it.

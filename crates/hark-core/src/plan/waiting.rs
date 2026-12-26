@@ -72,6 +72,14 @@ impl Plan {
             .any(|w| matches!(w.wait, Wait::Hold { until: None, .. }))
     }
 
+    /// The backlog that an item is in: the outermost thing above it that's on hold with no day given, whatever it's
+    /// called.
+    pub fn backlog_of<'p>(&'p self, item: &'p Item) -> Option<&'p Item> {
+        let above = self.holds_above(item).into_iter().rev();
+        let mut held = above.filter(|w| matches!(w.wait, Wait::Hold { until: None, .. }));
+        held.next().map(|w| w.on)
+    }
+
     /// Whether an event, or what a link is to, should have come by now.
     pub fn is_late(&self, wait: &Wait) -> bool {
         matches!(wait, Wait::Event { expected: Some(day), .. } | Wait::Link { expected: Some(day), .. } if *day < self.today)

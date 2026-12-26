@@ -185,6 +185,11 @@ the days are the user's to decide. Never say that an event has happened, or what
 address. hark never looks itself. In JSON, `waits`
 has each, with the item it's `from` and whether it's `late`. "What are we waiting for?" is `hark waiting`, and of another team, `hark waiting --team`.
 
+**The backlog.** Something wanted but not planned goes in the backlog: an item on hold with no `--until`, whatever it's called (Backlog,
+Triage, Icebox), and what's under it. Find it with `hark waiting`, and don't make a second. If there's none, offer to make one: `hark new
+"Backlog"`, then `hark require ID --hold "not planned yet"`. Before starting something in it, ask where it's planned now, and `hark move --to`
+there first: `check` and `standup` warn of what's started in a backlog.
+
 **A question.** When work turns up a question someone else has to answer, make a decision (`new --decision`) with the
 question, the options, and a recommendation, rather than burying it in a task. Make an item require it only if the item
 can't be finished without the answer. When the user answers, `hark status done <id> --answer '<id>=...'`, or for a long

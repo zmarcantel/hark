@@ -679,37 +679,70 @@ fn a_project_can_choose_the_order() {
     assert!(did.out.contains(why) || did.err.contains(why), "{did:?}");
 }
 
-/// A backlog isn't waiting for anything that a reader should know of, unless a milestone needs something in it.
+/// A backlog is a line, by its own name, and what's in it is listed only where a milestone needs it.
 #[test]
-fn what_is_put_aside_is_left_out() {
+fn a_backlog_is_one_line() {
     let repo = Repo::with_git();
     let hold = "\nrequires:\n  - {hold: {why: not planned yet}}";
-    repo.item("T00001", &format!("title: Backlog\nkind: task\nstatus: todo{hold}"), "");
+    let task = |id: &str, title: &str, rest: &str| repo.item(id, &format!("title: {title}\nkind: task\n{rest}"), "");
+    task("T00001", "Triage", &format!("status: todo{hold}"));
+    let both = |says: &str, is: bool| {
+        for form in ["md", "html"] {
+            let page = report(&repo, &["--format", form]);
+            assert_eq!(page.contains(says), is, "{says}: {page}");
+        }
+    };
+    // By itself, it's only something on hold.
+    both("On hold: not planned yet", true);
+    assert_eq!(json(&repo, &[])["waits"].as_array().unwrap().len(), 1);
+    assert_eq!(json(&repo, &[])["backlogs"], serde_json::json!([]));
     repo.item(
         "T00002",
         "title: Which one?\nkind: decision\nstatus: todo\nparent: T00001",
         "",
     );
-    repo.item(
-        "T00003",
-        "title: Some day\nkind: task\nstatus: todo\nparent: T00001",
-        "",
-    );
+    task("T00003", "Some day", "status: todo\nparent: T00001");
+    task("T00005", "Deeper", "status: todo\nparent: T00003");
+    task("T00006", "Over", "status: done\nparent: T00001");
+    task("T00007", "Under way", "status: in-progress\nparent: T00001");
+    task("T00008", "Secret", "status: todo\nlabels: [internal]\nparent: T00001");
     repo.item("T00004", "title: Launch\nkind: milestone\nstatus: todo", "");
-    let count = |args: &[&str]| {
+    both("Triage: 4 items, not planned yet", true);
+    both("On hold: not planned yet", false);
+    for (title, is) in [("Which one?", false), ("Some day", false), ("Under way", true)] {
+        both(title, is);
+    }
+    assert!(report(&repo, &["--format", "md"]).contains("- Under way (not in a planned milestone)"));
+    assert!(report(&repo, &["--format", "html"]).contains(">Not in a planned milestone<"));
+    let counts = |args: &[&str]| {
         let said = json(&repo, args);
         let count = |of: &str| said[of].as_array().unwrap().len();
-        (count("waits"), count("decisions"), count("items"))
+        (count("waits"), count("decisions"), count("items"), count("backlogs"))
     };
-    assert_eq!(count(&[]), (0, 0, 4));
-    assert_eq!(count(&["T00001"]), (1, 1, 3));
-    assert!(!report(&repo, &["--format", "html"]).contains("on hold"));
+    assert_eq!(counts(&[]), (0, 0, 8, 1));
+    // Of it alone, all of it's told.
+    assert_eq!(counts(&["T00001"]), (1, 1, 7, 0));
+    // What's hidden isn't counted.
+    let shown = repo.run(&["report", "--where", "-label:internal"]).fine().out;
+    assert!(shown.contains("Triage: 3 items, not planned yet"), "{shown}");
     repo.item(
         "T00004",
         "title: Launch\nkind: milestone\nstatus: todo\nrequires: [T00003]",
         "",
     );
-    assert_eq!(count(&[]).0, 1);
+    assert_eq!(counts(&[]).0, 1);
+    // With nothing left to do in it, or a day when it's over, it isn't one.
+    task(
+        "T00001",
+        "Triage",
+        "status: todo\nrequires:\n  - {hold: {why: not planned yet, until: 2099-01-01}}",
+    );
+    both("Triage: ", false);
+    task("T00001", "Triage", &format!("status: todo{hold}"));
+    for id in ["T00002", "T00003", "T00005", "T00007", "T00008"] {
+        std::fs::remove_file(repo.plan().join(format!("tasks/000/{id}-x.md"))).unwrap();
+    }
+    assert_eq!(json(&repo, &[])["backlogs"], serde_json::json!([]));
 }
 
 /// The guide has every name that's in the JSON.

@@ -115,6 +115,8 @@ pub struct Report {
     pub decisions: Vec<Decision>,
     /// What's waited for from outside, and what's on hold, the oldest first.
     pub waits: Vec<Waiting>,
+    /// What isn't planned yet.
+    pub backlogs: Vec<Backlog>,
     /// Every item, as the plan's tree has them.
     pub items: Vec<Listed>,
 }
@@ -251,9 +253,20 @@ pub struct Doing {
     pub id: ItemId,
     pub title: String,
     pub milestone: Option<String>,
+    /// The backlog that it's in, where no milestone has it.
+    pub backlog: Option<String>,
     pub status: Status,
     pub started: Option<Date>,
     pub assignees: Vec<String>,
+}
+
+/// What's on hold with no day given, and has others under it. The report says how much is in it, and no more.
+#[derive(Debug, Serialize)]
+pub struct Backlog {
+    pub id: ItemId,
+    pub title: String,
+    /// The open items in it, but for what's in progress, and what a milestone in it has.
+    pub items: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -333,8 +346,8 @@ impl<'a> Maker<'a> {
         above.find(|a| a.is_milestone() && self.may_show(a))
     }
 
-    /// Whether an item is only kept for another time: it's on hold, or under something that is, with no day given; and
-    /// no milestone has it or waits for it.
+    /// Whether an item is only kept for another time: it's in a backlog, or is one, and no milestone has it or waits for
+    /// it.
     fn is_put_aside(&self, item: &Item) -> bool {
         let plan = self.plan;
         let above = plan.ancestors(item);
@@ -343,12 +356,40 @@ impl<'a> Maker<'a> {
             waits.any(|w| matches!(w, Wait::Hold { until: None, .. }))
         };
         let has_milestone = |i: &Item| i.is_milestone() || plan.ancestors(i).iter().any(|a| a.is_milestone());
-        if has_milestone(item) || !above.iter().copied().chain([item]).any(is_held) {
+        let is_one = is_held(item) && !plan.descendants(item).is_empty();
+        if has_milestone(item) || !(is_one || above.iter().copied().any(is_held)) {
             return false;
         }
         let under = plan.descendants(item).into_iter().filter_map(|r| plan.at(r));
         let mut held = under.filter(|i| i.is_open()).chain([item]);
         !held.any(|i| has_milestone(i) || plan.waiting_for(i).into_iter().any(has_milestone))
+    }
+
+    /// The outermost backlogs that no milestone has, with something open in them.
+    fn backlogs(&self) -> Vec<Backlog> {
+        let plan = self.plan;
+        let has_milestone = |i: &Item| i.is_milestone() || plan.ancestors(i).iter().any(|a| a.is_milestone());
+        let mut found: Vec<Backlog> = Vec::new();
+        for item in plan
+            .in_order()
+            .filter(|i| i.is_open() && !i.status.is_under_way() && self.may_show(i))
+        {
+            let Some(on) = plan.backlog_of(item).filter(|on| self.may_show(on)) else {
+                continue;
+            };
+            if has_milestone(item) {
+                continue;
+            }
+            match found.iter_mut().find(|b| b.id == on.id) {
+                Some(one) => one.items += 1,
+                None => found.push(Backlog {
+                    id: on.id.clone(),
+                    title: on.title.clone(),
+                    items: 1,
+                }),
+            }
+        }
+        found
     }
 
     fn milestone_of(&self, item: &Item) -> Option<String> {
@@ -944,6 +985,10 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
         id: item.id.clone(),
         title: item.title.clone(),
         milestone: maker.milestone_of(item),
+        backlog: plan
+            .backlog_of(item)
+            .filter(|on| maker.may_show(on) && maker.milestone_over(item).is_none())
+            .map(|on| on.title.clone()),
         status: item.status,
         started: item.started,
         assignees: maker.names(&item.assignees),
@@ -986,6 +1031,11 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
         finished,
         decisions,
         waits,
+        backlogs: if asked.root.is_none() {
+            maker.backlogs()
+        } else {
+            Vec::new()
+        },
         items: items.collect(),
     })
 }

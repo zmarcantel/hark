@@ -144,7 +144,7 @@ th:last-child, td:last-child { padding-right: 0; }
 {% endif %}{% endblock waits %}{% block progress %}{% if in_progress %}<section>
 <h2>In progress</h2>
 <ul class="columns lined">
-{% for i in in_progress %}<li>{{ i.title }} <span class="id">{{ i.id }}</span>{% if i.milestone or i.assignees or i.status == "handed-off" %}<small class="quiet">{% if i.status == "handed-off" %}Handed off{% if i.milestone or i.assignees %} · {% endif %}{% endif %}{% if i.milestone %}{{ i.milestone }}{% endif %}{% if i.assignees %}{% if i.milestone %} · {% endif %}{{ i.assignees | join(sep=", ") }}{% endif %}</small>{% endif %}</li>
+{% for i in in_progress %}<li>{{ i.title }} <span class="id">{{ i.id }}</span>{% set place = i.milestone %}{% if i.backlog %}{% set place = "Not in a planned milestone" %}{% endif %}{% if place or i.assignees or i.status == "handed-off" %}<small class="quiet">{% if i.status == "handed-off" %}Handed off{% if place or i.assignees %} · {% endif %}{% endif %}{% if place %}{{ place }}{% endif %}{% if i.assignees %}{% if place %} · {% endif %}{{ i.assignees | join(sep=", ") }}{% endif %}</small>{% endif %}</li>
 {% endfor %}</ul>
 </section>
 {% endif %}{% endblock progress %}{% block finished %}{% if since or until %}<section>
@@ -157,6 +157,9 @@ th:last-child, td:last-child { padding-right: 0; }
 {% endif %}</div>
 {% else %}<p class="quiet">Nothing yet.</p>
 {% endfor %}</section>
-{% endif %}{% endblock finished %}</main>
+{% endif %}{% endblock finished %}{% block backlog %}{% if backlogs %}<section>
+{% for b in backlogs %}<p class="quiet">{{ b.title }}: {{ b.items }} item{{ b.items | pluralize }}, not planned yet</p>
+{% endfor %}</section>
+{% endif %}{% endblock backlog %}</main>
 {% block footer %}{% endblock footer %}</body>
 </html>
