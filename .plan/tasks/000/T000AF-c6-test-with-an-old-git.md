@@ -2,9 +2,10 @@
 id: T000AF
 title: Test with an old git
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [test, ci]
+finished: 2026-12-26
 ---
 
 # T000AF: Test with an old git

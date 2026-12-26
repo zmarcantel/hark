@@ -37,6 +37,14 @@ const PLAINLY: [&str; 10] = [
 /// those it's missing. An older git doesn't know the first of these, and then has no way to reach one.
 pub(crate) const FETCHING_NOTHING: [(&str, &str); 2] = [("GIT_NO_LAZY_FETCH", "1"), ("GIT_ALLOW_PROTOCOL", "none")];
 
+/// The oldest git that hark is tested with, and that has all that's asked of it.
+const OLDEST: (u32, u32) = (2, 37);
+/// What an older one doesn't know. Without it nothing can be said of recent commits.
+pub(crate) const SINCE: &str = "--since-as-filter";
+
+/// Why the git that's there won't do, where a command has failed for that.
+static FOUND_TOO_OLD: OnceLock<String> = OnceLock::new();
+
 #[derive(Debug, Error)]
 pub enum GitError {
     #[error("{0} holds HEAD and objects/, which would make git take it for a repository")]
@@ -72,6 +80,32 @@ pub fn command(top: Option<&Path>) -> Result<Command, GitError> {
         git.arg("-C").arg(top);
     }
     Ok(git)
+}
+
+/// The first two numbers of what `git version` says: `git version 2.39.5 (Apple Git-154)`.
+fn version_in(said: &str) -> Option<(u32, u32)> {
+    let mut numbers = said.strip_prefix("git version ")?.split('.');
+    let mut next = || numbers.next()?.trim_end().parse().ok();
+    Some((next()?, next()?))
+}
+
+/// Why the git that's there won't do, if it's older than what hark needs.
+pub fn too_old() -> Option<String> {
+    let said = output(None, &["version"]).ok()?;
+    let (major, minor) = OLDEST;
+    (version_in(&said)? < OLDEST).then(|| {
+        format!(
+            "{NAME} needs git {major}.{minor} or later, and this is {}: what it says of recent commits, and of what's stale, \
+             may leave some out",
+            said.trim_end().trim_start_matches("git version ")
+        )
+    })
+}
+
+/// The same, if a git command has failed for that. Many go on without what they asked git for, so it's for whoever
+/// began to say so at the end.
+pub fn found_too_old() -> Option<&'static str> {
+    FOUND_TOO_OLD.get().map(String::as_str)
 }
 
 /// Run a git command, with `input` on its stdin, and give back everything it said, however it ended.
@@ -125,6 +159,13 @@ pub(crate) fn output_with_env(
     git.args(args).envs(env.iter().copied());
     let done = finish(git, input)?;
     if !done.status.success() {
+        // By what was asked, as git says that it doesn't know it in the person's language.
+        if args.iter().any(|a| a.starts_with(SINCE))
+            && FOUND_TOO_OLD.get().is_none()
+            && let Some(why) = too_old()
+        {
+            let _ = FOUND_TOO_OLD.set(why);
+        }
         let stderr = String::from_utf8_lossy(&done.stderr).trim().to_owned();
         if stderr.starts_with("fatal: not a git repository") {
             return Err(GitError::Outside);
@@ -317,6 +358,20 @@ mod tests {
     use std::fs;
 
     use super::*;
+
+    #[test]
+    fn which_git_it_is() {
+        for (said, version) in [
+            ("git version 2.37.7\n", Some((2, 37))),
+            ("git version 2.39.5 (Apple Git-154)", Some((2, 39))),
+            ("git version 2.41.0.windows.1", Some((2, 41))),
+            ("git version 3.0-rc1", None),
+            ("git version 2.50.GIT", Some((2, 50))),
+            ("another program", None),
+        ] {
+            assert_eq!(version_in(said), version, "{said}");
+        }
+    }
 
     #[test]
     fn what_git_would_take_for_a_repository() {

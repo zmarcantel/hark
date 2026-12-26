@@ -140,12 +140,14 @@ fn install_hooks(state: &mut State) {
     match hooks::install(&repository(state)) {
         Err(why) => state.error(format!("Couldn't install the hooks: {why}")),
         Ok(installed) => {
-            let partly = installed.iter().any(hooks::Installed::is_left_out);
-            let head = if partly {
+            let old = hark_core::git::too_old();
+            let partly = old.is_some() || installed.iter().any(hooks::Installed::is_left_out);
+            let head = if installed.iter().any(hooks::Installed::is_left_out) {
                 "Some git hooks weren't installed."
             } else {
                 "Git hooks installed."
             };
+            let head = text::join([head.to_owned()].into_iter().chain(old), "\n");
             let said = format!("{head}\n{}", text::join(installed, "\n"));
             state.say(
                 if partly {

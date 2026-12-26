@@ -141,6 +141,8 @@ As a session starts in a repository with a `.plan/`, the plugin runs `hark index
 cargo install --locked hark-tasks
 ```
 
+hark needs git 2.37 or later.
+
 Optional: with [Graphviz](https://graphviz.org) or [mermaid-cli](https://github.com/mermaid-js/mermaid-cli),
 `hark graph` draws SVG, PNG, and PDF; without them it writes Mermaid and DOT text.
 

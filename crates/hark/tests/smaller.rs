@@ -10,7 +10,10 @@
 
 mod common;
 
-use std::{fs, os::unix::fs::symlink};
+use std::{
+    fs,
+    os::unix::fs::{PermissionsExt, symlink},
+};
 
 use common::{Did, Repo};
 
@@ -570,4 +573,47 @@ fn what_a_change_leaves_for_a_moment_is_never_committed() {
     repo.write(".plan/tasks/000/.hark-abc.tmp", "x");
     let status = repo.git(&["status", "--porcelain", "-uall"]).out;
     assert!(!status.contains(".hark-"), "{status}");
+}
+
+/// A git that's too old can't answer all of what's asked of it, and what's said without that isn't the whole of it.
+#[test]
+fn a_git_thats_too_old_is_told_of() {
+    let repo = with(&["T00001"]);
+    repo.write(".plan/people.yml", "ana: {name: Ana, emails: [ana@example.com]}\n");
+    repo.run(&["status", "in-progress", "T00001", "--assign", "ana"]).fine();
+    repo.commit("Work on T00001");
+    // The one that's here, as one from before it knew what hark needs.
+    let bin = tempfile::TempDir::new().unwrap();
+    let path = std::env::var_os("PATH").unwrap();
+    let real = std::env::split_paths(&path)
+        .map(|d| d.join("git"))
+        .find(|g| g.is_file())
+        .unwrap();
+    let old = |version: &str| {
+        let script = format!(
+            "#!/bin/sh\nfor a; do case \"$a\" in\nversion) echo 'git version {version}'; exit;;\n--since-as-filter=*) echo \"fatal: \
+             unrecognized argument: $a\" >&2; exit 128;;\nesac; done\nexec '{}' \"$@\"\n",
+            real.display()
+        );
+        fs::write(bin.path().join("git"), script).unwrap();
+        fs::set_permissions(bin.path().join("git"), fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    let run = |args: &[&str]| -> Did {
+        let first = [bin.path().to_owned()].into_iter().chain(std::env::split_paths(&path));
+        let mut hark = repo.hark(args);
+        hark.env("PATH", std::env::join_paths(first).unwrap())
+            .output()
+            .unwrap()
+            .into()
+    };
+    let needs = "hark needs git 2.37 or later, and this is 2.36.6";
+    old("2.36.6");
+    for args in [&["mine", "ana"][..], &["check"], &["hooks", "install"]] {
+        let did = run(args);
+        assert_eq!(did.err.matches(needs).count(), 1, "{args:?}: {did:?}");
+    }
+    // Not where nothing is missed, nor of one that's new enough.
+    assert!(!run(&["list"]).fine().err.contains("needs git"));
+    old("2.37.0");
+    assert!(!run(&["hooks", "install"]).fine().err.contains("needs git"));
 }

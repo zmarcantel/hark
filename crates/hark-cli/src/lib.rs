@@ -245,7 +245,11 @@ pub fn main(open_tui: OpenTui) -> ExitCode {
         out: Out::new(io::stdout()),
         err: Out::new(io::stderr()),
     };
-    match run(&mut context, cli.command) {
+    let came = run(&mut context, cli.command);
+    if let Some(why) = git::found_too_old() {
+        let _ = err.warning(why);
+    }
+    match came {
         Ok(Outcome::Fine) => ExitCode::SUCCESS,
         Ok(Outcome::Wrong) => ExitCode::FAILURE,
         Ok(Outcome::Code(code)) => ExitCode::from(code),

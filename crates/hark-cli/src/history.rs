@@ -885,6 +885,9 @@ pub(super) fn hooks(c: &mut Context, action: HookAction) -> Result<Outcome> {
     let mut pairs = String::new();
     let event = match &action {
         HookAction::Install => {
+            if let Some(why) = git::too_old() {
+                c.err.warning(why)?;
+            }
             let installed = hooks::install(&repository(c))?;
             installed.iter().try_for_each(|i| c.out.text(i.to_string()))?;
             return Ok(if installed.iter().any(hooks::Installed::is_left_out) {

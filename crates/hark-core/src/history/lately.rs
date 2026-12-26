@@ -46,7 +46,7 @@ impl Lately {
     /// For `git log`: what HEAD has that was committed since a time.
     pub fn since(&self, root: &Path, time: Timestamp) -> Vec<String> {
         // `--since` would stop at the first commit that's older.
-        let mut out = vec![format!("--since-as-filter={}", for_git(time)), "HEAD".to_owned()];
+        let mut out = vec![format!("{}={}", git::SINCE, for_git(time)), "HEAD".to_owned()];
         let mut known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let mark = known_at(root, &mut known, time).ok().flatten();
         out.extend(mark.map(|mark| format!("^{}", mark.commit)));
@@ -91,7 +91,7 @@ fn find(root: &Path, time: Timestamp, last: Option<&Mark>) -> Result<Option<Mark
     if commit.is_empty() {
         return Ok(None);
     }
-    let since = format!("--since-as-filter={day}");
+    let since = format!("{}={day}", git::SINCE);
     let already = last.map(|mark| format!("^{}", mark.commit));
     let args: Vec<&str> = ["rev-list", "-1", &since, commit]
         .into_iter()
