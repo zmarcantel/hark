@@ -312,7 +312,10 @@ pub enum Command {
     ///
     /// It compares main as you last had it before your latest break, of three working days or more, with main as it was last fetched. It's about your work and your teams', and other teams' only where yours waits for it.
     Catchup(CatchupArgs),
-    /// When an item is likely done, and with --since, when it was likely done then, and what moved it
+    /// When an item is likely done, or every milestone, and with --since, when it was likely done then, and what moved it
+    ///
+    /// Without an item, it's a table of the open milestones; what moved a date is told for one item at a time. Compared
+    /// with a branch, it's with where the two parted, and as of today.
     ///
     /// Each change to what it needs is made in turn to the plan as it was, to see what that does: so what they did adds up. Times are working time, as in estimates.
     Forecast(ForecastArgs),
@@ -616,11 +619,14 @@ pub struct CatchupArgs {
 
 #[derive(Debug, Args)]
 pub struct ForecastArgs {
-    /// A milestone, or any other item
-    pub item: String,
+    /// A milestone, or any other item; without one, every open milestone
+    pub item: Option<String>,
     /// What to compare with: a tag, branch, or commit; a date like 2027-02-26; a time like 2w or 14d; last-release or previous-release
     #[arg(long, value_name = "FROM")]
     pub since: Option<String>,
+    /// The plan as it is there, instead of here, in the same forms: a branch needn't be switched to
+    #[arg(long, value_name = "TO")]
+    pub until: Option<String>,
     #[command(flatten)]
     pub cap: Cap,
     /// json holds everything, with what moved nothing too

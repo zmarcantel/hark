@@ -2,9 +2,12 @@
 id: T00079
 title: Forecast every milestone in one table
 kind: task
-status: todo
+status: done
 parent: T00073
 labels: [feature, cli]
+assignees: [zach]
+started: 2026-12-25
+finished: 2026-12-25
 ---
 
 # T00079: Forecast every milestone in one table
@@ -29,3 +32,7 @@ labels: [feature, cli]
 
 - Tests have a plan with several milestones, with `--since`, and with `--until` a branch that isn't checked out.
 - The report and the table give the same dates.
+
+## Notes
+
+For the release notes: `--since` a branch now compares with where the two parted, as `hark since` does, and as of today. It was the branch's own tip, on the day of its last commit. In `forecast T00001 --format json` nothing changed; without an item it's `since`, `since_day`, and `milestones`.

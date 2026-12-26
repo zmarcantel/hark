@@ -22,7 +22,7 @@ use hark_core::{
     format::item::Status,
     git,
     history::catchup::{self, Asked, Moved},
-    history::forecast::{self, Cause, Done, Effect},
+    history::forecast::{self, Cause, Done, Effect, Until},
     history::handoffs::Handed,
     history::review,
     history::since::{self, Amount},
@@ -56,14 +56,19 @@ pub(super) fn since(c: &mut Context, args: &SinceArgs) -> Result<Outcome> {
 }
 
 pub(super) fn forecast(c: &mut Context, args: &ForecastArgs) -> Result<Outcome> {
-    let plan = c.valid_plan()?;
-    let item = item_named(&plan, &args.item)?;
-    let told = forecast::forecast(&plan, item, args.since.as_deref())?;
+    let here = c.valid_plan()?;
+    let until = args.until.as_deref().map(|to| forecast::until(&here, to)).transpose()?;
+    let plan: &Plan = until.as_ref().map_or(&*here, |u| &u.plan);
+    let Some(item) = &args.item else {
+        return forecast_all(c, &here, until.as_ref(), args);
+    };
+    let item = item_named(plan, item)?;
+    let told = forecast::forecast(&here, item, until.as_ref(), args.since.as_deref())?;
     if args.format == Format::Json {
         c.out.json(&told)?;
         return Ok(Outcome::Fine);
     }
-    c.out.line(line(&plan, item, ""))?;
+    c.out.line(line(plan, item, ""))?;
     let is = if let Done::Likely { day } = &told.done {
         format!("likely done {day}")
     } else {
@@ -98,7 +103,7 @@ pub(super) fn forecast(c: &mut Context, args: &ForecastArgs) -> Result<Outcome> 
     };
     let moved = match before.moved_hours.map(Effect::MovedHours) {
         Some(Effect::MovedHours(by)) if by.abs() < 0.005 => "  no change".to_owned(),
-        Some(by) => format!("  now {}", forecast::effect_words(&plan, by)),
+        Some(by) => format!("  now {}", forecast::effect_words(plan, by)),
         None => String::new(),
     };
     c.out
@@ -108,7 +113,7 @@ pub(super) fn forecast(c: &mut Context, args: &ForecastArgs) -> Result<Outcome> 
         c.out.heading("What moved it", "")?;
     }
     let cap = args.cap.limit(LIST_SHOWN, args.format);
-    let said = |m: &Cause| m.effect.map(|e| forecast::effect_words(&plan, e)).unwrap_or_default();
+    let said = |m: &Cause| m.effect.map(|e| forecast::effect_words(plan, e)).unwrap_or_default();
     let widest = moved.iter().take(cap).map(|m| text::width(&said(m))).max().unwrap_or(0);
     for cause in moved.iter().take(cap) {
         let effect = said(cause);
@@ -133,6 +138,105 @@ pub(super) fn forecast(c: &mut Context, args: &ForecastArgs) -> Result<Outcome> 
     }
     Ok(Outcome::Fine)
 }
+
+/// A line for each open milestone.
+fn forecast_all(c: &mut Context, here: &Plan, until: Option<&Until>, args: &ForecastArgs) -> Result<Outcome> {
+    let plan = until.map_or(here, |u| &u.plan);
+    let mut told = forecast::milestones(here, until, args.since.as_deref())?;
+    let cap = args.cap.limit(LIST_SHOWN, args.format);
+    let all = told.milestones.len();
+    told.milestones.truncate(cap);
+    if args.format == Format::Json {
+        c.out.json(&told)?;
+        return Ok(Outcome::Fine);
+    }
+    if told.milestones.is_empty() {
+        c.out.text("no milestone is open")?;
+        return Ok(Outcome::Fine);
+    }
+    let day = |done: &Done| match done {
+        Done::Waiting { .. } | Done::Unknown => "none".to_owned(),
+        said => said.words(),
+    };
+    let mut heads = vec!["", "Due", "Likely"];
+    let point = match (&told.since, told.since_day) {
+        (Some(since), Some(day)) if *since == day.to_string() => format!("At {day}"),
+        (Some(since), Some(day)) => format!("At {since} ({day})"),
+        _ => String::new(),
+    };
+    if told.since.is_some() {
+        heads.extend([point.as_str(), "Moved"]);
+    }
+    let mut rows = vec![
+        heads
+            .into_iter()
+            .map(|h| Line::styled(Style::DIM, h))
+            .collect::<Vec<_>>(),
+    ];
+    for m in &told.milestones {
+        let late = if m.is_late { Style::WRONG } else { Style::PLAIN };
+        let due = m.due.map(|d| d.to_string()).unwrap_or_default();
+        let mut row = vec![
+            Line::plain(format!("{}  {}", m.id, text::fit(&m.title, TITLE_SHOWN))),
+            Line::plain(due),
+            Line::styled(late, day(&m.done)),
+        ];
+        if let Some(was) = &m.before {
+            let then = was.done.as_ref().map_or_else(|| "not there".to_owned(), day);
+            let effect = match was.effect(&m.done) {
+                Some(Effect::MovedHours(by)) if by.abs() < 0.005 => Line::dim("no change"),
+                Some(effect) => {
+                    let is_good =
+                        matches!(effect, Effect::GainedDate) || matches!(effect, Effect::MovedHours(by) if by < 0.0);
+                    let style = if is_good { Style::DIM } else { Style::WARNING };
+                    Line::styled(style, forecast::effect_words(plan, effect))
+                }
+                None => Line::default(),
+            };
+            row.extend([Line::plain(then), effect]);
+        }
+        let mut notes: Vec<Line> = Vec::new();
+        if m.is_late {
+            let whose = (!m.late_for.is_empty()).then(|| format!(", for {}", schedule::whose_days(&m.late_for)));
+            notes.push(Line::styled(Style::WRONG, format!("late{}", whose.unwrap_or_default())));
+        }
+        if let Done::Waiting { why } = &m.done {
+            notes.push(Line::dim(why.as_str()));
+        }
+        if !m.handed_off.is_empty() {
+            let count = m.handed_off.len();
+            notes.push(Line::dim(format!("{count} handed off, with nothing for another round")));
+        }
+        row.push(
+            notes
+                .into_iter()
+                .reduce(|one, two| one.and("; ").join(two))
+                .unwrap_or_default(),
+        );
+        rows.push(row);
+    }
+    let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
+    let widths: Vec<usize> = (0..columns)
+        .map(|n| rows.iter().filter_map(|r| r.get(n)).map(Line::width).max().unwrap_or(0))
+        .collect();
+    for mut row in rows {
+        while row.last().is_some_and(|cell| cell.width() == 0) {
+            row.pop();
+        }
+        let last = row.len().saturating_sub(1);
+        let cells = row.into_iter().zip(&widths).enumerate();
+        let cells = cells.map(|(n, (cell, wide))| if n == last { cell } else { cell.pad(*wide) });
+        c.out
+            .line(cells.reduce(|one, two| one.and("  ").join(two)).unwrap_or_default())?;
+    }
+    if all > cap {
+        c.out.dim(format!("and {} more: --all, or -n N", all - cap))?;
+    }
+    Ok(Outcome::Fine)
+}
+
+/// How much of a title a table has room for.
+const TITLE_SHOWN: usize = 48;
 
 pub(super) fn catchup(c: &mut Context, args: &CatchupArgs) -> Result<Outcome> {
     let plan = c.valid_plan()?;

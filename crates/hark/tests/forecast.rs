@@ -87,7 +87,7 @@ fn told(repo: &Repo, id: &str) -> (Forecast, Vec<String>) {
         ..Env::default()
     };
     let plan = Loaded::load(&repo.plan(), &Arc::new(env)).plan;
-    let out = forecast(&plan, plan.get(id).unwrap(), Some("v1")).unwrap();
+    let out = forecast(&plan, plan.get(id).unwrap(), None, Some("v1")).unwrap();
     let before = out.before.as_ref().unwrap();
     assert_eq!(before.day, THEN);
     if let Some(moved) = before.moved_hours {
@@ -365,4 +365,142 @@ fn what_was_finished_or_wasnt_there_says_so() {
     }
     let did = repo.run(&["forecast", "T1", "--since", "nowhere"]);
     assert!(did.err.contains("nowhere: not a commit"), "{}", did.err);
+}
+
+// -- every milestone ------------------------------------------------------------------------------
+
+/// Two milestones that ana does one after the other: two days' work, and one.
+fn two_milestones() -> Repo {
+    planned(&[
+        ("T00001", "kind: milestone\ndue: 2026-12-09"),
+        ("T00002", "parent: T00001\nassignees: [ana]\nestimate: {total: 2d}"),
+        ("T00003", "kind: milestone\ndue: 2027-01-29"),
+        ("T00004", "parent: T00003\nassignees: [ana]"),
+    ])
+}
+
+fn at(day: Date, repo: &Repo) -> hark_core::plan::Plan {
+    let env = Env {
+        today: Some(day),
+        ..Env::default()
+    };
+    Loaded::load(&repo.plan(), &Arc::new(env)).plan
+}
+
+/// `T00001 2026-12-15 (2026-12-08, 5d later) late`
+fn table(plan: &hark_core::plan::Plan, until: Option<&str>, since: Option<&str>) -> Vec<String> {
+    use hark_core::history::forecast::{milestones, until as at};
+    let until = until.map(|to| at(plan, to).unwrap());
+    let told = milestones(plan, until.as_ref(), since).unwrap();
+    let row = |m: &hark_core::history::forecast::Milestone| {
+        let was = m.before.as_ref().map(|was| {
+            let effect = was.effect(&m.done).map(|e| effect_words(plan, e));
+            let then = was.done.as_ref().map_or_else(|| "not there".to_owned(), Done::words);
+            format!(" ({then}, {})", effect.unwrap_or_default())
+        });
+        let late = if m.is_late { " late" } else { "" };
+        format!("{} {}{}{late}", m.id, m.done.words(), was.unwrap_or_default())
+    };
+    told.milestones.iter().map(row).collect()
+}
+
+#[test]
+fn a_table_has_every_open_milestone() {
+    let repo = two_milestones();
+    put(&repo, "T00005", "kind: milestone\nstatus: done\nfinished: 2026-12-08");
+    let plan = at(TODAY, &repo);
+    assert_eq!(
+        table(&plan, None, None),
+        ["T00001 2026-12-15 late", "T00003 2026-12-16"]
+    );
+    // The same as each says by itself.
+    for id in ["T00001", "T00003"] {
+        let one = forecast(&plan, plan.get(id).unwrap(), None, None).unwrap().done.words();
+        assert!(
+            table(&plan, None, None)
+                .iter()
+                .any(|row| row.starts_with(&format!("{id} {one}")))
+        );
+    }
+    let since = table(&plan, None, Some("v1"));
+    assert_eq!(since[0], "T00001 2026-12-15 (2026-12-08, 1w later) late");
+    assert_eq!(since[1], "T00003 2026-12-16 (2026-12-09, 1w later)");
+}
+
+/// As both are now, without switching to it: what main has done since they parted isn't its doing.
+#[test]
+fn a_branch_is_compared_with_where_it_left() {
+    let repo = two_milestones();
+    repo.git(&["switch", "-q", "-c", "topic"]).fine();
+    put(
+        &repo,
+        "T00006",
+        "parent: T00001\nassignees: [ana]\nestimate: {total: 3d}",
+    );
+    put(&repo, "T00007", "kind: milestone");
+    repo.commit("More work").fine();
+    repo.git(&["switch", "-q", "main"]).fine();
+    put(
+        &repo,
+        "T00004",
+        "parent: T00003\nassignees: [ana]\nestimate: {total: 9d}",
+    );
+    repo.commit("Meanwhile").fine();
+    let plan = at(TODAY, &repo);
+    // In the plan's order: less work left goes first.
+    let rows = table(&plan, Some("topic"), Some("main"));
+    assert_eq!(rows[1], "T00001 2026-12-18 (2026-12-15, 3d later) late");
+    assert_eq!(rows[0], "T00003 2026-12-21 (2026-12-16, 3d later)");
+    assert!(
+        rows[2].starts_with("T00007") && rows[2].contains("(not there, "),
+        "{rows:?}"
+    );
+    // One item too, with what moved it.
+    use hark_core::history::forecast::until;
+    let there = until(&plan, "topic").unwrap();
+    let item = there.plan.get("T00001").unwrap();
+    let told = forecast(&plan, item, Some(&there), Some("main")).unwrap();
+    let before = told.before.unwrap();
+    assert_eq!(before.moved_hours, Some(24.0));
+    let moved: Vec<_> = before.causes.iter().filter(|c| c.effect.is_some()).collect();
+    assert_eq!(moved.len(), 1, "{moved:?}");
+    assert_eq!(moved[0].item.as_deref(), Some("T00006"));
+}
+
+/// A tag's plan is laid out on the tag's own day.
+#[test]
+fn a_point_in_the_past_is_as_it_was_then() {
+    let repo = two_milestones();
+    let rows = table(&at(TODAY, &repo), Some("v1"), None);
+    assert_eq!(rows, ["T00001 2026-12-08", "T00003 2026-12-09"]);
+}
+
+/// "What if": change it, look, and put it back.
+#[test]
+fn what_isnt_committed_can_be_compared_with_what_is() {
+    let repo = two_milestones();
+    put(
+        &repo,
+        "T00002",
+        "parent: T00001\nassignees: [ana]\nestimate: {total: 4d}",
+    );
+    let rows = table(&at(TODAY, &repo), None, Some("HEAD"));
+    assert_eq!(rows[0], "T00001 2026-12-17 (2026-12-15, 2d later) late");
+}
+
+#[test]
+fn the_command_prints_the_table() {
+    let repo = two_milestones();
+    let said = repo.run(&["forecast"]).fine().out;
+    assert!(said.contains("Likely") && said.contains("T00003  T00003"), "{said}");
+    assert!(said.lines().all(|l| l.trim_end() == l), "{said}");
+    let said = repo.run(&["forecast", "--since", "v1"]).fine().out;
+    assert!(said.contains("At v1 (2026-12-07)") && said.contains("Moved"), "{said}");
+    let json: serde_json::Value =
+        serde_json::from_str(&repo.run(&["forecast", "--format", "json", "--until", "v1"]).fine().out).unwrap();
+    assert_eq!(json["milestones"][0]["done"]["day"], "2026-12-08", "{json}");
+    repo.run(&["forecast", "--until", "nowhere"]).refused();
+    let none = Repo::with_git();
+    none.task("T00001");
+    assert_eq!(none.run(&["forecast"]).fine().out, "no milestone is open\n");
 }

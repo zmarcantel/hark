@@ -382,6 +382,24 @@ impl History for Git {
         .ok())
     }
 
+    fn is_branch(&self, name: &str) -> bool {
+        let full = ask(
+            &self.root,
+            &[
+                "rev-parse",
+                "--symbolic-full-name",
+                "--verify",
+                "--quiet",
+                "--end-of-options",
+                name,
+            ],
+        );
+        full.is_ok_and(|full| {
+            let full = full.trim();
+            full == "HEAD" || full.starts_with("refs/heads/") || full.starts_with("refs/remotes/")
+        })
+    }
+
     fn merge_base(&self, a: &str, b: &str) -> Result<Option<String>> {
         self.within()?;
         // None in common is no error: two histories that never met.

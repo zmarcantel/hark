@@ -95,7 +95,7 @@ have the same name as a person, since an item can be assigned to either.
 ## Likely dates
 
 Once work has estimates, hark lays it all out in time. The Gantt chart draws that, and `hark forecast T00001` gives one
-item's date. What it goes by:
+item's date, and `hark forecast` that of every open milestone. What they go by:
 
 - **The order of `hark next`.** What's in progress is finished first. Then whoever is free takes what matters most.
 - **Who has it.** Nobody does two things at once. Work that nobody has goes to whoever is free, or will be sooner; if it's
@@ -112,6 +112,18 @@ hark forecast T00001 --since 2w              # or a tag, a branch, a date, last-
 ```
 
 It lists each change that moved it, and by how much: work added, a new estimate, a late delivery, someone's days off.
+Without an item, `hark forecast --since 2w` has every milestone's date then and now, and how far it moved.
+
+To ask "what if", make the change, look, and keep it or undo it with git:
+
+```sh
+hark assign ben T00012 && hark people away 2027-02-01..2027-02-12 ben
+hark forecast --since HEAD                   # what that did to each milestone
+git restore .plan                            # or commit it; this undoes all that isn't committed or staged there
+```
+
+What a branch does to the dates can be asked without switching to it: `hark forecast --since main --until ana/T00012-retry`
+compares it with where it left main, as of today.
 
 ## Who has too much
 

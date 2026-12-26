@@ -27,7 +27,7 @@ use crate::{
     history::since::{self, SinceError},
     history::waits,
     people::{Person, Work},
-    plan::{Item, Plan, Who, schedule},
+    plan::{Item, Plan, Who, schedule, schedule::Schedule},
     text,
 };
 
@@ -130,20 +130,19 @@ type Records = BTreeMap<String, Arc<Record>>;
 /// When an item is done in a plan, and that in working hours from a day, to measure by: those of a `week`, as two plans
 /// can have others.
 fn done(plan: &Plan, id: &ItemId, from: Date, week: &WorkWeek) -> (Done, Option<f64>) {
+    // What's over needs no laying out.
+    over(plan, id, from, week)
+        .unwrap_or_else(|| done_in(plan, &schedule::build(plan, plan.config.workers()), id, from, week))
+}
+
+/// The same, by a plan that's laid out already.
+fn done_in(plan: &Plan, laid_out: &Schedule, id: &ItemId, from: Date, week: &WorkWeek) -> (Done, Option<f64>) {
+    if let Some(over) = over(plan, id, from, week) {
+        return over;
+    }
     let Some(item) = plan.get(id) else {
         return (Done::Unknown, None);
     };
-    let until = |day: Date| week.days_until(week.first_day(from), week.first_day(day)) as f64;
-    let hours = |days: f64| days * week.day().0;
-    match item.status {
-        Status::Done => {
-            let day = item.finished;
-            return (Done::Finished { day }, Some(hours(until(day.unwrap_or(plan.today)))));
-        }
-        Status::Dropped => return (Done::Dropped, None),
-        _ => {}
-    }
-    let laid_out = schedule::build(plan, plan.config.workers());
     if let Some(on) = laid_out.undated.get(&item.row).and_then(|r| plan.at(*r)) {
         let why = plan.with_no_day(on);
         return (Done::Waiting { why }, None);
@@ -151,14 +150,183 @@ fn done(plan: &Plan, id: &ItemId, from: Date, week: &WorkWeek) -> (Done, Option<
     match (laid_out.likely(item.row), laid_out.extent(item.row)) {
         (Some(day), Some((_, end))) => {
             let end = laid_out.in_hours_of(week, end);
-            (Done::Likely { day }, Some(hours(until(plan.today)) + end))
+            (Done::Likely { day }, Some(hours_until(plan.today, from, week) + end))
         }
         _ => (Done::Unknown, None),
     }
 }
 
-/// When something is likely done; and with a point to compare with, when it was then, and what moved it since.
-pub fn forecast(plan: &Plan, item: &Item, since: Option<&str>) -> Result<Forecast, ReviewError> {
+/// The plan at a point, to forecast by. One in the past is laid out on its own day, and a branch today.
+pub struct Until {
+    pub plan: Plan,
+    /// Its commit.
+    point: String,
+}
+
+pub fn until(plan: &Plan, given: &str) -> Result<Until, ReviewError> {
+    let point = point_of(plan, given)?;
+    let there = review::plan_at(plan, &point)?;
+    let day = day_of(plan, given, &point)?.min(plan.today);
+    Ok(Until {
+        plan: if day == plan.today {
+            there
+        } else {
+            there.with_records(&there.records(), day)
+        },
+        point,
+    })
+}
+
+fn point_of(plan: &Plan, given: &str) -> Result<String, ReviewError> {
+    let tags = plan.config.text(Setting::Releases);
+    let point = since::resolve(&*plan.history, given, tags, &plan.zone)?;
+    Ok(point.ok_or_else(|| SinceError::NoCommit(format!("before {given}")))?)
+}
+
+/// The plan as it was where a comparison starts. From another branch, that's where the two parted, as what that branch
+/// did since isn't what happened on this one.
+struct Start {
+    there: Plan,
+    day: Date,
+}
+
+impl Start {
+    /// `end`: the commit that it's compared with, or None for what's checked out, which `plan` is.
+    fn new(plan: &Plan, given: &str, end: Option<&str>) -> Result<Start, ReviewError> {
+        let mut point = point_of(plan, given)?;
+        if let Some(base) = plan.history.merge_base(&point, end.unwrap_or("HEAD"))? {
+            point = base;
+        }
+        Ok(Start {
+            there: review::plan_at(plan, &point)?,
+            day: day_of(plan, given, &point)?.min(plan.today),
+        })
+    }
+}
+
+/// An open milestone, and when it's done.
+#[derive(Debug, Clone, Serialize)]
+pub struct Milestone {
+    pub id: ItemId,
+    pub title: String,
+    /// Its own, or that of what it's in.
+    pub due: Option<Date>,
+    pub done: Done,
+    /// Whether it's overdue, or likely done only after it's due, or with no telling when, and due.
+    pub is_late: bool,
+    pub late_for: Vec<Handle>,
+    pub handed_off: Vec<ItemId>,
+    pub before: Option<Was>,
+}
+
+/// What was likely at the point that's compared with.
+#[derive(Debug, Clone, Serialize)]
+pub struct Was {
+    /// None if it wasn't there.
+    pub done: Option<Done>,
+    /// In working hours; None unless there's a day at both ends.
+    pub moved_hours: Option<f64>,
+}
+
+impl Was {
+    /// What became of its date.
+    pub fn effect(&self, now: &Done) -> Option<Effect> {
+        let had = matches!(self.done.as_ref()?, Done::Likely { .. } | Done::Finished { .. });
+        let has = matches!(now, Done::Likely { .. } | Done::Finished { .. });
+        match (had, has) {
+            (true, true) => self.moved_hours.map(Effect::MovedHours),
+            (true, false) => Some(Effect::LostDate),
+            (false, true) => Some(Effect::GainedDate),
+            (false, false) => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Milestones {
+    /// As it was given, and its day; None if nothing is compared.
+    pub since: Option<String>,
+    pub since_day: Option<Date>,
+    /// In plan order.
+    pub milestones: Vec<Milestone>,
+}
+
+/// When each open milestone is likely done, and with a point to compare with, when it was then. `here`: the plan that's
+/// checked out, which every other is read against. `end`: the one to tell of, if it's another.
+pub fn milestones(here: &Plan, end: Option<&Until>, since: Option<&str>) -> Result<Milestones, ReviewError> {
+    let plan = end.map_or(here, |e| &e.plan);
+    let start = since.map(|given| Start::new(here, given, end.map(|e| e.point.as_str())));
+    let start = start.transpose()?;
+    let then = start.as_ref().map(|s| Then::new(&s.there, plan, s.day));
+    let made = schedule::build(plan, plan.config.workers());
+    let was_made = then
+        .as_ref()
+        .map(|t| (t, schedule::build(t.plan(), t.plan().config.workers())));
+    let mut late_for = schedule::at_risk_for(plan, &made);
+    let from = then.as_ref().map_or(plan.today, |t| t.day);
+    let each = plan.in_order().filter(|i| i.is_milestone() && i.is_open());
+    let each = each.map(|item| {
+        let (done, end) = done_in(plan, &made, &item.id, from, &plan.week);
+        Milestone {
+            id: item.id.clone(),
+            title: item.title.clone(),
+            due: plan.effective_due(item).map(|(due, _)| due),
+            is_late: made.at_risk.contains(&item.row) || plan.is_overdue(item),
+            late_for: late_for.remove(&item.row).into_iter().flatten().cloned().collect(),
+            handed_off: handed_off(plan, item),
+            before: was_made.as_ref().map(|(then, made)| {
+                let is_there = then.plan().get(&item.id).is_some();
+                let (was, start) = done_in(then.plan(), made, &item.id, from, &plan.week);
+                Was {
+                    done: is_there.then_some(was),
+                    moved_hours: start.zip(end).map(|(a, b)| b - a),
+                }
+            }),
+            done,
+        }
+    });
+    Ok(Milestones {
+        milestones: each.collect(),
+        since: since.map(str::to_owned),
+        since_day: start.as_ref().map(|s| s.day),
+    })
+}
+
+/// What an item needs, or itself, that's handed off.
+fn handed_off(plan: &Plan, item: &Item) -> Vec<ItemId> {
+    let needed = plan.must_be_done(item);
+    let handed = plan
+        .in_order()
+        .filter(|i| i.status == Status::HandedOff && needed.contains(&i.row));
+    handed.map(|i| i.id.clone()).collect()
+}
+
+fn hours_until(day: Date, from: Date, week: &WorkWeek) -> f64 {
+    week.days_until(week.first_day(from), week.first_day(day)) as f64 * week.day().0
+}
+
+/// What's said of an item that there's nothing left to do for, or that isn't there.
+fn over(plan: &Plan, id: &ItemId, from: Date, week: &WorkWeek) -> Option<(Done, Option<f64>)> {
+    let Some(item) = plan.get(id) else {
+        return Some((Done::Unknown, None));
+    };
+    match item.status {
+        Status::Done => {
+            let day = item.finished;
+            let hours = hours_until(day.unwrap_or(plan.today), from, week);
+            Some((Done::Finished { day }, Some(hours)))
+        }
+        Status::Dropped => Some((Done::Dropped, None)),
+        _ => None,
+    }
+}
+
+/// When something is likely done; and with a point to compare with, when it was then, and what moved it since. `here`
+/// and `end`, as for `milestones`; the item is of the plan that's told of.
+pub fn forecast(here: &Plan, item: &Item, end: Option<&Until>, since: Option<&str>) -> Result<Forecast, ReviewError> {
+    let plan = end.map_or(here, |e| &e.plan);
+    let start = since.map(|given| Start::new(here, given, end.map(|e| e.point.as_str())));
+    let start = start.transpose()?;
     Ok(Forecast {
         id: item.id.clone(),
         title: item.title.clone(),
@@ -168,36 +336,23 @@ pub fn forecast(plan: &Plan, item: &Item, since: Option<&str>) -> Result<Forecas
             let whose = schedule::at_risk_for(plan, &made).remove(&item.row);
             whose.into_iter().flatten().cloned().collect()
         },
-        handed_off: {
-            let needed = plan.must_be_done(item);
-            let handed = plan
-                .in_order()
-                .filter(|i| i.status == Status::HandedOff && needed.contains(&i.row));
-            handed.map(|i| i.id.clone()).collect()
-        },
-        before: since.map(|point| before(plan, &item.id, point)).transpose()?,
+        handed_off: handed_off(plan, item),
+        before: start.zip(since).map(|(start, given)| Before {
+            since: given.to_owned(),
+            ..Then::new(&start.there, plan, start.day).before(plan, &item.id)
+        }),
     })
 }
 
-/// The day that a point in history stands for: the one it names, or its commit's.
+/// The day that a point in history stands for: the one it names, today for a branch, or its commit's.
 fn day_of(plan: &Plan, given: &str, point: &str) -> Result<Date, ReviewError> {
     if let Some(day) = since::day_named(given, &plan.zone) {
         return Ok(day);
     }
+    if !matches!(given, "last-release" | "previous-release") && plan.history.is_branch(given) {
+        return Ok(plan.today);
+    }
     review::day_of(plan, point)
-}
-
-fn before(plan: &Plan, id: &ItemId, given: &str) -> Result<Before, ReviewError> {
-    let tags = plan.config.text(crate::config::Setting::Releases);
-    let point = since::resolve(&*plan.history, given, tags, &plan.zone)?
-        .ok_or_else(|| SinceError::NoCommit(format!("before {given}")))?;
-    let day = day_of(plan, given, &point)?.min(plan.today);
-    let there = review::plan_at(plan, &point)?;
-    let before = Then::new(&there, plan, day).before(plan, id);
-    Ok(Before {
-        since: given.to_owned(),
-        ..before
-    })
 }
 
 /// A plan as it was, to compare one with that came of it.

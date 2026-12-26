@@ -128,6 +128,9 @@ pub trait History: fmt::Debug + Send + Sync {
     /// The point that someone means by a name, if any. An error if there's nowhere to look.
     fn resolve(&self, name: &str) -> Result<Option<String>>;
 
+    /// Whether a name is a branch's, or HEAD: where work goes on, and not a point in the past.
+    fn is_branch(&self, name: &str) -> bool;
+
     /// Where two points parted, if they did: the last that both come from. None if neither comes from the
     /// other's past.
     fn merge_base(&self, a: &str, b: &str) -> Result<Option<String>>;
@@ -465,6 +468,10 @@ impl History for Nothing {
 
     fn resolve(&self, _name: &str) -> Result<Option<String>> {
         none()
+    }
+
+    fn is_branch(&self, _name: &str) -> bool {
+        false
     }
 
     fn last_before(&self, _time: Timestamp) -> Result<Option<String>> {
