@@ -214,6 +214,25 @@ fn me_is_whoever_runs_it() {
     );
 }
 
+/// So a report that leaves some out goes on when the last of them is gone, and a slip doesn't let them in.
+#[test]
+fn a_label_that_the_settings_name_is_known_though_nothing_has_it() {
+    let repo = plan();
+    let asks = || repo.run(&["report", "--where", "-label:internal"]);
+    assert_eq!(asks().code, 2);
+    let config = repo.read(".plan/config.yml");
+    repo.write(
+        ".plan/config.yml",
+        &format!("{config}\nlabel_groups:\n  audience: [internal]\n"),
+    );
+    asks().fine();
+    let slip = repo.run(&["report", "--where", "-label:interal"]);
+    assert!(
+        slip.code == 2 && slip.err.contains("maybe you meant internal?"),
+        "{slip:?}"
+    );
+}
+
 /// A name nothing has is likelier a slip than a question with no answer.
 #[test]
 fn a_name_nothing_has_is_refused_with_the_nearest() {

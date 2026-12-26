@@ -596,10 +596,14 @@ fn team_group(plan: &Plan) -> Option<LabelGroup> {
 }
 
 pub fn check_label(plan: &Plan, label: &str, position: Option<usize>) -> Result<()> {
+    // One that the settings name is no slip, though nothing has it now.
+    let groups = plan.config.label_groups();
+    let named = groups.iter().flat_map(|g| &g.labels);
+    let used = plan.items().flat_map(|i| &i.labels);
     check_known(
         "no item has the label",
         label,
-        plan.items().flat_map(|i| i.labels.iter().map(String::as_str)),
+        used.chain(named).map(String::as_str),
         position,
     )
 }
