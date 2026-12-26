@@ -279,7 +279,7 @@ They act on commit trailers, one id or several (`Fixes: T00012, T00027`):
 
 They go in the message's last paragraph, after an empty line, with nothing else in it but other trailers: a `Fixes
 #470` line there, with no colon, has git take none of them. The hooks warn of one that does nothing. `Fixes: #412` is
-an issue elsewhere, and passed over.
+an issue elsewhere, and passed over, as is a line that names a commit: `Fixes: 1a2b3c4d5e6f ("mm: count pages")`.
 
 Use `Verified:` for an item that waited on a check, such as a CI run that has since passed, in whichever commit comes
 next: `Fixes:` there would say that commit did the work. One commit can have both, for different items.

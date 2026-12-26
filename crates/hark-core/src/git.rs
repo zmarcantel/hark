@@ -142,6 +142,42 @@ pub fn succeeds(top: Option<&Path>, args: &[&str]) -> bool {
     run(top, args, None).is_ok_and(|done| done.status.success())
 }
 
+/// What keeps new files in a directory out of git, if anything does.
+pub(crate) struct Ignored {
+    /// Where the rule is, as git names it, with its line: `.gitignore:3`.
+    pub at: String,
+    pub rule: String,
+    /// Whether everyone who has the repository has the rule. Someone's own may well be meant.
+    pub is_shared: bool,
+}
+
+impl std::fmt::Display for Ignored {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Ignored { at, rule, .. } = self;
+        write!(
+            f,
+            "git ignores new files in the plan, so they won't be committed: {at} says {rule}. A line after it puts that right: !.plan/"
+        )
+    }
+}
+
+/// Where an item might go, from the plan's own directory.
+pub(crate) const A_NEW_ITEM: &str = "tasks/000/new.md";
+
+pub(crate) fn ignored(root: &Path, name: &str) -> Option<Ignored> {
+    // Without the index, as what was added by force says nothing of the next one.
+    let said = output(Some(root), &["check-ignore", "--no-index", "-v", name]).ok()?;
+    // `.gitignore:1:.*<tab>tasks/000/new.md`
+    let mut parts = said.rsplit_once('\t')?.0.splitn(3, ':');
+    let (file, line, rule) = (parts.next()?, parts.next()?, parts.next()?);
+    // A rule that takes it back in is told too.
+    (!rule.is_empty() && !rule.starts_with('!')).then(|| Ignored {
+        at: format!("{file}:{line}"),
+        rule: rule.to_owned(),
+        is_shared: Path::new(file).file_name().is_some_and(|n| n == ".gitignore") && Path::new(file).is_relative(),
+    })
+}
+
 /// The top of the repository the current directory is in; None outside one.
 pub(crate) fn current_toplevel() -> Option<PathBuf> {
     let top = output(None, &["rev-parse", "--show-toplevel"]).ok()?;

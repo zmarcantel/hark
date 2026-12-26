@@ -363,6 +363,13 @@ fn is_elsewhere(token: &str) -> bool {
     token.rsplit_once('#').is_some_and(|(_, n)| is_number(n)) || has_scheme(token)
 }
 
+/// Whether a trailer names a commit and no item, as the kernel's `Fixes: 1a2b3c4d5e6f ("mm: count pages")` does: what comes
+/// after it is that commit's subject, whatever it says.
+fn is_of_a_commit(ids: &Ids, name: &str, value: &str) -> bool {
+    let first = words(value).next();
+    !name.eq_ignore_ascii_case(gitlog::VERIFIED) && first.is_some_and(|w| gitlog::is_hash(w) && ids.parse(w).is_none())
+}
+
 /// A message with the short ids in the plan's trailers written in full, or None if there are none. All else in it,
 /// comments too, is as it was.
 fn in_full(message: &str, config: &Config, ids: &Ids) -> Result<Option<String>> {
@@ -372,7 +379,8 @@ fn in_full(message: &str, config: &Config, ids: &Ids) -> Result<Option<String>> 
         let (name, value) = trailer.split_once(':')?;
         let name = name.trim().to_lowercase();
         let said = text::join(value.split_whitespace(), " ");
-        known.contains(&name).then_some((name, said))
+        let is_ours = known.contains(&name) && !is_of_a_commit(ids, &name, &said);
+        is_ours.then_some((name, said))
     };
     let is_short = |(_, said): &(String, String)| words(said).any(|t| ids.short(t).is_some());
     let found = parsed(message)?;
@@ -463,6 +471,9 @@ pub(crate) fn wants(found: &str, config: &Config, ids: &Ids) -> Result<Vec<Want>
         let Some(status) = known.get(&name.to_lowercase()) else {
             continue;
         };
+        if is_of_a_commit(ids, name, value) {
+            continue;
+        }
         let line = format!("{name}: {value}").trim().to_owned();
         let mut tokens = words(value).peekable();
         if tokens.peek().is_none() {

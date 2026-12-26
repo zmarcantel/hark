@@ -1048,3 +1048,74 @@ fn an_item_given_a_lower_id_is_the_same_item() {
     let said = repo.run(&["since", "twins"]).fine().out;
     assert!(said.contains("removed       T00005"), "{said}");
 }
+
+/// Which files in the whole repository were renamed is nothing to do with the plan, and to tell reads what's in them. In
+/// a clone without that, git would fetch it, or fail with nothing to fetch it from.
+#[test]
+fn whats_outside_the_plan_isnt_read() {
+    let repo = Repo::with_git();
+    repo.made("T00001", "First thing", "");
+    repo.write("big.txt", &"line\n".repeat(200));
+    repo.commit("Begin").fine();
+    repo.git(&["tag", "v1"]).fine();
+    repo.git(&["mv", "big.txt", "moved.txt"]).fine();
+    repo.write("moved.txt", &format!("{}more\n", "line\n".repeat(200)));
+    repo.run(&["status", "done", "T00001"]).fine();
+    repo.commit("Move it").fine();
+    repo.git(&["config", "uploadpack.allowFilter", "true"]).fine();
+    let from = format!("file://{}", repo.path(".").display());
+    let place = repo.path("less");
+    let clone = [
+        "clone",
+        "-q",
+        "--no-checkout",
+        "--filter=blob:none",
+        &from,
+        place.to_str().unwrap(),
+    ];
+    repo.git(&clone).fine();
+    repo.git(&["-C", "less", "checkout", "-q", "HEAD", "--", ".plan"])
+        .fine();
+    // What the plan held at each end may be read, and is here by now.
+    let there = |args: &[&str]| -> Did {
+        let mut hark = repo.hark(args);
+        hark.current_dir(&place).env("GIT_NO_LAZY_FETCH", "1");
+        hark.output().unwrap().into()
+    };
+    repo.git(&["-C", "less", "show", "--format=", "v1:.plan"]).fine();
+    let old = repo
+        .git(&["-C", "less", "ls-tree", "-r", "--object-only", "v1", ".plan"])
+        .out;
+    old.lines()
+        .for_each(|blob| drop(repo.git(&["-C", "less", "cat-file", "-p", blob]).fine()));
+    let said = there(&["since", "v1"]).fine().out;
+    assert!(
+        said.contains("finished      T00001") && said.contains("[1 commit]"),
+        "{said}"
+    );
+}
+
+/// Each commit is told of under an item or with the rest. What only reads like an id is no item.
+#[test]
+fn no_commit_is_left_out() {
+    let repo = Repo::with_git();
+    repo.made("T00001", "First thing", "");
+    repo.commit("Begin").fine();
+    repo.git(&["tag", "v1"]).fine();
+    for message in ["Set the TC358762's clock", "See T00099", "Go on\n\nRefs: T00001"] {
+        repo.write("a.txt", message);
+        repo.commit(message).fine();
+    }
+    let said = repo.run(&["since", "v1", "--format", "json"]).fine().out;
+    let said: serde_json::Value = serde_json::from_str(&said).unwrap();
+    assert_eq!(said["commits"].as_object().unwrap().len(), 3);
+    let other = said["other"].as_array().unwrap().iter();
+    let subject = |sha: &serde_json::Value| {
+        said["commits"][sha.as_str().unwrap()]["subject"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let other: Vec<String> = other.map(subject).collect();
+    assert_eq!(other, ["See T00099", "Set the TC358762's clock"]);
+}

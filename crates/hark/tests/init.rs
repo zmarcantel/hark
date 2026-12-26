@@ -335,3 +335,35 @@ fn hooks_go_in_the_plans_repository_from_anywhere() {
     repo.git(&["commit", "-qm", "First\n\nFixes: T00001"]);
     assert!(repo.run(&["show", "T00001"]).fine().out.contains("task, done"));
 }
+
+/// Some projects ignore every name that begins with a dot, as Linux does. A plan there would never be committed.
+#[test]
+fn its_said_when_git_ignores_the_plan() {
+    let repo = Repo::new();
+    repo.git(&["init", "-q"]).fine();
+    let init = ["init", "--prefix", "T", "--no-hooks", "--no-me", "--yes"];
+    let why = "git ignores new files in the plan, so they won't be committed: .gitignore:1 says .*";
+    let again = || std::fs::remove_dir_all(repo.path(".plan")).unwrap();
+    std::fs::remove_dir_all(repo.path(".plan")).ok();
+    repo.write(".gitignore", ".*\n!.gitignore\n");
+    assert!(repo.run(&init).fine().out.contains(why));
+    let said = |args: &[&str]| {
+        let did = repo.run(args).fine();
+        format!("{}{}", did.out, did.err)
+    };
+    assert!(said(&["check"]).contains(why));
+    // One added by force says nothing of the next.
+    repo.git(&["add", "-f", ".plan"]).fine();
+    assert!(said(&["check"]).contains(why));
+    // What it says to do puts it right.
+    repo.write(".gitignore", ".*\n!.gitignore\n!.plan/\n");
+    assert!(!said(&["check"]).contains("ignores"));
+    let asked = ["check-ignore", "-q", ".plan/tasks/000/x.md"];
+    assert_eq!(repo.command("git").args(asked).status().unwrap().code(), Some(1));
+    // Someone who keeps a plan to themselves is told once, not at each check.
+    again();
+    repo.write(".gitignore", "x\n");
+    repo.write(".git/info/exclude", ".plan/\n");
+    assert!(repo.run(&init).fine().out.contains("git ignores new files in the plan"));
+    assert!(!said(&["check"]).contains("ignores"));
+}

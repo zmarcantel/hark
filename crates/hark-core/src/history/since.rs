@@ -840,9 +840,14 @@ fn report(
         });
     }
     changes.sort_by(|a, b| (a.change, &a.id).cmp(&(b.change, &b.id)));
+    // `TC358762` reads like an id, and a commit that says it isn't of any item for that.
+    let is_item = |id: &&ItemId| {
+        before.held.contains_key(*id) || after.held.contains_key(*id) || plan.archived().contains_key(*id)
+    };
+    let is_other = |c: &&Commit| !c.ids.union(&c.files).any(|id| is_item(&id));
     let other = commits
         .iter()
-        .filter(|c| c.ids.is_empty() && c.files.is_empty() && who.is_none_or(|w| c.who.as_deref() == Some(w)));
+        .filter(|c| is_other(c) && who.is_none_or(|w| c.who.as_deref() == Some(w)));
     let other = other.map(|c| c.sha.clone()).collect();
     let said = |given: &str, end| -> Result<String> {
         Ok(version_tag(history, given, tags, end)?.unwrap_or_else(|| given.to_owned()))

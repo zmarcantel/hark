@@ -979,6 +979,32 @@ fn an_issue_elsewhere_is_passed_over() {
     assert_ne!(status(&repo, 1), "done");
 }
 
+/// Linux, git, and others name the commit that a mistake came in with, and its subject may say anything.
+#[test]
+fn a_commit_thats_named_is_passed_over() {
+    let repo = more();
+    let start = repo.git(&["rev-parse", "HEAD"]).out.trim().to_owned();
+    for (trailers, want) in [
+        ("Fixes: 1a2b3c4d5e6f (\"mm: count pages\")", "todo"),
+        ("Fixes: 1a2b3c4d5e6f (\"mm: T00001, t1, and #4\")", "todo"),
+        ("Fixes: 54a4f0239f2e98bc7f9cd0aa1d5b5a4c4d3e2f10", "todo"),
+        ("Fixes: 1a2b3c4d5e6f (\"mm: count pages\")\nFixes: t1", "done"),
+    ] {
+        let did = tries(&repo, &["-m", &format!("x\n\n{trailers}")]).fine();
+        assert!(!did.err.contains("changes nothing"), "{did:?}");
+        assert_eq!(status(&repo, 1), want, "{trailers}");
+        // What it says of the commit is as it was written.
+        let said = repo.git(&["log", "-1", "--format=%B"]).out;
+        let first = trailers.lines().next().unwrap();
+        assert!(said.contains(first), "{said}");
+    }
+    let check = repo.run(&["check", "--commits", &start]).fine();
+    assert!(!format!("{}{}", check.out, check.err).contains("trailer"), "{check:?}");
+    // One that's only mistyped is still refused, and so is a check with no item before the commit.
+    tries(&repo, &["-m", "x\n\nFixes: 00001"]).refused();
+    tries(&repo, &["-m", "x\n\nVerified: 1a2b3c4d5e6f"]).refused();
+}
+
 /// Git takes only the last of several paragraphs for trailers, if it's nothing else, and a line that looks like one
 /// anywhere else is said to do nothing.
 #[test]

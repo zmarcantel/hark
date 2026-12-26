@@ -97,16 +97,49 @@ impl Git {
     fn log(&self, which: &[&str], names: &Names, known: Known<'_>) -> Result<Vec<Commit>> {
         let Within { top, plan: inside } = self.within()?;
         let field = field();
-        let format = format!("--format=%x00%H{field}%h{field}%at{field}%an{field}%ae{field}%s{field}%B{field}");
-        let mut args = vec!["-c", "log.showRoot=true", "log", "--name-status", "-M", &format];
+        let format = format!("--format=%x00%H{field}%P{field}%h{field}%at{field}%an{field}%ae{field}%s{field}%B");
+        let mut args = vec!["log", &format];
         args.extend(which);
         let out = ask(top, &args)?;
+        // Only the plan's files: to look for what was renamed in a whole repository reads what's in it, which a partial
+        // clone would have to fetch.
+        let shas: String = out
+            .split(RECORD)
+            .filter_map(|r| {
+                let (sha, rest) = r.split_once(field)?;
+                let parent = rest.split_once(field)?.0.split(' ').next()?;
+                Some(format!("{sha} {parent}\n"))
+            })
+            .collect();
+        let only = format!(":(top,literal){inside}");
+        let args = [
+            "diff-tree",
+            "--stdin",
+            "--root",
+            "-r",
+            "--name-status",
+            "-M",
+            "--",
+            if inside.is_empty() { "." } else { &only },
+        ];
+        let touched = git::output_with_input(Some(top), &args, Some(shas.as_bytes()))?;
+        let mut files_of: HashMap<&str, Vec<&str>> = HashMap::new();
+        let mut at = "";
+        for line in touched.lines() {
+            if line.contains('\t') {
+                files_of.entry(at).or_default().push(line);
+            } else {
+                at = line.trim();
+            }
+        }
         let inside = format!("{inside}/");
         let one = |record: &str| {
-            let mut parts = record.splitn(7, field);
+            let mut parts = record.trim_end_matches('\n').splitn(8, field);
             let mut next = || parts.next().map(str::to_owned);
-            let (sha, short, date, author, email, subject) = (next()?, next()?, next()?, next()?, next()?, next()?);
-            let (body, files) = parts.next()?.rsplit_once(field)?;
+            let (sha, _, short) = (next()?, next()?, next()?);
+            let (date, author, email, subject) = (next()?, next()?, next()?, next()?);
+            let body = parts.next()?;
+            let files = files_of.get(sha.as_str());
             let file = |line: &str| {
                 let (status, path) = line.trim().split_once('\t').filter(|(s, _)| !s.starts_with('R'))?;
                 let path = if status.starts_with('C') {
@@ -127,7 +160,7 @@ impl Git {
                 subject,
                 ids: gitlog::ids_in(known.ids, body),
                 body: body.trim().to_owned(),
-                files: files.lines().filter_map(file).collect(),
+                files: files.into_iter().flatten().filter_map(|line| file(line)).collect(),
             })
         };
         let mut found: Vec<Commit> = out.split(RECORD).filter_map(one).collect();
@@ -534,6 +567,12 @@ impl History for Git {
 
     fn is_cut_short(&self) -> bool {
         ask(&self.root, &["rev-parse", "--is-shallow-repository"]).is_ok_and(|said| said == "true")
+    }
+
+    fn leaves_out(&self) -> Option<String> {
+        git::ignored(&self.root, git::A_NEW_ITEM)
+            .filter(|i| i.is_shared)
+            .map(|i| i.to_string())
     }
 
     fn highest(&self, ids: &Ids, here: u64) -> u64 {

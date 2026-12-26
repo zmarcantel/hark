@@ -93,11 +93,37 @@ pub(crate) fn verifying(root: &Path, ids: &Ids, commits: &[&str]) -> Vec<(String
     if commits.is_empty() {
         return Vec::new();
     }
+    // One names a commit that it comes from, so it's in none that they all come from. What isn't here is named by none.
+    let known = git::output_with_input(
+        Some(root),
+        &["cat-file", "--batch-check=%(objectname) %(objecttype)"],
+        Some(text::join(commits, "\\n").as_bytes()),
+    );
+    let known = known.unwrap_or_default();
+    let known: Vec<&str> = known.lines().filter_map(|l| l.strip_suffix(" commit")).collect();
+    if known.is_empty() {
+        return Vec::new();
+    }
+    let base = [&["merge-base", "--octopus"], known.as_slice()].concat();
+    let base = git::output(Some(root), &base).unwrap_or_default();
+    // None, for histories that never met: then it's all of them.
+    let range = match base.trim() {
+        "" => "HEAD".to_owned(),
+        base => format!("{base}..HEAD"),
+    };
     let starts = text::join(commits.iter().map(|c| text::slice_to(c, 7)), "|");
     let grep = format!("--grep=^{VERIFIED}[[:space:]]*:.*({starts})");
     let field = field();
     let format = format!("--format=%H{field}{TRAILERS_FORMAT}%x00");
-    let args = ["log", "--regexp-ignore-case", "--extended-regexp", &grep, &format];
+    let args = [
+        "log",
+        "--regexp-ignore-case",
+        "--extended-regexp",
+        &grep,
+        &format,
+        &range,
+        "--",
+    ];
     let log = git::output(Some(root), &args).unwrap_or_default();
     let is_one = |named: &String| commits.iter().any(|c| c.starts_with(&named.to_lowercase()));
     let mut out = Vec::new();

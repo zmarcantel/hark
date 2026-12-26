@@ -59,7 +59,8 @@ it could be anything.
 
 Git takes lines for trailers only in the last paragraph of a message, after the first line, and only if it's made up of
 them. The hooks say so if a `Fixes: T00012` is anywhere else at the end, where it does nothing. Issues of another
-tracker, such as `#412` or `acme/pod#412`, may stand beside the ids, and are passed over.
+tracker, such as `#412` or `acme/pod#412`, may stand beside the ids, and are passed over. So is a line that names a commit, as Linux's do:
+`Fixes: 1a2b3c4d5e6f ("mm: count pages")`.
 
 `trailers` in the [settings](settings.md) says what each does, and can add your own.
 

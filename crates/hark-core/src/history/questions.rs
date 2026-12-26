@@ -114,6 +114,9 @@ pub fn report(plan: &Plan) -> Report {
         let why = "this clone has only part of its history, so what a merge put under another item can't be told; in CI, fetch it all";
         out.warn(Part::Extra, "git", why);
     }
+    if let Some(why) = plan.history.leaves_out() {
+        out.warn(Part::Extra, "git", why);
+    }
     questions(plan)
         .into_iter()
         .for_each(|(item, why)| out.warn(Part::Extra, item.name(), why));

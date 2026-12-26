@@ -408,6 +408,9 @@ fn make(
         .unwrap_or_default();
     write(made, "README.md", &readme(&project, &ids, first.as_deref()))?;
     done.push("  README.md: the index, for the reasoning behind the order".to_owned());
+    if let Some(ignored) = crate::git::ignored(root, crate::git::A_NEW_ITEM) {
+        done.push(format!("  NOT in git: {ignored}"));
+    }
     if choices.hooks {
         // They go in the repository the plan is in, wherever this was run.
         match hooks::install(&around(root)).map_err(|e| e.to_string()) {

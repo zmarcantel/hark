@@ -178,6 +178,9 @@ pub trait History: fmt::Debug + Send + Sync {
     /// Whether it goes back only so far, as a clone can be told to.
     fn is_cut_short(&self) -> bool;
 
+    /// Why the plan's new files won't be in history for anyone, if something that everyone has leaves them out.
+    fn leaves_out(&self) -> Option<String>;
+
     /// The highest number in an id that's in use anywhere else that's known of, such as on another branch, or
     /// 0. One that's far beyond `here`, the highest in the plan, is nobody's next.
     fn highest(&self, ids: &Ids, here: u64) -> u64;
@@ -549,6 +552,10 @@ impl History for Nothing {
 
     fn is_cut_short(&self) -> bool {
         false
+    }
+
+    fn leaves_out(&self) -> Option<String> {
+        None
     }
 
     fn highest(&self, _ids: &Ids, _here: u64) -> u64 {

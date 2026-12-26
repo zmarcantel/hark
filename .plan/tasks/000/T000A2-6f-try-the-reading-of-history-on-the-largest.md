@@ -2,9 +2,10 @@
 id: T000A2
 title: Try the reading of history on the largest repositories
 kind: task
-status: todo
+status: done
 parent: T00073
 labels: [test, core]
+finished: 2026-12-26
 ---
 
 # T000A2: Try the reading of history on the largest repositories
