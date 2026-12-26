@@ -114,7 +114,8 @@ jobs:
         shell: bash
         run: |
           uv tool install hark-tasks --no-index --no-build --find-links dist
-          export PATH="$(uv tool dir --bin):$PATH"
+          bin=$(uv tool dir --bin)
+          export PATH="$bin:$PATH"
           git config --global user.name "hark release"
           git config --global user.email "release@hark.invalid"
           git init -q -b main "$RUNNER_TEMP/demo"
@@ -181,7 +182,7 @@ jobs:
         with:
           merge-multiple: true
           path: dist
-      - run: cd dist && sha256sum * > SHA256SUMS
+      - run: cd dist && sha256sum -- * > SHA256SUMS
       # The notes, and under them a link to all that changed. GitHub's own are of pull requests, which here are
       # mostly the one that pins the skill.
       - env:

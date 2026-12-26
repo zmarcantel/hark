@@ -208,4 +208,4 @@ jobs:
           hark check
           hark next
       - name: It carries the licenses
-        run: unzip -l dist/*.whl | grep -E 'licenses/(LICENSE|THIRD-PARTY-LICENSES)\.md' | wc -l | grep -qx 2
+        run: test "$(unzip -l dist/*.whl | grep -cE 'licenses/(LICENSE|THIRD-PARTY-LICENSES)\.md')" = 2
