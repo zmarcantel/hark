@@ -2,9 +2,12 @@
 id: T00095
 title: Let a tag be pushed where the remote has the commit
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [bug, core]
+assignees: [zach]
+started: 2026-12-26
+finished: 2026-12-26
 ---
 
 # T00095: Let a tag be pushed where the remote has the commit
@@ -15,5 +18,6 @@ The opposite too: a force push over a tip that wasn't fetched isn't checked. `re
 
 ## Done when
 
-- A push that sends no new commit isn't held up by the plan.
+- A tag or a new branch where a remote has the commit isn't held up by the plan. A push to a branch that's there is still checked against it, wherever its commits came from.
 - One over a tip that isn't here is checked against what is known of the remote.
+- A tag of something other than a commit can be pushed.

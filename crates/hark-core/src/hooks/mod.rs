@@ -654,7 +654,9 @@ impl Hook<'_> {
     fn plan_at(&self, now: &Plan, rev: &str) -> Result<Option<ManuallyDrop<Plan>>> {
         let root = self.root.to_string_lossy();
         let mut differ = vec!["diff", "--name-only", "--no-renames", "-z"];
-        let exists = rev.is_empty() || git::succeeds(None, &["rev-parse", "--verify", "--quiet", rev]);
+        // Any whole hash is one to `--verify`, unless it's asked for what it is.
+        let tree = format!("{rev}^{{tree}}");
+        let exists = rev.is_empty() || git::succeeds(None, &["rev-parse", "--verify", "--quiet", &tree]);
         if !rev.is_empty() && exists {
             differ.push(rev);
         }

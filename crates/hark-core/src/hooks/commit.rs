@@ -552,6 +552,10 @@ impl Hook<'_> {
             if is_none(local) {
                 continue; // a branch being deleted
             }
+            let is_here = |sha: &str| git::succeeds(None, &["cat-file", "-e", &format!("{sha}^{{commit}}")]);
+            if !is_here(local) {
+                continue; // a tag of something else than a commit, which has no plan
+            }
             if let Some(other) = self.format_at(local)? {
                 if self.pushes_plan_changes(local, remote, &other)? {
                     return Ok(Verdict::Stop);
@@ -566,17 +570,17 @@ impl Hook<'_> {
                     .collect())
             };
             let found = pairs(local)?;
-            // What the remote has already: the branch as it is there, or for a new branch, the commits it starts
-            // from that are on a remote.
-            let there: Vec<String> = if is_none(remote) {
-                let boundary = ask(&["rev-list", "--boundary", local, "--not", "--remotes"])?;
-                boundary
-                    .lines()
-                    .filter_map(|l| l.strip_prefix('-'))
-                    .map(str::to_owned)
-                    .collect()
-            } else {
+            // What the remote has already: the branch as it is there, or for a new one, the commits it starts from
+            // that are on a remote. So too where someone has pushed since the last fetch, and it's not known here.
+            let there: Vec<String> = if !is_none(remote) && is_here(remote) {
                 vec![remote.to_owned()]
+            } else {
+                let listed = ask(&["rev-list", "--boundary", local, "--not", "--remotes"])?;
+                if listed.is_empty() {
+                    continue; // a tag or a branch on a commit that a remote has: nothing new goes out
+                }
+                let starts = listed.lines().filter_map(|l| l.strip_prefix('-'));
+                starts.map(str::to_owned).collect()
             };
             let had: BTreeSet<String> = there.iter().flat_map(|rev| pairs(rev).unwrap_or_default()).collect();
             let new: BTreeSet<String> = found.difference(&had).cloned().collect();

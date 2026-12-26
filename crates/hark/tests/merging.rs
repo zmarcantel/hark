@@ -889,3 +889,64 @@ fn it_comes_and_goes_with_the_hooks() {
     repo.run(&["hooks", "uninstall"]).fine();
     assert!(!repo.path(".git/info/attributes").exists());
 }
+
+/// A plan with an error in it that everyone has, and one more that's only here: what's pushed is held to the second.
+fn with_an_old_error() -> Repo {
+    let repo = Repo::with_git();
+    let origin = repo.path("origin.git");
+    repo.git(&["init", "-q", "--bare", &origin.to_string_lossy()]);
+    repo.git(&["remote", "add", "origin", &origin.to_string_lossy()]);
+    repo.write(".git/info/exclude", "origin.git\n");
+    repo.task("T00001");
+    repo.item("T00002", "title: Two\nkind: task\nstatus: nonsense", "");
+    repo.commit("The plan, with an error");
+    repo.git(&["push", "-q", "-u", "origin", "main"]);
+    repo.run(&["hooks", "install"]).fine();
+    repo
+}
+
+/// A tag or a branch where the remote has the commit sends nothing that could be put right first.
+#[test]
+fn what_the_remote_has_can_be_tagged_whatever_its_plan() {
+    let repo = with_an_old_error();
+    repo.git(&["tag", "v1"]);
+    repo.git(&["tag", "-a", "v2", "-m", "Two"]);
+    tried(&repo, &["push", "origin", "v1"]).fine();
+    tried(&repo, &["push", "origin", "v2"]).fine();
+    tried(&repo, &["push", "origin", "main:release"]).fine();
+    // A tag needn't be of a commit.
+    repo.git(&["tag", "text", "HEAD:.plan/tasks/000/T00001-x.md"]);
+    tried(&repo, &["push", "origin", "text"]).fine();
+    // One that takes a new error along is still refused.
+    repo.item("T00001", "title: One\nkind: task\nstatus: worse", "");
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-qnm", "Worse"]);
+    repo.git(&["tag", "v3"]);
+    let did = tried(&repo, &["push", "origin", "v3"]).refused();
+    assert!(did.err.contains("worse") && !did.err.contains("nonsense"), "{did:?}");
+}
+
+/// Someone has pushed since the last fetch, and it's pushed over.
+#[test]
+fn a_push_over_what_wasnt_fetched_is_checked() {
+    let repo = with_an_old_error();
+    let origin = repo.path("origin.git").to_string_lossy().into_owned();
+    let theirs = Repo::new();
+    let elsewhere = theirs.path("theirs").to_string_lossy().into_owned();
+    theirs.git(&["clone", "-q", &origin, &elsewhere]);
+    let who = ["-C", &elsewhere, "-c", "user.name=B", "-c", "user.email=b@example.com"];
+    let commit = ["commit", "-q", "--allow-empty", "-m", "Theirs"];
+    theirs.git(&[who.as_slice(), &commit].concat());
+    theirs.git(&["-C", &elsewhere, "push", "-q"]);
+    // Only what was there is wrong: it goes. With another error, it doesn't.
+    repo.write("a.txt", "1\n");
+    repo.commit("Mine");
+    tried(&repo, &["push", "-f", "origin", "main"]).fine();
+    theirs.git(&["-C", &elsewhere, "push", "-qf"]);
+    repo.git(&["update-ref", "refs/remotes/origin/main", "HEAD~"]);
+    repo.item("T00001", "title: One\nkind: task\nstatus: worse", "");
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-qnm", "Worse"]);
+    let did = tried(&repo, &["push", "-f", "origin", "main"]).refused();
+    assert!(did.err.contains("worse") && !did.err.contains("nonsense"), "{did:?}");
+}
