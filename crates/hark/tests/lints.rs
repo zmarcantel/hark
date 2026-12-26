@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::{
+    collections::HashSet,
     fs,
     path::{Path, PathBuf},
 };
@@ -157,4 +158,49 @@ fn no_screen_or_command_names_a_color() {
 fn a_style_is_found_however_its_made() {
     let made = "let a = Drawn::new();\n// Color::Red\nlet b = Style { bold: true, ..Style::DIM };\nx.fg(y)\nStyle::WARNING\nuse ratatui::prelude::*;\nlet c = \"\\u{1b}[31m\";\n";
     assert_eq!(styles_made(made).count(), 5);
+}
+
+/// GitHub runs nothing in a workflow that has a key twice, and only its page says so. Two jobs had one name once.
+#[test]
+fn no_workflow_has_a_key_twice() {
+    let place = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
+    let mut seen = 0;
+    for file in fs::read_dir(place).unwrap().map(|e| e.unwrap().path()) {
+        let text = fs::read_to_string(&file).unwrap();
+        // The keys that hold each line, from its indent. What's in a `|` or `>` is further in, and is no key.
+        let (mut above, mut keys, mut block) = (Vec::<(usize, String)>::new(), HashSet::new(), None);
+        for line in text
+            .lines()
+            .filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'))
+        {
+            let indent = line.len() - line.trim_start().len();
+            if block.is_some_and(|b| indent > b) {
+                continue;
+            }
+            block = None;
+            let is_item = line.trim_start().starts_with("- ");
+            let line = line.replacen("- ", "  ", usize::from(is_item));
+            let indent = line.len() - line.trim_start().len();
+            above.retain(|(at, _)| *at < indent);
+            let Some((key, value)) = line.trim().split_once(':').filter(|(k, _)| !k.contains([' ', '"'])) else {
+                continue;
+            };
+            if value.trim().starts_with(['|', '>']) {
+                block = Some(indent);
+            }
+            if is_item {
+                above.push((indent - 1, format!("item {}", keys.len())));
+            }
+            let path: Vec<&str> = above.iter().map(|(_, k)| k.as_str()).chain([key]).collect();
+            assert!(
+                keys.insert(path.join(".")),
+                "{}: {} twice",
+                file.display(),
+                path.join(".")
+            );
+            above.push((indent, key.to_owned()));
+            seen += 1;
+        }
+    }
+    assert!(seen > 100, "{seen}");
 }

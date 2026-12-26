@@ -15,8 +15,10 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request takes the place of the one before. One to main doesn't: each looks only at the trailers
+# in its own commits.
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || '' }}
   cancel-in-progress: true
 
 env:
@@ -26,6 +28,7 @@ jobs:
   lint:
     name: Lints and layout
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -39,6 +42,7 @@ jobs:
     # The wheels carry THIRD-PARTY-LICENSES.md: it has to be up to date, and every license in it one that's allowed.
     name: The notices are up to date
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -49,9 +53,10 @@ jobs:
 
   plan:
     # The plan has no errors, and each trailer among the new commits did what it says: GitHub runs no hooks.
+    # Started by hand, there are no new commits, and it's only the plan that's checked.
     name: The plan
-    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -65,6 +70,7 @@ jobs:
   test:
     name: Tests, ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -98,10 +104,36 @@ jobs:
       - run: cargo nextest run --workspace --locked --no-fail-fast
       - run: cargo test --workspace --doc --locked
 
+  ahead:
+    # The same tests three years from now, so that none depends on the day it was written. Only the tests are told the
+    # wrong time: the compiler hangs if it is. Nor can the time be changed for one that waits for its terminal to close.
+    name: Tests, three years ahead
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - run: sudo apt-get update && sudo apt-get install --yes faketime
+      - name: Give git an identity for the tests' commits
+        run: |
+          git config --global user.name "hark tests"
+          git config --global user.email "tests@hark.invalid"
+          git config --global init.defaultBranch main
+      - run: >-
+          cargo nextest run --workspace --locked --no-fail-fast
+          -E 'not (test(the_screen_ends_with_its_terminal) | test(it_does_what_vim_does))'
+        env:
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: faketime -f +1096d
+
   targets:
     # Windows, and the other architectures, are compiled for here but not run.
     name: Compiles for every target
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -116,6 +148,7 @@ jobs:
     # It has to build here. What it does after is shown, but it's shipped untested, as the README says.
     name: Builds on Windows
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -134,22 +167,11 @@ jobs:
           "$hark" new "Try hark"
           "$hark" check
 
-  plan:
-    # hark's own plan, by the hark in this change. It looks back at merges, so it needs the whole history.
-    name: The plan is sound
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo run --locked -- check
-
   crates:
     # Each as crates.io would have it, built from only what's in its package.
     name: The crates can be published
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -160,6 +182,7 @@ jobs:
     # What `uv tool install hark` gives: the wheel's own program, working on a new plan.
     name: The wheel installs and runs
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable

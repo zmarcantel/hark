@@ -157,6 +157,7 @@ fn a_damaged_cache_is_made_again() {
 #[test]
 fn a_branchs_date_is_local() {
     let repo = repo();
+    repo.write(".plan/config.yml", "branches: {window_days: 100000}\n");
     repo.git(&["switch", "-q", "-c", "T00001-x"]);
     let mut commit = repo.command("git");
     commit

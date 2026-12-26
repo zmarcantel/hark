@@ -45,7 +45,7 @@ requires:
       what: 'the \"supplier\", T00002'
       expected: 2027-03-03
   - hold:
-      until: 2027-05-01
+      until: 2099-05-01
       # Legal said so.
       why: embargo
   - T00002";
@@ -59,12 +59,12 @@ fn ids_and_waits_are_read_side_by_side() {
         shown.contains("event \"the \"supplier\", T00002\" expected 2027-03-03"),
         "{shown}"
     );
-    assert!(shown.contains("hold \"embargo\" until 2027-05-01"), "{shown}");
+    assert!(shown.contains("hold \"embargo\" until 2099-05-01"), "{shown}");
     let listed = repo.run(&["list", "--format", "json"]).fine().out;
     let all: serde_json::Value = serde_json::from_str(&listed).unwrap();
     let text = all.to_string();
     assert!(
-        text.contains(r#""kind":"event""#) && text.contains(r#""until":"2027-05-01""#),
+        text.contains(r#""kind":"event""#) && text.contains(r#""until":"2099-05-01""#),
         "{text}"
     );
 }

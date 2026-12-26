@@ -1,0 +1,3 @@
+[profile.default]
+# One that hangs is stopped, and fails: vim's and the random plans' are the longest, and take under a minute.
+slow-timeout = { period = "60s", terminate-after = 5 }

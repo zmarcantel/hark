@@ -2,9 +2,10 @@
 id: T0008B
 title: Run the tests in CI again
 kind: task
-status: todo
+status: done
 parent: T00073
 labels: [bug, ci]
+finished: 2026-12-25
 ---
 
 # T0008B: Run the tests in CI again
