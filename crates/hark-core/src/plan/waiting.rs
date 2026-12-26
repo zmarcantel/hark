@@ -122,10 +122,27 @@ impl Plan {
     /// Why an item has no likely date, in words: what it waits for with no day to go by, or that its team has nobody to
     /// do it.
     pub fn with_no_day(&self, on: &Item) -> String {
-        if self.waits(on).all(|w| self.free_on(w).is_some()) {
+        if self.is_unstaffed(on) {
             let teams = self.teams_of(on).teams.into_iter().map(|t| t.name.as_str());
             return format!("nobody in {} to do {}", text::join(teams, " or "), on.id);
         }
+        self.dayless(on)
+    }
+
+    /// The same, but for which team it is.
+    pub(crate) fn with_no_day_or_names(&self, on: &Item) -> String {
+        if self.is_unstaffed(on) {
+            return format!("nobody to do {}", on.id);
+        }
+        self.dayless(on)
+    }
+
+    /// Whether all that it waits for has a day, so that it's for want of someone that it has none.
+    fn is_unstaffed(&self, on: &Item) -> bool {
+        self.waits(on).all(|w| self.free_on(w).is_some())
+    }
+
+    fn dayless(&self, on: &Item) -> String {
         let waits = self
             .waits(on)
             .filter(|w| self.free_on(w).is_none())

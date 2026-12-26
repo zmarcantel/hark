@@ -1,0 +1,98 @@
+# Reports
+
+`hark report` writes a page that says where the plan stands, for people who won't install hark or read a repository:
+clients, managers, sponsors.
+
+```sh
+hark report -o status.html                         # the whole plan
+hark report T00001 --since 2w -o status.html       # one milestone, and what changed in two weeks
+hark report                                        # as Markdown, here in the terminal
+```
+
+It has each open milestone, how much of it is done, when it's due and when it's likely done, and why that's late if it
+is; the decisions still to be made; and what's waited for or on hold. With `--since`, it also has what was finished
+and how far each date moved. `--since` takes what `hark since` does: a tag, a branch, a commit, a date, a time like
+`2w`, or `last-release`. The likely dates are those of [`hark forecast`](people.md#likely-dates).
+
+The file's name says what's written, or `--format` does:
+
+| Ending | What it is |
+| --- | --- |
+| `.html` | One page, that has no scripts and loads nothing from anywhere, so it can be sent as it is. |
+| `.md` | The same in Markdown, for an email or a wiki. |
+| `.csv` | A row for each item, with its milestone, status, due date, and likely one, for a spreadsheet. |
+| `.json` | All of it, for a script. |
+
+In the CSV, a title that a spreadsheet would run as a formula, such as one that starts with `=`, has an apostrophe
+before it.
+
+## What's left out
+
+A report never has the text of an item, a commit, or an email address. It says who does what, and whose days off make
+something late, only with `--people`; without it, a date that's late for someone's days off says only that fewer people
+are there.
+
+`--where` leaves items out altogether: they're neither named nor counted.
+
+```sh
+hark report --where '-label:internal' -o status.html
+```
+
+Titles, and what's waited for or why it's on hold, are in it as you wrote them. If those name someone, or say what a
+client shouldn't read, so does the report: look it over before you send it.
+
+## From CI
+
+This publishes the page on GitHub Pages each morning and after each push. Anyone can read a site there, even a private
+repository's, unless your organization restricts it.
+
+```yaml
+# .github/workflows/status.yml
+name: status
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1-5"
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: pipx install hark-tasks
+      - run: mkdir site && hark report --since 2w -o site/index.html
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - uses: actions/deploy-pages@v5
+```
+
+`fetch-depth: 0` is for `--since`, and for how long something has been waited for: both are read from the history.
+
+## What's in the JSON
+
+Every form is made from this and nothing else. The names may change until hark 1.0, and the release notes will say how;
+from then on they're kept. A day is like `2027-02-26`, and what isn't known or wasn't asked for is `null`, or an empty
+list.
+
+- `title`; `day`, which it's of; `since`, the day it's compared with; and `people`, whether it says who does what.
+- `milestones`: those that are open, in the plan's order.
+  - `id`, `title`, `status`, and `within`, the title of the milestone it's in.
+  - `done` of `work`, and `decided` of `decisions`: what's right under it.
+  - `due`, `likely`, and `finished`; `late`, and by how many days, `days_late`.
+  - `why`: a few lines on why it's late, has no likely date, or moved.
+  - With `--since`: `was_there`, `was_due`, `was_likely`, and `moved_days`, which is less than none if it's sooner.
+  - `owner` and `assignees`, with `--people`.
+- `finished`, with `--since`: `id`, `title`, `kind`, `day`, and the title of its `milestone`.
+- `decisions` still to be made: `id`, `title`, `milestone`, `due`, `owner`, and how many items each `holds_up`.
+- `waits`: `kind` (`event`, `link`, or `hold`), `what` for, its `url`, `until` when, whether that's `late`, `since`
+  when, the `id`, `title`, and `milestone` of the item that waits, how many it `holds_up`, and who to `ask`.
+- `items`: a row of the CSV each: `id`, `title`, `kind`, `status`, `milestone`, `due`, `likely`, `late`, `started`,
+  `finished`, `owner`, and `assignees`.

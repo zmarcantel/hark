@@ -2,9 +2,12 @@
 id: T00074
 title: Report where a plan stands to people without hark
 kind: task
-status: todo
+status: done
 parent: T00073
 labels: [feature, cli]
+assignees: [zach]
+started: 2026-12-25
+finished: 2026-12-25
 ---
 
 # T00074: Report where a plan stands to people without hark
@@ -35,3 +38,9 @@ hark report T00001 --since 2w -o status.html
 
 - Tests show that nothing on the list of what's left out is in any of the four, from a plan that has all of it, unless it's asked for.
 - A title with HTML in it is shown as it's typed.
+
+## Notes
+
+The template library, Tera, came in with this rather than with templates of one's own, as the built-in page is one. It adds one library to the program, and none that it needs.
+
+The title is "Where the plan stands" and not the repository's name, which a client may not be meant to see. Colours, a logo, and a title are settings in the next task.

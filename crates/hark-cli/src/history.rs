@@ -200,7 +200,7 @@ fn forecast_all(c: &mut Context, here: &Plan, until: Option<&Until>, args: &Fore
             let whose = (!m.late_for.is_empty()).then(|| format!(", for {}", schedule::whose_days(&m.late_for)));
             notes.push(Line::styled(Style::WRONG, format!("late{}", whose.unwrap_or_default())));
         }
-        if let Done::Waiting { why } = &m.done {
+        if let Done::Waiting { why, .. } = &m.done {
             notes.push(Line::dim(why.as_str()));
         }
         if !m.handed_off.is_empty() {
@@ -854,6 +854,22 @@ const ENDINGS: [(&str, GraphFormat); 7] = [
     ("pdf", GraphFormat::Pdf),
 ];
 
+/// Write a file that someone named with -o.
+pub(super) fn write_out(plan: &Plan, output: &Path, data: &[u8]) -> Result<()> {
+    // The way there starts here, so it's this repository's symlinks that could lead it astray, wherever the plan
+    // is. Outside any, as in an archive someone unpacked, it's those from here down.
+    let here = std::env::current_dir().map_err(|e| CliError::Said(format!("can't tell where this is: {e}")))?;
+    let around = git::toplevel(&here).unwrap_or(here);
+    files::check_no_symlink(&around, output).map_err(|e| CliError::Said(e.to_string()))?;
+    let top = git::toplevel(&plan.root).unwrap_or_else(|_| plan.root.clone());
+    files::write_output(&top, output, data).map_err(|e| {
+        CliError::Said(match e {
+            files::FileError::Io { .. } => format!("can't write {e}"),
+            refused => refused.to_string(), // which says what it is, and why
+        })
+    })
+}
+
 pub(super) fn graph(c: &mut Context, args: &GraphArgs) -> Result<Outcome> {
     let plan = c.valid_plan()?;
     let ending = |path: &Path| path.extension().map(|e| e.to_string_lossy().to_lowercase());
@@ -941,18 +957,7 @@ pub(super) fn graph(c: &mut Context, args: &GraphArgs) -> Result<Outcome> {
         }
         return Ok(Outcome::Fine);
     };
-    // The way there starts here, so it's this repository's symlinks that could lead it astray, wherever the plan
-    // is. Outside any, as in an archive someone unpacked, it's those from here down.
-    let here = std::env::current_dir().map_err(|e| CliError::Said(format!("can't tell where this is: {e}")))?;
-    let around = git::toplevel(&here).unwrap_or(here);
-    files::check_no_symlink(&around, output).map_err(|e| CliError::Said(e.to_string()))?;
-    let top = git::toplevel(&plan.root).unwrap_or_else(|_| plan.root.clone());
-    files::write_output(&top, output, &data).map_err(|e| {
-        CliError::Said(match e {
-            files::FileError::Io { .. } => format!("can't write {e}"),
-            refused => refused.to_string(), // which says what it is, and why
-        })
-    })?;
+    write_out(&plan, output, &data)?;
     c.out.text(format!("wrote {}: {size}, {word}{how}", output.display()))?;
     Ok(Outcome::Fine)
 }

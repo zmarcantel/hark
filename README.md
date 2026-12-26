@@ -32,6 +32,8 @@ same commands and the rules that keep a plan trustworthy. There's no server, no 
   that would make the plan worse is refused and writes nothing, and the git hooks refuse commits that would break it.
 - **Your commits move the plan.** A `Fixes: T00012` trailer marks an item done as you commit. `hark standup` and
   `hark since` turn the history into status reports, and `hark catchup` says what happened while you were away.
+- **A page for everyone else.** `hark report -o status.html` says where the plan stands, for clients and managers who
+  won't install anything: what's done, what's late and why, and which dates moved. Names and notes stay out of it.
 - **Merges put themselves right.** Two people can change one item, or both make "the next" one, on two branches. With
   the git hooks, items merge field by field, one of two that share an id gets another, and every link follows it.
 - **Dates that know who's here.** Likely dates come from estimates, what waits for what, and when each person works or
@@ -283,6 +285,7 @@ It's safe to look at a plan you cloned: nothing in a repository gets hark to run
 - **[The body editor](docs/guide/editor.md)**: the one built in, which has a mode with vim's keys, or your own.
 - **[People, teams, and dates](docs/guide/people.md)**: who does what and when they work, how likely dates are worked
   out, and what happened while you were away.
+- **[Reports](docs/guide/reports.md)**: a page that says where the plan stands, for people without hark.
 - **[Git](docs/guide/git.md)**: the hooks, trailers in commit messages, merging, and CI.
 
 ## Developing

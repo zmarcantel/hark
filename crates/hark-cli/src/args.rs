@@ -319,6 +319,10 @@ pub enum Command {
     ///
     /// Each change to what it needs is made in turn to the plan as it was, to see what that does: so what they did adds up. Times are working time, as in estimates.
     Forecast(ForecastArgs),
+    /// A page that says where the plan stands, for people without hark: its milestones, their dates, and what they wait for
+    ///
+    /// It has no text of any item, no commits, and no emails, and says who does what only with --people. Titles, and what's waited for, are in it as they're written, so look it over before it goes to anyone.
+    Report(ReportArgs),
     /// The settings in effect, and where each comes from
     Config {
         /// The TUI actions you can bind, and their keys
@@ -632,6 +636,36 @@ pub struct ForecastArgs {
     /// json holds everything, with what moved nothing too
     #[arg(long, value_enum, default_value_t)]
     pub format: Format,
+}
+
+#[derive(Debug, Args)]
+pub struct ReportArgs {
+    /// Only this milestone, or any other item, with what's under it and what it needs
+    pub item: Option<String>,
+    /// Say what was finished, and which dates moved, since a tag, branch, or commit; a date like 2027-02-26; a time like 2w or 14d; last-release or previous-release
+    #[arg(long, value_name = "FROM")]
+    pub since: Option<String>,
+    /// Only items matching a query; nothing else is named or counted
+    #[arg(long = "where", value_name = "QUERY")]
+    pub query: Option<String>,
+    /// Say who does what, and whose days off make something late
+    #[arg(long)]
+    pub people: bool,
+    /// Default: from -o's extension, else md
+    #[arg(long, value_enum)]
+    pub format: Option<ReportFormat>,
+    /// Write here: .html, .md, .csv (a row for each item), or .json
+    #[arg(short, long)]
+    pub output: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, strum::IntoStaticStr)]
+#[strum(serialize_all = "lowercase")]
+pub enum ReportFormat {
+    Html,
+    Md,
+    Csv,
+    Json,
 }
 
 #[derive(Debug, Args)]

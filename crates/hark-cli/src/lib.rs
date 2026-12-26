@@ -7,6 +7,7 @@ mod args;
 mod branch;
 mod edit;
 mod history;
+mod report;
 mod show;
 mod teams;
 mod term;
@@ -425,6 +426,7 @@ fn run(c: &mut Context, command: Option<Command>) -> Result<Outcome> {
         Command::Waiting(args) => show::waiting(c, &args),
         Command::Catchup(args) => history::catchup(c, &args),
         Command::Forecast(args) => history::forecast(c, &args),
+        Command::Report(args) => report::report(c, &args),
         Command::Config { keys } => about::config(c, keys),
         Command::Mine(args) => show::mine(c, &args),
         Command::Workload(args) => show::workload(c, &args),

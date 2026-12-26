@@ -120,7 +120,7 @@ impl Plan {
     }
 
     /// How far along one item is, by itself.
-    pub(super) fn alone(&self, item: &Item) -> Progress {
+    pub(crate) fn alone(&self, item: &Item) -> Progress {
         let finished = usize::from(item.status == Status::Done);
         if item.is_decision() {
             Progress {

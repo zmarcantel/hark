@@ -44,6 +44,9 @@ pub enum Done {
     /// It waits with no day to go by: for what.
     Waiting {
         why: String,
+        /// The same without the names of people and teams.
+        #[serde(skip)]
+        nameless: String,
     },
     Dropped,
     /// It can't be worked out, as for what's in a loop.
@@ -56,7 +59,7 @@ impl Done {
             Done::Likely { day } => day.to_string(),
             Done::Finished { day: Some(day) } => format!("finished {day}"),
             Done::Finished { day: None } => "finished".to_owned(),
-            Done::Waiting { why } => format!("no likely date: {why}"),
+            Done::Waiting { why, .. } => format!("no likely date: {why}"),
             Done::Dropped => "dropped".to_owned(),
             Done::Unknown => "no likely date: it can't be worked out".to_owned(),
         }
@@ -81,6 +84,9 @@ pub struct Cause {
     pub item: Option<ItemId>,
     pub title: Option<String>,
     pub change: String,
+    /// The same without anyone's name, or when they're away. None if it has neither.
+    #[serde(skip)]
+    pub nameless: Option<&'static str>,
     pub effect: Option<Effect>,
     /// Whether it's about what an item waits for from outside the plan.
     #[serde(skip)]
@@ -144,8 +150,8 @@ fn done_in(plan: &Plan, laid_out: &Schedule, id: &ItemId, from: Date, week: &Wor
         return (Done::Unknown, None);
     };
     if let Some(on) = laid_out.undated.get(&item.row).and_then(|r| plan.at(*r)) {
-        let why = plan.with_no_day(on);
-        return (Done::Waiting { why }, None);
+        let (why, nameless) = (plan.with_no_day(on), plan.with_no_day_or_names(on));
+        return (Done::Waiting { why, nameless }, None);
     }
     match (laid_out.likely(item.row), laid_out.extent(item.row)) {
         (Some(day), Some((_, end))) => {
@@ -185,14 +191,14 @@ fn point_of(plan: &Plan, given: &str) -> Result<String, ReviewError> {
 
 /// The plan as it was where a comparison starts. From another branch, that's where the two parted, as what that branch
 /// did since isn't what happened on this one.
-struct Start {
-    there: Plan,
-    day: Date,
+pub(crate) struct Start {
+    pub there: Plan,
+    pub day: Date,
 }
 
 impl Start {
     /// `end`: the commit that it's compared with, or None for what's checked out, which `plan` is.
-    fn new(plan: &Plan, given: &str, end: Option<&str>) -> Result<Start, ReviewError> {
+    pub fn new(plan: &Plan, given: &str, end: Option<&str>) -> Result<Start, ReviewError> {
         let mut point = point_of(plan, given)?;
         if let Some(base) = plan.history.merge_base(&point, end.unwrap_or("HEAD"))? {
             point = base;
@@ -259,14 +265,26 @@ pub fn milestones(here: &Plan, end: Option<&Until>, since: Option<&str>) -> Resu
     let start = start.transpose()?;
     let then = start.as_ref().map(|s| Then::new(&s.there, plan, s.day));
     let made = schedule::build(plan, plan.config.workers());
-    let was_made = then
-        .as_ref()
-        .map(|t| (t, schedule::build(t.plan(), t.plan().config.workers())));
-    let mut late_for = schedule::at_risk_for(plan, &made);
-    let from = then.as_ref().map_or(plan.today, |t| t.day);
-    let each = plan.in_order().filter(|i| i.is_milestone() && i.is_open());
+    Ok(Milestones {
+        milestones: each(plan, &made, then.as_ref(), &|i| i.is_open()),
+        since: since.map(str::to_owned),
+        since_day: start.as_ref().map(|s| s.day),
+    })
+}
+
+/// The milestones that are `wanted`, in plan order, by a plan that's laid out already.
+pub(crate) fn each(
+    plan: &Plan,
+    made: &Schedule,
+    then: Option<&Then<'_>>,
+    wanted: &dyn Fn(&Item) -> bool,
+) -> Vec<Milestone> {
+    let was_made = then.map(|t| (t, schedule::build(t.plan(), t.plan().config.workers())));
+    let mut late_for = schedule::at_risk_for(plan, made);
+    let from = then.map_or(plan.today, |t| t.day);
+    let each = plan.in_order().filter(|i| i.is_milestone() && wanted(i));
     let each = each.map(|item| {
-        let (done, end) = done_in(plan, &made, &item.id, from, &plan.week);
+        let (done, end) = done_in(plan, made, &item.id, from, &plan.week);
         Milestone {
             id: item.id.clone(),
             title: item.title.clone(),
@@ -285,11 +303,7 @@ pub fn milestones(here: &Plan, end: Option<&Until>, since: Option<&str>) -> Resu
             done,
         }
     });
-    Ok(Milestones {
-        milestones: each.collect(),
-        since: since.map(str::to_owned),
-        since_day: start.as_ref().map(|s| s.day),
-    })
+    each.collect()
 }
 
 /// What an item needs, or itself, that's handed off.
@@ -433,16 +447,14 @@ fn moved_by(Then { there, was, day, then }: &Then<'_>, plan: &Plan, id: &ItemId)
     told.push((None, format!("{} went by", text::count(passed, "day"))));
     told.extend(steps.iter().map(|s| (Some(s), s.change.clone())));
     told.extend(others.iter().map(|o| (None, o.change.clone())));
-    told.push((None, "the rest of the plan".to_owned()));
+    told.push((None, THE_REST.to_owned()));
     let known = |is: &Done, at: Option<f64>| (*is != Done::Unknown).then_some(at.unwrap_or(f64::INFINITY));
     let mut at = known(&first, start);
     let ends = each.into_iter().chain([known(&last, end)]);
     for (n, ((step, mut change), next)) in told.into_iter().zip(ends).enumerate() {
         let effect = at.zip(next).and_then(|(a, b)| effect(a, b));
-        let is_less = n
-            .checked_sub(steps.len() + 1)
-            .and_then(|n| others.get(n))
-            .is_some_and(|o| o.is_less);
+        let other = n.checked_sub(steps.len() + 1).and_then(|n| others.get(n));
+        let is_less = other.is_some_and(|o| o.is_less);
         if is_less && matches!(effect, Some(Effect::MovedHours(by)) if by < 0.0) {
             change.push_str("; work was shared out differently");
         }
@@ -453,6 +465,12 @@ fn moved_by(Then { there, was, day, then }: &Then<'_>, plan: &Plan, id: &ItemId)
                 item: item.map(|r| r.id.clone()),
                 title: item.map(|r| r.title.clone()),
                 change,
+                nameless: match step {
+                    Some(step) => (step.turn == Turn::People).then_some("given to someone else"),
+                    None => other
+                        .filter(|o| o.is_someones)
+                        .map(|_| "the days that people work changed"),
+                },
                 effect,
                 is_wait: step.is_some_and(|s| matches!(s.turn, Turn::Wait | Turn::WaitEnded)),
             });
@@ -461,6 +479,9 @@ fn moved_by(Then { there, was, day, then }: &Then<'_>, plan: &Plan, id: &ItemId)
     out.causes.sort_by(|a, b| weight(b).total_cmp(&weight(a)));
     out
 }
+
+/// What everything together is called that an item doesn't need.
+pub(crate) const THE_REST: &str = "the rest of the plan";
 
 /// Less than this is only what adding tenths leaves over.
 const DUST: f64 = 1e-6;
@@ -520,6 +541,8 @@ struct Other {
     change: String,
     /// Whether there's only less time for the work than there was.
     is_less: bool,
+    /// Whether it's about when one person works.
+    is_someones: bool,
 }
 
 /// Each person whose days changed, then the teams, then the settings.
@@ -535,6 +558,7 @@ fn others(there: &Plan, here: &Plan) -> Vec<Other> {
                 now: Arc::new(now.clone()),
                 change,
                 is_less,
+                is_someones: true,
             });
         }
     }
@@ -543,6 +567,7 @@ fn others(there: &Plan, here: &Plan) -> Vec<Other> {
             now: Arc::new(now.clone()),
             change,
             is_less: false,
+            is_someones: false,
         });
     };
     now.people.clone_from(&here.people);
