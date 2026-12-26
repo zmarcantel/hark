@@ -128,7 +128,7 @@ type Writes = (
     &'static [&'static str],
     &'static [&'static str],
 );
-const WRITES: [Writes; 37] = [
+const WRITES: [Writes; 41] = [
     (
         &["status", "in-progress", "--no-claim"],
         &["status", "started", "finished", "duplicate"],
@@ -149,6 +149,22 @@ const WRITES: [Writes; 37] = [
         &["status", "started", "finished", "duplicate"],
         &[],
     ),
+    (
+        &["status", "handed-off", "--assign", "ana", "--why", "to test"],
+        &[
+            "status",
+            "started",
+            "finished",
+            "duplicate",
+            "assignees",
+            "watchers",
+            "",
+        ],
+        &[],
+    ),
+    (&["title", "Other words"], &["title", ""], &[]),
+    (&["title", "Other words", "--update-links"], &["title", ""], &[""]),
+    (&["edit", "--section"], &[""], &[]), // with more given below
     (&["require", "--on", "T8"], &["requires", ""], &[]),
     (
         &["require", "--event", "x: y", "--expected", "2099-01-01"],
@@ -210,6 +226,7 @@ const WRITES: [Writes; 37] = [
 
 fn args_for<'a>(command: &[&'a str], id: &'a str) -> Vec<&'a str> {
     match command {
+        ["edit", "--section"] => vec!["edit", id, "--section", "Notes", "--create"],
         ["edit"] => vec!["edit", id, "--append", "Notes", "--create"],
         ["unrequire", last @ ("--event" | "--link")] => vec!["unrequire", id, last], // or it'd be what's waited for
         _ => [command, &[id]].concat(),
@@ -237,7 +254,7 @@ fn no_command_changes_what_it_isnt_about() {
     });
     let refused = refused.into_inner();
     assert_eq!(
-        refused, 55,
+        refused, 57,
         "a change to the sample may change this; a change to hark that does is to be explained"
     );
 }
@@ -317,8 +334,137 @@ fn only_its_own_entries(args: &[&str], was: &BTreeMap<String, String>, is: &BTre
         assert!(is_about(&line), "{args:?} took out {line:?}");
     }
     for line in gone("") {
-        let follows = line.starts_with("- Requires:") || line.starts_with("## Links") && args[0] == "unrequire";
+        // What the section said, which is replaced.
+        let is_replaced = args.contains(&"--section") && (line == "- A note." || line.starts_with("- Dropped: "));
+        let follows = is_replaced
+            || args[0] == "title"
+                && (line.starts_with("# T") || line.contains(&format!("[{}: ", args.last().unwrap())))
+            || line.starts_with("- Requires:")
+            || line.starts_with("## Links") && args[0] == "unrequire";
         assert!(follows, "{args:?} took out {line:?} of the text");
+    }
+}
+
+/// What changes more than an item's own file, or another one. Each line that goes has to have one of the words, or be
+/// in the file named last, which the command is of: everything that it says of others is there after.
+type Rest = (&'static [&'static str], &'static [&'static str]);
+const REST: [Rest; 21] = [
+    (&["new", "Another", "--parent", "T1", "--requires", "T8"], &[]),
+    (&["archive"], &["]("]), // its links lead elsewhere from there
+    (&["unarchive", "T9"], &["]("]),
+    (&["renumber", "T1", "--to", "T60"], &["T00001"]),
+    (&["renumber", "T7", "--to", "T60"], &["T00007"]),
+    (&["renumber", "T8", "--to", "T60"], &["T00008"]),
+    (&["people", "add", "cy", "--name", "Cy"], &[]),
+    (&["people", "edit", "ben", "--name", "Bo"], &["name: Ben"]),
+    (
+        &["people", "edit", "ben", "--email", "b@example.org"],
+        &["- ben@example.com"],
+    ),
+    (&["people", "edit", "ben", "--left", "none"], &["left:"]),
+    (&["people", "edit", "ben", "--rename", "bo"], &["ben"]),
+    (&["people", "away", "2098-06-01", "ben"], &[]),
+    (&["people", "remove", "ben"], &[]),
+    (&["teams", "add", "web", "--member", "ana"], &[]),
+    (&["teams", "edit", "ux", "--add-member", "ben"], &[]),
+    (&["teams", "edit", "ux.mobile", "--rename", "ux.phone"], &["ux.mobile"]),
+    (&["teams", "edit", "ux", "--rename", "design"], &["ux"]),
+    (
+        &["teams", "remove", "ux.mobile", "--into", "ux"],
+        &["ux.mobile", "- ben", "members:", "was:", "- phones"],
+    ),
+    (&["teams", "remove", "ads"], &[]),
+    (&["init", "--yes"], &[]),
+    (&["branch", "T8", "--no-claim"], &[]),
+];
+/// What changes nothing in the plan. `tui` is a program of its own, with its own tests, and `hooks` is about git's.
+const READS: [&str; 19] = [
+    "check", "review", "index", "list", "search", "next", "show", "standup", "waiting", "catchup", "forecast",
+    "report", "config", "mine", "workload", "since", "graph", "tui", "hooks",
+];
+
+/// So that a new one can't be left out.
+#[test]
+fn every_command_is_tried_or_only_reads() {
+    let all: BTreeSet<String> = hark_cli::command()
+        .get_subcommands()
+        .map(|c| c.get_name().to_owned())
+        .collect();
+    let tried = WRITES
+        .iter()
+        .map(|w| w.0[0])
+        .chain(REST.iter().map(|r| r.0[0]))
+        .chain(READS);
+    let tried: BTreeSet<String> = tried.map(str::to_owned).collect();
+    assert_eq!(all, tried);
+}
+
+#[test]
+fn what_changes_more_than_an_item_changes_only_lines_about_it() {
+    let start = sample();
+    start.run(&["list"]).fine();
+    let before = files(&start.plan());
+    let repo = Repo::with_git();
+    // By the name of its file, wherever it is, and whatever its number.
+    let slug = |place: &str| {
+        let name = place.rsplit('/').next().unwrap();
+        name.split_once('-').map_or(name, |(_, rest)| rest).to_owned()
+    };
+    let mut wrote = 0;
+    for (args, about) in REST {
+        fs::remove_dir_all(repo.plan()).unwrap();
+        for (place, text) in &before {
+            repo.write(&format!(".plan/{place}"), text);
+        }
+        let did = repo.run(args);
+        let after = files(&repo.plan());
+        if did.code != 0 {
+            assert_eq!(after, before, "{args:?}, refused: {}", did.err);
+            assert!(about.is_empty(), "{args:?}: {}", did.err);
+            continue;
+        }
+        wrote += usize::from(after != before);
+        let now: BTreeMap<String, &String> = after.iter().map(|(p, text)| (slug(p), text)).collect();
+        for (place, was) in &before {
+            let is = now.get(&slug(place)).unwrap_or_else(|| panic!("{args:?} lost {place}"));
+            let mut left: Vec<&str> = is.split('\n').collect();
+            for line in was.split('\n') {
+                if let Some(at) = left.iter().position(|l| *l == line) {
+                    left.remove(at);
+                    continue;
+                }
+                assert!(
+                    about.iter().any(|a| line.contains(a)),
+                    "{args:?} took {line:?} out of {place}:\n{is}"
+                );
+            }
+            // And nothing is said that has nothing to do with it.
+            assert!(left.len() <= 8, "{args:?} put {left:?} in {place}");
+        }
+    }
+    // All but `branch --no-claim` and the three that are refused.
+    assert_eq!(wrote, REST.len() - 4);
+}
+
+/// Those that read, and need nothing else: git's hooks, or a terminal.
+#[test]
+fn what_reads_changes_nothing() {
+    let repo = Repo::with_git();
+    for (place, text) in files(&sample_dir().join("laid-out")) {
+        repo.write(&format!(".plan/{place}"), &text);
+    }
+    repo.commit("A plan");
+    let before = files(&repo.plan());
+    for command in READS.into_iter().filter(|c| !["tui", "hooks"].contains(c)) {
+        let args: &[&str] = match command {
+            "show" | "graph" => &["T8"],
+            "search" => &["print"],
+            "since" | "review" => &["HEAD"],
+            _ => &[],
+        };
+        let did = repo.run(&[&[command], args].concat());
+        assert!(did.code < 2, "{command}: {did:?}");
+        assert_eq!(files(&repo.plan()), before, "{command}");
     }
 }
 

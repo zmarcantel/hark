@@ -2,9 +2,10 @@
 id: T000AA
 title: Test that each command changes only its own lines
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [test, core]
+finished: 2026-12-26
 ---
 
 # T000AA: Test that each command changes only its own lines
