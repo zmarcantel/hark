@@ -627,8 +627,9 @@ fn choose_teams(state: &mut State, item: &Item) {
                     add: add.into(),
                     remove: remove.into(),
                 };
-                state.apply(&ItemChange::Teams(who).to(items.clone()));
+                return state.apply(&ItemChange::Teams(who).to(items.clone())).is_some();
             }
+            true
         },
     );
     state.open(choose);
@@ -653,31 +654,33 @@ fn choose(state: &mut State, item: &Item, role: Role) {
         role == Role::Owner,
         move |state, who| {
             if who == before {
-                return;
+                return true;
             }
             let items = items.clone();
             if role == Role::Owner {
-                state.apply(
+                let done = state.apply(
                     &ItemChange::Owner {
                         who: (who.first().cloned()).map(Into::into),
                     }
                     .to(items),
                 );
-                return;
+                return done.is_some();
             }
             let (add, remove) = difference(&before, &who);
-            if !add.is_empty() || !remove.is_empty() {
-                state.apply(
-                    &ItemChange::People {
-                        role,
-                        who: Who::Change {
-                            add: add.into(),
-                            remove: remove.into(),
-                        },
-                    }
-                    .to(items),
-                );
+            if add.is_empty() && remove.is_empty() {
+                return true;
             }
+            let done = state.apply(
+                &ItemChange::People {
+                    role,
+                    who: Who::Change {
+                        add: add.into(),
+                        remove: remove.into(),
+                    },
+                }
+                .to(items),
+            );
+            done.is_some()
         },
     );
     state.open(choose);

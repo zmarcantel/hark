@@ -106,6 +106,8 @@ fn a_team_shown_is_followed_when_its_renamed_and_told_of_when_its_gone() {
     command(&mut s, "Remove a team");
     s.say("ads").press("enter").press("enter");
     assert!(s.app.messages().any(|(_, m)| m.contains("Not changed")), "{}", s.said());
+    // It's still asking, so that another can be given.
+    s.sees("Merge ads").say("design").press("enter").misses("Merge ads");
 }
 
 #[test]

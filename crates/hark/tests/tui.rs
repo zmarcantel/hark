@@ -657,6 +657,31 @@ fn whats_overdue_is_at_the_edge_of_the_chart() {
     assert!(!row(&s).contains('◆'), "{}", s.text());
 }
 
+/// What's chosen can still be refused, and then what was typed isn't lost.
+#[cfg(unix)]
+#[test]
+fn a_refused_choice_leaves_its_dialog_open() {
+    use std::os::unix::fs::PermissionsExt;
+    let repo = people();
+    let can_write = |mode| {
+        let folder = repo.path(".plan/tasks/000");
+        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let mut s = open(&repo, "T00003");
+    for (key, asks) in [("o enter", "Owner of T00003"), ("a", "Assignees of T00003")] {
+        s.press(key).press("ctrl+u").say("ana");
+        can_write(0o555);
+        s.press("enter").sees(asks).sees("ana");
+        can_write(0o755);
+        s.press("enter").misses(asks);
+    }
+    let front = repo.read(&place("T00003"));
+    assert!(
+        front.contains("owner: ana") && front.contains("assignees: [ana]"),
+        "{front}"
+    );
+}
+
 /// What an edit takes out of the search makes way for the next that's in it, not for what it was under.
 #[test]
 fn the_cursor_goes_on_when_an_edit_leaves_the_search() {

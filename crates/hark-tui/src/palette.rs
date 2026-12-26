@@ -357,7 +357,8 @@ fn pick(state: &mut State, prompt: &str, then: impl Fn(&mut State, String) + 'st
         return state.warn("No one is defined yet: add someone first.");
     }
     let choose = Choose::new(state, prompt, &[], true, move |state, who| {
-        who.into_iter().take(1).for_each(|h| then(state, h))
+        who.into_iter().take(1).for_each(|h| then(state, h));
+        true
     })
     .enter(state, "goes on");
     state.open(choose);
@@ -411,6 +412,7 @@ fn pick_team(state: &mut State, prompt: &str, then: impl Fn(&mut State, &Team) +
         let plan = state.plan().clone();
         let named = names.first().and_then(|name| plan.teams.as_ref()?.named(name));
         named.into_iter().for_each(|team| then(state, team));
+        true
     })
     .enter(state, "goes on");
     state.open(choose);
@@ -451,7 +453,7 @@ fn remove_team(state: &mut State) {
                 name: name.clone(),
                 into: into.first().cloned(),
             };
-            state.apply(&Request::Team(change));
+            state.apply(&Request::Team(change)).is_some()
         });
         state.open(choose);
     });

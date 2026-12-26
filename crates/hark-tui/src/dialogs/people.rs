@@ -61,7 +61,7 @@ impl Choose {
         prompt: impl Into<String>,
         current: &[String],
         single: bool,
-        accept: impl FnMut(&mut State, Vec<String>) + 'static,
+        accept: impl FnMut(&mut State, Vec<String>) -> bool + 'static,
     ) -> Choose {
         Choose::of(Of::People, state, prompt.into(), current, single, accept)
     }
@@ -72,7 +72,7 @@ impl Choose {
         prompt: impl Into<String>,
         current: &[String],
         single: bool,
-        accept: impl FnMut(&mut State, Vec<String>) + 'static,
+        accept: impl FnMut(&mut State, Vec<String>) -> bool + 'static,
     ) -> Choose {
         Choose::of(Of::Teams, state, prompt.into(), current, single, accept)
     }
@@ -83,13 +83,8 @@ impl Choose {
         prompt: String,
         current: &[String],
         single: bool,
-        accept: impl FnMut(&mut State, Vec<String>) + 'static,
+        accept: impl FnMut(&mut State, Vec<String>) -> bool + 'static,
     ) -> Choose {
-        let mut accept = accept;
-        let accept = move |state: &mut State, who| {
-            accept(state, who);
-            true
-        };
         let typed = Typed::line(&current.join(" "));
         let me = state.me().ok().filter(|_| of == Of::People);
         let mut out = Choose {
@@ -241,8 +236,9 @@ impl Layer for Choose {
         match key {
             Key::ESCAPE => return Step::Close,
             Key::ENTER => {
-                if let Some(handles) = self.check(state, true) {
-                    (self.accept)(state, handles);
+                if let Some(handles) = self.check(state, true)
+                    && (self.accept)(state, handles)
+                {
                     return Step::Close;
                 }
             }
