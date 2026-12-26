@@ -138,8 +138,8 @@ fn each_kind_of_change_is_said_with_what_it_did() {
     let (out, causes) = told(&repo, "T00001");
     // 6 days of work then, from the 7th; 1 + 4 + 3 now, from the 14th.
     let before = out.before.unwrap();
-    assert_eq!(before.done.unwrap().words(), "2026-12-14");
-    assert_eq!(out.done.words(), "2026-12-23");
+    assert_eq!(before.done.unwrap().words(), "2026-12-14*");
+    assert_eq!(out.done.words(), "2026-12-23*");
     assert_eq!(before.moved_hours, Some(7.0 * 8.0));
     has(
         &causes,
@@ -277,7 +277,7 @@ fn waits_come_and_go() {
     let (out, causes) = told(&repo, "T00001");
     let before = out.before.unwrap();
     assert!(matches!(before.done, Some(Done::Waiting { .. })) && before.moved_hours.is_none());
-    assert_eq!(out.done.words(), "2026-12-24");
+    assert_eq!(out.done.words(), "2026-12-24*");
     has(
         &causes,
         &[

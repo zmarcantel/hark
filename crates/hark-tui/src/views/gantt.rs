@@ -42,6 +42,8 @@ pub struct Gantt {
     work: f64,
     /// Whether the schedule has more than that.
     is_part: bool,
+    /// Whether when it's finished depends on work that nobody has.
+    on_untaken: bool,
     /// How many of them have no likely date.
     undated: usize,
     /// Columns of the chart scrolled past.
@@ -88,6 +90,7 @@ impl Gantt {
         self.finish = bars.iter().map(|b| b.end).fold(0.0, f64::max);
         self.work = bars.iter().map(|b| b.end - b.start).sum();
         self.is_part = bars.len() < schedule.bars.len();
+        self.on_untaken = counted.iter().any(|r| schedule.on_untaken.contains(r));
         self.undated = counted.iter().filter(|r| schedule.undated.contains_key(r)).count();
         self.schedule = Some(schedule);
     }
@@ -288,13 +291,16 @@ impl View for Gantt {
         .map(|a| state.key_for(a));
         let [w, i, o] = &keys;
         let said = Line::plain(format!("{workers}: finishes "))
-            .with(Style::BOLD, finish.to_string())
+            .with(
+                Style::BOLD,
+                format!("{finish}{}", if self.on_untaken { "*" } else { "" }),
+            )
             .and(format!(
                 ", {} from now, for {} of work{among}",
                 week.show(Hours(self.finish)),
                 week.show(Hours(self.work))
             ))
-            .with(Style::DIM, format!("   {w} workers, {i}/{o} zoom, ←→ scroll"));
+            .with(Style::DIM, format!("  {w} workers, {i}/{o} zoom, ←→ scroll"));
         let said = match self.undated {
             0 => said,
             n => said.with(
@@ -302,7 +308,10 @@ impl View for Gantt {
                 format!("   {} with no likely date", text::count(n, "item")),
             ),
         };
-        let mut legend = Line::plain("█ estimated  ")
+        // First, as it's the one that can't be guessed, if there isn't room for them all.
+        let mark = if self.on_untaken { "* on work nobody has  " } else { "" };
+        let mut legend = Line::dim(mark)
+            .and("█ estimated  ")
             .with(Style::DIM, "░ not estimated (1 day)")
             .and("  ━ group  ");
         legend = legend

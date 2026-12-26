@@ -8,8 +8,10 @@
 
 {% if milestones %}| Milestone | Done | Due | Likely done |{% if since %} Likely then |{% endif %}
 | --- | --- | --- | --- |{% if since %} --- |{% endif %}
-{% for m in milestones %}| {{ m.title }}{% if m.within %}, in {{ m.within }}{% endif %}{% if m.owner %} ({{ m.owner }}){% endif %}{% if m.hidden %} (**{{ m.hidden.count }} more inside{% if m.hidden.overdue %}, {{ m.hidden.overdue }} overdue{% endif %}{% if m.hidden.late %}, {{ m.hidden.late }} likely late{% endif %}{% if m.hidden.undated %}, {{ m.hidden.undated }} with no likely date{% endif %}**){% endif %} | {% if m.work > 0 %}{{ m.done }} of {{ m.work }}{% endif %} | {% if m.due %}{{ m.due | day }}{% if m.was_due and m.was_due != m.due %} (was {{ m.was_due | day }}){% endif %}{% endif %} | {% if m.finished %}finished {{ m.finished | day }}{% else %}{% if m.likely %}{{ m.likely | day }}{% else %}no date yet{% endif %}{% if m.days_late and m.likely %}, **{{ m.days_late }} day{{ m.days_late | pluralize }} after it's due**{% elif m.days_overdue %}, **{{ m.days_overdue }} day{{ m.days_overdue | pluralize }} overdue**{% endif %}{% endif %} |{% if since %} {% if not m.was_there %}new{% elif m.was_likely %}{{ m.was_likely | day }}{% else %}no date{% endif %} |{% endif %}
-{% endfor %}
+{% for m in milestones %}| {{ m.title }}{% if m.within %}, in {{ m.within }}{% endif %}{% if m.owner %} ({{ m.owner }}){% endif %}{% if m.hidden %} (**{{ m.hidden.count }} more inside{% if m.hidden.overdue %}, {{ m.hidden.overdue }} overdue{% endif %}{% if m.hidden.late %}, {{ m.hidden.late }} likely late{% endif %}{% if m.hidden.undated %}, {{ m.hidden.undated }} with no likely date{% endif %}**){% endif %} | {% if m.work > 0 %}{{ m.done }} of {{ m.work }}{% endif %} | {% if m.due %}{{ m.due | day }}{% if m.was_due and m.was_due != m.due %} (was {{ m.was_due | day }}){% endif %}{% endif %} | {% if m.finished %}finished {{ m.finished | day }}{% else %}{% if m.likely %}{{ m.likely | day }}{% if m.on_untaken %}\*{% endif %}{% else %}no date yet{% endif %}{% if m.days_late and m.likely %}, **{{ m.days_late }} day{{ m.days_late | pluralize }} after it's due**{% elif m.days_overdue %}, **{{ m.days_overdue }} day{{ m.days_overdue | pluralize }} overdue**{% endif %}{% endif %} |{% if since %} {% if not m.was_there %}new{% elif m.was_likely %}{{ m.was_likely | day }}{% else %}no date{% endif %} |{% endif %}
+{% endfor %}{% if on_untaken %}
+\* depends on work that nobody has yet
+{% endif %}
 {% for m in milestones %}{% if m.why %}{{ m.title }}:
 
 {% for why in m.why %}- {{ why }}

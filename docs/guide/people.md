@@ -109,6 +109,10 @@ item's date, and `hark forecast` that of every open milestone. What they go by:
 
 A team with nobody in it to do its work has no likely date for it.
 
+An asterisk marks a date that goes by work nobody has: hark took someone to do it, and they may not. `forecast`, a
+report, and the Gantt chart all mark them, and the JSON says `on_untaken`. With only one person in the plan, or none,
+nothing is marked.
+
 When a date has moved, ask why:
 
 ```sh

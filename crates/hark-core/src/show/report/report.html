@@ -120,13 +120,13 @@ th:last-child, td:last-child { padding-right: 0; }
 <td role="cell" class="done">{% if m.work > 0 %}<span class="bar{% if m.work <= 10 %} each{% endif %}" style="--of: {{ m.work }}" aria-hidden="true"><i style="width: {{ (100 * m.done / m.work) | round }}%"></i></span>{{ m.done }} of {{ m.work }}{% endif %}{% if m.decisions > m.decided %}<small class="quiet">{{ m.decisions - m.decided }} decision{{ (m.decisions - m.decided) | pluralize }} to make</small>{% endif %}</td>
 {% if has_due %}<td role="cell" data-is="Due">{% if m.due %}{{ m.due | day }}{% if m.days_overdue %}<small class="late">{{ m.days_overdue }} day{{ m.days_overdue | pluralize }} ago</small>{% elif m.was_due and m.was_due != m.due %}<small class="quiet">was {{ m.was_due | day }}</small>{% endif %}{% else %}<span class="quiet">Not set</span>{% endif %}</td>
 {% endif %}{% if m.finished %}<td role="cell" data-is="Finished"><span class="good">{{ m.finished | day }}</span></td>
-{% else %}<td role="cell" data-is="Likely done">{% if m.likely %}{{ m.likely | day }}{% elif m.due or m.was_likely %}<strong class="late">No date yet</strong>{% else %}No date yet{% endif %}</td>
+{% else %}<td role="cell" data-is="Likely done">{% if m.likely %}{{ m.likely | day }}{% if m.on_untaken %}*{% endif %}{% elif m.due or m.was_likely %}<strong class="late">No date yet</strong>{% else %}No date yet{% endif %}</td>
 {% endif %}{% if has_due %}<td role="cell" data-is="Against due">{% if m.due and not m.finished %}{% if m.days_late and m.likely %}<span class="late">{{ m.days_late }} day{{ m.days_late | pluralize }} after</span>{% elif m.likely and m.late %}<span class="late">Late</span>{% elif m.likely %}In time{% endif %}{% endif %}</td>
 {% endif %}{% if since %}<td role="cell" class="since" data-is="Since {{ since | day }}">{% if m.was_there == false %}New{% elif m.moved_days and m.moved_days != 0 %}{{ m.moved_days | abs }} day{{ m.moved_days | abs | pluralize }} {% if m.moved_days > 0 %}later{% else %}sooner{% endif %}<small class="quiet">was {{ m.was_likely | day }}</small>{% elif m.was_likely and not m.likely and not m.finished %}No date now<small class="quiet">was {{ m.was_likely | day }}</small>{% elif m.likely and m.was_likely %}<span class="quiet">No change</span>{% elif m.likely %}Has a date now{% endif %}</td>
 {% endif %}</tr>
 {% endfor %}</tbody>
 </table>
-<p class="quiet note">{% if has_due %}Due is what was promised. {% endif %}Likely done is worked out from what's left to do and who is there to do it.{% if is_nested %} What a milestone has done takes in those inside it.{% endif %}</p>
+<p class="quiet note">{% if has_due %}Due is what was promised. {% endif %}Likely done is worked out from what's left to do and who is there to do it.{% if is_nested %} What a milestone has done takes in those inside it.{% endif %}{% if on_untaken %}<br>* Depends on work that nobody has yet.{% endif %}</p>
 {% else %}<p class="quiet">No milestone is open.</p>
 {% endif %}</section>
 {% endblock milestones %}{% block decisions %}{% if decisions %}<section class="half">

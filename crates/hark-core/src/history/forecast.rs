@@ -37,6 +37,8 @@ use crate::{
 pub enum Done {
     Likely {
         day: Date,
+        /// Whether that depends on work that nobody has: see `Schedule::on_untaken`.
+        on_untaken: bool,
     },
     Finished {
         day: Option<Date>,
@@ -57,9 +59,14 @@ pub enum Done {
 }
 
 impl Done {
+    /// Whether it's a day that depends on work that nobody has.
+    pub fn is_on_untaken(&self) -> bool {
+        matches!(self, Done::Likely { on_untaken: true, .. })
+    }
+
     pub fn words(&self) -> String {
         match self {
-            Done::Likely { day } => day.to_string(),
+            Done::Likely { day, on_untaken } => format!("{day}{}", if *on_untaken { "*" } else { "" }),
             Done::Finished { day: Some(day) } => format!("finished {day}"),
             Done::Finished { day: None } => "finished".to_owned(),
             Done::Waiting { why, .. } => format!("no likely date: {why}"),
@@ -166,7 +173,9 @@ fn done_in(plan: &Plan, laid_out: &Schedule, id: &ItemId, from: Date, week: &Wor
     match (laid_out.likely(item.row), laid_out.extent(item.row)) {
         (Some(day), Some((_, end))) => {
             let end = laid_out.in_hours_of(week, end);
-            (Done::Likely { day }, Some(hours_until(plan.today, from, week) + end))
+            let on_untaken = laid_out.on_untaken.contains(&item.row);
+            let done = Done::Likely { day, on_untaken };
+            (done, Some(hours_until(plan.today, from, week) + end))
         }
         _ => (Done::Unknown, None),
     }

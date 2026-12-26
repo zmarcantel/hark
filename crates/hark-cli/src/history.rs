@@ -32,7 +32,7 @@ use hark_core::{
     history::standup::{Promise, Standup},
     hooks::{self, Event, Marks, Tone, Verdict},
     plan::teamwork::Untaken,
-    plan::{Item, Plan, schedule},
+    plan::{Item, Plan, schedule, schedule::ON_UNTAKEN},
     show::graph::{CROWDED, Choice, Direction, Graph, Options, Shade, Theme},
     show::render::{Badge, line, line_without, started_on, turn},
     show::style::{Line, Style},
@@ -78,12 +78,15 @@ pub(super) fn forecast(c: &mut Context, args: &ForecastArgs) -> Result<Outcome> 
         return Ok(Outcome::Fine);
     }
     c.out.line(line(plan, item, ""))?;
-    let is = if let Done::Likely { day } = &told.done {
-        format!("likely done {day}")
+    let is = if let Done::Likely { .. } = &told.done {
+        format!("likely done {}", told.done.words())
     } else {
         told.done.words()
     };
     c.out.line(Line::plain("    ").with(Style::BOLD, is))?;
+    if told.done.is_on_untaken() {
+        c.out.dim(format!("    {ON_UNTAKEN}"))?;
+    }
     if !told.late_for.is_empty() {
         let whose = schedule::whose_days(&told.late_for);
         c.out
@@ -237,6 +240,16 @@ fn forecast_all(c: &mut Context, here: &Plan, until: Option<&Until>, args: &Fore
         let cells = cells.map(|(n, (cell, wide))| if n == last { cell } else { cell.pad(*wide) });
         c.out
             .line(cells.reduce(|one, two| one.and("  ").join(two)).unwrap_or_default())?;
+    }
+    let before = told.milestones.iter().filter_map(|m| m.before.as_ref()?.done.as_ref());
+    if told
+        .milestones
+        .iter()
+        .map(|m| &m.done)
+        .chain(before)
+        .any(Done::is_on_untaken)
+    {
+        c.out.dim(ON_UNTAKEN)?;
     }
     if all > cap {
         c.out.dim(format!("and {} more: --all, or -n N", all - cap))?;

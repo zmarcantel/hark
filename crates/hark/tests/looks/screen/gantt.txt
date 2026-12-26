@@ -2,8 +2,8 @@
  Whole plan   1-8 views, / search, ctrl+p commands, ? keys
  1 For me   2 Now   3 Outline   4 Browse   5 Stack   6 Gantt   7 Decisions   8 Coverage
 ─────────────────────────────────────────────────────━━━━━━━────────────────────────────────────────
- 2 workers: finishes 2026-12-24, 1w2d from now, for 1w4d4h of work   W workers, +/- zoom, ←→ scroll
- █ estimated  ░ not estimated (1 day)  ━ group  ◆ due  red: over or at risk
+ 2 workers: finishes 2026-12-24*, 1w2d from now, for 1w4d4h of work  W workers, +/- zoom, ←→ scroll
+ * on work nobody has  █ estimated  ░ not estimated (1 day)  ━ group  ◆ due  red: over or at risk
                                                   today Dec 21    Dec 28
  ◐ T00001  Record                                 ━━━━━◆
    ◐ T00003  Write it down                        ◀██ due 2026-12-15
@@ -29,8 +29,8 @@
 cddddddddddccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecccccccccccccccccccccccccccccccccccccccccc
 fggfffffffffggffffffggffffffffffggfffffffffggffffffffgghhhhhfffggffffffffffffggfffffffffffffffffffff
 iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiihhhhhhhiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-cccccccccccccccccccccddddddddddccccccccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeec
-cccccccccccccceeeeeeeeeeeeeeeeeeeeeeecccccccccccjcccccckkkkkkkkkkkkkkkkkkkkccccccccccccccccccccccccc
+cccccccccccccccccccccdddddddddddccccccccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeec
+ceeeeeeeeeeeeeeeeeeeeeeccccccccccccceeeeeeeeeeeeeeeeeeeeeeecccccccccccjcccccckkkkkkkkkkkkkkkkkkkkccc
 fffffffffffffffffffffffffffffffffffffffffffffffffflllllfllllllffffllllllffffffffffffffffffffffffffff
 fmmmmmmmmmmmmmmmmfffffffffffffffffffffffffffffffffnnnnnoffffffffffffffffffffffffffffffffffffffffffff
 pppqqqqqqqqqqqqqqqqqqqqqqqpppppppppppppppppppppppprsspsssssssssssssspppppppppppppppppppppppppppppppp

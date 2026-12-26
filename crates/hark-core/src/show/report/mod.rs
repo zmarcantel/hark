@@ -102,6 +102,8 @@ pub struct Report {
     pub headline: Option<String>,
     /// How many milestones are late, are likely to be, or are due and have no likely date.
     pub late: usize,
+    /// Whether the likely date of any depends on work that nobody has.
+    pub on_untaken: bool,
     /// How much was finished, and is to be decided.
     pub summary: String,
     /// Those that are open.
@@ -139,6 +141,8 @@ pub struct Milestone {
     pub decisions: usize,
     pub due: Option<Date>,
     pub likely: Option<Date>,
+    /// Whether that depends on work that nobody has.
+    pub on_untaken: bool,
     pub finished: Option<Date>,
     pub late: bool,
     /// From when it's due to when it's likely done, or to today if that's to come and it's due already.
@@ -312,6 +316,8 @@ pub struct Listed {
     pub milestone: Option<String>,
     pub due: Option<Date>,
     pub likely: Option<Date>,
+    /// Whether that depends on work that nobody has.
+    pub on_untaken: bool,
     pub late: bool,
     pub started: Option<Date>,
     pub finished: Option<Date>,
@@ -534,7 +540,7 @@ impl<'a> Maker<'a> {
         let (plan, item) = (self.plan, self.plan.get(&told.id)?);
         let mut why = self.why(&told);
         let day = |done: &Done| match done {
-            Done::Likely { day } => Some(*day),
+            Done::Likely { day, .. } => Some(*day),
             _ => None,
         };
         let likely = day(&told.done);
@@ -579,6 +585,7 @@ impl<'a> Maker<'a> {
             decisions,
             due: told.due,
             likely,
+            on_untaken: told.done.is_on_untaken(),
             finished: item.finished,
             late: told.is_late,
             days_late: told
@@ -920,7 +927,7 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
     let mut told = told;
     if asked.milestones == MilestoneOrder::Late {
         let days = |m: &forecast::Milestone| match (m.due, &m.done) {
-            (Some(due), Done::Likely { day }) => days_between(due, *day),
+            (Some(due), Done::Likely { day, .. }) => days_between(due, *day),
             (Some(_), _) => i64::MAX,
             (None, _) => i64::MIN,
         };
@@ -984,6 +991,7 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
         milestone: maker.milestone_of(item),
         due: plan.effective_due(item).map(|(due, _)| due),
         likely: made.likely(item.row).filter(|_| item.is_open()),
+        on_untaken: item.is_open() && made.likely(item.row).is_some() && made.on_untaken.contains(&item.row),
         late: made.at_risk.contains(&item.row) || plan.is_overdue(item),
         started: item.started,
         finished: item.finished,
@@ -1028,6 +1036,7 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
         until: end.map(|e| e.name.clone()),
         headline,
         late,
+        on_untaken: milestones.iter().any(|m| m.on_untaken),
         summary: summary(
             (since.is_some() || end.is_some()).then_some(&finished),
             since.as_ref().map(|s| draw::day(s, plan.today, false)).as_deref(),

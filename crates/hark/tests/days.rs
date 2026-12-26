@@ -544,3 +544,82 @@ fn a_crowd_is_counted() {
         "the days 5 people don't work"
     );
 }
+
+/// A date is marked if it goes by work that nobody has, however far before it that is. One that doesn't isn't.
+#[test]
+fn a_date_that_depends_on_work_nobody_has_says_so() {
+    let people = format!("{ANA}ben:\n  name: Ben\n");
+    let of = |people: &str, tasks: &[(&str, &str, &str)]| {
+        let plan = plan(people, tasks);
+        let made = made(&plan);
+        let marked = plan.items().filter(|i| made.on_untaken.contains(&i.row));
+        marked.map(|i| i.id.to_string()).collect::<Vec<_>>().join(" ")
+    };
+    let tasks = [
+        ("T00001", "1d", "assignees: [ana]"),
+        ("T00002", "1d", ""),
+        ("T00003", "1d", "assignees: [ben]\nrequires: [T00002]"),
+        ("T00004", "1d", "assignees: [ben]\nrequires: [T00001]"),
+    ];
+    let linked: Vec<_> = tasks[..2].to_vec();
+    assert_eq!(of(&people, &linked), "T00002");
+    // With nobody else to take it, there's nothing to say.
+    assert_eq!(of(ANA, &linked), "");
+    assert_eq!(of(&format!("{ANA}ben:\n  left: 2020-01-01\n"), &linked), "");
+
+    // Through what waits for it, and up to the milestone; and said wherever the date is.
+    let repo = Repo::with_git();
+    repo.write(PEOPLE, &people);
+    let item = |id: &str, kind: &str, more: &str| {
+        repo.item(id, &format!("title: {id}\nkind: {kind}\nstatus: todo\n{more}"), "");
+    };
+    let estimate = "estimate: {total: 1d}";
+    item("T00010", "milestone", "labels: []");
+    item("T00020", "milestone", "labels: []");
+    item(
+        "T00011",
+        "task",
+        &format!("parent: T00010\nassignees: [ana]\n{estimate}"),
+    );
+    item("T00012", "task", estimate);
+    item(
+        "T00021",
+        "task",
+        &format!("parent: T00020\nassignees: [ana]\n{estimate}"),
+    );
+    run(&repo, "require --on T12 T11").fine();
+    let said = run(&repo, "forecast").fine().out;
+    let line = |id: &str| said.lines().find(|l| l.starts_with(id)).unwrap().to_owned();
+    assert!(line("T00010").ends_with('*') && !line("T00020").contains('*'), "{said}");
+    assert!(said.contains("* depends on work that nobody has yet"), "{said}");
+    let said = run(&repo, "forecast T11").fine().out;
+    assert!(said.contains("*\n    * depends on work that nobody has yet"), "{said}");
+    let json = |command: &str| -> serde_json::Value {
+        serde_json::from_str(&run(&repo, &format!("{command} --format json")).fine().out).unwrap()
+    };
+    assert_eq!(json("forecast T11")["done"]["on_untaken"], true);
+    assert_eq!(json("forecast T21")["done"]["on_untaken"], false);
+    let report = json("report");
+    let each: Vec<_> = report["milestones"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| (&m["id"], &m["on_untaken"]))
+        .collect();
+    assert_eq!(
+        serde_json::json!(each),
+        serde_json::json!([["T00010", true], ["T00020", false]])
+    );
+    for (format, note) in [
+        ("md", "\n\\* depends on work that nobody has yet\n"),
+        ("html", "<br>* Depends on work"),
+    ] {
+        let said = run(&repo, &format!("report --format {format}")).fine().out;
+        assert!(said.contains(note), "{said}");
+    }
+    // Given to someone, it's as firm as the rest.
+    run(&repo, "assign ben T12").fine();
+    let said = run(&repo, "forecast").fine().out;
+    assert!(!said.contains('*'), "{said}");
+    assert_eq!(json("report")["on_untaken"], false);
+}

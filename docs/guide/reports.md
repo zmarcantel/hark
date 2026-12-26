@@ -184,15 +184,15 @@ list.
 - `title`, of what it tells of, and `project`; `day`, which it's of; `until`, the tag, branch, or day that was asked
   for; `since`, the same for what it's compared with, and `since_day`; and `people`, whether it says who does what.
 - `headline`, how the open milestones are doing; how many are `late`: overdue, likely to be late, or due with no likely
-  date; and `summary`, what was
-  finished and what's to be decided.
+  date; `on_untaken`, whether the likely date of any depends on work that nobody has; and `summary`,
+  what was finished and what's to be decided.
 - `milestones`: those that are open, each right after the one that it's in.
   - `id`, `title`, `status`, `within`, the title of the milestone it's in, and `depth`, how many of those listed it's
     in.
   - `hidden`, with `--depth`: the `count` of those inside it that aren't shown, and how many of them are `overdue`,
     `late`, or `undated`, with neither a due date nor a likely one.
   - `done` of `work`, and `decided` of `decisions`: its tasks and decisions, with those of every milestone in it.
-  - `due`, `likely`, and `finished`; `late`, and by how many days, `days_late`; and `days_overdue`, how many days ago
+  - `due`, `likely`, and `finished`; `on_untaken`, whether `likely` depends on work that nobody has; `late`, and by how many days, `days_late`; and `days_overdue`, how many days ago
     it was due.
   - `why`: a few lines on why it's late, has no likely date, or moved.
   - With `--since`: `was_there`, `was_due`, `was_likely`, and `moved_days`, which is less than none if it's sooner.
@@ -207,5 +207,5 @@ list.
 - `backlogs`: `id`, `title`, and how many `items` are open in it, but for what's in progress.
 - `in_progress`: `id`, `title`, `milestone`, the `backlog` that it's in if no milestone has it, `status`, the day it was
   `started`, and `assignees`.
-- `items`: a row of the CSV each: `id`, `title`, `kind`, `status`, `milestone`, `due`, `likely`, `late`, `started`,
-  `finished`, `owner`, and `assignees`.
+- `items`: a row of the CSV each: `id`, `title`, `kind`, `status`, `milestone`, `due`, `likely`, `on_untaken`, `late`,
+  `started`, `finished`, `owner`, and `assignees`.

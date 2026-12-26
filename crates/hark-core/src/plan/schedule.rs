@@ -65,7 +65,13 @@ pub struct Schedule {
     pub at_risk: HashSet<Row>,
     /// What has no likely date, with the item that's why: it waits with no day to go by, or nobody is there to do it.
     pub undated: HashMap<Row, Row>,
+    /// What has a likely date only by taking it that someone will take work that nobody has. None if there's nobody
+    /// else who could: it's then theirs, whatever the plan says.
+    pub on_untaken: HashSet<Row>,
 }
+
+/// What a mark after such a date means.
+pub const ON_UNTAKEN: &str = "* depends on work that nobody has yet";
 
 /// What adding tenths of hours can leave over, in days: forty times 0.2 hours is a hair more than 8.
 const DUST: f64 = 1e-9;
@@ -210,6 +216,30 @@ fn undated(plan: &Plan, needs: &mut BTreeMap<Node, HashSet<Node>>, never: &HashM
         }
     }
     out
+}
+
+/// The leaves that nobody has, and all that follows them.
+fn on_untaken(plan: &Plan, leaves: &[&Item], needs: &BTreeMap<Node, HashSet<Node>>) -> HashSet<Row> {
+    let there = plan
+        .people
+        .iter()
+        .flat_map(|p| p.iter())
+        .filter(|p| !p.is_gone(plan.today));
+    if there.count() < 2 {
+        return HashSet::new();
+    }
+    let is_untaken = |i: &&&Item| doers(plan, i).is_empty() && duration(plan, i).0 > 0.0;
+    let mut todo: Vec<Node> = leaves.iter().filter(is_untaken).map(|i| node(plan, i)).collect();
+    let followers = dependents(needs);
+    let mut out: HashSet<Node> = todo.iter().copied().collect();
+    while let Some(one) = todo.pop() {
+        let next = followers.get(&one).into_iter().flatten().copied();
+        todo.extend(next.filter(|n| out.insert(*n)));
+    }
+    let row = |n: Node| match n {
+        Node::Leaf(row) | Node::Group(row) => row,
+    };
+    out.into_iter().map(row).collect()
 }
 
 /// Everything after all that it follows, and what never can be, as it's in a cycle or follows one.
@@ -982,6 +1012,7 @@ fn laid(
         let (Node::Leaf(row) | Node::Group(row)) = n;
         !undated.contains_key(row)
     });
+    let mut on_untaken = on_untaken(plan, &leaves, &needs);
     if !reach.is_empty() {
         reach.latest = latest_starts(plan, &needs, &week);
     }
@@ -1045,6 +1076,7 @@ fn laid(
         spans: HashMap::new(),
         at_risk: HashSet::new(),
         undated,
+        on_untaken: HashSet::new(),
     };
     // Each leaf's extent, taken up through all that holds it.
     for leaf in &leaves {
@@ -1054,8 +1086,12 @@ fn laid(
         for above in plan.ancestors(leaf) {
             let span = out.spans.entry(above.row).or_insert((start, end));
             *span = (span.0.min(start), span.1.max(end));
+            if on_untaken.contains(&leaf.row) {
+                on_untaken.insert(above.row);
+            }
         }
     }
+    out.on_untaken = on_untaken;
     out.spans.retain(|row, _| !out.bars.contains_key(row));
     for (node, end) in &builder.ends {
         // With nothing under it that has a place here, it's only the moment that it's finished.

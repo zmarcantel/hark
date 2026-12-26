@@ -745,7 +745,7 @@ fn the_gantts_finish_is_of_what_was_searched_for() {
         line.split("finishes ")
             .nth(1)
             .unwrap()
-            .split("   ")
+            .split("  ")
             .next()
             .unwrap()
             .trim()

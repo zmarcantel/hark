@@ -2,9 +2,10 @@
 id: T000B1
 title: Mark likely dates that depend on work nobody has
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [feature, core]
+finished: 2026-12-26
 ---
 
 # T000B1: Mark likely dates that depend on work nobody has
