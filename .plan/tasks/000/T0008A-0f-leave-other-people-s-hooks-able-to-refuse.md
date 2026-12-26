@@ -2,9 +2,10 @@
 id: T0008A
 title: Leave other people's hooks able to refuse
 kind: task
-status: todo
+status: done
 parent: T00073
 labels: [bug, core]
+finished: 2026-12-25
 ---
 
 # T0008A: Leave other people's hooks able to refuse

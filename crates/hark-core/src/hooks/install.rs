@@ -16,7 +16,6 @@ use crate::{
     storage::files,
     storage::platform,
     teams::TEAMS_FILE,
-    text,
 };
 use strum::{EnumString, IntoStaticStr, VariantArray, VariantNames};
 
@@ -121,8 +120,10 @@ esac"#
         }
     }
 
-    /// Hark's part of the hook.
-    fn block(self, program: Option<&Path>) -> String {
+    /// Hark's part of the hook, with or without something before it.
+    fn block(self, program: Option<&Path>, is_after: bool) -> String {
+        // What came before this may have refused, and a hook ends as its last command does: end as that did.
+        let theirs = if is_after { "$?" } else { "0" };
         // With no program, the hook says so and does nothing (`true`), rather than refusing every commit.
         let find = format!(
             r#"{}
@@ -134,7 +135,7 @@ esac"#
         );
         let call = self.call();
         format!(
-            "{BLOCK_START}\n# Added by `{NAME} hooks install`; `{NAME} hooks uninstall` removes it.\n{find}\n{call}\nPATH=$hark_path\n{BLOCK_END}\n"
+            "{BLOCK_START}\n# Added by `{NAME} hooks install`; `{NAME} hooks uninstall` removes it.\nhark_theirs={theirs}\n{find}\n{call}\nPATH=$hark_path\n(exit \"$hark_theirs\")\n{BLOCK_END}\n"
         )
     }
 }
@@ -382,7 +383,7 @@ impl std::fmt::Display for Installed {
 
 /// Add hark's part to each hook of the repository that a directory is in. An existing hook is kept, and runs first, except in post-rewrite
 /// and pre-push, where hark's part goes first so that it can pass git's input on to the rest, and in a hook that
-/// ends itself with `exit` or `exec`, which nothing after it would survive. One that can't take a part
+/// ends itself, which nothing after it would survive. One that can't take a part
 /// in shell is left alone, and said to be. Installing twice replaces hark's part rather than adding
 /// it again.
 pub fn install(here: &Path) -> Result<Vec<Installed>> {
@@ -409,13 +410,10 @@ pub fn install(here: &Path) -> Result<Vec<Installed>> {
         } else {
             format!("{SHEBANG}\n")
         });
-        let block = hook.block(program.as_deref());
-        let ends_itself = text.lines().any(|l| {
-            ["exit", "exec"]
-                .iter()
-                .any(|w| l.strip_prefix(w).is_some_and(|r| !r.starts_with(text::is_word)))
-        });
-        let text = if matches!(hook, Kind::PostRewrite | Kind::PrePush) || ends_itself {
+        let is_first = matches!(hook, Kind::PostRewrite | Kind::PrePush) || ends_itself(&text);
+        let is_after = !is_first && !matches!(text.trim(), "" | SHEBANG);
+        let block = hook.block(program.as_deref(), is_after);
+        let text = if is_first {
             let (shebang, rest) = text
                 .split_once('\n')
                 .filter(|(first, _)| first.starts_with("#!"))
@@ -436,6 +434,26 @@ pub fn install(here: &Path) -> Result<Vec<Installed>> {
     }
     report.push(install_driver(here, program.as_deref())?);
     Ok(report)
+}
+
+/// Whether a hook may end before its last line without refusing: by `exit`, by `exec`, or in a file that it reads in, as
+/// husky's do. Where it's in doubt, it does: going first is safe either way.
+fn ends_itself(hook: &str) -> bool {
+    let is_break = |c: char| c.is_whitespace() || ";&|(){}`".contains(c);
+    let refuses = |code: Option<&str>| {
+        let code = code.and_then(|c| c.trim_matches(['"', '\'']).parse::<u8>().ok());
+        code.is_some_and(|c| c != 0)
+    };
+    hook.lines().filter(|l| !l.trim_start().starts_with('#')).any(|line| {
+        let words: Vec<&str> = line.split(is_break).filter(|w| !w.is_empty()).collect();
+        let is_read_in = matches!(words.first(), Some(&("." | "source")));
+        is_read_in
+            || words.iter().enumerate().any(|(n, word)| match *word {
+                "exec" => true,
+                "exit" => !refuses(words.get(n + 1).copied()),
+                _ => false,
+            })
+    })
 }
 
 /// Write what's left of a file without hark's part, or remove it if that's nothing.
@@ -496,11 +514,37 @@ mod tests {
     #[test]
     fn a_block_comes_out_as_it_went_in() {
         let hook = "#!/bin/sh\necho hi\n";
-        let with = format!("{hook}{}", Kind::PostCommit.block(None));
+        let with = format!("{hook}{}", Kind::PostCommit.block(None, true));
         assert_eq!(without_block(&with), hook);
-        let first = format!("#!/bin/sh\n{}echo hi\n", Kind::PostRewrite.block(None));
+        let first = format!("#!/bin/sh\n{}echo hi\n", Kind::PostRewrite.block(None, false));
         assert_eq!(without_block(&first), hook);
         assert_eq!(without_block(hook), hook);
+    }
+
+    #[test]
+    fn a_hook_that_may_end_early_is_known() {
+        for yes in [
+            "exit 0",
+            "exit",
+            "    exec tool \"$@\"",
+            "[ -n \"$CI\" ] && exit 0",
+            "if true; then exit \"$code\"; fi",
+            "\tcase $1 in x) exit;; esac",
+            ". \"$(dirname \"$0\")/h\"",
+            "source lib.sh",
+        ] {
+            assert!(ends_itself(&format!("#!/bin/sh\n{yes}\necho hi\n")), "{yes}");
+        }
+        for no in [
+            "grep -q x \"$1\" || exit 1",
+            "# exit 0",
+            "docker compose exec_it",
+            "exits=1",
+            "npx commitlint --edit \"$1\"",
+            "./check.sh",
+        ] {
+            assert!(!ends_itself(&format!("#!/bin/sh\n{no}\n")), "{no}");
+        }
     }
 
     #[test]
