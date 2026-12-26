@@ -163,8 +163,8 @@ People who share a plan needn't all upgrade at once: from 0.3.1, hark warns of a
 out, and keeps it in the file. Versions before that refuse the whole plan, so have everyone on 0.3.1 or later before the
 plan uses anything newer.
 
-Before anyone hands an item off, have everyone on 0.6 or later: an older version can't read a plan with a `handed-off`
-item in it, and says so. The `report` settings are safe: older versions warn of them and go on.
+Before anyone hands an item off, or assigns one to a team by `hark assign`, have everyone on 0.6 or later: an older
+version can't read a plan with either in it, and says so. `hark assign --teams` is as it was. The `report` settings are safe: older versions warn of them and go on.
 
 Before a plan uses teams, or says when people work, have everyone on 0.5 or later: older versions keep what they don't
 know, but leave it out of likely dates, so theirs won't match yours.
