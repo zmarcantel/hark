@@ -293,6 +293,17 @@ pub(crate) fn cache_dir(top: &Path) -> Result<PathBuf, GitError> {
     Ok(top.join(common.trim_end_matches('\n')).join(NAME)) // what git says alone, if absolute
 }
 
+/// Something else whenever a clone has more or less of its history than it had, by its directory for what's kept. What
+/// a commit comes from is then not what it was.
+pub(crate) fn shallow(cache: &Path) -> String {
+    let ends = std::fs::read(cache.with_file_name("shallow")).unwrap_or_default();
+    if ends.is_empty() {
+        "whole".to_owned()
+    } else {
+        format!("shallow-{:x}", crate::storage::digest(&ends))
+    }
+}
+
 /// That, and the sha of a commit, in one call.
 pub(crate) fn cache_dir_and(top: &Path, commit: &str) -> Result<(PathBuf, String), GitError> {
     let said = output(Some(top), &["rev-parse", "--git-common-dir", commit])?;

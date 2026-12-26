@@ -17,7 +17,7 @@ use crate::{
     change::renumber::{Renumbering, Sides, Stray},
     format::item::ItemId,
     git::{self, GitError},
-    history::gitlog,
+    history::gitlog::{self, log_lately},
     history::{Known, Strayed},
     plan::{Overlay, Plan},
     storage::digest,
@@ -29,9 +29,8 @@ const FORM: &str = "1";
 
 /// Every stray in what the merges of late came to, with the merge. Those that were settled since are among
 /// them.
-pub(crate) fn strays(top: &Path, plan_dir: &str, plan: Known<'_>) -> Result<Vec<Strayed>, GitError> {
-    let since = format!("--since-as-filter={}.days", plan.config.window_days());
-    let log = git::output(Some(top), &["log", "--merges", &since, "--format=%H %P"])?;
+pub(crate) fn strays(top: &Path, plan_dir: &str, plan: Known<'_>, lately: &[String]) -> Result<Vec<Strayed>, GitError> {
+    let log = git::output(Some(top), &log_lately(&["--merges", "--format=%H %P"], lately))?;
     let merges: Vec<Vec<&str>> = log.lines().map(|l| l.split(' ').collect()).collect();
     if merges.is_empty() {
         return Ok(Vec::new());

@@ -1141,3 +1141,112 @@ fn before_the_first_commit_its_said_that_there_are_none() {
         assert!(did.err.contains(YET) && !did.err.contains("fatal"), "{args:?}: {did:?}");
     }
 }
+
+/// The commits that name each item are kept in the clone. However history moves, they're those that git finds.
+#[test]
+fn an_items_commits_are_those_that_git_finds() {
+    let repo = Repo::with_git();
+    (1..=4).for_each(|n| drop(repo.task(&format!("T{n:05X}"))));
+    repo.commit("The plan").fine();
+    let kept = ".git/hark/named.txt";
+    let same = |when: &str| {
+        for n in 1..=4 {
+            let id = format!("T{n:05X}");
+            let grep = format!("--grep=t-?{n:05X}($|[^0-9a-z])");
+            let git = repo.git(&["log", "--format=%H", "-i", "-E", &grep]).out;
+            let shown = json(&repo, &["show", &id]);
+            let shown = shown.get(0).unwrap_or(&shown);
+            let commits: Vec<&str> = shown["commits"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|c| c["sha"].as_str().unwrap())
+                .collect();
+            assert_eq!(commits, git.lines().collect::<Vec<_>>(), "{id}, {when}");
+        }
+    };
+    let git = |args: &[&str]| repo.git(args).fine();
+    same("with none");
+    commit(&repo, "ana", 9, "One\n\nRefs: T00001, t-00002");
+    commit(&repo, "ana", 8, "In prose, as t00001 is, and T000012 is another");
+    same("the first time");
+    let read = repo.read(kept);
+    same("again");
+    assert_eq!(repo.read(kept), read, "nothing is read twice");
+    git(&["switch", "-q", "-c", "side", "HEAD~"]);
+    commit(&repo, "ben", 7, "Side\n\nFixes: T00003");
+    same("on another branch");
+    git(&["switch", "-q", "main"]);
+    same("back");
+    commit(&repo, "ana", 6, "Two\n\nRefs: T00003");
+    git(&["merge", "-q", "--no-ff", "-m", "Merge T00004", "side"]);
+    same("merged");
+    git(&["commit", "-q", "--amend", "-m", "Merge T00002"]);
+    same("amended");
+    git(&["reset", "-q", "--hard", "HEAD~2"]);
+    same("put back");
+    // The commit that was read up to is gone.
+    commit(&repo, "ana", 5, "Three\n\nRefs: T00004");
+    same("before it's gone");
+    git(&["reset", "-q", "--hard", "side"]);
+    git(&["reflog", "expire", "--expire=now", "--all"]);
+    git(&["gc", "-q", "--prune=now"]);
+    same("after");
+    // What's kept is only to be quicker: anything may become of it.
+    repo.write(kept, "nonsense\nT00001\n");
+    same("with nonsense kept");
+    std::fs::remove_file(repo.path(kept)).unwrap();
+    same("with nothing kept");
+}
+
+/// What's kept of a clone's history isn't gone by once there's more of it.
+#[test]
+fn a_shallow_clones_commits_are_read_again_when_it_gets_the_rest() {
+    let far = Repo::with_git();
+    drop(far.task("T00001"));
+    far.commit("The plan").fine();
+    commit(&far, "ana", 9, "One\n\nRefs: T00001");
+    commit(&far, "ana", 8, "Two\n\nRefs: T00001");
+    let url = format!("file://{}", far.path("").display());
+    let near = Repo::with_git();
+    near.git(&["fetch", "-q", "--depth", "1", &url, "main"]).fine();
+    near.git(&["reset", "-q", "--hard", "FETCH_HEAD"]).fine();
+    let subjects = || {
+        let shown = json(&near, &["show", "T00001"]);
+        let shown = shown.get(0).unwrap_or(&shown).clone();
+        let all = shown["commits"].as_array().unwrap().iter();
+        all.map(|c| c["subject"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(subjects(), ["Two"]);
+    near.git(&["fetch", "-q", "--unshallow", &url, "main"]).fine();
+    assert_eq!(subjects(), ["Two", "One"]);
+}
+
+/// A merge can give an item an id that no other commit gave it.
+#[test]
+fn an_id_that_only_a_merge_gave_is_still_an_items() {
+    let repo = Repo::with_git();
+    drop(repo.task("T00001"));
+    repo.commit("The plan").fine();
+    repo.git(&["switch", "-q", "-c", "side"]).fine();
+    repo.made("T00002", "theirs", "");
+    repo.commit("Theirs").fine();
+    repo.git(&["switch", "-q", "main"]).fine();
+    commit(&repo, "ana", 0, "Meanwhile");
+    repo.git(&["merge", "-q", "--no-ff", "--no-commit", "side"]).fine();
+    let place = |id: &str| format!(".plan/tasks/000/{id}-theirs.md");
+    let renumber = |from: &str, to: &str| {
+        let text = repo.read(&place(from)).replace(from, to);
+        std::fs::remove_file(repo.path(&place(from))).unwrap();
+        repo.write(&place(to), &text);
+    };
+    renumber("T00002", "T00003");
+    commit(&repo, "ana", 0, "Merge side");
+    commit(&repo, "ana", 0, "Work\n\nRefs: T00003");
+    renumber("T00003", "T00004");
+    commit(&repo, "ana", 0, "Renumber");
+    let shown = json(&repo, &["show", "T00004"]);
+    let shown = shown.get(0).unwrap_or(&shown);
+    assert_eq!(shown["commits"][0]["subject"], "Work", "{shown}");
+}

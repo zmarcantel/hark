@@ -12,7 +12,9 @@ mod git;
 pub(crate) mod gitlog;
 pub mod handoffs;
 pub(crate) mod idle;
+pub(crate) mod lately;
 pub mod merged;
+mod named;
 pub mod questions;
 pub mod resume;
 pub mod review;
@@ -66,8 +68,14 @@ pub trait History: fmt::Debug + Send + Sync {
 
     // -- what was done -------------------------------------------------------------------------
 
+    /// What names each of these items, newest first.
+    fn mentions_of_each(&self, known: Known<'_>, ids: &[ItemId], limit: usize) -> Vec<Vec<Mention>>;
+
     /// What names an item, newest first.
-    fn mentions(&self, known: Known<'_>, id: &ItemId, limit: usize) -> Vec<Mention>;
+    fn mentions(&self, known: Known<'_>, id: &ItemId, limit: usize) -> Vec<Mention> {
+        let each = self.mentions_of_each(known, std::slice::from_ref(id), limit);
+        each.into_iter().next().unwrap_or_default()
+    }
 
     /// What was done under any of these emails in the last so many days, newest first.
     fn authored_by(&self, emails: &[String], days: u32, limit: usize, zone: &TimeZone) -> Vec<Mention>;
@@ -106,8 +114,17 @@ pub trait History: fmt::Debug + Send + Sync {
     /// What undid something in the last so many days, each with what it undid.
     fn reverts(&self, days: i64) -> Vec<Revert>;
 
-    /// What a commit says of itself in lines like `Fixes: T00012`, names as written.
-    fn trailers(&self, commit: &str) -> Vec<Trailer>;
+    /// What each of these commits says of itself in lines like `Fixes: T00012`, names as written. One that isn't here
+    /// isn't among them.
+    fn trailers_of_each(&self, commits: &[&str]) -> HashMap<String, Vec<Trailer>>;
+
+    /// The same of one.
+    fn trailers(&self, commit: &str) -> Vec<Trailer> {
+        self.trailers_of_each(&[commit])
+            .into_values()
+            .next()
+            .unwrap_or_default()
+    }
 
     /// The commit that each of these is the hash of, or the start of its hash. None for one that isn't, or that
     /// could be several.
@@ -442,8 +459,8 @@ impl History for Nothing {
         String::new()
     }
 
-    fn mentions(&self, _known: Known<'_>, _id: &ItemId, _limit: usize) -> Vec<Mention> {
-        Vec::new()
+    fn mentions_of_each(&self, _known: Known<'_>, ids: &[ItemId], _limit: usize) -> Vec<Vec<Mention>> {
+        vec![Vec::new(); ids.len()]
     }
 
     fn authored_by(&self, _emails: &[String], _days: u32, _limit: usize, _zone: &TimeZone) -> Vec<Mention> {
@@ -478,8 +495,8 @@ impl History for Nothing {
         Vec::new()
     }
 
-    fn trailers(&self, _commit: &str) -> Vec<Trailer> {
-        Vec::new()
+    fn trailers_of_each(&self, _commits: &[&str]) -> HashMap<String, Vec<Trailer>> {
+        HashMap::new()
     }
 
     fn commits_called(&self, words: &[&str]) -> Vec<Option<String>> {

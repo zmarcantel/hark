@@ -1,6 +1,6 @@
 //! The commits that mention an item, read from git's history.
 //!
-//! Nothing is stored: the history is the record. A commit counts if its message names the id as a
+//! The history is the record, and what's kept of it is only to be quicker (see `named`). A commit counts if its message names the id as a
 //! word anywhere, in a trailer such as `Fixes: T00012` or in prose. When the trailer is one of
 //! hark's, it is reported, so a list can show which commit finished the item.
 
@@ -13,6 +13,7 @@ use std::{
 };
 
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
+use rayon::prelude::*;
 
 use crate::{
     format::ids::{Ids, id_in_path, split_any_name},
@@ -20,7 +21,8 @@ use crate::{
     format::place::Place,
     format::place::{ARCHIVE, TASKS},
     git::{self, GitError},
-    history::{AsOf, History, Known, Mention, Revert},
+    history::named::{Named, log_of},
+    history::{AsOf, History, Known, Mention, Revert, Trailer},
     plan::Overlay,
     storage::files,
     text,
@@ -35,12 +37,6 @@ pub(crate) const RECORD: char = '\0';
 pub fn field() -> &'static str {
     static FIELD: OnceLock<String> = OnceLock::new();
     FIELD.get_or_init(|| format!("\u{1f}{:016x}\u{1f}", RandomState::new().hash_one(0)))
-}
-
-/// Only what's from a time on. `--since` would stop at the first commit that's older, and a wrong clock or
-/// a rebase can put one before others that aren't.
-fn from(time: &str) -> String {
-    format!("--since-as-filter={time}")
 }
 
 /// In a log's format: the message's trailers, as git finds them, one to a line. Everything that reads
@@ -75,12 +71,14 @@ fn verified_as_of(ids: &Ids, value: &str) -> Vec<(ItemId, Vec<String>)> {
     out
 }
 
-/// The commit that this names, if it's HEAD or one that it comes from.
-pub(crate) fn in_history(root: &Path, commit: &str) -> Option<String> {
+/// The commit that this names, if it's HEAD or one that it comes from. `by` is the one there that names it, if any: it
+/// most likely comes from that, and there's much less between those two.
+pub(crate) fn in_history(root: &Path, commit: &str, by: Option<&str>) -> Option<String> {
     let name = format!("{commit}^{{commit}}");
     let sha = git::output(Some(root), &["rev-parse", "--verify", "--quiet", &name]).ok()?;
     let sha = sha.trim();
-    comes_before(root, sha, "HEAD").then(|| sha.to_owned())
+    let is_there = by.is_some_and(|by| comes_before(root, sha, by)) || comes_before(root, sha, "HEAD");
+    is_there.then(|| sha.to_owned())
 }
 
 /// Whether one commit is the other, or one that it comes from.
@@ -89,42 +87,10 @@ fn comes_before(root: &Path, commit: &str, other: &str) -> bool {
 }
 
 /// The commits that say an item was verified as of any of these, each with the id it had then.
-pub(crate) fn verifying(root: &Path, ids: &Ids, commits: &[&str]) -> Vec<(String, ItemId)> {
-    if commits.is_empty() {
-        return Vec::new();
-    }
-    // One names a commit that it comes from, so it's in none that they all come from. What isn't here is named by none.
-    let known = git::output_with_input(
-        Some(root),
-        &["cat-file", "--batch-check=%(objectname) %(objecttype)"],
-        Some(text::join(commits, "\n").as_bytes()),
-    );
-    let known = known.unwrap_or_default();
-    let known: Vec<&str> = known.lines().filter_map(|l| l.strip_suffix(" commit")).collect();
-    if known.is_empty() {
-        return Vec::new();
-    }
-    let base = [&["merge-base", "--octopus"], known.as_slice()].concat();
-    let base = git::output(Some(root), &base).unwrap_or_default();
-    // None, for histories that never met: then it's all of them.
-    let range = match base.trim() {
-        "" => "HEAD".to_owned(),
-        base => format!("{base}..HEAD"),
-    };
-    // Which commits it names is looked at below: to have git look for each takes many times as long.
-    let grep = format!("--grep=^{VERIFIED}[[:space:]]*:");
+pub(crate) fn verifying(root: &Path, named: &Named, ids: &Ids, commits: &[&str]) -> Vec<(String, ItemId)> {
     let field = field();
     let format = format!("--format=%H{field}{TRAILERS_FORMAT}%x00");
-    let args = [
-        "log",
-        "--regexp-ignore-case",
-        "--extended-regexp",
-        &grep,
-        &format,
-        &range,
-        "--",
-    ];
-    let log = git::output(Some(root), &args).unwrap_or_default();
+    let log = log_of(root, &named.may_verify(), &format).unwrap_or_default();
     let is_one = |named: &String| commits.iter().any(|c| c.starts_with(&named.to_lowercase()));
     let mut out = Vec::new();
     for (sha, said) in log.split(RECORD).filter_map(|r| r.trim_matches('\n').split_once(field)) {
@@ -169,7 +135,7 @@ impl EverNamed {
     fn read(top: &Path, plan_dir: &str, ids: &Ids, commits: &BTreeSet<&str>) -> Result<EverNamed, GitError> {
         let (directory, head) = git::cache_dir_and(top, "HEAD")?;
         let path = directory.join("names.txt");
-        let salt = format!("{NAMES_FORM} {} {plan_dir:?}", ids.prefix);
+        let salt = format!("{NAMES_FORM} {} {plan_dir:?} {}", ids.prefix, git::shallow(&directory));
         let kept = fs::read_to_string(&path).unwrap_or_default();
         let mut parts = kept.splitn(3, '\n');
         let (was, tip, names) = (
@@ -215,7 +181,8 @@ impl EverNamed {
 }
 
 /// The paths that these commits, and what came before them, added to the plan, after one that's been read: a NUL
-/// after each. A merge adds what none of its parents has.
+/// after each. A merge is compared with its first parent alone: what else it adds came from another, and is among
+/// what that added. To compare it with them all takes git many times as long, and finds the same names.
 fn added(top: &Path, plan_dir: &str, commits: &BTreeSet<&str>, after: &str) -> Result<String, GitError> {
     if commits.is_empty() {
         return Ok(String::new());
@@ -229,7 +196,7 @@ fn added(top: &Path, plan_dir: &str, commits: &BTreeSet<&str>, after: &str) -> R
         format!(":(literal){plan_dir}/archive"),
     );
     let how = [
-        "-c",
+        "--diff-merges=first-parent",
         "--root",
         "--full-history",
         "--name-only",
@@ -246,11 +213,8 @@ fn added(top: &Path, plan_dir: &str, commits: &BTreeSet<&str>, after: &str) -> R
 }
 
 /// The ids that an item had before, by the names its file was ever added under.
-fn former_ids(top: &Path, plan_dir: &str, plan: Known<'_>, id: &ItemId) -> BTreeSet<ItemId> {
-    let Some(slug) = plan.names.slug_of(id) else {
-        return BTreeSet::new();
-    };
-    let Ok(ever) = EverNamed::read(top, plan_dir, plan.ids, &BTreeSet::new()) else {
+fn former_ids(ever: Option<&EverNamed>, plan: Known<'_>, id: &ItemId) -> BTreeSet<ItemId> {
+    let (Some(ever), Some(slug)) = (ever, plan.names.slug_of(id)) else {
         return BTreeSet::new();
     };
     let ending = format!("-{slug}.md");
@@ -261,90 +225,139 @@ fn former_ids(top: &Path, plan_dir: &str, plan: Known<'_>, id: &ItemId) -> BTree
     was.map(|(was, _)| was.into()).filter(|was| was != id).collect()
 }
 
-/// The commits that mention an item, newest first, however the id was written, and whichever of its ids it
-/// had then. None outside a git repository, or if git isn't installed.
+/// A commit whose message names an item.
+struct Naming<'l> {
+    made: &'l str,
+    sha: &'l str,
+    short: &'l str,
+    written: &'l str,
+    subject: &'l str,
+    trailers: &'l str,
+    /// Every id in its message.
+    ids: BTreeSet<ItemId>,
+}
+
+impl<'l> Naming<'l> {
+    fn read(ids: &Ids, record: &'l str, field: &str) -> Option<Naming<'l>> {
+        let mut parts = record.trim_matches('\n').splitn(7, field);
+        let mut next = || parts.next();
+        Some(Naming {
+            made: next()?,
+            sha: next()?,
+            short: next()?,
+            written: next()?,
+            subject: next()?,
+            trailers: next()?,
+            ids: ids_in(ids, next()?),
+        })
+    }
+}
+
+/// The commits that mention each of these items, newest first, however the id was written, and whichever of its
+/// ids it had then. None outside a git repository, or if git isn't installed. A few git calls, however many are asked.
 pub fn mentions(
     root: &Path,
     (top, plan_dir): (&Path, &str),
-    history: &dyn History,
+    (history, named): (&dyn History, &Named),
     plan: Known<'_>,
-    id: &ItemId,
+    asked: &[ItemId],
     limit: usize,
-) -> Vec<Mention> {
+) -> Vec<Vec<Mention>> {
     let known: HashSet<String> = plan.config.trailers().into_iter().map(|(name, _)| name).collect();
-    let mut its = former_ids(top, plan_dir, plan, id);
-    its.insert(id.clone());
-    let grep = format!(
-        "--grep={}",
-        text::join(its.iter().map(|id| plan.ids.any_spelling(id)), "|")
-    );
+    let ever = EverNamed::read(top, plan_dir, plan.ids, &BTreeSet::new()).ok();
+    let theirs = |id: &ItemId| -> BTreeSet<ItemId> {
+        let mut its = former_ids(ever.as_ref(), plan, id);
+        its.insert(id.clone());
+        its
+    };
+    let theirs: Vec<BTreeSet<ItemId>> = asked.par_iter().map(theirs).collect();
+    let all: BTreeSet<&ItemId> = theirs.iter().flatten().collect();
     let field = field();
     let format = format!("--format=%ct{field}%H{field}%h{field}%at{field}%s{field}{TRAILERS_FORMAT}{field}%B%x00");
-    let args = ["log", "--regexp-ignore-case", "--extended-regexp", &grep, &format];
-    let Ok(out) = git::output(Some(root), &args) else {
-        return Vec::new();
+    let Ok(out) = log_of(root, &named.naming(&all), &format) else {
+        return vec![Vec::new(); asked.len()];
     };
-    let records: Vec<[&str; 7]> = out
+    let records: Vec<Naming<'_>> = out
         .split(RECORD)
-        .filter_map(|r| {
-            r.trim_matches('\n')
-                .splitn(7, field)
-                .collect::<Vec<_>>()
-                .try_into()
-                .ok()
-        })
+        .filter_map(|record| Naming::read(plan.ids, record, field))
         .collect();
-    // --grep matches a longer id too, such as T001230; and an id may have been another item's then.
-    let named = |body: &str| {
-        ids_in(plan.ids, body)
-            .into_iter()
-            .filter(|i| its.contains(i))
-            .collect::<Vec<_>>()
-    };
-    let asked: Vec<(&str, ItemId)> = records
+    // An id may have been another item's then.
+    let ids: Vec<(&str, ItemId)> = records
         .iter()
-        .flat_map(|[_, sha, .., body]| named(body).into_iter().map(|i| (*sha, i)))
+        .flat_map(|r| r.ids.iter().filter(|id| all.contains(id)).map(|id| (r.sha, id.clone())))
         .collect();
-    let mut meant: HashMap<&str, HashSet<ItemId>> = HashMap::new();
-    for ((sha, was), now) in asked.iter().zip(history.meant(plan, &asked)) {
-        if now.as_ref() == Some(id) {
-            meant.entry(sha).or_default().insert(was.clone());
+    let mut meant: HashMap<(&str, ItemId), BTreeSet<ItemId>> = HashMap::new();
+    for ((sha, was), now) in ids.iter().zip(history.meant(plan, &ids)) {
+        if let Some(now) = now {
+            meant.entry((sha, now)).or_default().insert(was.clone());
         }
     }
-    let as_of = |its: &HashSet<ItemId>, trailers: &str| -> Vec<AsOf> {
+    let as_of = |by: &str, its: &BTreeSet<ItemId>, trailers: &str| -> Vec<AsOf> {
         let verified =
             trailer_lines(trailers).filter(|(name, _)| known.contains(VERIFIED) && name.eq_ignore_ascii_case(VERIFIED));
         let each = verified.flat_map(|(_, value)| verified_as_of(plan.ids, value));
         let commits = each.filter(|(id, _)| its.contains(id)).flat_map(|(_, commits)| commits);
         commits
             .map(|commit| AsOf {
-                sha: in_history(root, &commit),
+                sha: in_history(root, &commit, Some(by)),
                 commit,
             })
             .collect()
     };
-    let found = records
-        .into_iter()
-        .filter_map(|[made, sha, short, date, subject, named, _]| {
-            let its = meant.get(sha)?;
-            let trailer = trailer_lines(named)
-                .find(|(name, value)| {
-                    known.contains(&name.to_lowercase())
-                        && !its.is_disjoint(&ids_in(plan.ids, value).into_iter().collect())
-                })
-                .map(|(name, _)| capitalized(name));
-            let mention = Mention {
-                sha: sha.into(),
-                short: short.into(),
-                date: day_of(date, plan.zone),
-                subject: subject.into(),
-                trailer,
-                as_of: as_of(its, named),
-                verified: false,
-            };
-            Some((seconds(made), mention))
-        });
-    with_verified(root, plan.zone, found.take(limit).collect())
+    let mention = |record: &Naming<'_>, its: &BTreeSet<ItemId>| {
+        let is_its = |(name, value): &(&str, &str)| {
+            known.contains(&name.to_lowercase()) && !its.is_disjoint(&ids_in(plan.ids, value))
+        };
+        let trailer = trailer_lines(record.trailers).find(is_its);
+        let mention = Mention {
+            sha: record.sha.into(),
+            short: record.short.into(),
+            date: day_of(record.written, plan.zone),
+            subject: record.subject.into(),
+            trailer: trailer.map(|(name, _)| capitalized(name)),
+            as_of: as_of(record.sha, its, record.trailers),
+            verified: false,
+        };
+        (seconds(record.made), mention)
+    };
+    let mut of_each: HashMap<&ItemId, Vec<(&Naming<'_>, &BTreeSet<ItemId>)>> = HashMap::new();
+    for record in &records {
+        let named = theirs
+            .iter()
+            .zip(asked)
+            .filter(|(its, _)| !its.is_disjoint(&record.ids));
+        for (_, id) in named {
+            if let Some(was) = meant.get(&(record.sha, id.clone())) {
+                of_each.entry(id).or_default().push((record, was));
+            }
+        }
+    }
+    let each = asked.par_iter().map(|id| {
+        let found = of_each.get(id).into_iter().flatten().take(limit);
+        with_verified(
+            root,
+            plan.zone,
+            found.map(|(record, was)| mention(record, was)).collect(),
+        )
+    });
+    each.collect()
+}
+
+/// The trailers of each of these commits, in one call.
+pub(crate) fn trailers_of(root: &Path, commits: &[&str]) -> HashMap<String, Vec<Trailer>> {
+    let field = field();
+    let said = log_of(root, commits, &format!("--format=%H{field}{TRAILERS_FORMAT}%x00")).unwrap_or_default();
+    let each = said
+        .split(RECORD)
+        .filter_map(|r| r.trim_matches('\n').split_once(field));
+    let trailers = |lines: &str| {
+        let one = |(name, value): (&str, &str)| Trailer {
+            name: name.to_owned(),
+            value: value.to_owned(),
+        };
+        trailer_lines(lines).map(one).collect()
+    };
+    each.map(|(sha, lines)| (sha.to_owned(), trailers(lines))).collect()
 }
 
 fn seconds(time: &str) -> i64 {
@@ -501,20 +514,31 @@ fn names_in_tree(mut tree: &[u8], hash: usize) -> Vec<String> {
     out
 }
 
+/// `git log`, with these options, of what `Lately` says.
+pub(crate) fn log_lately<'a>(options: &[&'a str], lately: &'a [String]) -> Vec<&'a str> {
+    let lately = lately.iter().map(String::as_str);
+    ["log"]
+        .into_iter()
+        .chain(options.iter().copied())
+        .chain(lately)
+        .chain(["--"])
+        .collect()
+}
+
 // -- stale work -----------------------------------------------------------------------------------
 
 /// Ids with any activity since a date: a commit that mentions one, or changes its file, or an
 /// uncommitted change to its file. One `git log`, bounded by the date. None without git.
 pub(crate) fn active_since(
     root: &Path,
-    since: Timestamp,
+    lately: &[String],
     history: &dyn History,
     plan: Known<'_>,
 ) -> Option<HashSet<ItemId>> {
     let field = field();
-    let (since, format) = (from(&for_git(since)), format!("--format=%x00%H{field}%B{field}"));
+    let format = format!("--format=%x00%H{field}%B{field}");
     let (log, status) = rayon::join(
-        || git::output(Some(root), &["log", &since, "--name-only", &format]).ok(),
+        || git::output(Some(root), &log_lately(&["--name-only", &format], lately)).ok(),
         || git::output(Some(root), &["status", "--porcelain", "--", "."]).ok(),
     );
     let (log, status) = (log?, status?);
@@ -535,13 +559,13 @@ pub(crate) fn active_since(
 /// was when a commit is rebased, so work isn't taken for later than it is.
 pub(crate) fn named_since(
     root: &Path,
-    since: Timestamp,
+    lately: &[String],
     history: &dyn History,
     plan: Known<'_>,
 ) -> HashMap<ItemId, Vec<Timestamp>> {
     let field = field();
-    let (since, format) = (from(&for_git(since)), format!("--format=%H{field}%at{field}%B%x00"));
-    let Ok(log) = git::output(Some(root), &["log", "--no-merges", &since, &format]) else {
+    let format = format!("--format=%H{field}%at{field}%B%x00");
+    let Ok(log) = git::output(Some(root), &log_lately(&["--no-merges", &format], lately)) else {
         return HashMap::new();
     };
     let (mut asked, mut times) = (Vec::new(), Vec::new());
@@ -611,18 +635,12 @@ pub fn reverts(body: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-/// What was reverted in the last so many days, each by its revert, in one `git log`.
-pub(crate) fn reverted(root: &Path, days: i64) -> Vec<Revert> {
+/// What was reverted lately, each by its revert, in one `git log`.
+pub(crate) fn reverted(root: &Path, lately: &[String]) -> Vec<Revert> {
     let field = field();
-    let (since, format) = (from(&format!("{days}.days")), format!("--format=%x00%H{field}%B"));
-    let args = [
-        "log",
-        &since,
-        "--extended-regexp",
-        "--grep=^This reverts commit [0-9a-f]+",
-        &format,
-    ];
-    let Ok(log) = git::output(Some(root), &args) else {
+    let format = format!("--format=%x00%H{field}%B");
+    let which = ["--extended-regexp", "--grep=^This reverts commit [0-9a-f]+", &format];
+    let Ok(log) = git::output(Some(root), &log_lately(&which, lately)) else {
         return Vec::new();
     };
     let each = log.split(RECORD).filter_map(|r| r.split_once(field));
@@ -926,13 +944,19 @@ fn read_objects_with_env(names: &[&str], top: &Path, env: &[(&str, &str)]) -> Re
 
 // -- someone's commits ----------------------------------------------------------------------------
 
-/// Commits by any of these emails in the last so many days, newest first. None without git.
-pub(crate) fn authored(root: &Path, zone: &TimeZone, emails: &[String], days: u32, limit: usize) -> Vec<Mention> {
+/// Commits by any of these emails lately, newest first. None without git.
+pub(crate) fn authored(
+    root: &Path,
+    zone: &TimeZone,
+    emails: &[String],
+    lately: &[String],
+    limit: usize,
+) -> Vec<Mention> {
     if emails.is_empty() {
         return Vec::new();
     }
-    let (field, since) = (field(), from(&format!("{days}.days")));
-    let mut args: Vec<String> = ["log", &since, "--no-merges", "--regexp-ignore-case", "--fixed-strings"]
+    let field = field();
+    let mut args: Vec<String> = ["--no-merges", "--regexp-ignore-case", "--fixed-strings"]
         .map(str::to_owned)
         .to_vec();
     args.push(format!("--format=%H{field}%h{field}%at{field}%s%x00"));
@@ -940,7 +964,7 @@ pub(crate) fn authored(root: &Path, zone: &TimeZone, emails: &[String], days: u3
     args.extend(emails.iter().map(|e| format!("--author=<{e}>")));
     args.push(format!("--max-count={limit}"));
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let Ok(out) = git::output(Some(root), &args) else {
+    let Ok(out) = git::output(Some(root), &log_lately(&args, lately)) else {
         return Vec::new();
     };
     let found = out.split(RECORD).filter_map(|record| {

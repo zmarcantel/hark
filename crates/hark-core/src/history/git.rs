@@ -9,7 +9,7 @@ use std::{
     time::SystemTime,
 };
 
-use jiff::{Timestamp, tz::TimeZone};
+use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 
 use super::{
     Branches, Commit, FileChange, History, HistoryError, Identity, Known, MainLine, Mention, Message, Result, Revert,
@@ -24,8 +24,10 @@ use crate::{
     git::{self, GitError},
     history::branches::{self, BranchError},
     history::followed::Names,
-    history::gitlog::{self, RECORD, TRAILERS_FORMAT, field, trailer_lines},
+    history::gitlog::{self, RECORD, TRAILERS_FORMAT, field},
+    history::lately::Lately,
     history::merged,
+    history::named::Kept,
     history::shown::{self, Touched},
     plan::Overlay,
     storage::Mark,
@@ -54,6 +56,8 @@ struct Within {
 pub struct Git {
     root: PathBuf,
     within: OnceLock<Result<Within>>,
+    named: Kept,
+    lately: Lately,
 }
 
 impl Git {
@@ -62,6 +66,8 @@ impl Git {
         Git {
             root: directory.into(),
             within: OnceLock::new(),
+            named: Kept::default(),
+            lately: Lately::default(),
         }
     }
 
@@ -92,6 +98,12 @@ fn ask(top: &Path, args: &[&str]) -> Result<String> {
 }
 
 impl Git {
+    /// For `git log`: what was committed in the last so many days.
+    fn last_days(&self, days: i64) -> Vec<String> {
+        let time = Timestamp::now().checked_sub(SignedDuration::from_hours(days.saturating_mul(24)));
+        self.lately.since(&self.root, time.unwrap_or(Timestamp::UNIX_EPOCH))
+    }
+
     /// The commits that `git log` gives for these arguments. A file that only moves, into or out of the archive or to
     /// a new id, isn't a change to it.
     fn log(&self, which: &[&str], names: &Names, known: Known<'_>) -> Result<Vec<Commit>> {
@@ -248,15 +260,26 @@ impl History for Git {
         gitlog::refs_state(&self.root)
     }
 
-    fn mentions(&self, known: Known<'_>, id: &ItemId, limit: usize) -> Vec<Mention> {
-        let Ok(at) = self.within() else {
+    fn mentions_of_each(&self, known: Known<'_>, ids: &[ItemId], limit: usize) -> Vec<Vec<Mention>> {
+        if ids.is_empty() {
             return Vec::new();
-        };
-        gitlog::mentions(&self.root, (&at.top, &at.plan), self, known, id, limit)
+        }
+        let found = self.within().ok().and_then(|at| {
+            let named = self.named.read(&at.top, known.ids).ok()?;
+            Some(gitlog::mentions(
+                &self.root,
+                (&at.top, &at.plan),
+                (self, &named),
+                known,
+                ids,
+                limit,
+            ))
+        });
+        found.unwrap_or_else(|| vec![Vec::new(); ids.len()])
     }
 
     fn authored_by(&self, emails: &[String], days: u32, limit: usize, zone: &TimeZone) -> Vec<Mention> {
-        gitlog::authored(&self.root, zone, emails, days, limit)
+        gitlog::authored(&self.root, zone, emails, &self.last_days(days.into()), limit)
     }
 
     fn times_of(&self, emails: &[String]) -> Vec<Timestamp> {
@@ -301,11 +324,11 @@ impl History for Git {
     }
 
     fn active_since(&self, time: Timestamp, known: Known<'_>) -> Option<HashSet<ItemId>> {
-        gitlog::active_since(&self.root, time, self, known)
+        gitlog::active_since(&self.root, &self.lately.since(&self.root, time), self, known)
     }
 
     fn named_since(&self, time: Timestamp, known: Known<'_>) -> HashMap<ItemId, Vec<Timestamp>> {
-        gitlog::named_since(&self.root, time, self, known)
+        gitlog::named_since(&self.root, &self.lately.since(&self.root, time), self, known)
     }
 
     fn files_with(&self, ids: &Ids, asked: &[(&str, ItemId)]) -> Vec<Vec<String>> {
@@ -317,21 +340,11 @@ impl History for Git {
     }
 
     fn reverts(&self, days: i64) -> Vec<Revert> {
-        gitlog::reverted(&self.root, days)
+        gitlog::reverted(&self.root, &self.last_days(days))
     }
 
-    fn trailers(&self, commit: &str) -> Vec<Trailer> {
-        let said = git::output(
-            Some(&self.root),
-            &["log", "-1", &format!("--format={TRAILERS_FORMAT}"), commit],
-        )
-        .unwrap_or_default();
-        trailer_lines(&said)
-            .map(|(name, value)| Trailer {
-                name: name.to_owned(),
-                value: value.to_owned(),
-            })
-            .collect()
+    fn trailers_of_each(&self, commits: &[&str]) -> HashMap<String, Vec<Trailer>> {
+        gitlog::trailers_of(&self.root, commits)
     }
 
     fn commits_called(&self, words: &[&str]) -> Vec<Option<String>> {
@@ -397,7 +410,11 @@ impl History for Git {
     }
 
     fn verifying(&self, ids: &Ids, commits: &[&str]) -> Vec<(String, ItemId)> {
-        gitlog::verifying(&self.root, ids, commits)
+        if commits.is_empty() {
+            return Vec::new();
+        }
+        let named = self.within().ok().and_then(|at| self.named.read(&at.top, ids).ok());
+        named.map_or_else(Vec::new, |named| gitlog::verifying(&self.root, &named, ids, commits))
     }
 
     fn branches(&self, known: Known<'_>) -> Result<Option<Branches>> {
@@ -562,7 +579,7 @@ impl History for Git {
     fn strays(&self, known: Known<'_>) -> Vec<Strayed> {
         self.within()
             .ok()
-            .and_then(|at| merged::strays(&at.top, &at.plan, known).ok())
+            .and_then(|at| merged::strays(&at.top, &at.plan, known, &self.last_days(known.config.window_days())).ok())
             .unwrap_or_default()
     }
 

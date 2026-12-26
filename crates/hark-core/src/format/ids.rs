@@ -194,12 +194,6 @@ impl Ids {
         (self.is_canonical(id) && is_slug(slug)).then_some((id, slug))
     }
 
-    /// A pattern for git's extended regular expressions, matching every way this id may have been
-    /// written. Use it as a word, case-insensitively.
-    pub(crate) fn any_spelling(&self, id: &str) -> String {
-        format!("{}-?{}", self.letters(), id.strip_prefix(&self.prefix).unwrap_or(id))
-    }
-
     /// The ids in prose, such as a commit message, and where: in any case, but each with a digit in
     /// it, so a word like `tabbed` (T and the hex ABBED) is never taken for one.
     pub fn mentions(&self, text: &str) -> Vec<(Range<usize>, ItemId)> {

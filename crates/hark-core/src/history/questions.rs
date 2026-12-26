@@ -245,8 +245,9 @@ pub(crate) fn reverted_finishes(plan: &Plan) -> (Vec<RevertedFinish>, BTreeSet<I
     if done.contains(VERIFIED) {
         named.extend(verifying.iter().map(|(sha, id)| (sha.as_str(), id.clone())));
     }
+    let trailers = plan.history.trailers_of_each(&targets);
     for target in undone.keys() {
-        let trailers = plan.history.trailers(target);
+        let trailers = trailers.get(*target).map(Vec::as_slice).unwrap_or_default();
         let finishing = trailers.iter().filter(|t| done.contains(&t.name.to_lowercase()));
         named.extend(
             finishing
@@ -258,8 +259,9 @@ pub(crate) fn reverted_finishes(plan: &Plan) -> (Vec<RevertedFinish>, BTreeSet<I
     let (finished, reopened): (BTreeSet<_>, _) = finished
         .into_iter()
         .partition(|i| plan.get(i).is_some_and(|i| i.status == Status::Done));
-    let answer = |id: ItemId| {
-        let mut fixes = plan.history.mentions(plan.known(), &id, 50);
+    let finished: Vec<ItemId> = finished.into_iter().collect();
+    let commits = plan.history.mentions_of_each(plan.known(), &finished, 50);
+    let answer = |(id, mut fixes): (ItemId, Vec<Mention>)| {
         fixes.retain(|m| m.trailer.as_ref().is_some_and(|t| done.contains(&t.to_lowercase())));
         // By its own revert, or by those of all that it says were verified.
         let undoing = |m: &Mention| -> Option<(String, &str, bool)> {
@@ -283,7 +285,7 @@ pub(crate) fn reverted_finishes(plan: &Plan) -> (Vec<RevertedFinish>, BTreeSet<I
             verified,
         })
     };
-    (finished.into_iter().filter_map(answer).collect(), reopened)
+    (finished.into_iter().zip(commits).filter_map(answer).collect(), reopened)
 }
 
 #[cfg(test)]
