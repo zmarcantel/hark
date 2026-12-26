@@ -2,13 +2,15 @@
 
 use std::{
     collections::{BTreeSet, HashSet},
-    fs,
+    env, fs,
     path::Path,
 };
 
 use super::{
-    GUARD, Hook, HookError, Result, Tone, Verdict, Wanted, ask, ask_if, changes, git_path, in_full, names, passed_over,
-    read_text, reconcile, replaying, trailers, work_out, write_text,
+    FIRST, Hook, HookError, Result, Tone, Verdict, Wanted, ask, ask_if, changes, git_path, in_full, install, names,
+    passed_over, read_text, reconcile,
+    remake::{put_in_last, signer},
+    replaying, trailers, work_out, write_text,
 };
 use crate::{
     NAME,
@@ -347,21 +349,30 @@ impl Hook<'_> {
         if let Some(hint) = &change.hint {
             self.say(Tone::Note, hint);
         }
-        // `--only`: anything else staged, as `git commit FILE` leaves it, stays staged. A signed commit
-        // is signed again.
-        let signed = ask(&["cat-file", "commit", "HEAD"])?
-            .lines()
-            .take_while(|l| !l.is_empty())
-            .any(|l| l.starts_with("gpgsig"));
-        let mut amend = git::command(None)?;
-        amend
-            .args(["commit", "--amend", "--no-edit", "--no-verify", "--quiet"])
-            .args(signed.then_some("-S"));
-        amend
-            .args(["--only", "--"])
-            .args(change.files.keys().map(|place| place.on_disk(&self.root)))
-            .env(GUARD, "1");
-        Ok(Some(amend.status().is_ok_and(|s| s.success())))
+        let files: Vec<String> = change
+            .files
+            .keys()
+            .map(|place| place.on_disk(&self.root).to_string_lossy().into_owned())
+            .collect();
+        let remade = match put_in_last(&strs(&files)) {
+            Ok(remade) => remade,
+            Err(why) => {
+                self.say(Tone::Note, why.to_string());
+                return Ok(Some(false));
+            }
+        };
+        self.say_signer(signer(&remade.before), &remade.after);
+        if env::var_os(FIRST).is_none() {
+            // Theirs have been told of a commit that's gone.
+            self.tell_theirs(&remade)?;
+            if install::is_after_theirs()? {
+                self.say(
+                    Tone::Hint,
+                    format!("your own post-commit hook ran twice: run {NAME} hooks install again, and it runs once"),
+                );
+            }
+        }
+        Ok(Some(true))
     }
 
     /// What a commit's trailers say it did, to which items here: the ids are read as they were in it.

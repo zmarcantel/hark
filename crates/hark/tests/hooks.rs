@@ -745,17 +745,18 @@ fn hooks_go_in_beside_what_was_there() {
     }
     let text = once;
     assert!(
-        text.starts_with("#!/bin/sh\necho theirs >> ran.txt\n"),
-        "theirs runs first: {text}"
+        text.starts_with("#!/bin/sh\n# >>> hark >>>") && text.ends_with("echo theirs >> ran.txt\n"),
+        "theirs runs last: {text}"
     );
     assert_eq!(
         fs::read_to_string(hooks.join("commit-msg")).unwrap(),
         "#!/usr/bin/env python3\nprint()\n"
     );
+    fs::remove_file(repo.path("ran.txt")).unwrap();
     repo.write("a.txt", "1\n");
     let did = repo.commit("Work\n\nFixes: T00001");
     assert!(
-        did.err.contains("T00001 done") && repo.read("ran.txt").starts_with("theirs\n"),
+        did.err.contains("T00001 done") && repo.read("ran.txt") == "theirs\n",
         "{did:?}"
     );
     repo.run(&["hooks", "uninstall"]).fine();
@@ -1777,4 +1778,186 @@ fn items_in_another_format_are_merged_by_git() {
         text.contains("<<<<<<<") && text.contains("labels: [a]") && text.contains("impact: L"),
         "{text}"
     );
+}
+
+/// Each of a person's own hooks runs once for a commit, and `post-commit` sees the one that stays.
+#[test]
+fn someones_own_hooks_run_once_for_a_commit() {
+    let repo = repo();
+    for name in ["pre-commit", "commit-msg", "post-commit", "post-rewrite"] {
+        hook(
+            &repo,
+            name,
+            &format!("#!/bin/sh\necho \"{name} $(git rev-parse HEAD)\" >> .git/ran\n"),
+        );
+    }
+    hook(
+        &repo,
+        "prepare-commit-msg",
+        "#!/bin/sh\necho prepare-commit-msg >> .git/ran\n{ printf 'ABC-7 '; cat \"$1\"; } > .git/m && cat .git/m > \"$1\"\n",
+    );
+    repo.run(&["hooks", "install"]).fine();
+    let before = head(&repo);
+    repo.write("a.txt", "1\n");
+    let did = repo.commit("Work\n\nFixes: T00002");
+    assert!(did.err.contains("T00002 done; added to this commit"), "{did:?}");
+    let after = head(&repo);
+    assert_eq!(
+        repo.read(".git/ran"),
+        format!("pre-commit {before}\nprepare-commit-msg\ncommit-msg {before}\npost-commit {after}\n")
+    );
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%B"]).out.trim(),
+        "ABC-7 Work\n\nFixes: T00002"
+    );
+}
+
+/// Where theirs has run already, as with hooks that an older hark installed, it's run again for the commit that stays.
+#[test]
+fn a_hook_that_ran_too_soon_is_told_of_the_commit_that_stays() {
+    let repo = repo();
+    repo.run(&["hooks", "install"]).fine();
+    let ours = repo.read(".git/hooks/post-commit").replace("HARK_HOOK_FIRST=1 ", "");
+    let ours = ours.strip_prefix("#!/bin/sh\n").unwrap();
+    hook(
+        &repo,
+        "post-commit",
+        &format!("#!/bin/sh\ngit rev-parse HEAD >> .git/ran\n{ours}"),
+    );
+    hook(
+        &repo,
+        "post-rewrite",
+        "#!/bin/sh\necho \"$1 $(cat)\" >> .git/rewritten\n",
+    );
+    repo.write("a.txt", "1\n");
+    let did = repo.commit("Work\n\nFixes: T00002");
+    assert!(did.err.contains("run hark hooks install again"), "{did:?}");
+    let ran = repo.read(".git/ran");
+    let [first, last] = ran.lines().collect::<Vec<_>>()[..] else {
+        panic!("{ran}")
+    };
+    assert_eq!(last, head(&repo));
+    assert_eq!(repo.read(".git/rewritten"), format!("amend {first} {last}\n"));
+    // Installed again, it's once, and nothing more is said.
+    repo.run(&["hooks", "install"]).fine();
+    fs::remove_file(repo.path(".git/ran")).unwrap();
+    repo.write("a.txt", "2\n");
+    let did = repo.commit("Work\n\nFixes: T00003");
+    assert!(
+        did.err.contains("T00003 done") && !did.err.contains("install"),
+        "{did:?}"
+    );
+    assert_eq!(repo.read(".git/ran"), format!("{}\n", head(&repo)));
+}
+
+fn head(repo: &Repo) -> String {
+    repo.git(&["rev-parse", "HEAD"]).fine().out.trim().to_owned()
+}
+
+/// Only the plan's change is added: the message is as it was written, and a commit may be left with nothing in it.
+#[test]
+fn a_commit_made_again_keeps_its_words_and_may_be_empty() {
+    let repo = repo();
+    repo.run(&["hooks", "install"]).fine();
+    repo.git(&["config", "commit.cleanup", "strip"]).fine();
+    let message = "Work\n\n#123 is the ticket\n\n\nMore\n\nFixes: T00002";
+    repo.write("a.txt", "1\n");
+    repo.git(&["add", "-A"]).fine();
+    repo.git(&["commit", "-q", "--cleanup=verbatim", "-m", message]).fine();
+    assert!(repo.read(".plan/tasks/000/T00002-x.md").contains("status: done"));
+    assert_eq!(repo.git(&["log", "-1", "--format=%B"]).out.trim_end(), message);
+
+    repo.git(&["commit", "-q", "--allow-empty", "-m", "x\n\nFixes: T00003"])
+        .fine();
+    let did = repo.git(&["commit", "-q", "--allow-empty", "--amend", "-m", "x"]);
+    assert!(did.err.contains("T00003 is back to todo"), "{did:?}");
+    assert_eq!(repo.git(&["show", "--name-only", "--format=", "HEAD"]).out, "");
+    assert_eq!(repo.git(&["status", "--porcelain"]).out, "");
+}
+
+/// Git may keep a file with other line ends than it has here.
+#[test]
+fn a_commit_made_again_has_the_plan_as_git_keeps_it() {
+    let repo = repo();
+    repo.run(&["hooks", "install"]).fine();
+    repo.git(&["config", "core.autocrlf", "true"]).fine();
+    let place = ".plan/tasks/000/T00002-x.md";
+    repo.write(place, &repo.read(place).replace('\n', "\r\n"));
+    repo.git(&["add", "-A"]);
+    repo.write("a.txt", "1\r\n");
+    let did = repo.commit("Work\n\nFixes: T00002");
+    assert!(did.err.contains("T00002 done"), "{did:?}");
+    let kept = repo.git(&["show", &format!("HEAD:{place}")]).out;
+    assert!(kept.contains("status: done\n") && !kept.contains('\r'), "{kept:?}");
+    assert_eq!(repo.git(&["status", "--porcelain"]).out, "");
+}
+
+/// A commit is signed again if it was signed, whatever the settings say, and only then. With another key than the
+/// usual one, it can't be, and that's said.
+#[test]
+fn a_commit_made_again_is_signed_as_it_was() {
+    let repo = repo();
+    repo.run(&["hooks", "install"]).fine();
+    for key in ["usual", "other"] {
+        let made = repo
+            .command("ssh-keygen")
+            .args(["-q", "-t", "ed25519", "-N", "", "-C", key, "-f"])
+            .arg(repo.path(&format!(".git/{key}")))
+            .status()
+            .unwrap();
+        assert!(made.success());
+    }
+    let usual = repo.path(".git/usual").to_string_lossy().into_owned();
+    let other = format!("-S{}", repo.path(".git/other").display());
+    repo.git(&["config", "gpg.format", "ssh"]).fine();
+    repo.git(&["config", "user.signingkey", &usual]).fine();
+    // Git then says who signed a commit before it says anything else of it.
+    repo.git(&["config", "log.showSignature", "true"]).fine();
+    let is_signed = || repo.git(&["cat-file", "commit", "HEAD"]).out.contains("\ngpgsig ");
+    let warns = "signed with your usual key";
+    for (by_default, how, signed, warned) in [
+        ("false", None, false, false),
+        ("false", Some("-S"), true, false),
+        ("false", Some(other.as_str()), true, true),
+        ("true", None, true, false),
+        ("true", Some("--no-gpg-sign"), false, false),
+    ] {
+        repo.git(&["config", "commit.gpgsign", by_default]).fine();
+        repo.run(&["status", "todo", "T00002"]);
+        let args = ["commit", "-qa", "--allow-empty", "-m", "Work\n\nFixes: T00002"];
+        let did = repo.git(&args.into_iter().chain(how).collect::<Vec<_>>());
+        assert!(did.err.contains("T00002 done; added"), "{by_default} {how:?}: {did:?}");
+        assert_eq!(is_signed(), signed, "{by_default} {how:?}");
+        assert_eq!(did.err.contains(warns), warned, "{by_default} {how:?}: {did:?}");
+        assert!(
+            repo.git(&["cat-file", "commit", "HEAD"])
+                .out
+                .ends_with("\n\nWork\n\nFixes: T00002\n"),
+            "{by_default} {how:?}"
+        );
+    }
+}
+
+/// So is a merge whose new ids are settled in it, when it was asked to be signed and the settings don't say to.
+#[test]
+fn a_merge_made_again_is_signed_as_it_was() {
+    let repo = repo();
+    repo.run(&["hooks", "install"]).fine();
+    let key = repo.path(".git/key").to_string_lossy().into_owned();
+    let made = repo
+        .command("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-f", &key])
+        .status();
+    assert!(made.unwrap().success());
+    repo.git(&["config", "gpg.format", "ssh"]).fine();
+    repo.git(&["config", "user.signingkey", &key]).fine();
+    repo.git(&["switch", "-q", "-c", "side"]).fine();
+    repo.made("T00004", "Theirs", "");
+    repo.commit("Theirs").fine();
+    repo.git(&["switch", "-q", "main"]).fine();
+    repo.made("T00004", "Ours", "");
+    repo.commit("Ours").fine();
+    let did = repo.git(&["merge", "-q", "-S", "-m", "Merge", "side"]).fine();
+    assert!(did.err.contains("T00005"), "{did:?}");
+    assert!(repo.git(&["cat-file", "commit", "HEAD"]).out.contains("\ngpgsig "));
 }

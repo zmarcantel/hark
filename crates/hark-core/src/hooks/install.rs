@@ -73,7 +73,7 @@ elif [ -f "$(git rev-parse --git-path CHERRY_PICK_HEAD)" ]; then
 "$hark_bin" hooks post-commit
 elif git log -1 --format="parents %P%n%B" | sed 2d |
    grep -qE '^parents [^ ]+ |^[A-Za-z][A-Za-z0-9-]*[[:space:]]*:|^This reverts commit '; then
-"$hark_bin" hooks post-commit
+HARK_HOOK_FIRST=1 "$hark_bin" hooks post-commit
 fi"#
             .to_owned(),
             Kind::PostMerge => format!("\"$hark_bin\" hooks post-merge \"$1\"\n{INDEX}"),
@@ -382,8 +382,8 @@ impl std::fmt::Display for Installed {
 }
 
 /// Add hark's part to each hook of the repository that a directory is in. An existing hook is kept, and runs first, except in post-rewrite
-/// and pre-push, where hark's part goes first so that it can pass git's input on to the rest, and in a hook that
-/// ends itself, which nothing after it would survive. One that can't take a part
+/// and pre-push, where hark's part goes first so that it can pass git's input on to the rest, in post-commit, so that
+/// the rest sees the commit as it stays, and in a hook that ends itself, which nothing after it would survive. One that can't take a part
 /// in shell is left alone, and said to be. Installing twice replaces hark's part rather than adding
 /// it again.
 pub fn install(here: &Path) -> Result<Vec<Installed>> {
@@ -410,7 +410,7 @@ pub fn install(here: &Path) -> Result<Vec<Installed>> {
         } else {
             format!("{SHEBANG}\n")
         });
-        let is_first = matches!(hook, Kind::PostRewrite | Kind::PrePush) || ends_itself(&text);
+        let is_first = matches!(hook, Kind::PostCommit | Kind::PostRewrite | Kind::PrePush) || ends_itself(&text);
         let is_after = !is_first && !matches!(text.trim(), "" | SHEBANG);
         let block = hook.block(program.as_deref(), is_after);
         let text = if is_first {
@@ -467,6 +467,17 @@ fn take_out(path: &Path, left: &str) -> Result<String> {
     }
     write_text(path, left)?;
     Ok(format!("{}: {NAME}'s part removed; the rest is kept", path.display()))
+}
+
+/// Whether hark's part of `post-commit` is after a person's own, where versions before 0.6.1 put it.
+pub(super) fn is_after_theirs() -> Result<bool> {
+    let path = hooks_dir(Path::new("."))?.join(Kind::PostCommit.name());
+    if !path.is_file() {
+        return Ok(false);
+    }
+    let text = read_text(&path)?;
+    let is_old = text.contains(BLOCK_START) && !text.contains(super::FIRST);
+    Ok(is_old && !matches!(without_block(&text).trim(), "" | SHEBANG))
 }
 
 /// Take hark's part out of every hook, and say what was done.

@@ -316,8 +316,9 @@ one that's on the main branch.
 
 `commit-msg` checks the plan as staged: it refuses errors the commit would add, and any trailer whose change would be
 refused (an unknown id, open children, unfinished requirements, a decision with no outcome, unstaged edits in its
-file). `post-commit` then makes the changes and amends the commit, so the code and the plan land together. A revert of
-a commit that finished items reopens them. In the editor, `prepare-commit-msg` offers trailers for the branch's items
+file). `post-commit` then makes the changes, and the commit again with them in it, so the code and the plan land
+together. The hash that `git commit` printed is gone by then: ask `git rev-parse HEAD`. A revert of a commit that
+finished items reopens them. In the editor, `prepare-commit-msg` offers trailers for the branch's items
 and your other work, all commented out.
 
 ## Settings

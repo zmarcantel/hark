@@ -8,8 +8,8 @@
 //!   and checks. It works on the plan as staged. If the commit changes the plan, that must
 //!   pass `check`. Then it rehearses every trailer's change on it, and aborts the commit, before
 //!   anything is written, if any of them would be refused.
-//! - `post-commit` applies the same changes, stages only the files it changed, and amends the commit,
-//!   so the code and the plan update land together.
+//! - `post-commit` applies the same changes, and makes the commit again with only the files it changed
+//!   (see `remake`), so the code and the plan update land together.
 //!
 //! Both do nothing during a rebase, merge or cherry-pick: those replay commits whose trailers already
 //! took effect. A revert undoes one, so the items it finished are back in progress; `post-commit` says
@@ -21,6 +21,7 @@
 mod commit;
 mod install;
 mod reconcile;
+mod remake;
 mod upgrade;
 
 use std::{
@@ -55,8 +56,11 @@ use crate::{
     text,
 };
 
-/// Set while post-commit amends, so the amend doesn't trigger it again.
+/// Set while a person's own hooks are run for a commit that was made again, so that hark's part isn't.
 const GUARD: &str = crate::variable!("HOOK_AMENDING");
+
+/// Set by the hook that `install` writes, where hark's part comes before a person's own.
+const FIRST: &str = crate::variable!("HOOK_FIRST");
 
 /// A reason to stop the commit, or to leave the plan as it is. The message is for the person
 /// committing.

@@ -35,7 +35,13 @@ What they do:
 Everything install writes is inside `.git/`, never in the repository's files: the hooks themselves (yours are kept,
 with hark's part marked so it can be taken out; `core.hooksPath` is honoured, but never one the repository tracks),
 `merge.hark` in `.git/config`, and which files it merges in `.git/info/attributes`. Run `hark hooks install` again
-after upgrading hark, since new versions can add hooks.
+after upgrading hark, since new versions can add hooks, or change where their part goes.
+
+To put the plan's change in the commit you just made, hark makes that commit again. Your message, the author, and the
+dates stay as they were. Your own hooks run once: your `post-commit` runs after hark's part, so it sees the commit that
+stays. If you amend a commit and take `Fixes:` out, your `post-commit` and `post-rewrite` run again, since by then they
+have seen the one that's gone. A signed commit is signed again, and one that isn't stays so. If you signed with an SSH
+key other than your usual one, it's signed with the usual one, and hark says so.
 
 A plan has to be in git for any of this. Some repositories have git ignore every file that starts with a dot, as Linux's
 does, and `.plan/` with them. `hark init` and `hark check` say so, and how to put it right.

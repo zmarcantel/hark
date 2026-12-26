@@ -11,12 +11,16 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
-    ffi::OsStr,
     fs,
     path::Path,
 };
 
-use super::{Hook, HookError, Result, Tone, ask, ask_if, commit::listed, git_path, paths, read_text};
+use super::{
+    Hook, HookError, Result, Tone, ask, ask_if,
+    commit::listed,
+    git_path, paths, read_text,
+    remake::{Blobs, commit_again, said, signer},
+};
 use crate::{
     NAME,
     change::Change,
@@ -443,7 +447,7 @@ impl Hook<'_> {
 
     /// Make the merge commit that was just made again, with this change too. `git commit --amend` is refused
     /// while a merge ends, so it's made and the branch moved to it.
-    fn put_in_merge(&self, change: &Change, parents: &[&str]) -> Result<()> {
+    fn put_in_merge(&mut self, change: &Change, parents: &[&str]) -> Result<()> {
         let before = ask(&["rev-parse", "HEAD"])?;
         if pushed(&[&before])? {
             return Err(HookError::Pushed);
@@ -462,6 +466,7 @@ impl Hook<'_> {
             &after,
             &before,
         ])?;
+        self.say_signer(signer(&before), &after);
         Ok(())
     }
 
@@ -497,6 +502,7 @@ impl Hook<'_> {
         }
         self.check_tip(&tip, &before)?;
         ask(&["reset", "--quiet", "--keep", &tip])?;
+        self.say_signer(signer(&before), &tip);
         Ok(Some(before))
     }
 
@@ -676,117 +682,6 @@ fn rewrite(
         )?;
     }
     Ok(parent)
-}
-
-/// A commit like another, with a change to the plan in it, by the same people at the same times. Signed if
-/// the repository signs commits: `git commit-tree` ignores commit.gpgSign, so it's asked.
-fn commit_again(
-    commit: &str,
-    change: &Change,
-    parents: &[&str],
-    message: impl Fn(&str) -> String,
-    blobs: &mut Blobs<'_>,
-) -> Result<String> {
-    let index = blobs.scratch.path().join("index");
-    let env: [(&str, &OsStr); 1] = [("GIT_INDEX_FILE", index.as_os_str())];
-    let inside = format!("{PLAN_DIR}/");
-    git::output_with_env(None, &["read-tree", commit], None, &env)?;
-    let listed = ask(&["ls-tree", "-r", "-z", "--full-tree", commit, "--", &inside])?;
-    let modes: HashMap<&str, &str> = paths(&listed)
-        .filter_map(|l| l.split_once('\t'))
-        .filter_map(|(meta, path)| Some((path, meta.split(' ').next()?)))
-        .collect();
-    blobs.store(change.files.values().filter_map(|f| f.after.as_deref()))?;
-    let mut entries = String::new();
-    for (place, file) in &change.files {
-        let path = format!("{inside}{place}");
-        entries += &match file.after.as_ref().and_then(|data| blobs.sha.get(data)) {
-            Some(sha) => format!("{} {sha}\t{path}\0", modes.get(path.as_str()).unwrap_or(&"100644")),
-            None => format!("0 {}\t{path}\0", "0".repeat(commit.len())),
-        };
-    }
-    if !entries.is_empty() {
-        git::output_with_env(
-            None,
-            &["update-index", "-z", "--index-info"],
-            Some(entries.as_bytes()),
-            &env,
-        )?;
-    }
-    let tree = git::output_with_env(None, &["write-tree"], None, &env)?;
-    let who = said(&[
-        "log",
-        "-1",
-        "--date=raw",
-        "--format=%an%x00%ae%x00%ad%x00%cn%x00%ce%x00%cd",
-        commit,
-    ])?;
-    const NAMES: [&str; 6] = [
-        "GIT_AUTHOR_NAME",
-        "GIT_AUTHOR_EMAIL",
-        "GIT_AUTHOR_DATE",
-        "GIT_COMMITTER_NAME",
-        "GIT_COMMITTER_EMAIL",
-        "GIT_COMMITTER_DATE",
-    ];
-    let people: Vec<(&str, &OsStr)> = NAMES
-        .into_iter()
-        .zip(who.trim_end().split('\0').map(OsStr::new))
-        .collect();
-    // `git log` ends what it shows with a line break of its own.
-    let was = said(&["log", "-1", "--format=%B", commit])?;
-    let message = message(was.strip_suffix('\n').unwrap_or(&was));
-    // Whatever it was written in, it's UTF-8 now.
-    let mut args = vec!["-c", "i18n.commitEncoding=UTF-8", "commit-tree"];
-    args.extend((ask_if(&["config", "--bool", "commit.gpgsign"]) == "true").then_some("-S"));
-    args.push(tree.trim());
-    args.extend(parents.iter().flat_map(|p| ["-p", p]));
-    args.extend(["-F", "-"]);
-    Ok(git::output_with_env(None, &args, Some(message.as_bytes()), &people)?
-        .trim()
-        .to_owned())
-}
-
-/// What git says of a commit. What isn't UTF-8, and doesn't say what it is, is taken as git takes it: as
-/// Latin-1.
-fn said(args: &[&str]) -> Result<String> {
-    let done = git::run(None, args, None)?;
-    if !done.status.success() {
-        return ask(args); // for why
-    }
-    Ok(String::from_utf8(done.stdout).unwrap_or_else(|e| e.as_bytes().iter().map(|b| char::from(*b)).collect()))
-}
-
-/// Writes file contents into git's object store, one git call per batch. A file that a rewrite changes
-/// usually stays the same through the later commits, so each content is stored once.
-struct Blobs<'s> {
-    scratch: &'s Scratch,
-    sha: HashMap<Vec<u8>, String>,
-}
-
-impl Blobs<'_> {
-    fn store<'d>(&mut self, all: impl Iterator<Item = &'d [u8]>) -> Result<()> {
-        let new: BTreeSet<&[u8]> = all.filter(|data| !self.sha.contains_key(*data)).collect();
-        if new.is_empty() {
-            return Ok(());
-        }
-        let mut paths = String::new();
-        for (n, data) in new.iter().enumerate() {
-            let path = self.scratch.write(&format!("blob-{n}"), data)?;
-            paths += &format!("{}\n", path.display());
-        }
-        let shas = git::output_with_input(
-            None,
-            &["hash-object", "-w", "--no-filters", "--stdin-paths"],
-            Some(paths.as_bytes()),
-        )?;
-        self.sha.extend(
-            new.into_iter()
-                .map(<[u8]>::to_vec)
-                .zip(shas.split_whitespace().map(str::to_owned)),
-        );
-        Ok(())
-    }
 }
 
 /// What happened to the ids.

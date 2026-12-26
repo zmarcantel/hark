@@ -2,9 +2,12 @@
 id: T00094
 title: Change nothing but the plan when amending a commit
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [bug, core]
+assignees: [zach]
+started: 2026-12-26
+finished: 2026-12-26
 ---
 
 # T00094: Change nothing but the plan when amending a commit
