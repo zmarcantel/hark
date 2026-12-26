@@ -1044,6 +1044,7 @@ fn what_git_doesnt_take_for_a_trailer_is_told_of() {
         "x\n\nSee: T00001 for why\n\nIt's done so.",
         "x\n\nAn example:\n\n    Fixes: T00001\n\nThat's how.",
         "x\n\nFixes: 1a2b3c4d5e6f (\"T00001 again\")\n\nReviewed-by: Uma <uma@x.org>",
+        "x\n\n```\nFixes: T00001\n```\n\nThat's how.",
         // Nor is one that goes on over two lines taken for another.
         "x\n\nRefs: T00001,\n T00002",
     ] {
@@ -1375,6 +1376,12 @@ fn undoing_what_was_verified_is_asked_about() {
     assert!(said.contains(&want) && !said.contains("in-progress T00002"), "{said}");
     repo.git(&["revert", "--no-edit", "HEAD"]);
     assert!(!asks(), "the revert was reverted");
+    // And when it isn't the only one that was undone.
+    repo.write("b.txt", "b\n");
+    repo.commit("Something else");
+    repo.git(&["revert", "--no-edit", "HEAD"]);
+    repo.git(&["revert", "--no-edit", &work]);
+    assert!(asks(), "{}", checked());
 }
 
 /// What else was staged stays so, and a revert of several reopens each.

@@ -425,7 +425,7 @@ fn in_full(message: &str, config: &Config, ids: &Ids) -> Result<Option<String>> 
     Ok(Some(lines.concat()))
 }
 
-fn with_whole_ids(line: &str, ids: &Ids) -> String {
+pub(crate) fn with_whole_ids(line: &str, ids: &Ids) -> String {
     let is_between = |c: char| c == ',' || c.is_whitespace();
     let whole = |word: &str| {
         let bare = word.trim_end_matches(is_between);
@@ -452,36 +452,43 @@ fn passed_over(message: &str, config: &Config, ids: &Ids) -> Result<Vec<(String,
 }
 
 /// The lines of a message that read as the plan's trailers and name items, but aren't among those that git found, so
-/// neither the hooks nor the history take them for any. And whether each is the first line of a message of one paragraph.
-/// Before the last paragraph, only those that ask for a change: the rest may as well be prose.
+/// neither the hooks nor the history take them for any: each as one line. And whether each is the
+/// first line of a message of one paragraph. Before the last paragraph, only those that ask for a change, and aren't
+/// shown as code: the rest may as well be prose.
 pub(crate) fn missed(written: &str, found: &str, config: &Config, ids: &Ids) -> Vec<(String, bool)> {
     let known: HashMap<String, Option<Status>> = config.trailers().into_iter().collect();
     let read = |line: &str| {
         let (name, value) = line.split_once(':')?;
-        let (name, value) = (name.trim().to_lowercase(), value.trim().to_owned());
+        let (name, value) = (name.trim().to_lowercase(), text::join(value.split_whitespace(), " "));
         let names_some = words(&value).any(|t| ids.parse(t).or_else(|| ids.short(t)).is_some());
         (known.contains_key(&name) && names_some && !is_of_a_commit(ids, &name, &value)).then_some((name, value))
     };
     let found: Vec<(String, String)> = found.lines().filter_map(read).collect();
-    let is_found = |(name, value): &(String, String)| {
-        // One that goes on over several lines is found as one.
-        let starts = |all: &String| {
-            all.strip_prefix(value.as_str())
-                .is_some_and(|r| r.is_empty() || r.starts_with(' '))
-        };
-        found.iter().any(|(n, all)| n == name && starts(all))
-    };
+    let is_indented = |line: &str| line.starts_with([' ', '\t']);
     let written = written.trim_end();
     let last = written.rfind("\n\n").map_or(0, |at| at + 2);
-    let mut at = 0;
+    let mut lines = written.split_inclusive('\n').peekable();
+    let (mut at, mut is_code) = (0, false);
     let mut out = Vec::new();
-    for line in written.split_inclusive('\n') {
+    while let Some(line) = lines.next() {
         let (is_last, is_first) = (at >= last, at == 0 && last == 0);
         at += line.len();
-        let Some(it) = read(line) else { continue };
-        let asks = known.get(&it.0).is_some_and(Option::is_some) && !line.starts_with([' ', '\t']);
-        if (is_last || asks) && !is_found(&it) {
-            out.push((line.trim().to_owned(), is_first));
+        if line.trim_start().starts_with("```") {
+            is_code = !is_code;
+        }
+        if read(line).is_none() {
+            continue;
+        }
+        // It may go on over the lines after it.
+        let mut whole = line.trim().to_owned();
+        while let Some(more) = lines.next_if(|l| is_indented(l) && !l.trim().is_empty()) {
+            at += more.len();
+            whole = format!("{whole} {}", more.trim());
+        }
+        let Some(it) = read(&whole) else { continue };
+        let asks = known.get(&it.0).is_some_and(Option::is_some) && !is_indented(line) && !is_code;
+        if (is_last || asks) && !found.contains(&it) {
+            out.push((whole, is_first));
         }
     }
     out

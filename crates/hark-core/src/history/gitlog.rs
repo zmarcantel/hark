@@ -97,7 +97,7 @@ pub(crate) fn verifying(root: &Path, ids: &Ids, commits: &[&str]) -> Vec<(String
     let known = git::output_with_input(
         Some(root),
         &["cat-file", "--batch-check=%(objectname) %(objecttype)"],
-        Some(text::join(commits, "\\n").as_bytes()),
+        Some(text::join(commits, "\n").as_bytes()),
     );
     let known = known.unwrap_or_default();
     let known: Vec<&str> = known.lines().filter_map(|l| l.strip_suffix(" commit")).collect();
@@ -111,8 +111,8 @@ pub(crate) fn verifying(root: &Path, ids: &Ids, commits: &[&str]) -> Vec<(String
         "" => "HEAD".to_owned(),
         base => format!("{base}..HEAD"),
     };
-    let starts = text::join(commits.iter().map(|c| text::slice_to(c, 7)), "|");
-    let grep = format!("--grep=^{VERIFIED}[[:space:]]*:.*({starts})");
+    // Which commits it names is looked at below: to have git look for each takes many times as long.
+    let grep = format!("--grep=^{VERIFIED}[[:space:]]*:");
     let field = field();
     let format = format!("--format=%H{field}{TRAILERS_FORMAT}%x00");
     let args = [

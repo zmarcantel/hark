@@ -50,6 +50,8 @@ pub(crate) fn report(plan: &Plan, after: &str, to: &mut Report) -> Result<(), Hi
         let sha = message.sha.as_str();
         let missed = crate::hooks::missed(&message.text, &message.trailers, &plan.config, &plan.ids);
         for (line, _) in missed {
+            // The hooks would have written them in full.
+            let line = crate::hooks::with_whole_ids(&line, &plan.ids);
             let found = crate::hooks::wants(&line, &plan.config, &plan.ids).unwrap_or_default();
             wants.extend(found.into_iter().map(|want| (sha, want, true)));
         }
@@ -79,7 +81,13 @@ pub(crate) fn report(plan: &Plan, after: &str, to: &mut Report) -> Result<(), Hi
         let Some(item) = now.as_ref().and_then(|id| plan.get(id)) else {
             // One that was there, and isn't now, is archived, and so over, or was taken away since.
             if files.is_empty() && plan.get(&want.item).is_none() && !plan.archived().contains_key(&want.item) {
-                to.error(Part::Extra, "git", format!("{said}, and there's no such item"));
+                let message = format!("{said}, and there's no such item");
+                // Where git takes it for no trailer, it may be an example of one.
+                if *is_misplaced {
+                    to.warn(Part::Extra, "git", message);
+                } else {
+                    to.error(Part::Extra, "git", message);
+                }
             }
             continue;
         };

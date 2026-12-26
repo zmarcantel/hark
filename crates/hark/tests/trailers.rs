@@ -114,6 +114,18 @@ fn one_thats_not_in_the_last_paragraph_fails_the_check() {
     says(&since(&repo, "v0"), &wanted);
     repo.run(&["status", "done", "T00001"]).fine();
     since(&repo, "v0").fine();
+    // However it's written. And only one that names an item may be meant: else it's an example, which nobody could
+    // put right without another commit in its place.
+    let start = sha(&repo);
+    work(&repo, "x\n\nFixes: T00001,\n t2\n\nCo-authored-by: Uma <uma@x.org>");
+    says(&since(&repo, &start), &["`Fixes: T00002`"]);
+    let start = sha(&repo);
+    work(
+        &repo,
+        "x\n\nFixes: T00099\n\nis how one is written, or:\n\n```\nFixes: T00002\n```\n\nSo.",
+    );
+    let did = since(&repo, &start).fine();
+    assert!(format!("{}{}", did.out, did.err).contains("no such item"), "{did:?}");
 }
 
 #[test]
