@@ -230,6 +230,9 @@ fn a_renamed_team_has_all_its_work_and_no_item_changes() {
     // Merged, with what's below it.
     runs(&repo, &["teams add all", "teams remove ux --into all"]);
     now(["all", "all.phone", "all.phone", "all.phone"]);
+    // Until there's one, which has had more names than there are teams.
+    runs(&repo, &["teams remove all.phone --into all"]);
+    now(["all"; 4]);
     let teams = repo.run(&["teams"]).fine().out;
     assert!(
         teams.contains("led by dana") && teams.contains("lee, kim, ana"),

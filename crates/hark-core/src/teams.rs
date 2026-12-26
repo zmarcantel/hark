@@ -111,8 +111,10 @@ impl Teams {
     /// The one that a name means now: its own, or one that it or a team below it had once.
     pub fn named(&self, name: &str) -> Option<&Team> {
         let mut name = name.to_owned();
-        // Each turn is a rename, and there can't be more of those than teams unless they go round.
-        for _ in 0..=self.all.len() {
+        // Each turn is a rename or a merge, and each of those left a name here: any more go round. There can be many
+        // more of them than teams, since a merge leaves one team fewer.
+        let renames: usize = self.all.iter().map(|t| t.was.len()).sum();
+        for _ in 0..=renames {
             if let Some(team) = self.get(&name) {
                 return Some(team);
             }
@@ -482,4 +484,22 @@ fn entry_of(line: &str) -> Option<String> {
 /// Why a change to the file can't be made as lines.
 pub(crate) fn unclear() -> String {
     format!("can't tell the teams in {TEAMS_FILE} apart; edit the file, and see: {NAME} check")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse;
+
+    /// Followed for as long as there are renames, and no longer, whatever someone wrote.
+    #[test]
+    fn an_old_name_is_followed_through_every_rename() {
+        let teams = |text: &str| parse(text).0;
+        let one = teams("all:\n  was: [design, design.mobile]\ndesign.phone:\n  was: [ux]\n");
+        assert_eq!(one.named("ux").map(|t| t.name.as_str()), Some("design.phone"));
+        let many = teams("ads:\n  was: [design.mobile, ux.mobile2]\n");
+        assert!(many.named("ux.mobile").is_none());
+        let merged = teams("design:\n  was: [ux, design.mobile, ads]\n");
+        assert_eq!(merged.named("ux.mobile").map(|t| t.name.as_str()), Some("design"));
+        assert!(teams("a.a:\n  was: [a]\n").named("a.b").is_none());
+    }
 }
