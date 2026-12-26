@@ -363,14 +363,20 @@ impl Plan {
 
     /// How many items wait for this one, directly or further along.
     pub fn held_up_by(&self, item: &Item) -> usize {
-        let waiting = self.waiting_for(item);
+        self.held_up(item).len()
+    }
+
+    /// They themselves.
+    pub(crate) fn held_up(&self, item: &Item) -> Vec<&Item> {
+        let mut waiting = self.waiting_for(item);
         // A milestone can't be done with a decision open under it, though it doesn't require it.
         let above = self
             .ancestors(item)
             .into_iter()
             .find(|a| a.is_milestone())
             .filter(|m| item.is_decision() && m.is_open() && !waiting.iter().any(|w| w.row == m.row));
-        waiting.len() + usize::from(above.is_some())
+        waiting.extend(above);
+        waiting
     }
 
     /// Whether someone's last day is over.

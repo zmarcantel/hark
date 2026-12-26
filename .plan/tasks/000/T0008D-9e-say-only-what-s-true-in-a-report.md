@@ -2,9 +2,10 @@
 id: T0008D
 title: Say only what's true in a report
 kind: task
-status: todo
+status: done
 parent: T00073
 labels: [bug, cli]
+finished: 2026-12-26
 ---
 
 # T0008D: Say only what's true in a report

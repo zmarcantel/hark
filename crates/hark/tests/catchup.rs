@@ -287,8 +287,12 @@ fn with_no_break_it_asks_and_a_start_can_be_given() {
         asked(&repo, &ana(Some("HEAD~2"))).unwrap().since.day,
         date(2026, 12, 11)
     );
-    let why = asked(&repo, &ana(Some("2020-01-01"))).unwrap_err().to_string();
-    assert_eq!(why, "main has nothing from before 2020-01-01");
+    // Before there was anything, it's from the beginning, as it is for `hark since`.
+    let since = asked(&repo, &ana(Some("2020-01-01"))).unwrap().since;
+    assert_eq!(
+        (since.day, since.words.as_str()),
+        (date(2026, 12, 7), "the first commit, on December 7")
+    );
     assert!(asked(&repo, &ana(Some("nonsense"))).is_err());
     // Nor is there anything to go by for someone unknown.
     let nobody = Asked {
@@ -457,8 +461,8 @@ fn it_needs_no_break_and_no_commits() {
         said.contains("Nothing more to tell: no break of three working days"),
         "{said}"
     );
-    // Asked for from a day, that's still an error.
-    repo.run(&["catchup", "--since", "2020-01-01"]).refused();
+    // Asked for from a day that's before it all, it's from the beginning.
+    repo.run(&["catchup", "--since", "2020-01-01"]).fine();
 }
 
 #[test]

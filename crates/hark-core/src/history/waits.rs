@@ -29,6 +29,8 @@ pub struct Waited<'p> {
     pub since: Option<Date>,
     /// How many open items can't go on, or can't be finished, for it, but for the one that it's on.
     pub holds: usize,
+    /// Those, by their rows.
+    pub(crate) held: HashSet<Row>,
     /// Who would know: the owner, or else who has it, or else who owns what it's under.
     pub ask: Vec<&'p Handle>,
 }
@@ -80,11 +82,13 @@ pub fn waited<'p>(plan: &'p Plan, wanted: &dyn Fn(&Item) -> bool) -> Vec<Waited<
     for item in on {
         let began = began.next().unwrap_or_default();
         for wait in plan.waits(item) {
+            let held = held_by(plan, item, wait);
             out.push(Waited {
                 on: item,
                 wait,
                 since: began.get(&key(wait)).copied(),
-                holds: held_by(plan, item, wait),
+                holds: held.len(),
+                held,
                 ask: ask(plan, item),
             });
         }
@@ -146,8 +150,9 @@ fn waits_in(data: &[u8]) -> HashSet<String> {
     waits.map(|e| key(&Wait::read(e).0)).collect()
 }
 
-fn held_by(plan: &Plan, item: &Item, wait: &Wait) -> usize {
+fn held_by(plan: &Plan, item: &Item, wait: &Wait) -> HashSet<Row> {
     let mut held: HashSet<Row> = HashSet::new();
+    let on = item.row;
     let mut from = vec![item];
     if let Wait::Hold { .. } = wait {
         let under = plan.descendants(item).into_iter().filter_map(|r| plan.at(r));
@@ -157,7 +162,8 @@ fn held_by(plan: &Plan, item: &Item, wait: &Wait) -> usize {
         held.insert(item.row);
         held.extend(plan.waiting_for(item).iter().map(|i| i.row));
     }
-    held.len() - 1 // it's on this one
+    held.remove(&on);
+    held
 }
 
 fn ask<'p>(plan: &'p Plan, item: &'p Item) -> Vec<&'p Handle> {

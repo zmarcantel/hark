@@ -100,7 +100,7 @@ pub struct Report {
     pub people: bool,
     /// What to worry about, in a sentence. None if no milestone is open.
     pub headline: Option<String>,
-    /// How many milestones are likely to be late.
+    /// How many milestones are late, are likely to be, or are due and have no likely date.
     pub late: usize,
     /// How much was finished, and is to be decided.
     pub summary: String,
@@ -162,9 +162,9 @@ pub struct Milestone {
 pub struct Hidden {
     pub count: usize,
     pub overdue: usize,
-    /// Likely late, and not overdue yet.
+    /// Likely late, or due with no likely date, and not overdue yet.
     pub late: usize,
-    /// With no likely date, and not overdue.
+    /// With no likely date, and not due.
     pub undated: usize,
 }
 
@@ -175,7 +175,7 @@ impl Hidden {
             out.count += 1;
             if milestone.days_overdue.is_some() {
                 out.overdue += 1;
-            } else if is_likely_late(milestone) {
+            } else if milestone.late {
                 out.late += 1;
             } else if milestone.likely.is_none() {
                 out.undated += 1;
@@ -550,7 +550,8 @@ impl<'a> Maker<'a> {
             let causes = then.before(plan, &told.id).causes;
             // Time alone is the reason only if there's no other.
             let (time, others): (Vec<&Cause>, Vec<&Cause>) = causes.iter().partition(|c| c.is_time);
-            let mut reasons: Vec<String> = others.into_iter().filter_map(|c| self.cause(c)).collect();
+            let others = others.into_iter().filter(|c| !c.is_finish);
+            let mut reasons: Vec<String> = others.filter_map(|c| self.cause(c)).collect();
             if reasons.is_empty() && why.is_empty() {
                 reasons.extend(time.into_iter().filter_map(|c| self.cause(c)));
             }
@@ -777,7 +778,10 @@ impl<'a> Maker<'a> {
             id: waited.on.id.clone(),
             title: waited.on.title.clone(),
             milestone: self.milestone_of(waited.on),
-            holds_up: waited.holds,
+            holds_up: {
+                let held = waited.held.iter().filter_map(|row| self.plan.at(*row));
+                held.filter(|i| self.may_show(i)).count()
+            },
             ask: self.names(waited.ask.iter().copied()),
         })
     }
@@ -792,14 +796,17 @@ fn headline(milestones: &[Milestone], today: Date) -> Option<String> {
     let open: Vec<&Milestone> = milestones.iter().filter(|m| m.finished.is_none()).collect();
     let overdue = open.iter().filter(|m| m.days_overdue.is_some()).count();
     let late = open.iter().filter(|m| is_likely_late(m)).count() - overdue;
-    let unknown = open.iter().filter(|m| m.likely.is_none() && !is_likely_late(m)).count();
+    let undated = open.iter().filter(|m| m.likely.is_none() && !is_likely_late(m));
+    let (due, unknown): (Vec<&Milestone>, Vec<&Milestone>) = undated.copied().partition(|m| m.late);
+    let (due, unknown) = (due.len(), unknown.len());
     let all = text::count(open.len(), "milestone");
     let is = |n: usize| if n == 1 { "is" } else { "are" };
-    let has = if unknown == 1 { "has" } else { "have" };
-    let wrong = [
+    let has = |n: usize| if n == 1 { "has" } else { "have" };
+    let wrong: [(usize, String); 4] = [
         (overdue, format!("{} overdue", is(overdue))),
         (late, format!("{} likely to be late", is(late))),
-        (unknown, format!("{has} no likely date")),
+        (due, format!("{} a due date but no likely one", has(due))),
+        (unknown, format!("{} no likely date", has(unknown))),
     ];
     let mut wrong = wrong.into_iter().filter(|(n, _)| *n > 0);
     if let Some((n, what)) = wrong.next() {
@@ -807,7 +814,8 @@ fn headline(milestones: &[Milestone], today: Date) -> Option<String> {
         let more = match more.as_slice() {
             [] => String::new(),
             [one] => format!(", and {one}"),
-            [one, two, ..] => format!(", {one}, and {two}"),
+            [one, two] => format!(", {one}, and {two}"),
+            [one, two, three, ..] => format!(", {one}, {two}, and {three}"),
         };
         return Some(format!("{n} of {all} {what}{more}."));
     }
@@ -954,7 +962,7 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
         milestone: maker.milestone_of(item),
         due: plan.effective_due(item).map(|(due, _)| due),
         days_overdue: maker.days_since(plan.effective_due(item).map(|(due, _)| due)),
-        holds_up: plan.held_up_by(item),
+        holds_up: plan.held_up(item).into_iter().filter(|i| maker.may_show(i)).count(),
         owner: item.owner.as_ref().and_then(|h| maker.name(h)),
     });
     let mut decisions: Vec<Decision> = decisions.collect();
@@ -1003,7 +1011,7 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
     let since = start.as_ref().map(|s| s.name.clone());
     // As its settings are now, for a report of another point too.
     let project = look::project(here);
-    let late = milestones.iter().filter(|m| is_likely_late(m)).count();
+    let late = milestones.iter().filter(|m| m.late || m.days_overdue.is_some()).count();
     let (total, milestones) = (milestones.len(), shown(milestones, is_shown));
     let hidden = (milestones.len() < total).then_some((milestones.len(), total));
     Ok(Report {

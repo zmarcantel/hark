@@ -174,8 +174,10 @@ fn began(plan: &Plan, asked: &Asked<'_>, main: &super::MainLine) -> Result<Start
             None => {
                 let tags = plan.config.text(Setting::Releases);
                 let point = since::resolve(&*plan.history, given, tags, &plan.zone, since::End::Start)?;
-                let commit = point.ok_or_else(|| SinceError::NoCommit(given.to_owned()))?;
-                let day = review::day_of(plan, &commit)?;
+                let (day, commit) = match point {
+                    Some(commit) => (review::day_of(plan, &commit)?, commit),
+                    None => super::forecast::beginning(plan, given, &main.last).map(|(commit, day)| (day, commit))?,
+                };
                 return Ok(Start {
                     day,
                     words: format!("{given} ({day})"),
@@ -217,11 +219,15 @@ fn began(plan: &Plan, asked: &Asked<'_>, main: &super::MainLine) -> Result<Start
         (found.from, words)
     };
     let day = gitlog::date_of(from, &plan.zone);
-    let commit = plan.history.held_before(&main.name, &main.last, from)?;
-    let commit = commit.ok_or_else(|| CatchupError::Nothing {
+    if let Some(commit) = plan.history.held_before(&main.name, &main.last, from)? {
+        return Ok(Start { day, words, commit });
+    }
+    let first = super::forecast::beginning(plan, &words, &main.last);
+    let (commit, day) = first.map_err(|_| CatchupError::Nothing {
         main: main.name.clone(),
         day,
     })?;
+    let words = format!("the first commit, on {}", long(day, plan.today));
     Ok(Start { day, words, commit })
 }
 

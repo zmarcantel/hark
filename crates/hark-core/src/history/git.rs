@@ -475,6 +475,14 @@ impl History for Git {
             .and_then(|base| base.lines().next().map(str::to_owned)))
     }
 
+    fn first(&self, before: &str) -> Result<Option<String>> {
+        let found = ask(
+            &self.root,
+            &["rev-list", "--first-parent", "--max-parents=0", before, "--"],
+        )?;
+        Ok(Some(found).filter(|f| !f.is_empty()))
+    }
+
     fn last_before(&self, time: Timestamp) -> Result<Option<String>> {
         let found = ask(
             &self.root,

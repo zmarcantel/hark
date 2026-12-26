@@ -48,7 +48,7 @@ fn commit_on(repo: &Repo, day: &str, message: &str) {
 fn plan() -> Repo {
     let repo = Repo::with_git();
     repo.write(".plan/people.yml", PEOPLE);
-    repo.write(".plan/teams.yml", "printing:\n  people: [ben]\n");
+    repo.write(".plan/teams.yml", "printing:\n  members: [ben]\n");
     repo.item(
         "T00001",
         "title: The first release\nkind: milestone\nstatus: todo\ndue: 2026-12-28\nowner: ana",
@@ -215,6 +215,38 @@ fn what_a_query_leaves_out_is_neither_named_nor_counted() {
             assert!(!said.contains(hidden), "{form}: {hidden} in {said}");
         }
     }
+    // Nor in a number. The decision, the wait, and the milestone each have one that's shown, and two that aren't.
+    let repo = Repo::with_git();
+    let task = |id: &str, rest: &str| repo.item(id, &format!("title: {id}\nkind: task\n{rest}"), "");
+    repo.item("T00001", "title: Outer\nkind: milestone\nstatus: todo", "");
+    repo.item(
+        "T00002",
+        "title: Which?\nkind: decision\nstatus: todo\nparent: T00001",
+        "",
+    );
+    task("T00003", "status: todo\nrequires: [event: {what: a part}]");
+    let needs = "parent: T00001\nrequires: [T00002, T00003]";
+    task("T00004", &format!("status: todo\n{needs}"));
+    task("T00005", &format!("status: todo\nlabels: [secret]\n{needs}"));
+    task("T00006", &format!("status: todo\nlabels: [secret]\n{needs}"));
+    let counts = |args: &[&str]| {
+        let said = json(&repo, args);
+        let first = |of: &str, what: &str| said[of][0][what].as_u64().unwrap();
+        (
+            first("decisions", "holds_up"),
+            first("waits", "holds_up"),
+            first("milestones", "work"),
+        )
+    };
+    // Those, and the milestone that they're in, which can't be done before them.
+    assert_eq!(counts(&["--where", "-label:nothing"]), (4, 3, 3));
+    assert_eq!(counts(&["--where", "-label:secret"]), (2, 1, 1));
+    let repo = plan();
+    repo.item(
+        "T00006",
+        "title: Buy the rival\nkind: task\nstatus: todo\nparent: T00005\nestimate: {total: 1d}\nrequires:\n  - {event: {what: The bank says yes}}",
+        "",
+    );
     let all = report(&repo, &["--format", "md"]);
     assert!(
         all.contains("- Buy the rival waits for The bank says yes, with no day given"),
@@ -251,6 +283,12 @@ fn it_says_whats_late_and_what_moved() {
     assert_eq!(said["finished"][0]["items"][0]["title"], "Order the paper");
     assert_eq!(said["decisions"][0]["title"], "Which printer?");
     assert_eq!(said["waits"][0]["what"], "The paper arrives");
+    // By hand: 2d from Monday the 14th, then a day once the paper that's due on the 21st is there, was the 22nd. 9d
+    // from Thursday the 17th end on the 29th, and the day after that is the 30th: two after the 28th.
+    let day = |name: &str| first[name].as_str().unwrap();
+    assert_eq!((day("was_likely"), day("likely")), ("2026-12-22", "2026-12-30"));
+    assert_eq!((&first["moved_days"], &first["days_late"]), (&8.into(), &2.into()));
+    assert!(report(&repo, &["--since", "v1"]).contains("2 days after it's due"));
     // The same dates as the forecast's.
     let said = json(&repo, &["--since", "v1", "--sort-milestones", "plan"]);
     let forecast = forecast::milestones(&plan_on(&repo), None, Some("v1")).unwrap();
@@ -743,6 +781,220 @@ fn a_backlog_is_one_line() {
         std::fs::remove_file(repo.plan().join(format!("tasks/000/{id}-x.md"))).unwrap();
     }
     assert_eq!(json(&repo, &[])["backlogs"], serde_json::json!([]));
+}
+
+/// What's due and can't say when it's done is the worst news there is, so it isn't put with what only has no date.
+#[test]
+fn whats_due_with_no_likely_date_is_late() {
+    let repo = Repo::with_git();
+    let milestone =
+        |id: &str, rest: &str| repo.item(id, &format!("title: {id}\nkind: milestone\nstatus: todo{rest}"), "");
+    milestone("T00001", "\ndue: 2026-12-18\nrequires: [event: {what: a part}]");
+    milestone("T00002", "\nrequires: [event: {what: a part}]");
+    milestone("T00003", "");
+    repo.item(
+        "T00004",
+        "title: x\nkind: task\nstatus: todo\nparent: T00003\nestimate: {total: 1d}",
+        "",
+    );
+    let said = json(&repo, &[]);
+    let headline = "1 of 3 milestones has a due date but no likely one, and 1 more has no likely date.";
+    assert_eq!(said["headline"], headline);
+    let late = |said: &Value| {
+        let each = said["milestones"].as_array().unwrap().iter();
+        (
+            each.filter(|m| m["late"] == true).count() as u64,
+            said["late"].as_u64().unwrap(),
+        )
+    };
+    assert_eq!(late(&said), (1, 1));
+    // With one of each, and one of them inside another.
+    milestone("T00005", "\ndue: 2026-12-10");
+    milestone("T00006", "\ndue: 2026-12-17");
+    repo.item(
+        "T00007",
+        "title: y\nkind: task\nstatus: todo\nparent: T00006\nestimate: {total: 5d}",
+        "",
+    );
+    milestone(
+        "T00008",
+        "\nparent: T00003\ndue: 2026-12-18\nrequires: [event: {what: a part}]",
+    );
+    let said = json(&repo, &[]);
+    let headline = said["headline"].as_str().unwrap();
+    assert!(
+        headline.starts_with(
+            "1 of 6 milestones is overdue, 1 more is likely to be late, 2 more have a due date but no likely one, and "
+        ),
+        "{headline}"
+    );
+    assert_eq!(late(&said), (4, 4));
+    let said = json(&repo, &["--depth", "1"]);
+    assert_eq!(said["late"], 4);
+    let outer = said["milestones"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == "T00003")
+        .unwrap();
+    assert_eq!(
+        (&outer["hidden"]["late"], &outer["hidden"]["undated"]),
+        (&1.into(), &0.into())
+    );
+}
+
+/// That something was finished holds nothing up, though what waited for it goes before the rest now. By hand: ben had
+/// two days' work, to the 15th, and then ana one. Now what matters more is ready, and has the 17th; ben's two days end
+/// on Monday the 21st, and ana's on the 22nd.
+#[test]
+fn finished_work_is_never_why() {
+    let repo = Repo::with_git();
+    let task = |id: &str, front: &str| repo.item(id, &format!("title: {id}\nkind: task\n{front}"), "");
+    repo.write(".plan/people.yml", "ana: {}\nben: {}\n");
+    repo.item(
+        "T00001",
+        "title: Beta\nkind: milestone\nstatus: todo\ndue: 2026-12-18",
+        "",
+    );
+    let first = "parent: T00001\nestimate: {total: 1d}\nassignees: [ana]\nstarted: 2026-12-14\n";
+    task("T00002", &format!("status: in-progress\n{first}"));
+    task(
+        "T00003",
+        "status: todo\nparent: T00001\nestimate: {total: 2d}\nassignees: [ben]",
+    );
+    task(
+        "T00004",
+        "status: todo\nimpact: XL\nestimate: {total: 1d}\nassignees: [ben]\nrequires: [T00002]",
+    );
+    task(
+        "T00005",
+        "status: todo\nparent: T00001\nestimate: {total: 1d}\nassignees: [ana]\nrequires: [T00003]",
+    );
+    commit_on(&repo, "2026-12-14", "Begin");
+    repo.git(&["tag", "v1"]).fine();
+    task("T00002", &format!("status: done\nfinished: 2026-12-14\n{first}"));
+    let said = json(&repo, &["--since", "v1"]);
+    let beta = &said["milestones"][0];
+    assert_eq!(
+        (&beta["was_likely"], &beta["likely"]),
+        (&"2026-12-16".into(), &"2026-12-22".into())
+    );
+    let why = serde_json::json!(["Less was finished meanwhile than was planned"]);
+    assert_eq!(beta["why"], why, "{beta:#}");
+}
+
+/// A project's first two weeks are when its first report is made.
+#[test]
+fn a_time_before_the_beginning_is_the_beginning() {
+    let repo = Repo::with_git();
+    repo.item("T00001", "title: Beta\nkind: milestone\nstatus: todo", "");
+    repo.item("T00002", "title: One\nkind: task\nstatus: todo\nparent: T00001", "");
+    repo.commit("Begin").fine();
+    repo.item("T00002", "title: One\nkind: task\nstatus: done\nparent: T00001", "");
+    repo.commit("Go on").fine();
+    let day = |of: &str| {
+        repo.git(&["log", "--reverse", "--format=%cs", of])
+            .out
+            .lines()
+            .next()
+            .unwrap()
+            .to_owned()
+    };
+    for since in ["2w", "2020-01-01"] {
+        repo.run(&["since", since]).fine();
+        repo.run(&["forecast", "--since", since]).fine();
+        repo.run(&["forecast", "T00001", "--since", since]).fine();
+        repo.run(&["catchup", "--since", since]).fine();
+        let said = repo.run(&["report", "--since", since, "--format", "json"]).fine().out;
+        let said: Value = serde_json::from_str(&said).unwrap();
+        assert_eq!(said["since_day"], day("HEAD"), "{since}");
+        assert_eq!(said["milestones"][0]["was_there"], true);
+        assert_eq!(said["finished"][0]["items"][0]["title"], "One");
+    }
+    // With only the end of it here, that isn't the beginning.
+    let place = repo.path("less");
+    let from = format!("file://{}", repo.path(".").display());
+    repo.git(&["clone", "-q", "--depth", "1", &from, place.to_str().unwrap()])
+        .fine();
+    let less = repo
+        .hark(&["report", "--since", "2w"])
+        .current_dir(place)
+        .output()
+        .unwrap();
+    assert_eq!(less.status.code(), Some(1));
+}
+
+/// The reasons are where someone could be named by the way.
+#[test]
+fn a_reason_names_nobody_unless_asked() {
+    const WHO: &str = "quill: {name: Quillon Marsh}\nwexford: {name: Wexford Dale}\n";
+    const NOBODY: &str = "Nobody is there to do Print";
+    const DAYS: &str = "the days that people work changed (17 working days later)";
+    const GIVEN: &str = "Print: given to someone else (17 working days later)";
+    let names = ["quill", "Quillon", "Marsh", "wexford", "Wexford", "Dale", "zephyr"];
+    let task =
+        |rest: &str| format!("title: Print\nkind: task\nstatus: todo\nparent: T00001\nestimate: {{total: 2d}}\n{rest}");
+    let (hers, his, theirs) = (
+        task("assignees: [quill]"),
+        task("assignees: [wexford]"),
+        task("teams: [zephyr]"),
+    );
+    let team = "zephyr: {members: [quill]}\n";
+    let away = WHO.replace("Marsh}", "Marsh, away: [2026-12-17..2027-01-08]}");
+    let left = WHO.replace("Marsh}", "Marsh, left: 2026-12-16}");
+    let busy = WHO.replace("Dale}", "Dale, away: [2026-12-17..2027-01-08]}");
+    let cases = [
+        (
+            "days off",
+            (&hers, WHO, team),
+            (&hers, away.as_str(), team),
+            DAYS,
+            "quill is away 2026-12-17..2027-01-08 (17 working days later)",
+        ),
+        ("left", (&hers, WHO, team), (&hers, left.as_str(), team), NOBODY, NOBODY),
+        (
+            "reassigned",
+            (&hers, busy.as_str(), team),
+            (&his, busy.as_str(), team),
+            GIVEN,
+            "Print: now with @wexford (17 working days later)",
+        ),
+        (
+            "no team",
+            (&theirs, WHO, team),
+            (&theirs, WHO, "zephyr: {}\n"),
+            NOBODY,
+            NOBODY,
+        ),
+    ];
+    for (case, then, now, reason, named) in cases {
+        let repo = Repo::with_git();
+        let put = |(item, people, teams): (&String, &str, &str)| {
+            repo.item("T00002", item, "");
+            repo.write(".plan/people.yml", people);
+            repo.write(".plan/teams.yml", teams);
+        };
+        repo.item(
+            "T00001",
+            "title: Beta\nkind: milestone\nstatus: todo\ndue: 2026-12-18",
+            "",
+        );
+        put(then);
+        commit_on(&repo, "2026-12-14", "Begin");
+        repo.git(&["tag", "v1"]).fine();
+        put(now);
+        let why = |args: &[&str]| json(&repo, args)["milestones"][0]["why"].to_string();
+        let (unasked, asked) = (why(&["--since", "v1"]), why(&["--since", "v1", "--people"]));
+        assert!(
+            unasked.contains(reason) && asked.contains(named),
+            "{case}: {unasked} / {asked}"
+        );
+        for form in FORMS {
+            let said = report(&repo, &["--since", "v1", "--format", form]);
+            let found: Vec<_> = names.iter().filter(|n| said.contains(**n)).collect();
+            assert!(found.is_empty(), "{case}, {form}: {found:?} in {said}");
+        }
+    }
 }
 
 /// The guide has every name that's in the JSON.

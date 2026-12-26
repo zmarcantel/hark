@@ -97,6 +97,9 @@ pub struct Cause {
     /// Whether it's only that days went by.
     #[serde(skip)]
     pub is_time: bool,
+    /// Whether it's that the item was finished. That holds nothing up: what it took is in the days that went by.
+    #[serde(skip)]
+    pub is_finish: bool,
 }
 
 impl Cause {
@@ -204,6 +207,18 @@ fn point_of(plan: &Plan, given: &str, end: End) -> Result<String, ReviewError> {
     Ok(point.ok_or_else(|| SinceError::NoCommit(format!("before {given}")))?)
 }
 
+/// Where what leads to a commit begins, and the day, for a time given that's before that. In a clone that has only part of it, that isn't
+/// known.
+pub(super) fn beginning(plan: &Plan, given: &str, end: &str) -> Result<(String, Date), ReviewError> {
+    let none = || SinceError::NoCommit(format!("before {given}"));
+    if plan.history.is_cut_short() {
+        return Err(none().into());
+    }
+    let point = plan.history.first(end)?.ok_or_else(none)?;
+    let day = review::day_of(plan, &point)?.min(plan.today);
+    Ok((point, day))
+}
+
 /// The plan as it was where a comparison starts. From another branch, that's where the two parted, as what that branch
 /// did since isn't what happened on this one.
 pub(crate) struct Start {
@@ -215,7 +230,16 @@ pub(crate) struct Start {
 impl Start {
     /// `end`: the commit that it's compared with, or None for what's checked out, which `plan` is.
     pub fn new(plan: &Plan, given: &str, end: Option<&Until>) -> Result<Start, ReviewError> {
-        let mut point = point_of(plan, given, End::Start)?;
+        let tags = plan.config.text(Setting::Releases);
+        let Some(mut point) = since::resolve(&*plan.history, given, tags, &plan.zone, End::Start)? else {
+            // It's before there was anything, so it's compared with the beginning.
+            let (point, day) = beginning(plan, given, end.map_or("HEAD", |e| &e.point))?;
+            return Ok(Start {
+                there: review::plan_at(plan, &point)?,
+                name: day.to_string(),
+                day,
+            });
+        };
         if let Some(base) = plan.history.merge_base(&point, end.map_or("HEAD", |e| &e.point))? {
             point = base;
         }
@@ -491,6 +515,9 @@ fn moved_by(Then { there, was, day, then }: &Then<'_>, plan: &Plan, id: &ItemId)
                 effect,
                 is_wait: step.is_some_and(|s| matches!(s.turn, Turn::Wait | Turn::WaitEnded)),
                 is_time: n == 0,
+                is_finish: step.is_some_and(|s| {
+                    s.turn == Turn::Status && s.now.as_ref().is_some_and(|r| r.status == Status::Done)
+                }),
             });
         }
     }

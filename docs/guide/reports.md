@@ -178,13 +178,14 @@ list.
 
 - `title`, of what it tells of, and `project`; `day`, which it's of; `until`, the tag, branch, or day that was asked for; `since`, the same for what it's
   compared with, and `since_day`; and `people`, whether it says who does what.
-- `headline`, how the open milestones are doing; how many are overdue or likely to be `late`; and `summary`, what was
+- `headline`, how the open milestones are doing; how many are `late`: overdue, likely to be late, or due with no likely
+  date; and `summary`, what was
   finished and what's to be decided.
 - `milestones`: those that are open, each right after the one that it's in.
   - `id`, `title`, `status`, `within`, the title of the milestone it's in, and `depth`, how many of those listed it's
     in.
   - `hidden`, with `--depth`: the `count` of those inside it that aren't shown, and how many of them are `overdue`,
-    likely `late`, or `undated`, with no likely date.
+    `late`, or `undated`, with neither a due date nor a likely one.
   - `done` of `work`, and `decided` of `decisions`: its tasks and decisions, with those of every milestone in it.
   - `due`, `likely`, and `finished`; `late`, and by how many days, `days_late`; and `days_overdue`, how many days ago
     it was due.
