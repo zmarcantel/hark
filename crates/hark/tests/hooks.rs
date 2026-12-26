@@ -1004,7 +1004,11 @@ fn a_commit_thats_named_is_passed_over() {
     tries(&repo, &["-m", "x\n\nFixes: 00001"]).refused();
     tries(&repo, &["-m", "x\n\nVerified: 1a2b3c4d5e6f"]).refused();
     // Nor is an item beside the commit left as it was with nothing said.
-    for beside in ["1a2b3c4d5e6f T00002", "1a2b3c4d5e6f, t2", "1a2b3c4d5e6f t2 (\"mm: count pages\")"] {
+    for beside in [
+        "1a2b3c4d5e6f T00002",
+        "1a2b3c4d5e6f, t2",
+        "1a2b3c4d5e6f t2 (\"mm: count pages\")",
+    ] {
         let did = tries(&repo, &["-m", &format!("x\n\nFixes: {beside}")]).refused();
         assert!(did.err.contains("'1a2b3c4d5e6f' is not an item id"), "{did:?}");
     }

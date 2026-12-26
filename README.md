@@ -188,7 +188,7 @@ parent: T00005
 requires:
   - T00006
 labels: [offline]
-estimate: 2d
+estimate: {total: 2d}
 owner: ben
 assignees: [ben]
 ---

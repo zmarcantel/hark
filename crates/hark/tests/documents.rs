@@ -324,3 +324,46 @@ fn the_guides_links_lead_somewhere() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// Each block of Markdown in a document, and the line it begins on.
+fn samples(text: &str) -> Vec<(usize, String)> {
+    let mut out: Vec<(usize, String)> = Vec::new();
+    let mut inside = false;
+    for (n, line) in text.lines().enumerate() {
+        if let Some(what) = line.trim_start().strip_prefix("```") {
+            inside = !inside && what == "markdown";
+            if inside {
+                out.push((n + 2, String::new()));
+            }
+        } else if let (true, Some((_, block))) = (inside, out.last_mut()) {
+            writeln!(block, "{line}").unwrap();
+        }
+    }
+    out
+}
+
+/// Whoever copies an item out of a document has one that hark takes.
+#[test]
+fn every_item_in_the_documents_is_valid() {
+    let mut read = 0;
+    for (page, text) in [("README.md", README), ("format.md", FORMAT)] {
+        for (line, block) in samples(text) {
+            let Some(id) = block.strip_prefix("---\nid: ").and_then(|b| b.lines().next()) else {
+                continue;
+            };
+            read += 1;
+            let repo = Repo::new();
+            repo.write(&format!(".plan/tasks/000/{id}-x.md"), &block);
+            let did = repo.run(&["check"]);
+            let all = format!("{}{}", did.out, did.err);
+            // What it links to, requires, or names isn't here.
+            let elsewhere = ["does not exist", "who isn't in .plan/people.yml"];
+            let wrong: Vec<&str> = all
+                .lines()
+                .filter(|l| !elsewhere.iter().any(|e| l.contains(e)))
+                .collect();
+            assert!(wrong.is_empty(), "{page}:{line}: {wrong:#?}");
+        }
+    }
+    assert!(read >= 2, "only {read} were read");
+}

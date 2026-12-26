@@ -442,8 +442,8 @@ fn whats_begun_in_a_backlog_is_asked_about() {
     repo.git(&["add", "-A"]);
     commit
         .args(["commit", "-q", "-m", "Hold it"])
-        .env("GIT_COMMITTER_DATE", "2026-12-10T12:00:00Z")
-        .env("GIT_AUTHOR_DATE", "2026-12-10T12:00:00Z");
+        .env("GIT_COMMITTER_DATE", "2026-12-10T12:00:00")
+        .env("GIT_AUTHOR_DATE", "2026-12-10T12:00:00");
     assert!(commit.status().unwrap().success());
     let begun = |day: &str| format!("status: in-progress\nstarted: 2026-12-{day}\n");
     task("T00002", &format!("{}parent: T00001", begun("09")));

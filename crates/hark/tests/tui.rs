@@ -1085,6 +1085,69 @@ fn moving_never_offers_what_is_inside() {
     sound(&repo);
 }
 
+/// From the outline, where what's moved is seen to go there.
+#[test]
+fn an_item_moves_under_the_one_chosen() {
+    let repo = plan();
+    let before = repo.files();
+    let mut s = main(&repo);
+    s.press("3");
+    while s.current() != "T00004" {
+        let was = s.current();
+        s.press("down");
+        assert_ne!(s.current(), was, "T00004 isn't there:\n{}", s.text());
+    }
+    s.press("m").sees("Move T00004 under which item?");
+    s.press("ctrl+u")
+        .say("first")
+        .press("enter")
+        .misses("under which item?");
+    assert!(
+        repo.read(&place("T00004")).contains("\nparent: T00002\n"),
+        "{}",
+        repo.read(&place("T00004"))
+    );
+    let row = |s: &Screen, id: &str| s.find(id).unwrap();
+    assert_eq!(row(&s, "T00004").1, row(&s, "T00002").1 + 1, "{}", s.text());
+    assert!(row(&s, "T00004").0 > row(&s, "T00002").0, "{}", s.text());
+    assert_eq!(s.current(), "T00004");
+    sound(&repo);
+    s.press("u");
+    assert!(repo.files() == before, "it's all as it was");
+}
+
+/// One at a time, unlike the others: naming another takes the first's place, and naming nobody clears it.
+#[test]
+fn an_owner_and_watchers_are_chosen_on_the_people_of_an_item() {
+    let repo = people();
+    let mut s = open(&repo, "T00003");
+    let line = |repo: &Repo, field: &str| -> Option<String> {
+        let text = repo.read(&place("T00003"));
+        text.lines().find(|l| l.starts_with(field)).map(str::to_owned)
+    };
+    s.press("o")
+        .sees("Owner: nobody")
+        .press("enter")
+        .sees("Owner of T00003");
+    s.say("ana").press("enter").misses("Owner of T00003");
+    assert_eq!(line(&repo, "owner").as_deref(), Some("owner: ana"));
+    s.press("o").sees("Owner: ana").press("enter");
+    s.press("ctrl+u").say("meg").press("enter");
+    assert_eq!(line(&repo, "owner").as_deref(), Some("owner: meg"));
+    s.press("o enter").press("ctrl+u enter");
+    assert_eq!(line(&repo, "owner"), None);
+    s.press("o")
+        .sees("Watchers: nobody")
+        .press("down down enter")
+        .sees("Watchers of T00003");
+    s.say("ana meg").press("enter");
+    assert_eq!(line(&repo, "watchers").as_deref(), Some("watchers: [ana, meg]"));
+    assert_eq!((line(&repo, "owner"), line(&repo, "assignees")), (None, None));
+    s.press("o").press("down down enter").press("ctrl+u enter");
+    assert_eq!(line(&repo, "watchers"), None);
+    sound(&repo);
+}
+
 #[test]
 fn a_new_title_offers_to_change_links() {
     let repo = plan();
@@ -1615,6 +1678,70 @@ fn open_with_vim(repo: &Repo, id: &str) -> Screen {
 
 fn bottom(s: &Screen) -> String {
     s.lines().last().map(|l| l.trim_end().to_owned()).unwrap_or_default()
+}
+
+/// The guide's table of them, pressed as it's written there.
+#[test]
+fn every_vim_key_in_the_guide_is_taken() {
+    let guide = include_str!("../../../docs/guide/editor.md");
+    let (_, table) = guide.split_once("## Vim's keys").unwrap();
+    let rows = table.lines().skip_while(|l| !l.starts_with("| ---")).skip(1);
+    let rows: Vec<&str> = rows.take_while(|l| l.starts_with('|')).collect();
+    let mut pressed = 0;
+    for row in &rows {
+        let (_, row) = row.split_once('|').unwrap();
+        let (what, keys) = row.split_once('|').unwrap();
+        let mut each: Vec<String> = Vec::new();
+        // What's in quotes is keys apart, or a line to type after `:`.
+        for quoted in keys.split('`').skip(1).step_by(2) {
+            if quoted.starts_with(':') {
+                each.push(quoted.to_owned());
+            } else {
+                each.extend(quoted.split(' ').map(str::to_owned));
+            }
+        }
+        let held: Vec<&str> = keys.split([' ', ',']).filter(|w| w.starts_with("ctrl+")).collect();
+        for key in each.iter().map(String::as_str).chain(held) {
+            // Some want more: a letter, something to work on, or a pattern.
+            let all = match (what.trim(), key) {
+                ("Text objects", "i" | "a") => format!("d{key}w"),
+                ("Text objects", object) => format!("di{object}"),
+                (_, "f" | "F" | "t" | "T" | "r") => format!("{key}o"),
+                (_, ";" | ",") => format!("fo{key}"),
+                (_, "d" | "c" | "y" | ">" | "<") => format!("{key}j"),
+                (_, "/" | "?") => format!("{key}two\n"),
+                (_, "n" | "N") => format!("/two\n{key}"),
+                (_, ":%s") => ":%s/one/1/\n".to_owned(),
+                (_, ":2,5s") => ":2,5s/one/1/\n".to_owned(),
+                (_, line) if line.starts_with(':') => format!("{line}\n"),
+                (_, key) => key.to_owned(),
+            };
+            let repo = plan();
+            swap(
+                &repo,
+                "T00002",
+                "\nSee",
+                &format!("\n{}See", "one two (three) one\n".repeat(12)),
+            );
+            let mut s = open_with_vim(&repo, "T00002");
+            s.press("e").sees("NORMAL");
+            s.press("j j");
+            if key.starts_with("ctrl+") {
+                s.press(key);
+            } else {
+                for c in all.chars() {
+                    if c == '\n' {
+                        s.press("enter");
+                    } else {
+                        s.say(&c.to_string());
+                    }
+                }
+            }
+            s.misses("UNSUPPORTED");
+            pressed += 1;
+        }
+    }
+    assert!(pressed > 60, "only {pressed} were read of {rows:#?}");
 }
 
 #[test]
@@ -3963,9 +4090,15 @@ fn stack_and_now_keep_to_the_item_chosen() {
     while s.current() != "T00002" {
         s.press("down");
     }
+    let row = |s: &Screen| s.find("T00002").unwrap().1;
+    let was = row(&s);
     repo.run(&["status", "in-progress", "T00002"]).fine();
+    s.app.changed([String::new()]);
+    until(&mut s, "the change", |s| {
+        s.app.plan().get("T00002").unwrap().status == Status::InProgress
+    });
     s.settle();
-    s.press("ctrl+r");
+    assert!(row(&s) != was, "it's in another section:\n{}", s.text());
     assert_eq!(s.current(), "T00002", "{}", s.text());
 
     let repo = big(600);

@@ -288,10 +288,15 @@ fn keys_are_yours_and_cant_clash() {
 /// The settings as they'd be after a change are what decide whether it can be made, so the prefix of a plan
 /// with ids can't be changed from under them.
 #[test]
-fn a_files_links_keep_their_settings() {
+fn an_id_of_another_prefix_is_said_to_be_one() {
     let repo = Repo::new();
     repo.task("T00001");
+    repo.run(&["check"]).fine();
     repo.write(".plan/config.yml", "id_prefix: ACE-\n");
-    let did = repo.run(&["check"]);
-    assert!(did.code == 1 && did.out.contains("T00001"), "{did:?}");
+    let did = repo.run(&["check"]).refused();
+    assert!(
+        did.out
+            .contains("T00001-x.md: uses the prefix T, but id_prefix is ACE-"),
+        "{did:?}"
+    );
 }

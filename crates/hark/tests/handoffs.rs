@@ -330,6 +330,33 @@ fn a_merge_of_two_that_went_to_different_people_is_for_someone_to_settle() {
     assert!(text.contains("<<<<<<<") && !text.contains("[uma, ben]"), "{text}");
 }
 
+/// One hands it on while the other gives it to someone else: whoever has it, and whether it's handed off, go together.
+#[test]
+fn a_merge_of_a_hand_off_and_a_reassignment_is_for_someone_to_settle() {
+    for hand_off_first in [true, false] {
+        let repo = repo();
+        repo.run(&["hooks", "install"]).fine();
+        on(&repo, "handed", || drop(hand(&repo, "uma", &[]).fine()));
+        on(&repo, "given", || drop(repo.run(&["assign", "ben", "T1"]).fine()));
+        let (first, second) = if hand_off_first {
+            ("handed", "given")
+        } else {
+            ("given", "handed")
+        };
+        repo.git(&["merge", "-q", first]);
+        let merged = repo.command("git").args(["merge", "-q", second]).output().unwrap();
+        assert!(!merged.status.success(), "{second} into {first}");
+        let text = repo.read(T1);
+        let marked = text.split_once("<<<<<<<").and_then(|(_, t)| t.split_once(">>>>>>>"));
+        let (between, _) = marked.unwrap_or_else(|| panic!("nothing is marked: {text}"));
+        assert!(
+            between.contains("[uma]") && between.contains("[ben]"),
+            "{second} into {first}: {text}"
+        );
+        assert!(!text.contains("[uma, ben]") && !text.contains("[ben, uma]"), "{text}");
+    }
+}
+
 #[test]
 fn a_merge_of_two_that_went_to_the_same_one_is_settled() {
     let repo = repo();

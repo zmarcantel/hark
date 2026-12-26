@@ -18,6 +18,9 @@ use std::{
 
 use tempfile::TempDir;
 
+/// What the hooks say when a trailer's change couldn't be put in the commit.
+const UNAMENDED: &str = "amending the commit failed";
+
 pub struct Repo {
     pub dir: TempDir,
 }
@@ -45,11 +48,14 @@ impl Did {
 impl From<Output> for Did {
     fn from(done: Output) -> Did {
         let text = |data: Vec<u8>| String::from_utf8_lossy(&data).into_owned();
-        Did {
+        let did = Did {
             code: done.status.code().unwrap_or(-1),
             out: text(done.stdout),
             err: text(done.stderr),
-        }
+        };
+        // Git takes no notice of how a hook ends once the commit, merge, or rebase is made.
+        assert!(!did.err.contains("panicked at"), "{did:?}");
+        did
     }
 }
 
@@ -129,6 +135,12 @@ impl Repo {
 
     pub fn command(&self, program: impl AsRef<std::ffi::OsStr>) -> Command {
         let mut command = Command::new(program);
+        // Not what whoever runs the tests has: what git says, and what opens an item, go by these. Their time zone is
+        // left, as a test asks the clock what day it is too, and has to get the same answer.
+        command.env("LC_ALL", "C");
+        for name in ["LANG", "LANGUAGE", "EDITOR", "VISUAL", "PAGER"] {
+            command.env_remove(name);
+        }
         for (name, _) in std::env::vars().filter(|(n, _)| n.starts_with("GIT_") || n.starts_with("HARK_")) {
             command.env_remove(name);
         }
@@ -155,23 +167,28 @@ impl Repo {
     /// Linux, sets COLUMNS to the terminal's width after `stty`, so the two have to agree.
     pub fn in_terminal(&self, args: &[&str]) -> Command {
         // exec, so that what runs under `script` is hark itself.
-        self.under_script("exec", args)
+        self.under_script("exec", args, "")
     }
 
     /// The same, started by a shell that takes no notice when the terminal goes, and so keeps it from being taken
     /// away: as `login` does in macOS's `screen`.
     pub fn in_kept_terminal(&self, args: &[&str]) -> Command {
-        self.under_script("trap '' HUP;", args)
+        self.under_script("trap '' HUP;", args, "")
     }
 
-    fn under_script(&self, how: &str, args: &[&str]) -> Command {
+    /// The same, noting how the terminal was set in `before`, and once hark has ended, in `after`.
+    pub fn in_noted_terminal(&self, args: &[&str]) -> Command {
+        self.under_script("stty -a > before;", args, "code=$?; stty -a > after; (exit $code);")
+    }
+
+    fn under_script(&self, how: &str, args: &[&str], then: &str) -> Command {
         let mut command = self.command("script");
         let hark = env!("CARGO_BIN_EXE_hark");
         let quoted = |word: &&str| format!("'{}'", word.replace('\'', r"'\''"));
         let words: Vec<String> = [&[hark], args].concat().iter().map(quoted).collect();
         // Something after it, or a shell may run the last command in its own place.
         let line = format!(
-            "stty rows \"${{LINES:-50}}\" cols \"${{COLUMNS:-200}}\" && {how} {}; exit $?",
+            "stty rows \"${{LINES:-50}}\" cols \"${{COLUMNS:-200}}\" && {how} {}; {then} exit $?",
             words.join(" ")
         );
         if cfg!(target_os = "linux") {
@@ -233,6 +250,7 @@ impl Repo {
     pub fn git(&self, args: &[&str]) -> Did {
         let did: Did = self.command("git").args(args).output().unwrap().into();
         assert_eq!(did.code, 0, "git {args:?}: {did:?}");
+        assert!(!did.err.contains(UNAMENDED), "git {args:?}: {did:?}");
         did
     }
 

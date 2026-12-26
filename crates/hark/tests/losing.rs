@@ -97,6 +97,74 @@ fn a_change_thats_killed_is_whole_or_undone() {
     assert!(last.exists());
 }
 
+/// The same where files are moved, made, and taken away, and not only written over.
+#[test]
+fn a_move_thats_killed_is_whole_or_undone() {
+    let linked = |status: &str| {
+        let repo = Repo::with_git();
+        for n in 1..=MANY {
+            // Each names the next, so that what moves has links to change, in it and to it.
+            let next = n % MANY + 1;
+            let body = format!("\nSee [the next](T{next:05X}-x.md).\n");
+            let front = format!("title: Item {n}\nkind: task\nstatus: {status}");
+            repo.item(&format!("T{n:05X}"), &front, &body);
+        }
+        repo.write(".plan/README.md", "# Plan\n\n[One](tasks/000/T00001-x.md)\n");
+        repo
+    };
+    let ids: Vec<String> = (1..=MANY).map(|n| format!("T{n:05X}")).collect();
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    for (args, status) in [
+        ([&["archive"][..], &ids].concat(), "done"),
+        ([&["renumber"][..], &ids, &["--to", "T00900"]].concat(), "todo"),
+        ([&["drop", "Not now"][..], &ids].concat(), "todo"),
+    ] {
+        let what = args.first().unwrap();
+        let repo = linked(status);
+        let before = repo.files();
+        repo.run(&args).fine();
+        let after = repo.files();
+        assert_ne!(before, after, "{what}");
+        let journal = repo.path(".plan/.hark-journal");
+        let mut halfway = 0;
+        for n in 0..24 {
+            fs::remove_dir_all(repo.plan()).unwrap();
+            before.iter().for_each(|(place, data)| {
+                fs::create_dir_all(place.parent().unwrap()).unwrap();
+                fs::write(place, data).unwrap();
+            });
+            let mut running = repo
+                .hark(&args)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap();
+            while !journal.exists() && running.try_wait().unwrap().is_none() {}
+            thread::sleep(Duration::from_micros(700 * (n % 12)));
+            running.kill().unwrap();
+            running.wait().unwrap();
+            // Not what a write was in the middle of, beside a file that's still as it was, nor the journal.
+            let is_whole = |p: &PathBuf| !p.file_name().unwrap().to_string_lossy().starts_with('.');
+            let left: Vec<_> = repo.files().into_iter().filter(|(p, _)| is_whole(p)).collect();
+            let is_partway = journal.exists() && left != before && left != after;
+            let did = repo.run(&["check"]).fine();
+            if is_partway {
+                halfway += 1;
+                assert!(
+                    did.err.contains("was stopped partway, so it was undone"),
+                    "{what}: {did:?}"
+                );
+            }
+            let now = repo.files();
+            assert!(
+                now == before || now == after,
+                "{what}: neither as it was nor as it would be"
+            );
+        }
+        assert!(halfway > 3, "only {halfway} of 24 were killed partway: {what}");
+    }
+}
+
 /// What someone wrote in a file after the change was stopped stays.
 #[test]
 fn undoing_leaves_what_changed_since() {

@@ -28,6 +28,18 @@ fn kept(repo: &Repo, args: &[&str]) -> Did {
     repo.hark(args).env("HARK_STORE_FROM", "1").output().unwrap().into()
 }
 
+/// Longer than a file has to have been left alone for what it says to be taken from the store.
+fn settle() {
+    thread::sleep(Duration::from_millis(2100));
+}
+
+fn holds(store: &PathBuf, words: &str) -> bool {
+    fs::read(store)
+        .unwrap()
+        .windows(words.len())
+        .any(|w| w == words.as_bytes())
+}
+
 fn repo() -> Repo {
     let repo = Repo::with_git();
     (1..=6).for_each(|n| drop(repo.task(&format!("T{n:05X}"))));
@@ -55,36 +67,79 @@ fn index_makes_the_store_and_says_so() {
     assert_eq!(quiet.out + &quiet.err, "");
 }
 
+/// What's changed, and how.
+type Change = (&'static str, fn(&Repo));
+
+const SECOND: &str = ".plan/tasks/000/T00002-x.md";
+
+/// Each on a plan of its own whose store knows how it was, looked at once, when a file is always read, or only later, when
+/// it's taken from the store if nothing tells that it changed.
 #[test]
 fn every_kind_of_change_is_seen_through_it() {
-    let repo = repo();
-    thread::sleep(Duration::from_millis(50));
-    kept(&repo, &["index"]).fine();
-    let same = |what: &str| {
-        for args in [&["list", "--all", "--format", "json"][..], &["check"], &["next"]] {
-            assert_eq!(kept(&repo, args).out, repo.run(args).out, "{what}: {args:?}");
-            assert_eq!(kept(&repo, args).out, repo.run(args).out, "{what}, again: {args:?}");
+    // Words of the same length, so that only the file's times, or its inode, tell.
+    let changes: [Change; 9] = [
+        ("a word changed", |repo| {
+            repo.write(SECOND, &repo.read(SECOND).replace("Item", "Itme"));
+        }),
+        ("a word of its text changed", |repo| {
+            repo.write(SECOND, &repo.read(SECOND).replace("a cat", "a dog"));
+        }),
+        // With the time that the first had, as a tool may put it there.
+        ("another in its place", |repo| {
+            let was = fs::metadata(repo.path(SECOND)).unwrap().modified().unwrap();
+            repo.write("new", &repo.read(SECOND).replace("Item", "Itme"));
+            let new = fs::File::options().append(true).open(repo.path("new")).unwrap();
+            new.set_modified(was).unwrap();
+            fs::rename(repo.path("new"), repo.path(SECOND)).unwrap();
+        }),
+        ("a file renamed", |repo| {
+            fs::rename(repo.path(SECOND), repo.path(".plan/tasks/000/T00002-y.md")).unwrap();
+        }),
+        ("a file gone", |repo| {
+            fs::remove_file(repo.path(".plan/tasks/000/T00003-x.md")).unwrap()
+        }),
+        ("a file in a new bucket", |repo| drop(repo.task("T00100"))),
+        ("people", |repo| repo.write(".plan/people.yml", "ana:\n  name: Ana\n")),
+        ("another prefix", |repo| {
+            repo.write(".plan/config.yml", "id_prefix: X\n")
+        }),
+        ("a file broken", |repo| {
+            repo.write(".plan/tasks/000/T00004-x.md", "nothing\n")
+        }),
+    ];
+    let looks = |what: &str, change: fn(&Repo), when: &str| {
+        let repo = repo();
+        repo.write(SECOND, &format!("{}\na cat\n", repo.read(SECOND)));
+        settle();
+        kept(&repo, &["index"]).fine();
+        assert!(holds(&stores(&repo)[0], "Item T00002") && holds(&texts(&repo), "a cat"));
+        let answers = |of: &dyn Fn(&[&str]) -> Did| -> Vec<String> {
+            let each = [
+                &["list", "--all", "--format", "json"][..],
+                &["check"],
+                &["next"],
+                &["list", "--all", "--where", "text:cat"],
+            ];
+            each.iter().map(|args| of(args).out).collect()
+        };
+        let before = answers(&|args| repo.run(args));
+        change(&repo);
+        if when == "later" {
+            settle();
+        }
+        let right = answers(&|args| repo.run(args));
+        assert!(what == "people" || right != before, "{what} changes something");
+        for again in ["", ", again"] {
+            assert_eq!(answers(&|args| kept(&repo, args)), right, "{what}, {when}{again}");
         }
     };
-    let place = ".plan/tasks/000/T00002-x.md";
-    let text = repo.read(place);
-    // The same length, so that only the file's times, or its inode, tell.
-    repo.write(place, &text.replace("Item", "Itme"));
-    same("a word changed");
-    fs::rename(repo.path(place), repo.path(".plan/tasks/000/T00002-y.md")).unwrap();
-    same("a file renamed");
-    fs::remove_file(repo.path(".plan/tasks/000/T00003-x.md")).unwrap();
-    same("a file gone");
-    repo.task("T00100");
-    same("a file in a new bucket");
-    repo.write(".plan/people.yml", "ana:\n  name: Ana\n");
-    same("people");
-    repo.write(".plan/config.yml", "id_prefix: X\n");
-    same("another prefix");
-    repo.write(".plan/config.yml", "id_prefix: T\n");
-    same("and back");
-    repo.write(".plan/tasks/000/T00004-x.md", "nothing\n");
-    same("a file broken");
+    thread::scope(|s| {
+        for (what, change) in changes {
+            for when in ["at once", "later"] {
+                s.spawn(move || looks(what, change, when));
+            }
+        }
+    });
 }
 
 fn texts(repo: &Repo) -> PathBuf {
@@ -144,16 +199,24 @@ fn a_search_sees_every_kind_of_change() {
 #[test]
 fn a_damaged_store_is_made_again() {
     let repo = repo();
+    settle();
     kept(&repo, &["index"]).fine();
     let right = repo.run(&["list"]).out;
     let store = stores(&repo).remove(0);
     let whole = fs::read(&store).unwrap();
+    // A title that's another word, as right as the first but for the sum of it all.
+    let title = b"Item T00002";
+    assert!(holds(&store, "Item T00002"), "it's in the store");
+    let at = whole.windows(title.len()).position(|w| w == title).unwrap();
+    let mut reworded = whole.clone();
+    reworded[at] = b'A';
     let middle = whole.len() / 2;
     let mut flipped = whole.clone();
     flipped[middle] ^= 0xff;
-    for damaged in [&b""[..], b"not a store", &whole[..middle], &flipped] {
+    for damaged in [&b""[..], b"not a store", &whole[..middle], &flipped, &reworded] {
         fs::write(&store, damaged).unwrap();
         assert_eq!(kept(&repo, &["list"]).fine().out, right);
+        assert!(fs::read(&store).unwrap() == whole, "it's made again");
     }
 }
 

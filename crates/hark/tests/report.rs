@@ -10,7 +10,7 @@
 
 mod common;
 
-use std::sync::Arc;
+use std::{fs, sync::Arc};
 
 use common::Repo;
 use hark_core::{
@@ -1094,11 +1094,18 @@ fn a_logo_or_a_template_is_never_a_way_out_of_the_plan() {
     repo.write("secret.png", PNG);
     repo.write(".plan/config.yml", "report: {logo: logo.png}\n");
     std::os::unix::fs::symlink("../secret.png", repo.plan().join("logo.png")).unwrap();
-    repo.run(&["report", "--format", "html"]).refused();
+    let did = repo.run(&["report", "--format", "html"]).refused();
+    assert!(did.err.contains("logo.png") && did.err.contains("symlink"), "{did:?}");
+    fs::remove_file(repo.plan().join("logo.png")).unwrap();
     repo.write(".plan/config.yml", "");
+    // One that would do as a template, if it weren't for where it is.
+    repo.write("secret.md", "the secret");
     repo.write(".plan/templates/reports/x.md", "x");
-    std::os::unix::fs::symlink("../../../secret.png", repo.plan().join("templates/reports/out.md")).unwrap();
-    repo.run(&["report", "--template", "out"]).refused();
+    assert_eq!(repo.run(&["report", "--template", "x"]).fine().out.trim(), "x");
+    std::os::unix::fs::symlink("../../../secret.md", repo.plan().join("templates/reports/out.md")).unwrap();
+    let did = repo.run(&["report", "--template", "out"]).refused();
+    assert!(did.err.contains("out.md") && did.err.contains("symlink"), "{did:?}");
+    assert!(!format!("{}{}", did.out, did.err).contains("the secret"), "{did:?}");
 }
 
 #[test]

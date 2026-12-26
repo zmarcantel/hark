@@ -264,3 +264,108 @@ fn stopped_after_a_save_it_puts_the_terminal_back() {
         "it left the terminal on the other screen"
     );
 }
+
+/// Each private mode that was set and not taken back, by its number: the other screen, the mouse, pasting. All but the
+/// cursor, which has to be shown at the end.
+#[cfg(unix)]
+fn still_set(shown: &str) -> Vec<String> {
+    let mut set = std::collections::BTreeMap::new();
+    for after in shown.split("\x1b[?").skip(1) {
+        let end = after
+            .find(|c: char| !c.is_ascii_digit() && c != ';')
+            .unwrap_or(after.len());
+        let (modes, how) = after.split_at(end);
+        for mode in modes.split(';') {
+            match how.chars().next() {
+                Some('h') => drop(set.insert(mode.to_owned(), true)),
+                Some('l') => drop(set.insert(mode.to_owned(), false)),
+                _ => {}
+            }
+        }
+    }
+    assert!(set.contains_key("1049"), "it never took the screen");
+    if set.remove("25") == Some(false) {
+        set.insert("25, the cursor, hidden".to_owned(), true);
+    }
+    set.into_iter().filter(|(_, on)| *on).map(|(mode, _)| mode).collect()
+}
+
+/// Quit, or gone to the user's own editor and back, it leaves the terminal as it was.
+#[cfg(unix)]
+#[test]
+fn the_terminal_is_as_it_was_after_an_editor_and_after_quitting() {
+    use std::{io::Write, os::unix::fs::PermissionsExt};
+    let repo = Repo::new();
+    let item = repo.task("T00001");
+    let outside = tempfile::tempdir().unwrap();
+    let (seen, editor) = (outside.path().join("seen"), outside.path().join("editor"));
+    // It has the terminal as a program started from the shell would.
+    let notes = outside.path().join("in-editor");
+    std::fs::write(
+        &editor,
+        format!(
+            "#!/bin/sh\nstty -a > '{}'\necho 'Added outside.' >> \"$1\"\n",
+            notes.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&editor, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut script = repo
+        .in_noted_terminal(&["tui"])
+        .env("TERM", "xterm-256color")
+        .env("VISUAL", &editor)
+        .stdin(Stdio::piped())
+        .stdout(std::fs::File::create(&seen).unwrap())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut screen = Screen {
+        seen,
+        keys: script.stdin.take().unwrap(),
+        answered: 0,
+    };
+    screen.wait_for("T00001");
+    // The outline, on its one item, and out to the editor.
+    screen.keys.write_all(b"3").unwrap();
+    thread::sleep(Duration::from_millis(500));
+    screen.keys.write_all(b"E").unwrap();
+    let start = Instant::now();
+    let taken = |screen: &Screen| screen.shown().matches("\x1b[?1049h").count();
+    while taken(&screen) < 2 || !repo.read(&item).contains("Added outside.") {
+        assert!(
+            start.elapsed() < Duration::from_secs(60),
+            "it never came back from the editor"
+        );
+        screen.answer();
+        thread::sleep(Duration::from_millis(50));
+    }
+    let shown = screen.shown();
+    let (before, _) = shown.rsplit_once("\x1b[?1049h").unwrap();
+    assert_eq!(still_set(before), Vec::<String>::new(), "while the editor had it");
+    // It's drawn again, what hasn't changed too, and takes keys.
+    let start = Instant::now();
+    while !screen
+        .shown()
+        .rsplit_once("\x1b[?1049h")
+        .unwrap()
+        .1
+        .contains("Coverage")
+    {
+        assert!(start.elapsed() < Duration::from_secs(60), "it wasn't drawn again");
+        screen.answer();
+        thread::sleep(Duration::from_millis(50));
+    }
+    screen.keys.write_all(b"q").unwrap();
+    let start = Instant::now();
+    while script.try_wait().unwrap().is_none() {
+        assert!(start.elapsed() < Duration::from_secs(60), "it didn't quit");
+        screen.answer();
+        thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(still_set(&screen.shown()), Vec::<String>::new(), "after quitting");
+    let settings = |place: &std::path::Path| std::fs::read_to_string(place).unwrap();
+    let before = settings(&repo.path("before"));
+    assert!(before.contains(" echo") && before.contains(" icanon"), "{before}");
+    assert_eq!(settings(&notes), before, "in the editor");
+    assert_eq!(settings(&repo.path("after")), before, "after quitting");
+}

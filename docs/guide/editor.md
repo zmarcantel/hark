@@ -37,7 +37,7 @@ two: ctrl+s saves, and tab completes a mention or an emoji.
 
 | | Keys |
 | --- | --- |
-| Move | `h j k l`, `w b e ge`, `W B E`, `0 ^ $`, `gg G`, `{ }`, `f F t T ; ,`, `gj gk`, ctrl+d, ctrl+u, and counts |
+| Move | `h j k l`, `w b e`, `W B E`, `0 ^ $`, `gg G`, `{ }`, `f F t T ; ,`, `gj gk`, ctrl+d, ctrl+u, and counts |
 | Search | `/ ? n N * #`, for plain text and not a pattern |
 | Change | `d c y > <` with any motion or text object, `x X s S D C Y J p P r`, `.`, `u`, and ctrl+r |
 | Text objects | `i` or `a` with `w`, `W`, `p`, a bracket, or a quote |

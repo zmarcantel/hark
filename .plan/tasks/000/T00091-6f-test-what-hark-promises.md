@@ -2,9 +2,11 @@
 id: T00091
 title: Test what hark promises
 kind: task
-status: todo
+status: done
 parent: T00073
 labels: [test, core]
+started: 2026-12-26
+finished: 2026-12-26
 ---
 
 # T00091: Test what hark promises
