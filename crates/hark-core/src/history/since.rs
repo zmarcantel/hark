@@ -11,7 +11,8 @@
 //! v0.3.0, main, a1b2c3d   any git revision
 //! 2026-01-31              as that day began, here
 //! 1w, 14d, 36h            that long ago, in calendar time
-//! 0.3                     the tag of that version, such as v0.3.0
+//! 0.3                     that version, for its tag: the first, v0.3.0, to start from, and the last, such as v0.3.2, to end at
+//! 0.3.1                   only that one
 //! last-release            the newest tag reachable from HEAD
 //! previous-release        the tag before that; with --until last-release, the latest release
 //! ```
@@ -354,7 +355,7 @@ fn section_changes(old: Option<&Old>, new: Option<&Old>) -> Vec<String> {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ChangesSince {
-    /// As given. None for everything up to the end.
+    /// As given, or the tag of a version. None for everything up to the end.
     pub start: Option<String>,
     /// None: before the first commit, so everything is new.
     pub start_rev: Option<String>,
@@ -408,37 +409,60 @@ pub(super) fn day_named(spec: &str, zone: &TimeZone) -> Option<Date> {
     time_named(spec, zone).map(|time| gitlog::date_of(time, zone))
 }
 
-/// The tags that a version might mean, such as `v0.6.0` for `0.6`: the same one, so not `v0.6.1`. None if it isn't a
-/// version.
-fn spelled_out(version: &str, tags: Option<&str>) -> Vec<String> {
-    let number = version.strip_prefix('v').unwrap_or(version);
-    let parts: Vec<&str> = number.split('.').collect();
-    let is_number = |part: &&str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
-    if !(2..=3).contains(&parts.len()) || !parts.iter().all(is_number) {
-        return Vec::new();
-    }
-    let whole = format!("{number}{}", ".0".repeat(3 - parts.len()));
-    let ours = tags.and_then(|t| t.split_once('*')).map(|(before, _)| before);
-    let before = ours.into_iter().chain(["v", ""]);
-    let mut out: Vec<String> = before
-        .flat_map(|b| [format!("{b}{number}"), format!("{b}{whole}")])
-        .collect();
-    out.dedup();
-    out
+/// Which end of a range a point is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum End {
+    Start,
+    Stop,
 }
 
-/// The tag of a version, and its commit.
-fn version_tag(history: &dyn History, version: &str, tags: Option<&str>) -> Result<Option<(String, String)>> {
-    for tag in spelled_out(version, tags) {
-        if let Some(point) = history.resolve(&format!("refs/tags/{tag}"))? {
-            return Ok(Some((tag, point)));
-        }
+/// The tag that a version means, of these. `0.6` is all of 0.6: from the first of its releases, `v0.6.0`, or up to the
+/// last there is, such as `v0.6.2`. `0.6.1` is only itself. None if it isn't a version, or has no tag.
+fn tag_of<'t>(version: &str, tags: &'t [String], releases: Option<&str>, end: End) -> Option<&'t str> {
+    let number = |part: &str| {
+        let is_number = !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+        is_number.then(|| part.parse::<u64>().ok()).flatten()
+    };
+    let numbers = |of: &str| of.split('.').map(number).collect::<Option<Vec<u64>>>();
+    let asked = numbers(version.strip_prefix('v').unwrap_or(version))?;
+    if !(2..=3).contains(&asked.len()) {
+        return None;
     }
-    Ok(None)
+    let ours = releases.and_then(|t| t.split_once('*')).map(|(before, _)| before);
+    ours.into_iter().chain(["v", ""]).find_map(|before| {
+        let releases = tags.iter().filter_map(|tag| {
+            let found = numbers(tag.strip_prefix(before)?)?;
+            let is_it = (2..=3).contains(&found.len()) && found.get(..2) == asked.get(..2);
+            // A tag without the last number is that of the first release, or one that's moved to each.
+            let last = found.get(2).copied();
+            let is_it = is_it && asked.get(2).is_none_or(|n| last.unwrap_or(0) == *n);
+            is_it.then_some((last, tag.as_str()))
+        });
+        let found = match end {
+            End::Start => releases.min_by_key(|(last, _)| (last.unwrap_or(0), last.is_none())),
+            End::Stop => releases.max_by_key(|(last, _)| (last.unwrap_or(0), last.is_some())),
+        };
+        found.map(|(_, tag)| tag)
+    })
+}
+
+/// The tag of a version, if that's what was given: anything that git knows by that name is what's meant.
+fn version_tag(history: &dyn History, given: &str, releases: Option<&str>, end: End) -> Result<Option<String>> {
+    if history.resolve(given)?.is_some() {
+        return Ok(None);
+    }
+    let tags = history.tags()?;
+    Ok(tag_of(given, &tags, releases, end).map(str::to_owned))
 }
 
 /// What to call a point that was given: the day, for a date or a time, and the tag, for a release or a version.
-pub(crate) fn called(history: &dyn History, spec: &str, tags: Option<&str>, zone: &TimeZone) -> Result<String> {
+pub(crate) fn called(
+    history: &dyn History,
+    spec: &str,
+    tags: Option<&str>,
+    zone: &TimeZone,
+    end: End,
+) -> Result<String> {
     let last = || Ok::<_, SinceError>(history.release(tags, None)?);
     let release = match spec {
         "last-release" => last()?,
@@ -449,7 +473,7 @@ pub(crate) fn called(history: &dyn History, spec: &str, tags: Option<&str>, zone
         _ if history.resolve(spec)?.is_some() => None,
         _ => match day_named(spec, zone) {
             Some(day) => Some(day.to_string()),
-            None => version_tag(history, spec, tags)?.map(|(tag, _)| tag),
+            None => version_tag(history, spec, tags, end)?,
         },
     };
     Ok(release.unwrap_or_else(|| spec.to_owned()))
@@ -461,6 +485,7 @@ pub(crate) fn resolve(
     spec: &str,
     tags: Option<&str>,
     zone: &TimeZone,
+    end: End,
 ) -> Result<Option<String>> {
     let none = |before: String| SinceError::NoRelease {
         tags: tags.map(str::to_owned),
@@ -471,10 +496,11 @@ pub(crate) fn resolve(
         if let Some(point) = history.resolve(name)? {
             return Ok(point);
         }
-        let version = version_tag(history, name, tags)?;
-        version
-            .map(|(_, point)| point)
-            .ok_or_else(|| SinceError::NotAStart(name.to_owned()))
+        let version = version_tag(history, name, tags, end)?;
+        let point = version
+            .map(|tag| history.resolve(&format!("refs/tags/{tag}")))
+            .transpose()?;
+        point.flatten().ok_or_else(|| SinceError::NotAStart(name.to_owned()))
     };
     if spec == "last-release" {
         return named(&last()?).map(Some);
@@ -665,10 +691,11 @@ fn report(
 ) -> Result<ChangesSince> {
     let history = &*plan.history;
     let start_rev = match start {
-        Some(start) => resolve(history, start, tags, &plan.zone)?,
+        Some(start) => resolve(history, start, tags, &plan.zone, End::Start)?,
         None => None,
     };
-    let end_rev = resolve(history, end, tags, &plan.zone)?.ok_or_else(|| SinceError::NoCommit(end.to_owned()))?;
+    let end_rev =
+        resolve(history, end, tags, &plan.zone, End::Stop)?.ok_or_else(|| SinceError::NoCommit(end.to_owned()))?;
     // From another branch, what that branch did since they parted isn't what happened here.
     let parted_at = match &start_rev {
         Some(start) => history.merge_base(start, &end_rev)?.filter(|base| base != start),
@@ -817,11 +844,14 @@ fn report(
         .iter()
         .filter(|c| c.ids.is_empty() && c.files.is_empty() && who.is_none_or(|w| c.who.as_deref() == Some(w)));
     let other = other.map(|c| c.sha.clone()).collect();
+    let said = |given: &str, end| -> Result<String> {
+        Ok(version_tag(history, given, tags, end)?.unwrap_or_else(|| given.to_owned()))
+    };
     Ok(ChangesSince {
-        start: start.map(str::to_owned),
+        start: start.map(|s| said(s, End::Start)).transpose()?,
         start_rev,
         parted_at,
-        end: end.to_owned(),
+        end: said(end, End::Stop)?,
         end_rev,
         changes,
         commits,
@@ -1045,6 +1075,39 @@ impl Changed {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_version_is_from_its_first_release_to_its_last() {
+        let tags = [
+            "v0.3.0",
+            "v0.3.2",
+            "v0.3.10",
+            "v0.3.11-rc1",
+            "v0.4",
+            "v0.5.1",
+            "v0.5",
+            "0.6",
+            "cli-0.6.1",
+            "v1.30.0",
+        ];
+        let tags = tags.map(str::to_owned);
+        let both = |version: &str| {
+            (
+                tag_of(version, &tags, None, End::Start),
+                tag_of(version, &tags, None, End::Stop),
+            )
+        };
+        assert_eq!(both("0.3"), (Some("v0.3.0"), Some("v0.3.10")));
+        assert_eq!(both("v0.3"), both("0.3"));
+        assert_eq!(both("0.3.2"), (Some("v0.3.2"), Some("v0.3.2")));
+        assert_eq!(both("0.4.0"), (Some("v0.4"), Some("v0.4")));
+        assert_eq!(both("0.5"), (Some("v0.5"), Some("v0.5.1")));
+        assert_eq!(both("0.6"), (Some("0.6"), Some("0.6")));
+        assert_eq!(tag_of("0.6", &tags, Some("cli-*"), End::Stop), Some("cli-0.6.1"));
+        for other in ["0.7", "0.3.1", "0.3.11", "3", "0.3.0.0", "0.x", ""] {
+            assert_eq!(both(other), (None, None), "{other}");
+        }
+    }
 
     #[test]
     fn lengths_of_time() {

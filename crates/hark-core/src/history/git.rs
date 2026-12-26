@@ -490,6 +490,15 @@ impl History for Git {
         Ok(Some(found).filter(|f| !f.is_empty()))
     }
 
+    fn tags(&self) -> Result<Vec<String>> {
+        self.within()?;
+        let said = ask(
+            &self.root,
+            &["for-each-ref", "--format=%(refname:lstrip=2)", "refs/tags"],
+        )?;
+        Ok(said.lines().map(str::to_owned).collect())
+    }
+
     fn release(&self, matching: Option<&str>, before: Option<&str>) -> Result<Option<String>> {
         self.within()?;
         let from = before.map_or_else(|| "HEAD".to_owned(), |before| format!("refs/tags/{before}^"));

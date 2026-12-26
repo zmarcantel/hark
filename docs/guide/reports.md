@@ -13,14 +13,15 @@ It begins with what's overdue or likely to be late, in a sentence. Then it has e
 done, when it's due and when it's likely done, and why, if it's late or has no date; the decisions still to be made;
 what's waited for or on hold; and what's in progress. With `--since`, it also has what was finished and how far each
 date moved. `--since` takes what `hark since` does: a tag, a branch, a commit, a date, a time like `2w`, or
-`last-release`. A version will do for its tag: `0.6` is `v0.6.0`. The likely dates are those of [`hark
+`last-release`. A version will do for its tag, and `0.6` is all of 0.6: from `v0.6.0` with `--since`, and up to the last
+of its patches, such as `v0.6.2`, with `--until`. The likely dates are those of [`hark
 forecast`](people.md#likely-dates).
 
 `--until` tells of the plan as it was at such a point: what was open then, when that was likely done, and all that had
 been finished by then, that point included. With `--since` too, it's what was finished between the two.
 
 ```sh
-hark report --until 0.6 -o 0.6.html                # everything up to and including 0.6
+hark report --until 0.6 -o 0.6.html                # everything up to and including 0.6, and its patches
 hark report --since 0.5 --until 0.6 -o 0.6.html    # only what 0.6 added
 ```
 
@@ -37,6 +38,10 @@ report:
     milestones: late
     items: newest
 ```
+
+With many of them, `--depth 1` shows only the outer ones, and `--depth 2` those right inside them too. None is lost
+sight of: the one that they're in says how many more are inside, and how many of those are overdue or likely late, and
+the sentence at the top counts them all.
 
 The file's name says what's written, or `--format` does:
 
@@ -116,6 +121,8 @@ list.
 - `milestones`: those that are open, each right after the one that it's in.
   - `id`, `title`, `status`, `within`, the title of the milestone it's in, and `depth`, how many of those listed it's
     in.
+  - `hidden`, with `--depth`: the `count` of those inside it that aren't shown, and how many of them are `overdue`,
+    likely `late`, or `undated`, with no likely date.
   - `done` of `work`, and `decided` of `decisions`: its tasks and decisions, with those of every milestone in it.
   - `due`, `likely`, and `finished`; `late`, and by how many days, `days_late`; and `days_overdue`, how many days ago
     it was due.

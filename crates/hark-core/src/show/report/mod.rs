@@ -49,6 +49,8 @@ pub struct Asked<'a> {
     pub people: bool,
     pub milestones: MilestoneOrder,
     pub items: ItemOrder,
+    /// How many levels of milestones inside others to show; None for all.
+    pub depth: Option<usize>,
 }
 
 /// What order milestones are in.
@@ -120,6 +122,8 @@ pub struct Milestone {
     pub within: Option<String>,
     /// How many of those before it in the list it's in: it comes right after them.
     pub depth: usize,
+    /// Those inside it that aren't shown.
+    pub hidden: Option<Hidden>,
     pub status: Status,
     /// Of the tasks in it, and in every milestone in it.
     pub done: usize,
@@ -144,6 +148,34 @@ pub struct Milestone {
     pub moved_days: Option<i64>,
     pub owner: Option<String>,
     pub assignees: Vec<String>,
+}
+
+/// How the open milestones that aren't shown are doing, so that leaving them out hides no trouble.
+#[derive(Debug, Default, Serialize)]
+pub struct Hidden {
+    pub count: usize,
+    pub overdue: usize,
+    /// Likely late, and not overdue yet.
+    pub late: usize,
+    /// With no likely date, and not overdue.
+    pub undated: usize,
+}
+
+impl Hidden {
+    fn of<'m>(milestones: impl Iterator<Item = &'m Milestone>) -> Hidden {
+        let mut out = Hidden::default();
+        for milestone in milestones.filter(|m| m.finished.is_none()) {
+            out.count += 1;
+            if milestone.days_overdue.is_some() {
+                out.overdue += 1;
+            } else if is_likely_late(milestone) {
+                out.late += 1;
+            } else if milestone.likely.is_none() {
+                out.undated += 1;
+            }
+        }
+        out
+    }
 }
 
 /// What was finished in a milestone.
@@ -490,6 +522,7 @@ impl<'a> Maker<'a> {
         Some(Milestone {
             within: self.milestone_of(item),
             depth: 0,
+            hidden: None,
             status: item.status,
             done,
             work,
@@ -742,7 +775,13 @@ fn headline(milestones: &[Milestone], today: Date) -> Option<String> {
 }
 
 /// How much was finished, and what's to be decided or is late in coming. `finished`: None if nothing is compared.
-fn summary(finished: Option<&[Group]>, since: Option<&str>, decisions: &[Decision], waits: &[Waiting]) -> String {
+fn summary(
+    finished: Option<&[Group]>,
+    since: Option<&str>,
+    decisions: &[Decision],
+    waits: &[Waiting],
+    hidden: Option<(usize, usize)>,
+) -> String {
     let mut out = Vec::new();
     if let Some(finished) = finished {
         let items: usize = finished.iter().map(|g| g.items.len()).sum();
@@ -769,7 +808,35 @@ fn summary(finished: Option<&[Group]>, since: Option<&str>, decisions: &[Decisio
         1 => out.push("1 thing that's waited for is late.".to_owned()),
         late => out.push(format!("{late} things that are waited for are late.")),
     }
+    if let Some((shown, all)) = hidden {
+        let are = if shown == 1 { "is" } else { "are" };
+        out.push(format!("Only {shown} of the {all} milestones {are} shown."));
+    }
     text::join(out, " ")
+}
+
+/// Those that are to be shown, each with how those inside it that aren't are doing.
+fn shown(all: Vec<Milestone>, is_shown: impl Fn(usize) -> bool) -> Vec<Milestone> {
+    let mut out: Vec<Milestone> = Vec::new();
+    let mut inside: Vec<Milestone> = Vec::new();
+    // Each comes right after what it's in, so those that aren't shown are in the last that is.
+    let settle = |out: &mut Vec<Milestone>, inside: &mut Vec<Milestone>| {
+        let hidden = Hidden::of(inside.iter());
+        if let Some(over) = out.last_mut().filter(|_| hidden.count > 0) {
+            over.hidden = Some(hidden);
+        }
+        inside.clear();
+    };
+    for milestone in all {
+        if is_shown(milestone.depth) {
+            settle(&mut out, &mut inside);
+            out.push(milestone);
+        } else {
+            inside.push(milestone);
+        }
+    }
+    settle(&mut out, &mut inside);
+    out
 }
 
 /// Where a plan stands today, or stood at a point. `here`: the plan that's checked out, which every other is read against.
@@ -821,9 +888,12 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
     }
     let over = |m: &forecast::Milestone| maker.milestone_over(plan.get(&m.id)?).map(|over| over.id.clone());
     let told = nested(told, |m| Some(m.id.clone()), over);
+    let is_shown = |depth: usize| asked.depth.is_none_or(|levels| depth < levels);
     let mut explained = EXPLAINED;
     let milestones = told.into_iter().filter_map(|(m, depth)| {
-        let told = maker.milestone(m, then.as_ref(), &mut explained)?;
+        let mut none = 0;
+        let explained = if is_shown(depth) { &mut explained } else { &mut none };
+        let told = maker.milestone(m, then.as_ref(), explained)?;
         Some(Milestone { depth, ..told })
     });
 
@@ -874,6 +944,7 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
         assignees: maker.names(&item.assignees),
     });
     let milestones: Vec<Milestone> = milestones.collect();
+    let headline = headline(&milestones, plan.today);
     let finished = if then.is_some() || end.is_some() {
         maker.finished(then.as_ref().map(Then::plan), &under)
     } else {
@@ -881,6 +952,8 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
     };
     let since = start.as_ref().map(|s| s.name.clone());
     let late = milestones.iter().filter(|m| is_likely_late(m)).count();
+    let (total, milestones) = (milestones.len(), shown(milestones, is_shown));
+    let hidden = (milestones.len() < total).then_some((milestones.len(), total));
     Ok(Report {
         title: asked
             .root
@@ -888,13 +961,14 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
             .map_or_else(|| "Where the plan stands".to_owned(), |r| r.title.clone()),
         day: plan.today,
         until: end.map(|e| e.name.clone()),
-        headline: headline(&milestones, plan.today),
+        headline,
         late,
         summary: summary(
             (since.is_some() || end.is_some()).then_some(&finished),
             since.as_ref().map(|s| draw::day(s, plan.today, false)).as_deref(),
             &decisions,
             &waits,
+            hidden,
         ),
         since,
         since_day: start.as_ref().map(|s| s.day),

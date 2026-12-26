@@ -652,6 +652,9 @@ pub struct ReportArgs {
     /// The plan as it was there, in the same forms, and all that was finished by then or since FROM
     #[arg(long, value_name = "TO")]
     pub until: Option<String>,
+    /// How many levels of milestones to show, where some are inside others: 1 for only the outer ones, which then say how those inside are doing (default: all)
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+    pub depth: Option<u32>,
     /// What order milestones are in, and what was finished in them: newest is the latest worked on, and late has the latest by its due date first (default: the project's setting, else newest)
     #[arg(long, value_parser = one_of(MilestoneOrder::WORDS, MilestoneOrder::parse))]
     pub sort_milestones: Option<MilestoneOrder>,

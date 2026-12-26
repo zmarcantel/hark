@@ -173,7 +173,7 @@ fn began(plan: &Plan, asked: &Asked<'_>, main: &super::MainLine) -> Result<Start
             Some(time) => (time, given.to_owned()),
             None => {
                 let tags = plan.config.text(Setting::Releases);
-                let point = since::resolve(&*plan.history, given, tags, &plan.zone)?;
+                let point = since::resolve(&*plan.history, given, tags, &plan.zone, since::End::Start)?;
                 let commit = point.ok_or_else(|| SinceError::NoCommit(given.to_owned()))?;
                 let day = review::day_of(plan, &commit)?;
                 return Ok(Start {

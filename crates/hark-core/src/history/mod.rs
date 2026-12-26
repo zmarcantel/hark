@@ -146,6 +146,9 @@ pub trait History: fmt::Debug + Send + Sync {
     /// The last point before a time; None if that's before the first.
     fn last_before(&self, time: Timestamp) -> Result<Option<String>>;
 
+    /// The names of all the tags.
+    fn tags(&self) -> Result<Vec<String>>;
+
     /// The latest release, or the one before another, of those whose names match.
     fn release(&self, matching: Option<&str>, before: Option<&str>) -> Result<Option<String>>;
 
@@ -506,6 +509,10 @@ impl History for Nothing {
 
     fn merge_base(&self, _a: &str, _b: &str) -> Result<Option<String>> {
         none()
+    }
+
+    fn tags(&self) -> Result<Vec<String>> {
+        Ok(Vec::new())
     }
 
     fn release(&self, _matching: Option<&str>, _before: Option<&str>) -> Result<Option<String>> {

@@ -63,6 +63,7 @@ pub(super) fn report(c: &mut Context, args: &ReportArgs) -> Result<Outcome> {
         wanted: &|item| wanted.contains(&item.row),
         is_narrowed: !query.is_everything(),
         people: args.people,
+        depth: args.depth.and_then(|n| usize::try_from(n).ok()),
         milestones: args
             .sort_milestones
             .or_else(|| MilestoneOrder::parse(set(Setting::ReportSortMilestones)?))

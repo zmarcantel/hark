@@ -2,9 +2,12 @@
 id: T00089
 title: Show only the outer milestones in a report
 kind: task
-status: todo
-parent: T0007F
+status: done
+parent: T00073
 labels: [feature, cli]
+assignees: [zach]
+started: 2026-12-25
+finished: 2026-12-25
 ---
 
 # T00089: Show only the outer milestones in a report

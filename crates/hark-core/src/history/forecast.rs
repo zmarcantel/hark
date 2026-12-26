@@ -24,7 +24,7 @@ use crate::{
     format::wait::Wait,
     history::followed::Names,
     history::review::{self, ReviewError},
-    history::since::{self, SinceError},
+    history::since::{self, End, SinceError},
     history::waits,
     people::{Person, Work},
     plan::{Item, Plan, Who, schedule, schedule::Schedule},
@@ -179,7 +179,7 @@ pub struct Until {
 }
 
 pub fn until(plan: &Plan, given: &str) -> Result<Until, ReviewError> {
-    let point = point_of(plan, given)?;
+    let point = point_of(plan, given, End::Stop)?;
     let there = review::plan_at(plan, &point)?;
     let day = day_of(plan, given, &point)?.min(plan.today);
     Ok(Until {
@@ -189,18 +189,18 @@ pub fn until(plan: &Plan, given: &str) -> Result<Until, ReviewError> {
             there.with_records(&there.records(), day)
         },
         point,
-        name: name_of(plan, given)?,
+        name: name_of(plan, given, End::Stop)?,
     })
 }
 
-fn name_of(plan: &Plan, given: &str) -> Result<String, ReviewError> {
+fn name_of(plan: &Plan, given: &str, end: End) -> Result<String, ReviewError> {
     let tags = plan.config.text(Setting::Releases);
-    Ok(since::called(&*plan.history, given, tags, &plan.zone)?)
+    Ok(since::called(&*plan.history, given, tags, &plan.zone, end)?)
 }
 
-fn point_of(plan: &Plan, given: &str) -> Result<String, ReviewError> {
+fn point_of(plan: &Plan, given: &str, end: End) -> Result<String, ReviewError> {
     let tags = plan.config.text(Setting::Releases);
-    let point = since::resolve(&*plan.history, given, tags, &plan.zone)?;
+    let point = since::resolve(&*plan.history, given, tags, &plan.zone, end)?;
     Ok(point.ok_or_else(|| SinceError::NoCommit(format!("before {given}")))?)
 }
 
@@ -215,14 +215,14 @@ pub(crate) struct Start {
 impl Start {
     /// `end`: the commit that it's compared with, or None for what's checked out, which `plan` is.
     pub fn new(plan: &Plan, given: &str, end: Option<&Until>) -> Result<Start, ReviewError> {
-        let mut point = point_of(plan, given)?;
+        let mut point = point_of(plan, given, End::Start)?;
         if let Some(base) = plan.history.merge_base(&point, end.map_or("HEAD", |e| &e.point))? {
             point = base;
         }
         Ok(Start {
             there: review::plan_at(plan, &point)?,
             day: day_of(plan, given, &point)?.min(plan.today),
-            name: name_of(plan, given)?,
+            name: name_of(plan, given, End::Start)?,
         })
     }
 }

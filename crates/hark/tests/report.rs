@@ -113,6 +113,7 @@ fn report(repo: &Repo, args: &[&str]) -> String {
         wanted: &|item| matcher.as_ref().is_none_or(|m| m.matches(item)),
         is_narrowed: matcher.is_some(),
         people: args.contains(&"--people"),
+        depth: after("--depth").map(|n| n.parse().unwrap()),
         milestones: match after("--sort-milestones") {
             Some("plan") => MilestoneOrder::Plan,
             Some("late") => MilestoneOrder::Late,
@@ -462,17 +463,25 @@ fn it_can_be_of_a_point_gone_by() {
     );
     let said = repo.run(&["since", "--until", "0.6"]).fine().out;
     assert!(
-        said.starts_with("Up to 0.6 (") && said.contains("T00005") && !said.contains("T00009"),
+        said.starts_with("Up to v0.6.0 (") && said.contains("T00005") && !said.contains("T00009"),
         "{said}"
     );
     let from = repo.run(&["since", "0.5", "--until", "0.6"]).fine().out;
     assert!(
-        from.starts_with("From 0.5 (") && from.contains("T00007") && !from.contains("T00009"),
+        from.starts_with("From v0.5.0 (") && from.contains("T00007") && !from.contains("T00009"),
         "{from}"
     );
     assert_eq!(repo.run(&["since"]).code, 2);
+    // All of a version: from its first release, and to its last.
+    repo.git(&["tag", "v0.6.1"]);
+    let both = repo.run(&["since", "0.6", "--until", "0.6"]).fine().out;
+    assert!(
+        both.starts_with("From v0.6.0 (") && both.contains("to v0.6.1 (") && both.contains("T00009"),
+        "{both}"
+    );
+    assert_eq!(json(&repo, &["--until", "0.6"])["until"], "v0.6.1");
     // It's that version and no other.
-    for other in ["0.7", "0.6.1", "6", "0.6.0.0", "0.x"] {
+    for other in ["0.7", "0.6.2", "6", "0.6.0.0", "0.x"] {
         let why = repo.run(&["since", other]).refused().err;
         assert!(why.contains(&format!("{other}: not a commit, tag, or branch")), "{why}");
     }
@@ -618,6 +627,25 @@ fn a_milestone_has_those_inside_it() {
             (&"Goal T00004".into(), &Value::Null)
         ]
     );
+    // Fewer can be shown, but not without a word on the others.
+    milestone("T00003", "\nparent: T00002\ndue: 2026-12-10");
+    let less = json(&repo, &["--depth", "1"]);
+    let rows = less["milestones"].as_array().unwrap();
+    assert_eq!((rows.len(), &rows[0]["work"], &less["late"]), (2, &3.into(), &1.into()));
+    let hidden = &rows[0]["hidden"];
+    assert_eq!((&hidden["count"], &hidden["overdue"]), (&2.into(), &1.into()));
+    assert!(rows[1]["hidden"].is_null());
+    assert_eq!(less["headline"], "1 of 4 milestones is overdue.");
+    assert_eq!(less["summary"], "Only 2 of the 4 milestones are shown.");
+    let page = report(&repo, &["--depth", "1", "--format", "html"]);
+    assert!(
+        page.contains("2 more inside, 1 overdue") && !page.contains("Goal T00003"),
+        "{page}"
+    );
+    assert!(report(&repo, &["--depth", "2"]).contains("**1 more inside, 1 overdue**"));
+    let all = json(&repo, &["--depth", "3"]);
+    assert_eq!(all["milestones"].as_array().unwrap().len(), 4);
+    assert_eq!(repo.run(&["report", "--depth", "0"]).code, 2);
     // Of one inside, it's the first; and it still says what it's in only if that may be shown.
     let part = json(&repo, &["T00002"]);
     assert_eq!(part["milestones"][0]["depth"], 0);
