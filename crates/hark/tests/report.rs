@@ -18,7 +18,7 @@ use hark_core::{
     config::Env,
     history::forecast,
     plan::{Plan, query::Query},
-    show::report::{Asked, Form, draw},
+    show::report::{Asked, Form, ItemOrder, MilestoneOrder, draw},
 };
 use jiff::civil::date;
 use serde_json::Value;
@@ -102,18 +102,33 @@ fn later(repo: &Repo) {
 /// What the command says on the 17th of December, whatever day it is.
 fn report(repo: &Repo, args: &[&str]) -> String {
     let after = |name: &str| args.iter().position(|a| *a == name).map(|n| args[n + 1]);
-    let plan = plan_on(repo);
+    let here = plan_on(repo);
+    let until = after("--until").map(|to| forecast::until(&here, to).unwrap());
+    let plan = until.as_ref().map_or(&here, |u| &u.plan);
     let wanted = after("--where").map(|text| text.parse::<Query>().unwrap());
-    let matcher = wanted.as_ref().map(|q| q.matcher(&plan));
+    let matcher = wanted.as_ref().map(|q| q.matcher(plan));
     let asked = Asked {
         root: args.first().and_then(|id| plan.get(id)),
         since: after("--since"),
         wanted: &|item| matcher.as_ref().is_none_or(|m| m.matches(item)),
         is_narrowed: matcher.is_some(),
         people: args.contains(&"--people"),
+        milestones: match after("--sort-milestones") {
+            Some("plan") => MilestoneOrder::Plan,
+            _ => MilestoneOrder::Newest,
+        },
+        items: match after("--sort-items") {
+            Some("plan") => ItemOrder::Plan,
+            Some("newest") => ItemOrder::Newest,
+            _ => ItemOrder::Impact,
+        },
     };
     let form = after("--format").unwrap_or("md").parse::<Form>().unwrap();
-    draw(&hark_core::show::report::report(&plan, &asked).unwrap(), form).unwrap()
+    draw(
+        &hark_core::show::report::report(&here, until.as_ref(), &asked).unwrap(),
+        form,
+    )
+    .unwrap()
 }
 
 fn plan_on(repo: &Repo) -> Plan {
@@ -228,10 +243,12 @@ fn it_says_whats_late_and_what_moved() {
         why.contains("Print the labels: estimate 2d → 9d (6 working days later)"),
         "{why}"
     );
-    assert_eq!(said["finished"][0]["title"], "Order the paper");
+    assert_eq!(said["finished"][0]["title"], "The first release");
+    assert_eq!(said["finished"][0]["items"][0]["title"], "Order the paper");
     assert_eq!(said["decisions"][0]["title"], "Which printer?");
     assert_eq!(said["waits"][0]["what"], "The paper arrives");
     // The same dates as the forecast's.
+    let said = json(&repo, &["--since", "v1", "--sort-milestones", "plan"]);
     let forecast = forecast::milestones(&plan_on(&repo), None, Some("v1")).unwrap();
     let forecast = serde_json::to_value(forecast).unwrap();
     for (a, b) in said["milestones"]
@@ -336,15 +353,128 @@ fn whats_archived_since_was_still_finished() {
     commit_on(&repo, "2026-12-15", "Done");
     repo.run(&["archive", "T00005"]).fine();
     let said = json(&repo, &["--since", "v1"]);
-    let titles: Vec<_> = said["finished"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|f| &f["title"])
-        .collect();
-    assert_eq!(titles, ["Secret merger", "Buy the rival"], "{said:#}");
+    let group = &said["finished"][0];
+    assert_eq!(
+        (&group["title"], &group["done"]),
+        (&"Secret merger".into(), &true.into()),
+        "{said:#}"
+    );
+    assert_eq!(group["items"][0]["title"], "Buy the rival", "{said:#}");
+    // With no start, it's all that was ever finished, wherever that is now.
+    let all = json(&repo, &["--until", "HEAD"]);
+    assert_eq!(all["finished"], said["finished"]);
     let said = json(&repo, &["--since", "v1", "--where", "kind:decision"]);
     assert_eq!(said["finished"], Value::Array(Vec::new()));
+}
+
+/// Three milestones: one finished, one under way, and one that nobody has begun.
+fn finished_in_turn() -> Repo {
+    let repo = Repo::with_git();
+    let put = |id: &str, rest: &str| repo.item(id, &format!("title: Item {id}\n{rest}"), "");
+    put("T00001", "kind: milestone\nstatus: todo");
+    put("T00002", "kind: milestone\nstatus: todo");
+    put("T00003", "kind: milestone\nstatus: todo");
+    put("T00004", "kind: task\nstatus: todo\nparent: T00003");
+    commit_on(&repo, "2026-12-01", "Plan");
+    repo.git(&["tag", "v0.5.0"]).fine();
+    let done = |id: &str, parent: &str, day: u8, more: &str| {
+        put(
+            id,
+            &format!("kind: task\nstatus: done\n{parent}finished: 2026-12-{day:02}{more}"),
+        );
+    };
+    done("T00005", "parent: T00001\n", 2, "");
+    done("T00006", "parent: T00001\n", 3, "\nimpact: S");
+    done("T00007", "parent: T00001\n", 4, "");
+    done("T00008", "parent: T00001\n", 2, "\nimpact: XL");
+    put("T00001", "kind: milestone\nstatus: done\nfinished: 2026-12-04");
+    commit_on(&repo, "2026-12-04", "One");
+    repo.git(&["tag", "v0.6.0"]).fine();
+    done("T00009", "parent: T00002\n", 9, "");
+    done("T0000A", "", 10, "");
+    commit_on(&repo, "2026-12-10", "Two");
+    repo
+}
+
+/// Each group, by its milestone, with what's in it.
+fn groups(said: &Value) -> Vec<String> {
+    let id = |v: &Value| {
+        v["id"]
+            .as_str()
+            .map_or("none".to_owned(), |id| id.trim_start_matches("T0000").to_owned())
+    };
+    let groups = said["finished"].as_array().unwrap().iter();
+    let items = |g: &Value| {
+        g["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(id)
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    groups.map(|g| format!("{}: {}", id(g), items(g))).collect()
+}
+
+#[test]
+fn the_newest_milestone_and_the_weightiest_item_come_first() {
+    let repo = finished_in_turn();
+    let since = |more: &[&str]| json(&repo, &[&["--since", "0.5"], more].concat());
+    // An item that doesn't say how much it matters counts as M, and of those, the newest is first.
+    let usual = since(&[]);
+    assert_eq!(groups(&usual), ["2: 9", "1: 8 7 5 6", "none: A"]);
+    let ids = |said: &Value| -> Vec<String> {
+        let all = said["milestones"].as_array().unwrap().iter();
+        all.map(|m| m["id"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(ids(&usual), ["T00002", "T00003"]);
+    assert_eq!(groups(&since(&["--sort-items", "newest"]))[1], "1: 7 6 8 5");
+    let plan = since(&["--sort-items", "plan", "--sort-milestones", "plan"]);
+    assert_eq!(groups(&plan), ["2: 9", "1: 8 5 7 6", "none: A"]);
+}
+
+#[test]
+fn it_can_be_of_a_point_gone_by() {
+    let repo = finished_in_turn();
+    let then = json(&repo, &["--until", "0.6"]);
+    assert_eq!((&then["until"], &then["day"]), (&"v0.6.0".into(), &"2026-12-04".into()));
+    // All that was finished by then, and in it; and nothing from after it.
+    assert_eq!(groups(&then), ["1: 8 7 5 6"]);
+    assert_eq!(
+        groups(&json(&repo, &["--since", "v0.6", "--until", "HEAD"])),
+        ["2: 9", "none: A"]
+    );
+    assert!(groups(&json(&repo, &["--since", "0.5", "--until", "v0.5.0"])).is_empty());
+    let page = report(&repo, &["--until", "0.6", "--format", "html"]);
+    assert!(
+        page.contains("v0.6.0, December 4, 2026") && page.contains("Finished by v0.6.0"),
+        "{page}"
+    );
+    // As the commands have it.
+    let said = repo
+        .run(&["report", "--until", "0.6", "--sort-items", "newest"])
+        .fine()
+        .out;
+    assert!(
+        said.contains("Item T00007\n- Item T00006") && !said.contains("T00009"),
+        "{said}"
+    );
+    let said = repo.run(&["since", "--until", "0.6"]).fine().out;
+    assert!(
+        said.starts_with("Up to 0.6 (") && said.contains("T00005") && !said.contains("T00009"),
+        "{said}"
+    );
+    let from = repo.run(&["since", "0.5", "--until", "0.6"]).fine().out;
+    assert!(
+        from.starts_with("From 0.5 (") && from.contains("T00007") && !from.contains("T00009"),
+        "{from}"
+    );
+    assert_eq!(repo.run(&["since"]).code, 2);
+    // It's that version and no other.
+    for other in ["0.7", "0.6.1", "6", "0.6.0.0", "0.x"] {
+        let why = repo.run(&["since", other]).refused().err;
+        assert!(why.contains(&format!("{other}: not a commit, tag, or branch")), "{why}");
+    }
 }
 
 /// The guide has every name that's in the JSON.

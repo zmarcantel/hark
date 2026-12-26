@@ -267,7 +267,9 @@ pub struct ArchivedHeader {
     pub title: String,
     pub kind: Option<String>,
     pub status: Option<String>,
-    parent: Option<String>,
+    pub(crate) parent: Option<String>,
+    pub(crate) finished: Option<String>,
+    pub(crate) impact: Option<String>,
 }
 
 /// An archived item's file, from where it is in archive/: `0A3/T0A3F1-retry-sync.md`.
@@ -295,5 +297,7 @@ pub fn archived_header(plan: &Plan, place: &str) -> Option<ArchivedHeader> {
         kind: said("kind"),
         status: said("status"),
         parent: said("parent"),
+        finished: said("finished"),
+        impact: said("impact"),
     })
 }

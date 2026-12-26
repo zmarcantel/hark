@@ -6,7 +6,10 @@
 
 mod draw;
 
-use std::collections::HashSet;
+use std::{
+    cmp::Reverse,
+    collections::{BTreeMap, HashMap, HashSet},
+};
 
 use jiff::civil::Date;
 use serde::Serialize;
@@ -14,12 +17,12 @@ use serde::Serialize;
 pub use draw::{Form, ReportError, draw};
 
 use crate::{
-    change::archive,
+    change::archive::{self, ArchivedHeader},
     format::characters::one_run,
-    format::item::{Handle, ItemId, Kind, Status},
+    format::item::{Handle, Impact, ItemId, Kind, Status},
     format::units::days_between,
     format::wait::Wait,
-    history::forecast::{self, Cause, Done, Effect, Start, Then},
+    history::forecast::{self, Cause, Done, Effect, Start, Then, Until},
     history::review::ReviewError,
     history::waits,
     plan::{Item, Plan, Row, schedule},
@@ -43,6 +46,27 @@ pub struct Asked<'a> {
     pub is_narrowed: bool,
     /// Whether to say who does what.
     pub people: bool,
+    pub milestones: MilestoneOrder,
+    pub items: ItemOrder,
+}
+
+/// What order milestones are in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum MilestoneOrder {
+    /// The latest worked on first, then those that are next.
+    #[default]
+    Newest,
+    Plan,
+}
+
+/// What order the items of a milestone are in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ItemOrder {
+    /// What matters the most first, then the newest.
+    #[default]
+    Impact,
+    Newest,
+    Plan,
 }
 
 /// The whole of a report, as its JSON has it, and as a template is given it.
@@ -51,14 +75,18 @@ pub struct Report {
     pub title: String,
     /// The day that it's of.
     pub day: Date,
-    /// The day that it's compared with, if any.
-    pub since: Option<Date>,
+    /// The point that it's of, if it isn't of now: a tag, a branch, or a day.
+    pub until: Option<String>,
+    /// The point that it's compared with, if any, and its day.
+    pub since: Option<String>,
+    pub since_day: Option<Date>,
     /// Whether it says who does what.
     pub people: bool,
-    /// Those that are open, in plan order.
+    /// Those that are open.
     pub milestones: Vec<Milestone>,
-    /// Finished since then, milestones first and then the latest. Nothing if it isn't compared.
-    pub finished: Vec<Finished>,
+    /// Finished since then, or by the point that it's of, under the milestone each is in. Nothing if it's of now, and
+    /// isn't compared.
+    pub finished: Vec<Group>,
     /// Those still to be made, what holds up the most first.
     pub decisions: Vec<Decision>,
     /// What's waited for from outside, and what's on hold, the oldest first.
@@ -97,15 +125,38 @@ pub struct Milestone {
     pub assignees: Vec<String>,
 }
 
+/// What was finished in a milestone.
+#[derive(Debug, Default, Serialize)]
+pub struct Group {
+    /// None for what's in no milestone.
+    pub id: Option<ItemId>,
+    pub title: Option<String>,
+    /// Whether the milestone is done too, and when, if its file says.
+    pub done: bool,
+    pub finished: Option<Date>,
+    pub items: Vec<Finished>,
+    /// Its place in the plan.
+    #[serde(skip)]
+    place: usize,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Finished {
     pub id: ItemId,
     pub title: String,
     pub kind: Kind,
+    pub impact: Option<Impact>,
     /// None if its file doesn't say.
     pub day: Option<Date>,
-    /// The milestone that it's in.
-    pub milestone: Option<String>,
+    #[serde(skip)]
+    place: usize,
+}
+
+/// Where one goes among milestones, by the last day of any work on it: the latest first, and of those that are as late,
+/// the open ones as they come, and then what's done, the last first.
+fn newest(day: Option<Date>, is_done: bool, place: usize) -> (Reverse<Option<Date>>, bool, isize) {
+    let place = place.cast_signed();
+    (Reverse(day), is_done, if is_done { -place } else { place })
 }
 
 #[derive(Debug, Serialize)]
@@ -178,10 +229,13 @@ impl<'a> Maker<'a> {
         (self.asked.wanted)(item)
     }
 
+    fn milestone_over(&self, item: &Item) -> Option<&'a Item> {
+        let mut above = self.plan.ancestors(item).into_iter();
+        above.find(|a| a.is_milestone() && self.may_show(a))
+    }
+
     fn milestone_of(&self, item: &Item) -> Option<String> {
-        let above = self.plan.ancestors(item).into_iter();
-        let mut above = above.filter(|a| a.is_milestone() && self.may_show(a));
-        above.next().map(|a| a.title.clone())
+        self.milestone_over(item).map(|m| m.title.clone())
     }
 
     /// What someone is called; nothing, unless people are asked for.
@@ -332,42 +386,132 @@ impl<'a> Maker<'a> {
         })
     }
 
-    /// What's done now and wasn't then, archived since or not.
-    fn finished(&self, was: &Plan, about: &HashSet<Row>) -> Vec<Finished> {
+    /// What's done now and wasn't then, archived or not. All that's done, with nothing to compare with.
+    fn finished(&self, was: Option<&Plan>, about: &HashSet<Row>) -> Vec<Group> {
         let plan = self.plan;
-        let was_open = |id: &ItemId| was.get(id).is_none_or(|i| i.is_open());
+        let ranks = plan.ranks();
+        let was_open = |id: &ItemId| was.and_then(|w| w.get(id)).is_none_or(|i| i.is_open());
+        let mut groups: BTreeMap<Option<ItemId>, Group> = BTreeMap::new();
         let here = plan.items().filter(|i| i.status == Status::Done && was_open(&i.id));
-        let here = here.filter(|i| about.contains(&i.row) && self.may_show(i));
-        let here = here.map(|i| Finished {
-            id: i.id.clone(),
-            title: i.title.clone(),
-            kind: i.kind,
-            day: i.finished,
-            milestone: self.milestone_of(i),
-        });
-        let mut out: Vec<Finished> = here.collect();
+        for item in here.filter(|i| about.contains(&i.row) && self.may_show(i)) {
+            let place = ranks.get(&item.row).copied().unwrap_or_default();
+            if item.is_milestone() {
+                groups
+                    .entry(Some(item.id.clone()))
+                    .or_insert_with(|| self.group(item, &ranks));
+                continue;
+            }
+            let over = self.milestone_over(item);
+            let group = groups.entry(over.map(|m| m.id.clone()));
+            let group = group.or_insert_with(|| over.map(|m| self.group(m, &ranks)).unwrap_or_default());
+            group.items.push(Finished {
+                id: item.id.clone(),
+                title: item.title.clone(),
+                kind: item.kind,
+                impact: item.impact,
+                day: item.finished,
+                place,
+            });
+        }
         // A query can't be asked of what's in the archive, so with one, nothing there may be shown.
         if !self.asked.is_narrowed {
-            let under = self.asked.root.and_then(|r| was.get(&r.id)).map(|r| was.descendants(r));
-            let gone = was.items().filter(|i| i.is_open() && plan.get(&i.id).is_none());
-            let gone = gone.filter(|i| self.asked.root.is_none() || under.as_ref().is_some_and(|u| u.contains(&i.row)));
-            out.extend(gone.filter_map(|i| {
-                let front = archive::archived_header(plan, plan.archived().get(&i.id)?)?;
-                (front.status.as_deref() == Some(Status::Done.word())).then(|| Finished {
-                    id: i.id.clone(),
-                    title: front.title,
-                    kind: i.kind,
-                    day: None,
-                    milestone: was
-                        .ancestors(i)
-                        .into_iter()
-                        .find(|a| a.is_milestone())
-                        .map(|a| a.title.clone()),
-                })
-            }));
+            self.put_away(was, &mut groups);
         }
-        out.sort_by_key(|f| (f.kind != Kind::Milestone, std::cmp::Reverse(f.day)));
-        out
+        let mut groups: Vec<Group> = groups.into_values().collect();
+        for group in &mut groups {
+            let weight = |f: &Finished| Reverse(f.impact.unwrap_or(Impact::UNSAID));
+            match self.asked.items {
+                ItemOrder::Impact => group.items.sort_by_key(|f| (weight(f), Reverse(f.day), f.place)),
+                ItemOrder::Newest => group.items.sort_by_key(|f| (Reverse(f.day), weight(f), f.place)),
+                ItemOrder::Plan => group.items.sort_by_key(|f| f.place),
+            }
+        }
+        let last = |g: &Group| g.items.iter().map(|f| f.day).chain([g.finished]).max().flatten();
+        match self.asked.milestones {
+            MilestoneOrder::Newest => groups.sort_by_key(|g| (g.id.is_none(), newest(last(g), g.done, g.place))),
+            MilestoneOrder::Plan => groups.sort_by_key(|g| (g.id.is_none(), g.place)),
+        }
+        groups
+    }
+
+    fn group(&self, milestone: &Item, ranks: &HashMap<Row, usize>) -> Group {
+        Group {
+            id: Some(milestone.id.clone()),
+            title: Some(milestone.title.clone()),
+            done: milestone.status == Status::Done,
+            finished: milestone.finished,
+            place: ranks.get(&milestone.row).copied().unwrap_or_default(),
+            items: Vec::new(),
+        }
+    }
+
+    /// Add what's in the archive that was finished in time.
+    fn put_away(&self, was: Option<&Plan>, groups: &mut BTreeMap<Option<ItemId>, Group>) {
+        let plan = self.plan;
+        let read = |id: &ItemId| archive::archived_header(plan, plan.archived().get(id)?);
+        let day = |header: &ArchivedHeader| header.finished.as_deref().and_then(|d| d.parse().ok());
+        // What it's in, the nearest first, which may be in the archive or not.
+        let above = |header: &ArchivedHeader| {
+            let mut out: Vec<(ItemId, Option<ArchivedHeader>)> = Vec::new();
+            let mut parent = header.parent.as_deref().map(ItemId::from);
+            while let Some(id) = parent.filter(|id| !out.iter().any(|(seen, _)| seen == id)) {
+                let there = read(&id);
+                parent = there.as_ref().and_then(|h| h.parent.as_deref()).map(ItemId::from);
+                out.push((id, there));
+            }
+            out
+        };
+        for id in plan.archived().keys() {
+            let was_done = was.is_some_and(|w| w.get(id).is_none_or(|i| !i.is_open()));
+            let Some(header) = (!was_done).then(|| read(id)).flatten() else {
+                continue;
+            };
+            let above = above(&header);
+            let is_about = self
+                .asked
+                .root
+                .is_none_or(|r| r.id == *id || above.iter().any(|(id, _)| *id == r.id));
+            if !is_about || header.status.as_deref() != Some(Status::Done.word()) {
+                continue;
+            }
+            let group_of = |id: &ItemId, header: &ArchivedHeader| Group {
+                id: Some(id.clone()),
+                title: Some(header.title.clone()),
+                done: header.status.as_deref() == Some(Status::Done.word()),
+                finished: day(header),
+                ..Group::default()
+            };
+            let kind = header.kind.as_deref().and_then(Kind::parse).unwrap_or_default();
+            if kind == Kind::Milestone {
+                groups.entry(Some(id.clone())).or_insert_with(|| group_of(id, &header));
+                continue;
+            }
+            let is_milestone = |h: &ArchivedHeader| h.kind.as_deref() == Some(Kind::Milestone.word());
+            let over = above
+                .iter()
+                .find_map(|(id, h)| Some((id, h.as_ref().filter(|h| is_milestone(h))?)));
+            let group = groups.entry(over.map(|(id, _)| id.clone()));
+            let group = group.or_insert_with(|| over.map(|(id, h)| group_of(id, h)).unwrap_or_default());
+            group.items.push(Finished {
+                id: id.clone(),
+                title: header.title.clone(),
+                kind,
+                impact: header.impact.as_deref().and_then(|i| Impact::typed(i).ok()),
+                day: day(&header),
+                place: 0,
+            });
+        }
+    }
+
+    /// The last day that anything in a milestone was begun or finished.
+    fn last_worked_on(&self, milestone: &Item) -> Option<Date> {
+        let under = self
+            .plan
+            .descendants(milestone)
+            .into_iter()
+            .filter_map(|r| self.plan.at(r));
+        let under = under.filter(|i| self.may_show(i)).chain([milestone]);
+        under.flat_map(|i| [i.started, i.finished]).flatten().max()
     }
 
     fn waiting(&self, waited: waits::Waited<'_>) -> Option<Waiting> {
@@ -383,7 +527,8 @@ impl<'a> Maker<'a> {
             url,
             until: *until,
             late: self.plan.is_late(waited.wait),
-            since: waited.since,
+            // By what's in history now, where it may have been put there again since the plan was like this.
+            since: waited.since.filter(|day| *day <= self.plan.today),
             id: waited.on.id.clone(),
             title: waited.on.title.clone(),
             milestone: self.milestone_of(waited.on),
@@ -393,10 +538,12 @@ impl<'a> Maker<'a> {
     }
 }
 
-/// Where a plan stands today.
-pub fn report(plan: &Plan, asked: &Asked<'_>) -> Result<Report, ReviewError> {
+/// Where a plan stands today, or stood at a point. `here`: the plan that's checked out, which every other is read against.
+/// What's asked is of the plan at `end`, if there's one.
+pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Report, ReviewError> {
+    let plan = end.map_or(here, |e| &e.plan);
     let maker = Maker::new(plan, asked);
-    let start = asked.since.map(|since| Start::new(plan, since, None)).transpose()?;
+    let start = asked.since.map(|since| Start::new(here, since, end)).transpose()?;
     let then = start.as_ref().map(|s| Then::new(&s.there, plan, s.day));
     let made = schedule::build(plan, plan.config.workers());
 
@@ -413,6 +560,14 @@ pub fn report(plan: &Plan, asked: &Asked<'_>) -> Result<Report, ReviewError> {
     let told = forecast::each(plan, &made, then.as_ref(), &|i| {
         is_in(&under, i) && (i.is_open() || is_root(i))
     });
+    let mut told = told;
+    if asked.milestones == MilestoneOrder::Newest {
+        let place: HashMap<ItemId, usize> = told.iter().enumerate().map(|(n, m)| (m.id.clone(), n)).collect();
+        told.sort_by_cached_key(|m| {
+            let day = plan.get(&m.id).and_then(|i| maker.last_worked_on(i));
+            newest(day, false, place.get(&m.id).copied().unwrap_or_default())
+        });
+    }
     let mut explained = EXPLAINED;
     let milestones = told
         .into_iter()
@@ -430,7 +585,7 @@ pub fn report(plan: &Plan, asked: &Asked<'_>) -> Result<Report, ReviewError> {
         owner: item.owner.as_ref().and_then(|h| maker.name(h)),
     });
     let mut decisions: Vec<Decision> = decisions.collect();
-    decisions.sort_by_key(|d| std::cmp::Reverse(d.holds_up));
+    decisions.sort_by_key(|d| Reverse(d.holds_up));
 
     let waits = waits::waited(plan, &|i| is_in(&needed, i));
     let items = schedule::tree_rows(plan, asked.root).into_iter();
@@ -455,13 +610,16 @@ pub fn report(plan: &Plan, asked: &Asked<'_>) -> Result<Report, ReviewError> {
             .filter(|r| maker.may_show(r))
             .map_or_else(|| "Where the plan stands".to_owned(), |r| r.title.clone()),
         day: plan.today,
-        since: start.as_ref().map(|s| s.day),
+        until: end.map(|e| e.name.clone()),
+        since: start.as_ref().map(|s| s.name.clone()),
+        since_day: start.as_ref().map(|s| s.day),
         people: asked.people,
         milestones: milestones.collect(),
-        finished: then
-            .as_ref()
-            .map(|t| maker.finished(t.plan(), &under))
-            .unwrap_or_default(),
+        finished: if then.is_some() || end.is_some() {
+            maker.finished(then.as_ref().map(Then::plan), &under)
+        } else {
+            Vec::new()
+        },
         decisions,
         waits: waits.into_iter().filter_map(|w| maker.waiting(w)).collect(),
         items: items.collect(),

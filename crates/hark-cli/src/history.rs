@@ -44,7 +44,13 @@ pub(super) fn since(c: &mut Context, args: &SinceArgs) -> Result<Outcome> {
     let plan = c.plan()?;
     let who = args.who.as_deref().map(|w| ops::person(&plan, w)).transpose()?;
     let tags = args.tags.as_deref().or_else(|| plan.config.text(Setting::Releases));
-    let report = since::since(&plan, &args.start, &args.until, tags, who.as_deref())?;
+    let report = since::since(
+        &plan,
+        args.start.as_deref(),
+        args.until.as_deref().unwrap_or("HEAD"),
+        tags,
+        who.as_deref(),
+    )?;
     if args.format == Format::Json {
         c.out.json(&report)?;
         return Ok(Outcome::Fine);

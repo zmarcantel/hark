@@ -648,6 +648,15 @@ pub struct ReportArgs {
     /// Say what was finished, and which dates moved, since a tag, branch, or commit; a date like 2027-02-26; a time like 2w or 14d; last-release or previous-release
     #[arg(long, value_name = "FROM")]
     pub since: Option<String>,
+    /// The plan as it was there, in the same forms, and all that was finished by then or since FROM
+    #[arg(long, value_name = "TO")]
+    pub until: Option<String>,
+    /// What order milestones are in, and what was finished in them: newest is the latest worked on
+    #[arg(long, value_enum, default_value_t)]
+    pub sort_milestones: MilestoneOrder,
+    /// What order the items of each are in; impact has the newest first of those that matter as much
+    #[arg(long, value_enum, default_value_t)]
+    pub sort_items: ItemOrder,
     /// Only items matching a query; nothing else is named or counted
     #[arg(long = "where", value_name = "QUERY")]
     pub query: Option<String>,
@@ -660,6 +669,21 @@ pub struct ReportArgs {
     /// Write here: .html, .md, .csv (a row for each item), or .json
     #[arg(short, long)]
     pub output: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Copy, Default, ValueEnum)]
+pub enum MilestoneOrder {
+    #[default]
+    Newest,
+    Plan,
+}
+
+#[derive(Debug, Clone, Copy, Default, ValueEnum)]
+pub enum ItemOrder {
+    #[default]
+    Impact,
+    Newest,
+    Plan,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, strum::IntoStaticStr)]
@@ -972,12 +996,12 @@ pub enum HookAction {
 
 #[derive(Debug, Args)]
 pub struct SinceArgs {
-    /// A tag, branch, or commit; a time like 2w, 14d, or 36h; last-release or previous-release
-    #[arg(value_name = "FROM")]
-    pub start: String,
-    /// Where to stop, in the same forms
-    #[arg(long, default_value = "HEAD", value_name = "TO")]
-    pub until: String,
+    /// A tag, branch, or commit; a version like 0.6, for its tag; a date like 2027-02-26, as it began; a time like 2w, 14d, or 36h; last-release or previous-release
+    #[arg(value_name = "FROM", required_unless_present = "until")]
+    pub start: Option<String>,
+    /// Where to stop, in the same forms, and with that in it (default: HEAD). Without FROM, it's everything up to there
+    #[arg(long, value_name = "TO")]
+    pub until: Option<String>,
     /// Which tags are releases, like 'v*' (default: the `releases` setting, else any tag)
     #[arg(long, value_name = "PATTERN")]
     pub tags: Option<String>,

@@ -3,8 +3,9 @@
 
 use std::{error::Error, io, io::Write};
 
+use jiff::civil::Date;
 use strum::{EnumIter, EnumString, IntoStaticStr};
-use tera::{Context, Tera};
+use tera::{Context, Kwargs, State, Tera, TeraResult};
 use thiserror::Error;
 
 use super::{Listed, Report};
@@ -59,9 +60,24 @@ fn fill(name: &'static str, template: &str, report: &Report) -> Result<String, R
     if name.ends_with(".md") {
         tera.set_escape_fn(escape_markdown);
     }
+    let today = report.day;
+    tera.register_filter("day", move |said: &str, how: Kwargs, _: &State| -> TeraResult<String> {
+        Ok(day(said, today, how.get("full")?.unwrap_or_default()))
+    });
     tera.add_raw_template(name, template)?;
     let said = tera.render(name, &Context::from_serialize(report)?)?;
     Ok(said.trim_end().to_owned() + "\n")
+}
+
+/// A day as people write it, with the year if it's another than the report's, or it's asked for in full. What isn't a
+/// day is as it was, as a report may be compared with a tag.
+fn day(said: &str, today: Date, in_full: bool) -> String {
+    match said.parse::<Date>() {
+        Ok(day) if in_full => day.strftime("%B %-d, %Y").to_string(),
+        Ok(day) if day.year() == today.year() => day.strftime("%b %-d").to_string(),
+        Ok(day) => day.strftime("%b %-d, %Y").to_string(),
+        Err(_) => said.to_owned(),
+    }
 }
 
 /// So that nothing in it is taken for Markdown, or for HTML, or ends the row of a table.
@@ -118,7 +134,7 @@ fn csv(report: &Report) -> String {
             owner,
             assignees,
         } = item;
-        let day = |d: &Option<jiff::civil::Date>| d.map(|d| d.to_string()).unwrap_or_default();
+        let day = |d: &Option<Date>| d.map(|d| d.to_string()).unwrap_or_default();
         let mut cells = vec![
             id.to_string(),
             title.clone(),

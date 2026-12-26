@@ -20,75 +20,83 @@
 * { box-sizing: border-box; }
 body {
   margin: 0 auto; max-width: 60rem; padding: 2.5rem 1.25rem 4rem;
-  font: 1rem/1.5 system-ui, sans-serif; color: var(--text); background: var(--back);
+  font: 1rem/1.5 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--text); background: var(--back);
 }
-h1 { margin: 0; font-size: 1.75rem; line-height: 1.2; overflow-wrap: anywhere; }
+h1 { margin: 0; font-size: 2rem; line-height: 1.15; overflow-wrap: anywhere; }
 h2 { margin: 2.5rem 0 .75rem; font-size: 1.15rem; }
+h3 { margin: 0; padding-bottom: .4rem; border-bottom: 1px solid var(--line); font-size: 1rem; overflow-wrap: anywhere; }
+h3 span { margin-left: .4rem; font-size: .9rem; font-weight: 400; }
 p { margin: .25rem 0; }
+ul { margin: 0; padding: 0; list-style: none; }
+a { color: var(--accent); }
 .quiet { color: var(--quiet); }
 .late { color: var(--late); font-weight: 600; }
 .good { color: var(--good); }
-.id { color: var(--quiet); font-size: .85em; font-variant-numeric: tabular-nums; }
-ul { margin: 0; padding: 0; list-style: none; }
-li { padding: .6rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-.milestone { padding: 1rem; margin-bottom: .75rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--panel); }
-.milestone h3 { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere; }
-.milestone dl { display: flex; flex-wrap: wrap; gap: .25rem 2rem; margin: .75rem 0 0; }
-.milestone dt { color: var(--quiet); font-size: .85rem; }
-.milestone dd { margin: 0; font-variant-numeric: tabular-nums; }
-.milestone ul { margin-top: .75rem; }
-.milestone li { padding: .15rem 0; border: 0; font-size: .95rem; }
-progress { width: 100%; height: .5rem; margin-top: .75rem; accent-color: var(--accent); }
-a { color: var(--accent); }
-@media print { body { padding: 0; } .milestone, li { break-inside: avoid; } }
+.id { color: var(--quiet); font-size: .8rem; font-weight: 400; white-space: nowrap; }
+table { width: 100%; border-collapse: collapse; }
+th { padding: 0 1rem .4rem 0; color: var(--quiet); font-size: .85rem; font-weight: 400; text-align: left; }
+td { padding: .75rem 1rem .75rem 0; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+th:last-child, td:last-child { padding-right: 0; }
+td.done { width: 30%; }
+td small { display: block; font-size: .85rem; }
+.bar { display: block; height: .5rem; margin: .5rem 0 .3rem; border-radius: .25rem; background: var(--line); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); }
+.group { margin-top: 1.5rem; }
+.group ul { margin-top: .5rem; columns: 20rem 2; column-gap: 2rem; }
+.group li { padding: .2rem 0; break-inside: avoid; overflow-wrap: anywhere; }
+.list li { padding: .6rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+@media (max-width: 36rem) {
+  thead { display: none; }
+  tr { display: block; padding: .75rem 0; border-top: 1px solid var(--line); }
+  td { display: block; padding: .1rem 0; border: 0; }
+  td.done { width: auto; }
+  td[data-is]:not(:empty)::before { content: attr(data-is) " "; color: var(--quiet); }
+}
+@media print { body { padding: 0; } tr, li { break-inside: avoid; } .bar { print-color-adjust: exact; } }
 {% endblock style %}</style>
 </head>
 <body>
 <header>
 {% block header %}<h1>{{ title }}</h1>
-<p class="quiet">As of {{ day }}{% if since %}, compared with {{ since }}{% endif %}</p>
+<p class="quiet">{% if until and until != day %}{{ until | day }}, {% endif %}{{ day | day(full=true) }}{% if since %}, compared with {{ since | day }}{% endif %}</p>
 {% endblock header %}</header>
 <main>
 {% block milestones %}<section>
 <h2>Milestones</h2>
-{% for m in milestones %}<article class="milestone">
-<h3>{{ m.title }} <span class="id">{{ m.id }}</span></h3>
-{% if m.within %}<p class="quiet">Part of {{ m.within }}</p>
-{% endif %}{% if m.owner %}<p class="quiet">Answered for by {{ m.owner }}</p>
-{% endif %}{% if m.work > 0 %}<progress max="{{ m.work }}" value="{{ m.done }}" aria-label="{{ m.done }} of {{ m.work }} done"></progress>
-{% endif %}<dl>
-{% if m.work > 0 %}<div><dt>Done</dt><dd>{{ m.done }} of {{ m.work }}</dd></div>
-{% endif %}{% if m.decisions > 0 %}<div><dt>Decided</dt><dd>{{ m.decided }} of {{ m.decisions }}</dd></div>
-{% endif %}{% if m.due %}<div><dt>Due</dt><dd>{{ m.due }}{% if m.was_due and m.was_due != m.due %} <span class="quiet">was {{ m.was_due }}</span>{% endif %}</dd></div>
-{% endif %}{% if m.finished %}<div><dt>Finished</dt><dd class="good">{{ m.finished }}</dd></div>
-{% else %}<div><dt>Likely done</dt><dd{% if m.late %} class="late"{% endif %}>{% if m.likely %}{{ m.likely }}{% else %}No date yet{% endif %}{% if m.days_late %}, {{ m.days_late }} day{{ m.days_late | pluralize }} late{% elif m.late %}, late{% endif %}</dd></div>
-{% endif %}{% if m.was_there == false %}<div><dt>Since {{ since }}</dt><dd>New</dd></div>
-{% elif m.moved_days and m.moved_days != 0 %}<div><dt>Moved</dt><dd>{{ m.moved_days | abs }} day{{ m.moved_days | abs | pluralize }} {% if m.moved_days > 0 %}later{% else %}sooner{% endif %} <span class="quiet">was {{ m.was_likely }}</span></dd></div>
-{% elif m.was_likely and not m.likely %}<div><dt>Moved</dt><dd><span class="quiet">was {{ m.was_likely }}</span></dd></div>
-{% endif %}</dl>
-{% if m.why %}<ul>
-{% for why in m.why %}<li>{{ why }}</li>
-{% endfor %}</ul>
-{% endif %}</article>
+{% if milestones %}<table>
+<thead><tr><th scope="col">Milestone</th><th scope="col">Done</th><th scope="col">Due</th><th scope="col">Likely done</th></tr></thead>
+<tbody>
+{% for m in milestones %}<tr>
+<td><strong>{{ m.title }}</strong> <span class="id">{{ m.id }}</span>{% if m.within %}<small class="quiet">Part of {{ m.within }}</small>{% endif %}{% if m.owner %}<small class="quiet">Answered for by {{ m.owner }}</small>{% endif %}{% for why in m.why %}<small class="quiet">{{ why }}</small>{% endfor %}</td>
+<td class="done">{% if m.work > 0 %}<span class="bar" aria-hidden="true"><i style="width: {{ (100 * m.done / m.work) | round }}%"></i></span>{{ m.done }} of {{ m.work }}{% endif %}{% if m.decisions > 0 %}<small class="quiet">{{ m.decided }} of {{ m.decisions }} decided</small>{% endif %}</td>
+<td data-is="Due">{% if m.due %}{{ m.due | day }}{% if m.was_due and m.was_due != m.due %}<small class="quiet">was {{ m.was_due | day }}</small>{% endif %}{% endif %}</td>
+{% if m.finished %}<td data-is="Finished"><span class="good">{{ m.finished | day }}</span></td>
+{% else %}<td data-is="Likely done"><span{% if m.late %} class="late"{% endif %}>{% if m.likely %}{{ m.likely | day }}{% else %}No date yet{% endif %}{% if m.days_late %}, {{ m.days_late }} day{{ m.days_late | pluralize }} late{% elif m.late %}, late{% endif %}</span>{% if m.was_there == false %}<small class="quiet">new</small>{% elif m.moved_days and m.moved_days != 0 %}<small class="quiet">{{ m.moved_days | abs }} day{{ m.moved_days | abs | pluralize }} {% if m.moved_days > 0 %}later{% else %}sooner{% endif %}, was {{ m.was_likely | day }}</small>{% elif m.was_likely and not m.likely %}<small class="quiet">was {{ m.was_likely | day }}</small>{% endif %}</td>
+{% endif %}</tr>
+{% endfor %}</tbody>
+</table>
 {% else %}<p class="quiet">No milestone is open.</p>
-{% endfor %}</section>
-{% endblock milestones %}{% block finished %}{% if since %}<section>
-<h2>Finished since {{ since }}</h2>
-{% if finished %}<ul>
-{% for f in finished %}<li>{% if f.kind == "milestone" %}<strong>{{ f.title }}</strong>{% else %}{{ f.title }}{% endif %} <span class="id">{{ f.id }}</span>{% if f.day or f.milestone %}<br><span class="quiet">{% if f.day %}{{ f.day }}{% endif %}{% if f.day and f.milestone %} · {% endif %}{% if f.milestone %}{{ f.milestone }}{% endif %}</span>{% endif %}</li>
-{% endfor %}</ul>
-{% else %}<p class="quiet">Nothing yet.</p>
 {% endif %}</section>
+{% endblock milestones %}{% block finished %}{% if since or until %}<section>
+<h2>Finished {% if since %}since {{ since | day }}{% else %}by {{ until | day }}{% endif %}</h2>
+{% for g in finished %}<div class="group">
+<h3>{% if g.title %}{{ g.title }}{% else %}In no milestone{% endif %}{% if g.done %} <span class="good">finished{% if g.finished %} {{ g.finished | day }}{% endif %}</span>{% elif g.id %} <span class="quiet">{{ g.items | length }} so far</span>{% endif %}</h3>
+{% if g.items %}<ul>
+{% for f in g.items %}<li>{{ f.title }} <span class="id">{{ f.id }}</span></li>
+{% endfor %}</ul>
+{% endif %}</div>
+{% else %}<p class="quiet">Nothing yet.</p>
+{% endfor %}</section>
 {% endif %}{% endblock finished %}{% block decisions %}{% if decisions %}<section>
 <h2>Decisions to make</h2>
-<ul>
-{% for d in decisions %}<li>{{ d.title }} <span class="id">{{ d.id }}</span>{% if d.holds_up > 0 or d.due or d.owner %}<br><span class="quiet">{% if d.holds_up > 0 %}Holds up {{ d.holds_up }} item{{ d.holds_up | pluralize }}{% endif %}{% if d.due %}{% if d.holds_up > 0 %} · {% endif %}due {{ d.due }}{% endif %}{% if d.owner %}{% if d.holds_up > 0 or d.due %} · {% endif %}{{ d.owner }}{% endif %}</span>{% endif %}</li>
+<ul class="list">
+{% for d in decisions %}<li>{{ d.title }} <span class="id">{{ d.id }}</span>{% if d.holds_up > 0 or d.due or d.owner %}<br><span class="quiet">{% if d.holds_up > 0 %}Holds up {{ d.holds_up }} item{{ d.holds_up | pluralize }}{% endif %}{% if d.due %}{% if d.holds_up > 0 %} · {% endif %}due {{ d.due | day }}{% endif %}{% if d.owner %}{% if d.holds_up > 0 or d.due %} · {% endif %}{{ d.owner }}{% endif %}</span>{% endif %}</li>
 {% endfor %}</ul>
 </section>
 {% endif %}{% endblock decisions %}{% block waits %}{% if waits %}<section>
 <h2>Waiting and on hold</h2>
-<ul>
-{% for w in waits %}<li>{% if w.kind == "hold" %}On hold: {% endif %}{% if w.url %}<a href="{{ w.url }}" rel="noreferrer">{{ w.what }}</a>{% else %}{{ w.what }}{% endif %}<br><span class="quiet">For {{ w.title }}{% if w.since %} · since {{ w.since }}{% endif %}{% if w.until %} · <span{% if w.late %} class="late"{% endif %}>{% if w.kind == "hold" %}until{% else %}expected{% endif %} {{ w.until }}</span>{% endif %}{% if w.ask %} · ask {{ w.ask | join(sep=", ") }}{% endif %}</span></li>
+<ul class="list">
+{% for w in waits %}<li>{% if w.kind == "hold" %}On hold: {% endif %}{% if w.url %}<a href="{{ w.url }}" rel="noreferrer">{{ w.what }}</a>{% else %}{{ w.what }}{% endif %}<br><span class="quiet">For {{ w.title }}{% if w.since %} · since {{ w.since | day }}{% endif %}{% if w.until %} · <span{% if w.late %} class="late"{% endif %}>{% if w.kind == "hold" %}until{% else %}expected{% endif %} {{ w.until | day }}</span>{% endif %}{% if w.ask %} · ask {{ w.ask | join(sep=", ") }}{% endif %}</span></li>
 {% endfor %}</ul>
 </section>
 {% endif %}{% endblock waits %}</main>

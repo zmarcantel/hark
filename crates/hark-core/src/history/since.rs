@@ -11,6 +11,7 @@
 //! v0.3.0, main, a1b2c3d   any git revision
 //! 2026-01-31              as that day began, here
 //! 1w, 14d, 36h            that long ago, in calendar time
+//! 0.3                     the tag of that version, such as v0.3.0
 //! last-release            the newest tag reachable from HEAD
 //! previous-release        the tag before that; with --until last-release, the latest release
 //! ```
@@ -353,8 +354,8 @@ fn section_changes(old: Option<&Old>, new: Option<&Old>) -> Vec<String> {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ChangesSince {
-    /// As given.
-    pub start: String,
+    /// As given. None for everything up to the end.
+    pub start: Option<String>,
     /// None: before the first commit, so everything is new.
     pub start_rev: Option<String>,
     /// Where the end parted from the start, when the start isn't on its way: what's compared with.
@@ -407,6 +408,53 @@ pub(super) fn day_named(spec: &str, zone: &TimeZone) -> Option<Date> {
     time_named(spec, zone).map(|time| gitlog::date_of(time, zone))
 }
 
+/// The tags that a version might mean, such as `v0.6.0` for `0.6`: the same one, so not `v0.6.1`. None if it isn't a
+/// version.
+fn spelled_out(version: &str, tags: Option<&str>) -> Vec<String> {
+    let number = version.strip_prefix('v').unwrap_or(version);
+    let parts: Vec<&str> = number.split('.').collect();
+    let is_number = |part: &&str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    if !(2..=3).contains(&parts.len()) || !parts.iter().all(is_number) {
+        return Vec::new();
+    }
+    let whole = format!("{number}{}", ".0".repeat(3 - parts.len()));
+    let ours = tags.and_then(|t| t.split_once('*')).map(|(before, _)| before);
+    let before = ours.into_iter().chain(["v", ""]);
+    let mut out: Vec<String> = before
+        .flat_map(|b| [format!("{b}{number}"), format!("{b}{whole}")])
+        .collect();
+    out.dedup();
+    out
+}
+
+/// The tag of a version, and its commit.
+fn version_tag(history: &dyn History, version: &str, tags: Option<&str>) -> Result<Option<(String, String)>> {
+    for tag in spelled_out(version, tags) {
+        if let Some(point) = history.resolve(&format!("refs/tags/{tag}"))? {
+            return Ok(Some((tag, point)));
+        }
+    }
+    Ok(None)
+}
+
+/// What to call a point that was given: the day, for a date or a time, and the tag, for a release or a version.
+pub(crate) fn called(history: &dyn History, spec: &str, tags: Option<&str>, zone: &TimeZone) -> Result<String> {
+    let last = || Ok::<_, SinceError>(history.release(tags, None)?);
+    let release = match spec {
+        "last-release" => last()?,
+        "previous-release" => match last()? {
+            Some(last) => history.release(tags, Some(&last))?,
+            None => None,
+        },
+        _ if history.resolve(spec)?.is_some() => None,
+        _ => match day_named(spec, zone) {
+            Some(day) => Some(day.to_string()),
+            None => version_tag(history, spec, tags)?.map(|(tag, _)| tag),
+        },
+    };
+    Ok(release.unwrap_or_else(|| spec.to_owned()))
+}
+
 /// A point for where a range starts or ends. None means before the first.
 pub(crate) fn resolve(
     history: &dyn History,
@@ -420,8 +468,12 @@ pub(crate) fn resolve(
     };
     let last = || history.release(tags, None)?.ok_or_else(|| none("HEAD".to_owned()));
     let named = |name: &str| {
-        history
-            .resolve(name)?
+        if let Some(point) = history.resolve(name)? {
+            return Ok(point);
+        }
+        let version = version_tag(history, name, tags)?;
+        version
+            .map(|(_, point)| point)
             .ok_or_else(|| SinceError::NotAStart(name.to_owned()))
     };
     if spec == "last-release" {
@@ -588,25 +640,34 @@ fn summary(body: &str) -> String {
 
 /// What changed from `start` to `end`. With `who`, only the items that involve that person (owner,
 /// assignee, watcher or mentioned, as of `end`) and the decisions that nobody had and they settled, and of the commits that touch no item, only theirs.
-pub fn since(plan: &Plan, start: &str, end: &str, tags: Option<&str>, who: Option<&str>) -> Result<ChangesSince> {
+pub fn since(
+    plan: &Plan,
+    start: Option<&str>,
+    end: &str,
+    tags: Option<&str>,
+    who: Option<&str>,
+) -> Result<ChangesSince> {
     report(plan, start, end, tags, who, false)
 }
 
 /// Every item that changed from one point to another, whatever changed about it.
 pub(crate) fn every_change(plan: &Plan, start: &str, end: &str) -> Result<ChangesSince> {
-    report(plan, start, end, None, None, true)
+    report(plan, Some(start), end, None, None, true)
 }
 
 fn report(
     plan: &Plan,
-    start: &str,
+    start: Option<&str>,
     end: &str,
     tags: Option<&str>,
     who: Option<&str>,
     every: bool,
 ) -> Result<ChangesSince> {
     let history = &*plan.history;
-    let start_rev = resolve(history, start, tags, &plan.zone)?;
+    let start_rev = match start {
+        Some(start) => resolve(history, start, tags, &plan.zone)?,
+        None => None,
+    };
     let end_rev = resolve(history, end, tags, &plan.zone)?.ok_or_else(|| SinceError::NoCommit(end.to_owned()))?;
     // From another branch, what that branch did since they parted isn't what happened here.
     let parted_at = match &start_rev {
@@ -616,7 +677,7 @@ fn report(
     let from = parted_at.as_ref().or(start_rev.as_ref());
     let at_start = from.map_or(Ok(BTreeMap::new()), |point| history.files_at(point))?;
     let at_end = history.files_at(&end_rev)?;
-    from.map_or(Ok(()), |point| check_format(history, start, point))?;
+    from.map_or(Ok(()), |point| check_format(history, start.unwrap_or(point), point))?;
     check_format(history, end, &end_rev)?;
     // An item that got another id meanwhile is the same item.
     let names = Names::new(
@@ -757,7 +818,7 @@ fn report(
         .filter(|c| c.ids.is_empty() && c.files.is_empty() && who.is_none_or(|w| c.who.as_deref() == Some(w)));
     let other = other.map(|c| c.sha.clone()).collect();
     Ok(ChangesSince {
-        start: start.to_owned(),
+        start: start.map(str::to_owned),
         start_rev,
         parted_at,
         end: end.to_owned(),
@@ -870,10 +931,12 @@ impl ChangesSince {
             .as_deref()
             .map(|p| format!(", where {} left it at {}", self.end, rev(Some(p))))
             .unwrap_or_default();
+        let from = match &self.start {
+            Some(start) => format!("From {start} ({}{parted}) to", rev(self.start_rev.as_deref())),
+            None => "Up to".to_owned(),
+        };
         let mut lines = vec![format!(
-            "From {} ({}{parted}) to {} ({}): {}, {}",
-            self.start,
-            rev(self.start_rev.as_deref()),
+            "{from} {} ({}): {}, {}",
             self.end,
             rev(Some(&self.end_rev)),
             text::count(self.commits.len(), "commit"),

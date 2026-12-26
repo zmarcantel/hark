@@ -167,6 +167,8 @@ pub struct Until {
     pub plan: Plan,
     /// Its commit.
     point: String,
+    /// What to call it.
+    pub(crate) name: String,
 }
 
 pub fn until(plan: &Plan, given: &str) -> Result<Until, ReviewError> {
@@ -180,7 +182,13 @@ pub fn until(plan: &Plan, given: &str) -> Result<Until, ReviewError> {
             there.with_records(&there.records(), day)
         },
         point,
+        name: name_of(plan, given)?,
     })
+}
+
+fn name_of(plan: &Plan, given: &str) -> Result<String, ReviewError> {
+    let tags = plan.config.text(Setting::Releases);
+    Ok(since::called(&*plan.history, given, tags, &plan.zone)?)
 }
 
 fn point_of(plan: &Plan, given: &str) -> Result<String, ReviewError> {
@@ -194,18 +202,20 @@ fn point_of(plan: &Plan, given: &str) -> Result<String, ReviewError> {
 pub(crate) struct Start {
     pub there: Plan,
     pub day: Date,
+    pub name: String,
 }
 
 impl Start {
     /// `end`: the commit that it's compared with, or None for what's checked out, which `plan` is.
-    pub fn new(plan: &Plan, given: &str, end: Option<&str>) -> Result<Start, ReviewError> {
+    pub fn new(plan: &Plan, given: &str, end: Option<&Until>) -> Result<Start, ReviewError> {
         let mut point = point_of(plan, given)?;
-        if let Some(base) = plan.history.merge_base(&point, end.unwrap_or("HEAD"))? {
+        if let Some(base) = plan.history.merge_base(&point, end.map_or("HEAD", |e| &e.point))? {
             point = base;
         }
         Ok(Start {
             there: review::plan_at(plan, &point)?,
             day: day_of(plan, given, &point)?.min(plan.today),
+            name: name_of(plan, given)?,
         })
     }
 }
@@ -261,7 +271,7 @@ pub struct Milestones {
 /// checked out, which every other is read against. `end`: the one to tell of, if it's another.
 pub fn milestones(here: &Plan, end: Option<&Until>, since: Option<&str>) -> Result<Milestones, ReviewError> {
     let plan = end.map_or(here, |e| &e.plan);
-    let start = since.map(|given| Start::new(here, given, end.map(|e| e.point.as_str())));
+    let start = since.map(|given| Start::new(here, given, end));
     let start = start.transpose()?;
     let then = start.as_ref().map(|s| Then::new(&s.there, plan, s.day));
     let made = schedule::build(plan, plan.config.workers());
@@ -339,7 +349,7 @@ fn over(plan: &Plan, id: &ItemId, from: Date, week: &WorkWeek) -> Option<(Done, 
 /// and `end`, as for `milestones`; the item is of the plan that's told of.
 pub fn forecast(here: &Plan, item: &Item, end: Option<&Until>, since: Option<&str>) -> Result<Forecast, ReviewError> {
     let plan = end.map_or(here, |e| &e.plan);
-    let start = since.map(|given| Start::new(here, given, end.map(|e| e.point.as_str())));
+    let start = since.map(|given| Start::new(here, given, end));
     let start = start.transpose()?;
     Ok(Forecast {
         id: item.id.clone(),

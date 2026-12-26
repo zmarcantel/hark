@@ -6,13 +6,15 @@ use std::{
 };
 
 use hark_core::{
-    show::report::{Asked, Form, draw, report as made},
+    history::forecast,
+    plan::Plan,
+    show::report::{Asked, Form, ItemOrder, MilestoneOrder, draw, report as made},
     text,
 };
 
 use crate::{
     CliError, Context, Outcome, Result,
-    args::{ReportArgs, ReportFormat},
+    args::{self, ReportArgs, ReportFormat},
     history::write_out,
     item_named,
     show::{matching, read_query},
@@ -46,15 +48,27 @@ pub(super) fn report(c: &mut Context, args: &ReportArgs) -> Result<Outcome> {
         (None, Some(output)) => format_of(output)?,
         (None, None) => ReportFormat::Md,
     };
-    let root = args.item.as_deref().map(|id| item_named(&plan, id)).transpose()?;
-    let query = read_query(&plan, args.query.as_deref())?;
-    let wanted = matching(&plan, &query, None, |_| true)?;
+    let here: &Plan = &plan;
+    let until = args.until.as_deref().map(|to| forecast::until(here, to)).transpose()?;
+    let plan = until.as_ref().map_or(here, |u| &u.plan);
+    let root = args.item.as_deref().map(|id| item_named(plan, id)).transpose()?;
+    let query = read_query(plan, args.query.as_deref())?;
+    let wanted = matching(plan, &query, None, |_| true)?;
     let asked = Asked {
         root,
         since: args.since.as_deref(),
         wanted: &|item| wanted.contains(&item.row),
         is_narrowed: !query.is_everything(),
         people: args.people,
+        milestones: match args.sort_milestones {
+            args::MilestoneOrder::Newest => MilestoneOrder::Newest,
+            args::MilestoneOrder::Plan => MilestoneOrder::Plan,
+        },
+        items: match args.sort_items {
+            args::ItemOrder::Impact => ItemOrder::Impact,
+            args::ItemOrder::Newest => ItemOrder::Newest,
+            args::ItemOrder::Plan => ItemOrder::Plan,
+        },
     };
     let form = match format {
         ReportFormat::Html => Form::Html,
@@ -62,7 +76,7 @@ pub(super) fn report(c: &mut Context, args: &ReportArgs) -> Result<Outcome> {
         ReportFormat::Csv => Form::Csv,
         ReportFormat::Json => Form::Json,
     };
-    let said = made(&plan, &asked)?;
+    let said = made(here, until.as_ref(), &asked)?;
     let data = draw(&said, form).map_err(|e| CliError::Said(e.to_string()))?;
     let Some(output) = &args.output else {
         // On a screen, the marks that a spreadsheet needs would only be in the way.
@@ -77,7 +91,7 @@ pub(super) fn report(c: &mut Context, args: &ReportArgs) -> Result<Outcome> {
         }
         return Ok(Outcome::Fine);
     };
-    write_out(&plan, output, data.as_bytes())?;
+    write_out(here, output, data.as_bytes())?;
     let size = text::count(said.items.len(), "item");
     let word: &str = format.into();
     c.out.text(format!("wrote {}: {size}, {word}", output.display()))?;

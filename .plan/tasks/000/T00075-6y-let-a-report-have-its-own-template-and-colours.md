@@ -2,12 +2,13 @@
 id: T00075
 title: Let a report have its own template and colours
 kind: task
-status: todo
+status: in-progress
 parent: T00073
 labels: [feature, cli]
 assignees: [zach]
 requires:
   - T00074
+started: 2026-12-25
 ---
 
 # T00075: Let a report have its own template and colours

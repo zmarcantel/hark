@@ -12,7 +12,19 @@ hark report                                        # as Markdown, here in the te
 It has each open milestone, how much of it is done, when it's due and when it's likely done, and why that's late if it
 is; the decisions still to be made; and what's waited for or on hold. With `--since`, it also has what was finished
 and how far each date moved. `--since` takes what `hark since` does: a tag, a branch, a commit, a date, a time like
-`2w`, or `last-release`. The likely dates are those of [`hark forecast`](people.md#likely-dates).
+`2w`, or `last-release`. A version will do for its tag: `0.6` is `v0.6.0`. The likely dates are those of [`hark forecast`](people.md#likely-dates).
+
+`--until` tells of the plan as it was at such a point: what was open then, when that was likely done, and all that had
+been finished by then, that point included. With `--since` too, it's what was finished between the two.
+
+```sh
+hark report --until 0.6 -o 0.6.html                # everything up to and including 0.6
+hark report --since 0.5 --until 0.6 -o 0.6.html    # only what 0.6 added
+```
+
+The milestones worked on the latest come first, and in each, what has the greatest impact, with the newest first of what
+matters as much. `--sort-milestones plan` has them in the order of the plan, and `--sort-items` takes `newest` or
+`plan`.
 
 The file's name says what's written, or `--format` does:
 
@@ -82,15 +94,18 @@ Every form is made from this and nothing else. The names may change until hark 1
 from then on they're kept. A day is like `2027-02-26`, and what isn't known or wasn't asked for is `null`, or an empty
 list.
 
-- `title`; `day`, which it's of; `since`, the day it's compared with; and `people`, whether it says who does what.
-- `milestones`: those that are open, in the plan's order.
+- `title`; `day`, which it's of; `until`, the tag, branch, or day that was asked for; `since`, the same for what it's
+  compared with, and `since_day`; and `people`, whether it says who does what.
+- `milestones`: those that are open.
   - `id`, `title`, `status`, and `within`, the title of the milestone it's in.
   - `done` of `work`, and `decided` of `decisions`: what's right under it.
   - `due`, `likely`, and `finished`; `late`, and by how many days, `days_late`.
   - `why`: a few lines on why it's late, has no likely date, or moved.
   - With `--since`: `was_there`, `was_due`, `was_likely`, and `moved_days`, which is less than none if it's sooner.
   - `owner` and `assignees`, with `--people`.
-- `finished`, with `--since`: `id`, `title`, `kind`, `day`, and the title of its `milestone`.
+- `finished`, with `--since` or `--until`: each milestone that anything was finished in, by `id` and `title`, with
+  whether it's `done` and the day it was `finished`; and its `items`, each with `id`, `title`, `kind`, `impact`, and
+  `day`. What's in no milestone is last, under one with no `id`.
 - `decisions` still to be made: `id`, `title`, `milestone`, `due`, `owner`, and how many items each `holds_up`.
 - `waits`: `kind` (`event`, `link`, or `hold`), `what` for, its `url`, `until` when, whether that's `late`, `since`
   when, the `id`, `title`, and `milestone` of the item that waits, how many it `holds_up`, and who to `ask`.

@@ -196,7 +196,7 @@ impl<'p> Standup<'p> {
                     .collect()
             }
         };
-        let mut changed = since(plan, &start, "HEAD", None, who);
+        let mut changed = since(plan, Some(&start), "HEAD", None, who);
         if let Ok(report) = &mut changed {
             report.changes.retain(|c| plan.get(&c.id).is_none_or(wanted));
         }

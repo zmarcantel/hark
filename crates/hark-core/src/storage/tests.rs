@@ -371,7 +371,7 @@ fn a_plan_in_memory_is_in_no_directorysitory() {
     assert!(plan.doc_links(plan.get("T00001").unwrap()).is_empty());
     assert!(plan.branches().is_none());
     assert_eq!(crate::history::questions::questions(plan).len(), 0);
-    let why = crate::history::since::since(plan, "1w", "HEAD", None, None).unwrap_err();
+    let why = crate::history::since::since(plan, Some("1w"), "HEAD", None, None).unwrap_err();
     assert_eq!(why.to_string(), "this plan has no history");
     assert_eq!(
         crate::history::standup::Standup::new(plan, None, None, &|_| true)
