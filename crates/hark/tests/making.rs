@@ -257,3 +257,118 @@ fn a_new_file_is_named_apart_from_anyone_elses() {
         assert!(did.out.contains("random_length"), "{wrong}: {did:?}");
     }
 }
+
+// -- what they start with -------------------------------------------------------------------------
+
+const TEMPLATES: &str = ".plan/templates/tasks";
+
+/// What's under the heading of an item made with these.
+fn body(repo: &Repo, args: &[&str]) -> String {
+    let id = repo.run(&[&["new", "Parse it", "--ids"], args].concat()).fine().out;
+    let text = repo.read(&format!(".plan/tasks/000/{}-parse-it.md", id.trim()));
+    let (_, body) = text.rsplit_once(": Parse it\n").unwrap();
+    body.to_owned()
+}
+
+#[test]
+fn each_kind_starts_with_the_projects_template_if_it_has_one() {
+    let repo = plan();
+    let kinds: [(&str, &[&str], &str); 3] = [
+        ("task", &[], "## Out of scope"),
+        ("milestone", &["--milestone"], "## Done when"),
+        ("decision", &["--decision"], "## Outcome"),
+    ];
+    for (kind, args, usual) in kinds {
+        assert!(body(&repo, args).contains(usual), "{kind}");
+    }
+    for (kind, args, _) in kinds {
+        repo.write(&format!("{TEMPLATES}/{kind}.md"), &format!("Our {kind}.\n\n## Why\n\n"));
+        assert_eq!(body(&repo, args), format!("\nOur {kind}.\n\n## Why\n"));
+    }
+    // Those made at once too; and one's own text goes before it.
+    let made = r#"[{"title": "Parse it"}, {"title": "Parse it", "body": "Mine."}, {"title": "Parse it", "body": ""}]"#;
+    let ids = repo.given(&["new", "--from", "-", "--ids"], made).fine().out;
+    let ends = ["\nOur task.\n\n## Why\n", "\nMine.\n", ": Parse it\n"];
+    for (id, end) in ids.lines().zip(ends) {
+        let text = repo.read(&format!(".plan/tasks/000/{id}-parse-it.md"));
+        assert!(text.ends_with(end), "{text}");
+    }
+    // An empty one asks for only the title.
+    repo.write(&format!("{TEMPLATES}/task.md"), "\n");
+    assert_eq!(body(&repo, &[]), "");
+    repo.run(&["check"]).fine();
+}
+
+#[test]
+fn another_template_goes_by_its_name_or_path() {
+    let repo = plan();
+    let none = repo.run(&["new", "One", "--template", "bug"]).refused().err;
+    assert!(
+        none.contains("no template called bug: there are none in .plan/templates/tasks/"),
+        "{none}"
+    );
+    repo.write(&format!("{TEMPLATES}/bug.md"), "## Steps\n");
+    repo.write(&format!("{TEMPLATES}/spike.md"), "## Question\n");
+    repo.write("deep/mine.md", "## Mine\n");
+    assert_eq!(body(&repo, &["--template", "bug"]), "\n## Steps\n");
+    assert_eq!(body(&repo, &["--template", "deep/mine.md"]), "\n## Mine\n");
+    let did = repo
+        .hark(&["new", "Here", "--template", "mine.md", "--ids"])
+        .current_dir(repo.path("deep"))
+        .output()
+        .unwrap();
+    assert!(Did::from(did).fine().out.starts_with('T'));
+    let none = repo.run(&["new", "One", "--template", "bugs"]).refused().err;
+    assert!(none.contains("no template called bugs: there are bug, spike"), "{none}");
+    let none = repo.run(&["new", "One", "--template", "bug.txt"]).refused().err;
+    assert!(none.contains("bug.txt: no such file"), "{none}");
+    std::fs::write(repo.path(&format!("{TEMPLATES}/bad.md")), [0xff, 0xfe]).unwrap();
+    let bad = repo.run(&["new", "One", "--template", "bad"]).refused().err;
+    assert!(bad.contains(".plan/templates/tasks/bad.md: not valid UTF-8"), "{bad}");
+}
+
+#[test]
+fn a_bare_one_has_only_its_title() {
+    let repo = plan();
+    repo.write(&format!("{TEMPLATES}/task.md"), "Ours.\n");
+    assert_eq!(body(&repo, &["--bare"]), "");
+    let id = repo
+        .given(&["new", "Parse it", "--body-file", "-", "--ids"], "")
+        .fine()
+        .out;
+    let text = repo.read(&format!(".plan/tasks/000/{}-parse-it.md", id.trim()));
+    assert!(text.ends_with(": Parse it\n"), "{text}");
+    for two in [
+        ["--bare", "--template=x"],
+        ["--bare", "--body-file=x"],
+        ["--template=x", "--body-file=x"],
+    ] {
+        assert_eq!(repo.run(&[&["new", "One"][..], &two].concat()).code, 2);
+    }
+    // A decision that has no Outcome can still be answered.
+    let id = repo
+        .run(&["new", "Parse it", "--decision", "--bare", "--ids"])
+        .fine()
+        .out;
+    let id = id.trim();
+    repo.run(&["status", "done", id, "--answer", &format!("{id}=By hand.")])
+        .fine();
+    let text = repo.read(&format!(".plan/tasks/000/{id}-parse-it.md"));
+    assert!(text.ends_with(": Parse it\n\n## Outcome\n\nBy hand.\n"), "{text}");
+    repo.run(&["check"]).fine();
+}
+
+/// A repository from someone else can have a link to any file of whoever clones it.
+#[cfg(unix)]
+#[test]
+fn a_template_thats_a_symlink_is_refused() {
+    let repo = plan();
+    repo.write("secret", "The key.\n");
+    repo.write(&format!("{TEMPLATES}/bug.md"), "## Steps\n");
+    std::os::unix::fs::symlink(repo.path("secret"), repo.path(&format!("{TEMPLATES}/task.md"))).unwrap();
+    let why = repo.run(&["new", "One"]).refused().err;
+    assert!(
+        why.contains("templates/tasks/task.md") && why.contains("symlink"),
+        "{why}"
+    );
+}

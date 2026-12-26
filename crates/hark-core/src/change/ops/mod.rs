@@ -25,7 +25,7 @@ use crate::{
     plan::{Item, Plan, Row, relative},
     sites::NotALink,
     storage::Storage,
-    text,
+    templates, text,
 };
 
 mod fields;
@@ -60,6 +60,14 @@ pub enum EditError {
     NamedTwice(String),
     #[error("nothing to make")]
     NothingToMake,
+    #[error("no template called {name}: {}", if .there.is_empty() {
+        format!("there are none in .plan/{}/", templates::TASKS)
+    } else {
+        format!("there are {}", .there.join(", "))
+    })]
+    NoTemplate { name: String, there: Vec<String> },
+    #[error(".plan/{place}: {why}")]
+    Template { place: String, why: String },
     /// What was asked for by its file, which isn't that item's any more: a merge gave the id to another, say.
     #[error("{name} isn't there any more{}", .now.iter().map(|n| format!("; {n}")).collect::<String>())]
     Elsewhere { name: String, now: Vec<String> },

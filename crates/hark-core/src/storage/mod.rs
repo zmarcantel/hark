@@ -21,8 +21,8 @@ pub mod files {
         FileError, check_no_symlink, create_new, read, stops_on_signals_itself, write_output, write_own,
     };
     pub(crate) use hark_files::files::{
-        PASSING, SYMLINK, Scratch, Stamp, Uninterrupted, create_dir_all, is_symlink, keep_scratch, open_lock, remove,
-        remove_dir_if_empty, remove_own, remove_unfinished, symlinks, write,
+        PASSING, SYMLINK, Scratch, Stamp, Uninterrupted, create_dir_all, is_symlink, keep_scratch, open_lock, read_own,
+        remove, remove_dir_if_empty, remove_own, remove_unfinished, symlinks, write,
     };
 }
 pub mod platform {
@@ -80,6 +80,12 @@ pub(crate) trait Storage: fmt::Debug + Send + Sync {
 
     /// What one file holds; None if it isn't there.
     fn read(&self, place: &str) -> Result<Option<Vec<u8>>, FileError>;
+
+    /// The same, and an error if it's reached through a symlink.
+    fn read_own(&self, place: &str) -> Result<Option<Vec<u8>>, FileError>;
+
+    /// The names of the files that are directly in a directory of the plan. None if there's no such directory.
+    fn names_in(&self, directory: &str) -> Vec<String>;
 
     /// What one file says; None if it isn't there.
     fn text(&self, place: &str) -> Option<Said> {

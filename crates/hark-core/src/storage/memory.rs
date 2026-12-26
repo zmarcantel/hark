@@ -105,6 +105,19 @@ impl Storage for Memory {
         Ok(self.data(place))
     }
 
+    fn read_own(&self, place: &str) -> Result<Option<Vec<u8>>, FileError> {
+        self.read(place)
+    }
+
+    fn names_in(&self, directory: &str) -> Vec<String> {
+        let state = locked(&self.state);
+        let inside = |place: &Place| {
+            let name = place.strip_prefix(directory)?.strip_prefix('/')?;
+            (!name.contains('/')).then(|| name.to_owned())
+        };
+        state.files.keys().filter_map(inside).collect()
+    }
+
     fn documents(&self) -> Result<Overlay, BulkError> {
         let state = locked(&self.state);
         let documents = state.files.iter().filter(|(place, _)| place.ends_with(".md"));

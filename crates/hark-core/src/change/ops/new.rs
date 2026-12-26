@@ -27,8 +27,8 @@ fn title_words(title: &str) -> String {
     cut.rsplit_once('-').map_or(cut, |(whole, _)| whole).to_owned()
 }
 
-/// What a new item's body starts with, and its sections.
-fn template(kind: Kind) -> (&'static str, &'static [&'static str]) {
+/// What a new item's body starts with, and its sections, in a project with no template for it.
+fn outline(kind: Kind) -> (&'static str, &'static [&'static str]) {
     match kind {
         Kind::Milestone => (
             "TODO: the goal, and why it comes where it does.",
@@ -42,6 +42,49 @@ fn template(kind: Kind) -> (&'static str, &'static [&'static str]) {
             "TODO: what this is and why.",
             &["## Scope", "## Out of scope", "## Done when", "## Notes"],
         ),
+    }
+}
+
+/// What goes under a new item's heading.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Start {
+    /// The project's template for its kind, or without one, hark's outline.
+    #[default]
+    ByKind,
+    /// The project's template of this name.
+    Template(String),
+    /// This, which may be nothing.
+    Text(String),
+}
+
+impl Start {
+    fn text(&self, plan: &Plan, kind: Kind) -> Result<String> {
+        let storage = &*plan.storage;
+        let (name, said) = match self {
+            Start::Text(text) => return Ok(text.clone()),
+            Start::ByKind => match templates::of_kind(storage, kind) {
+                None => {
+                    let (intro, sections) = outline(kind);
+                    let all = [intro].into_iter().chain(sections.iter().copied());
+                    return Ok(text::join(all.chain(["## Links\n"]), "\n\n"));
+                }
+                Some(said) => (kind.word(), said),
+            },
+            Start::Template(name) => {
+                let none = || EditError::NoTemplate {
+                    name: name.clone(),
+                    there: templates::names(storage),
+                };
+                // Nothing but a name, as it's made into a path inside the plan.
+                let is_name = !name.is_empty() && !templates::is_path(name);
+                let said = is_name.then(|| templates::named(storage, name)).flatten();
+                (name.as_str(), said.ok_or_else(none)?)
+            }
+        };
+        said.map_err(|why| EditError::Template {
+            place: templates::place(name),
+            why,
+        })
     }
 }
 
@@ -59,8 +102,7 @@ pub struct NewItem {
     pub owner: Option<String>,
     pub assignees: String,
     pub teams: String,
-    /// What goes under its heading, in place of what a new item of its kind starts with.
-    pub body: Option<String>,
+    pub body: Start,
     /// What others made with it call it, as their parent or what they require, before it has an id.
     pub name: Option<String>,
 }
@@ -161,7 +203,7 @@ fn draft(value: serde_json::Value) -> std::result::Result<NewItem, String> {
         owner: text(Field::Owner)?,
         assignees: words(Field::Assignees)?,
         teams: words(Field::Teams)?,
-        body: text(Field::Body)?,
+        body: text(Field::Body)?.map(Start::Text).unwrap_or_default(),
         name: text(Field::Name)?,
     })
 }
@@ -325,17 +367,12 @@ pub(crate) fn new_items(plan: &'_ Plan, all: &[NewItem]) -> Result<Change> {
                 .collect::<Result<Vec<_>>>()?,
         );
 
-        let body = match new.body.as_deref().map(printable) {
-            Some(body) if !body.trim().is_empty() => {
-                format!("# {id}: {title}\n\n{}\n", body.trim_matches('\n'))
-            }
-            _ => {
-                let (intro, sections) = template(new.kind);
-                let mut body = vec![format!("# {id}: {title}"), intro.to_owned()];
-                body.extend(sections.iter().map(|s| (*s).to_owned()));
-                body.push("## Links\n".to_owned());
-                body.join("\n\n")
-            }
+        let start = new.body.text(plan, new.kind)?;
+        let start = printable(&start);
+        let body = if start.trim().is_empty() {
+            format!("# {id}: {title}\n")
+        } else {
+            format!("# {id}: {title}\n\n{}\n", start.trim_matches('\n'))
         };
         let mut doc = Doc::edited(place, None, &format!("---\n---\n\n{body}"))?;
         doc.set(Entry::Id(id.to_string()));

@@ -190,6 +190,20 @@ impl Storage for Disk {
         files::read(&self.root.join(place))
     }
 
+    fn read_own(&self, place: &str) -> Result<Option<Vec<u8>>, FileError> {
+        files::read_own(&self.root, &self.root.join(place))
+    }
+
+    fn names_in(&self, directory: &str) -> Vec<String> {
+        let path = self.root.join(directory);
+        if files::is_symlink(&path) {
+            return Vec::new();
+        }
+        let entries = fs::read_dir(path).into_iter().flatten().flatten();
+        let files = entries.filter(|e| e.file_type().is_ok_and(|t| t.is_file()));
+        files.filter_map(|e| e.file_name().into_string().ok()).collect()
+    }
+
     fn documents(&self) -> Result<Overlay, BulkError> {
         documents(&self.root)
     }

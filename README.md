@@ -283,6 +283,7 @@ It's safe to look at a plan you cloned: nothing in a repository gets hark to run
 - **[Keys](docs/guide/keys.md)**: every key in the terminal UI, and how to change them.
 - **[Searching](docs/guide/search.md)**: how to write a search, for `/` and `--where`.
 - **[The body editor](docs/guide/editor.md)**: the one built in, which has a mode with vim's keys, or your own.
+- **[Starting items your own way](docs/guide/templates.md)**: templates for new tasks, milestones, and decisions.
 - **[People, teams, and dates](docs/guide/people.md)**: who does what and when they work, how likely dates are worked
   out, and what happened while you were away.
 - **[Reports](docs/guide/reports.md)**: a page that says where the plan stands, for people without hark.

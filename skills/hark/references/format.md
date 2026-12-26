@@ -21,10 +21,19 @@ beside them. This document is the specification. The `hark` command implements i
   people.yml                who's who: handles, names, emails, usernames; optional
   teams.yml                 the teams, and who is in each; optional
   config.yml                the plan's settings, written by `hark init`
+  templates/
+    tasks/                  what new items start with; optional
+      task.md
+      milestone.md
+      decision.md
+      bug.md                one of the project's own, for `hark new --template bug`
 ```
 
 - **A plan is a `.plan/` with `tasks/` or a `config.yml`.** `hark init` writes both, but git keeps no empty
   directories, so a clone of a plan with no items yet has only the config. `tasks/` is made with the first item.
+- **Templates** are plain Markdown, that goes under a new item's heading as it is. `task.md`, `milestone.md`, and
+  `decision.md` are for new items of each kind, instead of hark's outline; an empty one gives only the heading. Links
+  in one are as from an item's directory. Nothing holds an item to the template it was made with.
 - **Settings** live in two places. `.plan/config.yml` holds the plan's policy, shared by everyone: `id_prefix`, `random_length`, `stale_days`,
   `releases` (the tag pattern), `trailers`, `branches.main`, and defaults for `gantt.workers`, `graph.*`,
   `branches.window_days`, `branches.pattern`, and `branches.trailer`. A personal file holds preferences: `me`, `keys`, `tui.*`, and your own

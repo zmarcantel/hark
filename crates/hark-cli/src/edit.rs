@@ -18,7 +18,7 @@ use hark_core::{
     NAME,
     change::Change,
     change::init::yes,
-    change::ops::{self, EditError, NewEstimate, NewItem, NewWait, Part, words},
+    change::ops::{self, EditError, NewEstimate, NewItem, NewWait, Part, Start, words},
     change::request::{Assign, Done, ItemChange, Items, Question, Reply, Request, Who},
     change::workspace::Workspace,
     editor::{self, Written},
@@ -32,7 +32,7 @@ use hark_core::{
     show::style::{Line, Style},
     storage::WAIT,
     storage::files,
-    text,
+    templates, text,
 };
 
 /// Lines of what changed; a change to more items says how many more.
@@ -166,12 +166,19 @@ pub(super) fn new(c: &mut Context, args: NewArgs) -> Result<Outcome> {
         }
         Ok(text)
     };
+    let body = match (&args.body_file, &args.template) {
+        (Some(file), _) => Start::Text(read(file)?),
+        (_, Some(path)) if templates::is_path(path) => Start::Text(read(Path::new(path))?),
+        (_, Some(name)) => Start::Template(name.clone()),
+        _ if args.bare => Start::Text(String::new()),
+        _ => Start::ByKind,
+    };
     let all = match &args.from {
         Some(from) => ops::drafts(&read(from)?).map_err(CliError::Said)?,
         None => vec![NewItem {
             title: args.title.unwrap_or_default(),
             kind,
-            body: args.body_file.as_deref().map(read).transpose()?,
+            body,
             name: None,
             parent: args.parent,
             labels: args.label.join(" "),

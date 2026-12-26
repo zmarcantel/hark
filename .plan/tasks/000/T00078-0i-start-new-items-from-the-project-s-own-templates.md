@@ -2,9 +2,12 @@
 id: T00078
 title: Start new items from the project's own templates
 kind: task
-status: todo
+status: done
 parent: T00073
 labels: [feature, cli]
+assignees: [zach]
+started: 2026-12-25
+finished: 2026-12-25
 ---
 
 # T00078: Start new items from the project's own templates

@@ -708,10 +708,16 @@ pub struct NewArgs {
     /// What goes under its heading, from a file or - for stdin, instead of what a new item starts with
     #[arg(long, value_name = "FILE")]
     pub body_file: Option<PathBuf>,
+    /// Start with another template than its kind's: a name, for .plan/templates/tasks/NAME.md, or a path
+    #[arg(long, value_name = "NAME", conflicts_with_all = ["body_file", "bare"])]
+    pub template: Option<String>,
+    /// Start with nothing under its heading
+    #[arg(long, conflicts_with = "body_file")]
+    pub bare: bool,
     /// Make many items in one change, from JSON: a list, or an object a line, from a file or - for stdin. Each has a
     /// title and may have name, kind, parent, labels, requires, impact, estimate, due, owner, assignees, teams, and body; parent and
     /// requires may give another's name
-    #[arg(long, value_name = "FILE", conflicts_with_all = ["title", "body_file", "milestone", "decision", "parent", "label", "requires", "impact", "estimate", "due", "owner", "assign", "team"])]
+    #[arg(long, value_name = "FILE", conflicts_with_all = ["title", "body_file", "template", "bare", "milestone", "decision", "parent", "label", "requires", "impact", "estimate", "due", "owner", "assign", "team"])]
     pub from: Option<PathBuf>,
     /// Print each id instead of its file's path
     #[arg(long)]

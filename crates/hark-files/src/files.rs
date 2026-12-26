@@ -140,6 +140,13 @@ pub fn read(path: &Path) -> Result<Option<Vec<u8>>, FileError> {
     }
 }
 
+/// The same for a file further inside the plan than its settings, which nothing has looked at yet: an error if it's
+/// reached through a symlink, as what's behind one isn't the plan's.
+pub fn read_own(root: &Path, path: &Path) -> Result<Option<Vec<u8>>, FileError> {
+    check_own(root, path)?;
+    read(path)
+}
+
 /// Give a plan's file these bytes, all of them or none.
 pub fn write(root: &Path, path: &Path, data: &[u8]) -> Result<(), FileError> {
     check_own(root, path)?;
