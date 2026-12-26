@@ -458,23 +458,31 @@ fn moved_by(Then { there, was, day, then }: &Then<'_>, plan: &Plan, id: &ItemId)
 
     let steps = steps(plan, &was, &is, &concerns);
     let others = others(there, plan);
-    let mut on_the_way = was;
     let who = Arc::new(there.who());
-    let mut plans = vec![(on_the_way.clone(), Arc::clone(&who))]; // with the days gone by, and nothing else
-    for step in &steps {
-        match &step.now {
-            Some(record) => drop(on_the_way.insert(step.name.clone(), Arc::clone(record))),
-            None => drop(on_the_way.remove(&step.name)),
-        }
-        plans.push((on_the_way.clone(), Arc::clone(&who)));
-    }
-    plans.extend(others.iter().map(|o| (on_the_way.clone(), Arc::clone(&o.now))));
-    let each: Vec<Option<f64>> = plans
-        .par_iter()
-        .map(|(records, who)| {
-            let (is, at) = done(&there.with_others(records, who, plan.today), id, day, &plan.week);
-            // What's in a loop halfway needn't be at the end: the next that can be told has what this did.
-            (is != Done::Unknown).then_some(at.unwrap_or(f64::INFINITY))
+    // With the days gone by and nothing else, then with each step too, then with what else changed.
+    let many = 1 + steps.len() + others.len();
+    let reached = |records: &Records, who: &Arc<Who>| {
+        let (is, at) = done(&there.with_others(records, who, plan.today), id, day, &plan.week);
+        // What's in a loop halfway needn't be at the end: the next that can be told has what this did.
+        (is != Done::Unknown).then_some(at.unwrap_or(f64::INFINITY))
+    };
+    // Each thread goes through some of the steps, on a copy of its own: one for each step would be the whole plan again
+    // for every change that was made.
+    let some = many.div_ceil(rayon::current_num_threads().max(1));
+    let from: Vec<usize> = (0..many).step_by(some).collect();
+    let each: Vec<Option<f64>> = from
+        .into_par_iter()
+        .flat_map_iter(|from| {
+            let mut on_the_way = was.clone();
+            let before = from.saturating_sub(1).min(steps.len());
+            steps.iter().take(before).for_each(|step| step.take(&mut on_the_way));
+            let one = |n: usize| {
+                let step = n.checked_sub(1).and_then(|n| steps.get(n));
+                step.into_iter().for_each(|step| step.take(&mut on_the_way));
+                let other = n.checked_sub(1 + steps.len()).and_then(|n| others.get(n));
+                reached(&on_the_way, other.map_or(&who, |o| &o.now))
+            };
+            (from..many.min(from + some)).map(one).collect::<Vec<_>>()
         })
         .collect();
 
@@ -683,6 +691,16 @@ struct Step {
     of: Arc<Record>,
     now: Option<Arc<Record>>,
     change: String,
+}
+
+impl Step {
+    /// Make the change to these.
+    fn take(&self, records: &mut Records) {
+        match &self.now {
+            Some(record) => drop(records.insert(self.name.clone(), Arc::clone(record))),
+            None => drop(records.remove(&self.name)),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

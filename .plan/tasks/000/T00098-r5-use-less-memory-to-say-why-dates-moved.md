@@ -2,9 +2,10 @@
 id: T00098
 title: Use less memory to say why dates moved
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [bug, core]
+finished: 2026-12-26
 ---
 
 # T00098: Use less memory to say why dates moved
