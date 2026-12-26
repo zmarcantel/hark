@@ -280,6 +280,22 @@ fn unlink(c: &mut Context, plan: &Plan, id: &str, branch: Option<&str>) -> Resul
     Ok(Outcome::Fine)
 }
 
+/// That there are more branches than one run reads, so not all that they begin is known yet.
+pub(super) fn say_unread(c: &mut Context, plan: &Plan) -> Result<()> {
+    let unread = plan.branches().map_or(0, |b| b.unread);
+    if unread > 0 {
+        let more = if unread == 1 {
+            "1 branch".to_owned()
+        } else {
+            format!("{unread} branches")
+        };
+        c.err.warning(format!(
+            "{more} still to be read, the oldest: each run goes on with them"
+        ))?;
+    }
+    Ok(())
+}
+
 fn list(c: &mut Context, plan: &Plan, everything: bool) -> Result<Outcome> {
     let Some(branches) = plan.branches() else {
         return match plan.history.branches(plan.known()) {
@@ -290,6 +306,7 @@ fn list(c: &mut Context, plan: &Plan, everything: bool) -> Result<Outcome> {
     if let Some(problem) = &branches.links_problem {
         c.out.warning(problem)?;
     }
+    say_unread(c, plan)?;
     let shown: Vec<_> = branches
         .all
         .iter()

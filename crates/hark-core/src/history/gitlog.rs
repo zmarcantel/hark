@@ -216,7 +216,7 @@ fn added(top: &Path, plan_dir: &str, commits: &BTreeSet<&str>, after: &str) -> R
         .chain(how)
         .chain(["--", &tasks, &archive])
         .collect();
-    git::output_with_input(Some(top), &args, Some(asked.as_bytes()))
+    git::output_with_env(Some(top), &args, Some(asked.as_bytes()), &git::FETCHING_NOTHING)
 }
 
 /// The ids that an item had before, by the names its file was ever added under.
@@ -372,8 +372,7 @@ fn names(mention: &Mention, sha: &str) -> bool {
 }
 
 /// The names of the files that had an id in a commit, for each commit and id asked about; none where no file
-/// had it. A few git calls, however many are asked. Nearly every id has only ever been one file's, and then
-/// there's nothing more to ask.
+/// had it. A few git calls, however many are asked, and nothing is fetched for them.
 pub(crate) fn files_with(
     top: &Path,
     plan_dir: &str,
@@ -382,6 +381,38 @@ pub(crate) fn files_with(
 ) -> Result<Vec<Vec<String>>, GitError> {
     if asked.is_empty() {
         return Ok(Vec::new());
+    }
+    // What a commit's own tree has settles it, and for a few that's quicker than what every commit before them added.
+    if asked.len() <= FEW {
+        let mut out = held_then(top, plan_dir, ids, asked)?;
+        let nowhere = |held: &&mut Vec<String>| held.is_empty();
+        let unsure = asked.iter().zip(&out).filter(|(_, held)| held.is_empty());
+        let unsure: Vec<(&str, ItemId)> = unsure.map(|(one, _)| one.clone()).collect();
+        let ever = only_ever(top, plan_dir, ids, &unsure);
+        for (held, only) in out.iter_mut().filter(nowhere).zip(ever) {
+            held.extend(only);
+        }
+        return Ok(out);
+    }
+    // Nearly every id has only ever been one file's, and then there's nothing more to ask.
+    let only = only_ever(top, plan_dir, ids, asked);
+    let unsure = asked.iter().zip(&only).filter(|(_, only)| only.is_none());
+    let unsure: Vec<(&str, ItemId)> = unsure.map(|(one, _)| one.clone()).collect();
+    let mut found = held_then(top, plan_dir, ids, &unsure)?.into_iter();
+    let each = only.into_iter();
+    Ok(each
+        .map(|only| only.map_or_else(|| found.next().unwrap_or_default(), |name| vec![name]))
+        .collect())
+}
+
+/// How many are asked of each commit's own tree.
+const FEW: usize = 4096;
+
+/// For each of these ids, the name of the one file that has had it, in these commits, HEAD, and all before them; none if
+/// several have, or none.
+fn only_ever(top: &Path, plan_dir: &str, ids: &Ids, asked: &[(&str, ItemId)]) -> Vec<Option<String>> {
+    if asked.is_empty() {
+        return Vec::new();
     }
     let mut had: HashMap<&str, Vec<&str>> = asked.iter().map(|(_, id)| (id.as_str(), Vec::new())).collect();
     let ever = EverNamed::read(top, plan_dir, ids, &asked.iter().map(|(commit, _)| *commit).collect());
@@ -394,12 +425,7 @@ pub(crate) fn files_with(
         Some([name]) => Some((*name).to_owned()),
         _ => None,
     };
-    let unsure: Vec<(&str, ItemId)> = asked.iter().filter(|(_, id)| only(id).is_none()).cloned().collect();
-    let mut found = held_then(top, plan_dir, ids, &unsure)?.into_iter();
-    Ok(asked
-        .iter()
-        .map(|(_, id)| only(id).map_or_else(|| found.next().unwrap_or_default(), |name| vec![name]))
-        .collect())
+    asked.iter().map(|(_, id)| only(id)).collect()
 }
 
 /// The same, by each commit's own tree: an id's file can only be in one directory, which many commits share.
@@ -409,7 +435,11 @@ fn held_then(top: &Path, plan_dir: &str, ids: &Ids, asked: &[(&str, ItemId)]) ->
     }
     let directories =
         |(commit, id): &(&str, ItemId)| [TASKS, ARCHIVE].map(|t| format!("{commit}:{plan_dir}/{t}/{}", ids.bucket(id)));
-    let trees = trees(top, &asked.iter().flat_map(directories).collect::<Vec<_>>())?;
+    let trees = trees_with_env(
+        top,
+        &asked.iter().flat_map(directories).collect::<Vec<_>>(),
+        &git::FETCHING_NOTHING,
+    )?;
     let each: Vec<&str> = trees
         .iter()
         .flatten()
@@ -665,11 +695,15 @@ pub(crate) fn held_by<'f>(
 
 /// The tree objects of these names, such as `main:.plan`; None for one that isn't there. One git call.
 pub fn trees(top: &Path, names: &[String]) -> Result<Vec<Option<String>>, GitError> {
+    trees_with_env(top, names, &[])
+}
+
+fn trees_with_env(top: &Path, names: &[String], env: &[(&str, &str)]) -> Result<Vec<Option<String>>, GitError> {
     if names.is_empty() {
         return Ok(Vec::new());
     }
     let input: String = names.iter().flat_map(|n| [n, "\n"]).collect();
-    let said = git::output_with_input(Some(top), &["cat-file", "--batch-check"], Some(input.as_bytes()))?;
+    let said = git::output_with_env(Some(top), &["cat-file", "--batch-check"], Some(input.as_bytes()), env)?;
     let tree = |line: &str| {
         line.split_once(' ')
             .filter(|(_, rest)| rest.starts_with("tree "))
@@ -680,7 +714,7 @@ pub fn trees(top: &Path, names: &[String]) -> Result<Vec<Option<String>>, GitErr
 
 /// The names in each of these trees.
 fn listed(top: &Path, trees: &[&str]) -> Result<Vec<Vec<String>>, GitError> {
-    let held = read_objects(trees, top)?;
+    let held = read_objects_here(trees, top)?;
     Ok(trees
         .iter()
         .zip(held)

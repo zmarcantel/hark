@@ -325,6 +325,8 @@ pub struct Branches {
     pub all: Vec<Branch>,
     /// What's wrong with the links someone made, if they can't be read.
     pub links_problem: Option<String>,
+    /// How many recent ones there are that haven't been read yet: a run reads only so many, the newest first.
+    pub unread: usize,
 }
 
 impl Branches {

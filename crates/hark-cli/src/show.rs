@@ -12,6 +12,7 @@ use super::{
     },
     item_named,
 };
+use crate::branch::say_unread;
 use hark_core::{
     NAME,
     change::archive,
@@ -497,6 +498,7 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
     // Your work first, when hark knows who you are: what's assigned to you, then what you own.
     let me = plan.people.as_ref().and_then(|_| plan.me().ok());
     let begun = plan.begun_on_branches();
+    say_unread(c, &plan)?;
     let mut lists = plan.work_lists(who.as_ref().or(me.as_ref()).map(Handle::as_str), begun);
     if who.is_some() || teams.is_some() || args.query.is_some() || args.label.is_some() {
         let query = read_query(&plan, args.query.as_deref())?;

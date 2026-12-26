@@ -88,6 +88,9 @@ commit in the last 90 days (`branches.window_days`). Nothing said of an item doe
 may not have pushed. In a shallow or partial clone, a status that can't be read without fetching is left out, and names,
 links, and trailers say the rest. Every remote's main is left out, and so are the branches of GitHub's merge queue.
 
+hark keeps what it read, and reads a branch again only when it moves or main takes in some of it. The first time, with
+thousands of them, it reads the newest 5,000, says how many are left, and goes on with those the next time.
+
 So what others have to see goes on main: a question to answer, a new date, or that you've taken an item, if two people
 starting it would cost much.
 

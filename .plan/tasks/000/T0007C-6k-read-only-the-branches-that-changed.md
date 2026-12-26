@@ -2,9 +2,12 @@
 id: T0007C
 title: Read only the branches that changed
 kind: task
-status: todo
+status: done
 parent: T00073
 labels: [feature, core]
+assignees: [zach]
+started: 2026-12-25
+finished: 2026-12-25
 ---
 
 # T0007C: Read only the branches that changed
@@ -34,3 +37,7 @@ When main moves, every recent branch is read again. With 16,000 branches, `next`
 Six people looked into this, and three of them came to the roots by themselves. Their prototypes, which weren't in hark, took 19 to 41 ms for main moving by a commit, with 3,000 branches, where hark's reads of git take some 520.
 
 Since "Mean one thing by started and ready", a second `git log` reads what branches did to statuses. With 3,000 branches, `next` takes some 585 ms when main moves, and took 512 before. In a clone made with `--filter=tree:0`, that log fetches nothing, but `EverNamed` still fetches trees: `git::FETCHING_NOTHING` would stop it.
+
+How it came out, for the release notes: with 3,000 branches of 20 commits, `hark next` after main moves takes 60 ms, and took 490 in 0.5.0; with 200 commits on each, 60 ms, and took 5.5 seconds. With nothing moved it's 40 ms. The first run is as long as it was: 0.8 seconds, and 5.7 with 200 commits on each.
+
+`hark next`, `standup`, and `branch` say when there are more than the 5,000 branches that one run reads. The limit is on branches, not on their commits, so a first run over very long branches is still slow, once.

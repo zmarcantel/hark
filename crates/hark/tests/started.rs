@@ -322,3 +322,23 @@ fn a_clone_without_its_files_fetches_none() {
     repo.git(&["-C", "away", "remote", "set-url", "origin", &nowhere]);
     agree_in(&repo, "away", Some(named));
 }
+
+/// To say what a commit's trailer or a branch's name meant then.
+#[test]
+fn a_clone_without_its_directories_fetches_none() {
+    let repo = repo();
+    repo.git(&["config", "uploadpack.allowFilter", "true"]);
+    on(&repo, "T00002-x", || {
+        repo.write("src/a", "x");
+        repo.commit("Work\n\nRefs: T00003");
+        repo.write("src/b", "x");
+        repo.commit("More\n\nRefs: T00003");
+    });
+    let from = format!("file://{}", repo.path("").display());
+    repo.git(&["clone", "-q", "--filter", "tree:0", &from, "bare"]);
+    let objects = || repo.git(&["-C", "bare", "count-objects", "-v"]).out;
+    let had = objects();
+    let said = run_in(&repo, "bare", &["branch"]).fine().out;
+    assert!(said.contains("T00002") && said.contains("T00003"), "{said}");
+    assert_eq!(objects(), had);
+}

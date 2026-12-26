@@ -16,12 +16,17 @@
 //! partial, isn't fetched, and isn't taken for "no" either: then the other ways are all there is.
 //!
 //! Scanning every branch of a large repository on every command would be slow, so the result is kept
-//! per clone, under `.git/hark/`, by each branch's tip and the main branch's: while neither moves, a
-//! branch is never read again. Only branches with a commit in the last `branches.window_days` are
-//! looked at; older ones are taken as abandoned or long merged. A branch is read only as far as where
-//! it left main, and every changed branch is read in one `git log`.
+//! per clone, under `.git/hark/`, by each branch's tip. While that stays, a branch is read again only once
+//! main has some of its commits. A branch's roots tell when: those of its commits that have all their parents on
+//! main. Main can't take in any of the others without one of these, so what's new on main says it, however many
+//! branches there are. If main was rewritten, all are read again.
+//!
+//! Only branches with a commit in the last `branches.window_days` are looked at; older ones are taken as
+//! abandoned or long merged. A branch is read only as far as where it left main, and all that have to be are read
+//! in one `git log`, the newest first, and no more than so many in one run.
 
 use std::{
+    cmp::Reverse,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs, io,
     path::{Path, PathBuf},
@@ -69,15 +74,15 @@ pub enum BranchError {
 struct Ref<'g> {
     name: &'g str,
     tip: &'g str,
-    when: i64,
     upstream: &'g str,
-    track: &'g str,
     symref: &'g str,
     head: bool,
 }
 
 /// How long to wait for another command to write what it found of branches: it's a moment's work.
 const REMEMBER: Duration = Duration::from_secs(1);
+/// How many branches one run reads: a second's work or so. The next one goes on from there.
+const AT_ONCE: usize = 5000;
 /// How many plans' settings to remember what branches said by: a repository may hold several, and its worktrees differ.
 const SETTINGS: usize = 8;
 
@@ -120,6 +125,7 @@ impl Remembered {
                 named: BTreeSet::new(),
                 set: BTreeMap::new(),
                 handed: BTreeMap::new(),
+                roots: BTreeSet::new(),
                 ..scan.clone()
             };
             let ours = out.entry(name.clone()).or_insert_with(unread);
@@ -147,6 +153,9 @@ struct Scan {
     /// Of those that it leaves handed off, to whom.
     #[serde(default)]
     handed: BTreeMap<Meant, Vec<String>>,
+    /// Those of its own commits whose parents are all on main.
+    #[serde(default)]
+    roots: BTreeSet<String>,
 }
 
 /// How a branch leaves an item: its status, and who it's assigned to.
@@ -214,16 +223,9 @@ pub(crate) fn main_line(top: &Path, main: Option<&str>) -> Option<(String, Strin
         .map(|r| (short(r.name).to_owned(), r.tip.to_owned()))
 }
 
+/// Without their dates, or whether what they track is gone: git opens every commit for either.
 fn list(top: &Path) -> Result<String, GitError> {
-    let fields = [
-        "%(refname)",
-        "%(objectname)",
-        "%(committerdate:unix)",
-        "%(upstream)",
-        "%(upstream:track)",
-        "%(symref)",
-        "%(HEAD)",
-    ];
+    let fields = ["%(refname)", "%(objectname)", "%(upstream)", "%(symref)", "%(HEAD)"];
     let format = format!("--format={}", fields.join(field()));
     git::output(Some(top), &["for-each-ref", &format, "refs/heads", "refs/remotes"])
 }
@@ -257,15 +259,30 @@ impl Scanner<'_> {
         let cutoff = Timestamp::now()
             .as_second()
             .saturating_sub(window_days.saturating_mul(86_400));
-        let recent: Vec<&Ref<'_>> = others
+        let dates = self.dates(&others)?;
+        let when = |r: &Ref<'_>| dates.get(r.tip).copied().unwrap_or_default();
+        let mut recent: Vec<&Ref<'_>> = others
             .iter()
             .copied()
-            .filter(|r| r.when >= cutoff || links.0.contains_key(short(r.name)))
+            .filter(|r| when(r) >= cutoff || links.0.contains_key(short(r.name)))
             .collect();
-        let scans = self.scans(main.tip, &recent, &others)?;
+        recent.sort_by_key(|r| (!r.head, Reverse(when(r)), r.name));
+        let (scans, unread) = self.scans(main.tip, &recent, &others)?;
+        let there: HashSet<&str> = refs.iter().map(|r| r.name).collect();
+        let is_gone = |name: &str| match name {
+            "" => false,
+            branch if branch.starts_with("refs/heads/") || branch.starts_with("refs/remotes/") => {
+                !there.contains(branch)
+            }
+            other => self.git(&["rev-parse", "--verify", "--quiet", other]).is_err(),
+        };
         let mut all: Vec<Branch> = recent
             .iter()
-            .filter_map(|r| Some(self.branch(r, scans.get(r.name)?, &links)))
+            .filter_map(|r| {
+                // What another branch of its name was says nothing of this one.
+                let scan = scans.get(r.name).filter(|s| s.tip == r.tip)?;
+                Some(self.branch(r, scan, &links, when(r), is_gone(r.upstream)))
+            })
             .collect();
         all.sort_by(|a, b| {
             (b.current, b.when)
@@ -276,10 +293,37 @@ impl Scanner<'_> {
             main: short(main.name).to_owned(),
             all,
             links_problem,
+            unread,
         }))
     }
 
-    fn branch(&self, r: &Ref<'_>, scan: &Scan, links: &Links) -> Branch {
+    /// When each of these tips was committed, in seconds. A commit's never changes, so only new ones are asked about.
+    fn dates(&self, refs: &[&Ref<'_>]) -> Result<HashMap<String, i64>, GitError> {
+        let path = git::cache_dir(self.top)?.join("dates.txt");
+        let read = |text: &str| -> HashMap<String, i64> {
+            let each = text.lines().filter_map(|l| l.split_once(' '));
+            each.filter_map(|(sha, when)| Some((sha.to_owned(), when.parse().ok()?)))
+                .collect()
+        };
+        let kept = read(&fs::read_to_string(&path).unwrap_or_default());
+        let tips: BTreeSet<&str> = refs.iter().map(|r| r.tip).collect();
+        let new: String = tips
+            .iter()
+            .filter(|t| !kept.contains_key(**t))
+            .flat_map(|t| [t, "\n"])
+            .collect();
+        if new.is_empty() {
+            return Ok(kept);
+        }
+        let args = ["log", "--no-walk=unsorted", "--stdin", "--format=%H %ct"];
+        let mut all = read(&git::output_with_input(Some(self.top), &args, Some(new.as_bytes()))?);
+        all.extend(kept.into_iter().filter(|(sha, _)| tips.contains(sha.as_str())));
+        let lines: String = all.iter().map(|(sha, when)| format!("{sha} {when}\n")).collect();
+        let _ = files::write_own(&path, lines.as_bytes());
+        Ok(all)
+    }
+
+    fn branch(&self, r: &Ref<'_>, scan: &Scan, links: &Links, when: i64, is_gone: bool) -> Branch {
         let name = short(r.name);
         // By how plainly it says so, when it says so more than once: its name, a link, a trailer.
         let now = |named: &Meant| match self.ids.split_name(named) {
@@ -315,7 +359,7 @@ impl Scanner<'_> {
             .collect();
         Branch {
             name: name.to_owned(),
-            when: Timestamp::from_second(r.when).unwrap_or_default(),
+            when: Timestamp::from_second(when).unwrap_or_default(),
             ahead: scan.ahead,
             remote: r.name.starts_with("refs/remotes/"),
             items,
@@ -323,41 +367,68 @@ impl Scanner<'_> {
             set,
             handed,
             current: r.head,
-            merged: (scan.ahead == 0 && scan.had_own) || r.track == "[gone]",
+            merged: (scan.ahead == 0 && scan.had_own) || is_gone,
         }
     }
 
-    /// Each recent branch's scan, kept from the last time where neither tip moved.
+    /// What's new on main since it was here; None if it was rewritten, or that can't be told.
+    fn new_on_main(&self, was: &str, main_tip: &str) -> Option<HashSet<String>> {
+        if was.is_empty() {
+            return None;
+        }
+        let between = format!("{was}...{main_tip}");
+        let log = self.git(&["rev-list", "--left-right", &between, "--"]).ok()?;
+        // `<` is one that only the old one has.
+        log.lines().map(|l| Some(l.strip_prefix('>')?.to_owned())).collect()
+    }
+
+    /// Each recent branch's scan, and how many are still to be read. Those that neither moved nor went to main are as
+    /// they were.
     fn scans(
         &self,
         main_tip: &str,
         recent: &[&Ref<'_>],
         every: &[&Ref<'_>],
-    ) -> Result<HashMap<String, Scan>, BranchError> {
+    ) -> Result<(HashMap<String, Scan>, usize), BranchError> {
         let directory = git::cache_dir(self.top)?;
         let path = directory.join("branches.json");
         let shallow = directory
             .parent()
             .and_then(|git| fs::read_to_string(git.join("shallow")).ok())
             .unwrap_or_default();
-        let salt = format!("5 {} {:?}", self.ids.prefix, self.trailers);
+        let salt = format!("6 {} {:?}", self.ids.prefix, self.trailers);
         let remembered = Remembered::read(&path);
         let mut known = remembered.scans(&salt);
         if remembered.shallow != shallow {
             known.values_mut().for_each(|s| s.main_tip.clear()); // to be looked at again
         }
-        let moved: Vec<&Ref<'_>> = recent
-            .iter()
-            .copied()
-            .filter(|r| {
-                !known
-                    .get(r.name)
-                    .is_some_and(|s| s.tip == r.tip && s.main_tip == main_tip)
-            })
-            .collect();
-        if moved.is_empty() {
-            return Ok(known);
+        let mut news: HashMap<String, Option<HashSet<String>>> = HashMap::new();
+        let mut is_news = false;
+        let mut moved: Vec<&Ref<'_>> = Vec::new();
+        for r in recent {
+            let Some(scan) = known.get_mut(r.name).filter(|s| s.tip == r.tip) else {
+                moved.push(r);
+                continue;
+            };
+            if scan.main_tip == main_tip {
+                continue;
+            }
+            if !news.contains_key(&scan.main_tip) {
+                news.insert(scan.main_tip.clone(), self.new_on_main(&scan.main_tip, main_tip));
+            }
+            match news.get(&scan.main_tip) {
+                Some(Some(new)) if !scan.roots.iter().any(|root| new.contains(root)) => {
+                    main_tip.clone_into(&mut scan.main_tip);
+                    is_news = true;
+                }
+                _ => moved.push(r),
+            }
         }
+        if moved.is_empty() && !is_news {
+            return Ok((known, 0));
+        }
+        let unread = moved.len().saturating_sub(AT_ONCE);
+        moved.truncate(AT_ONCE);
         let (commits, changes) = rayon::join(
             || self.own_commits(main_tip, &moved),
             // Not known, and so not said, where git can't read that far.
@@ -371,7 +442,16 @@ impl Scanner<'_> {
             .flat_map(|r| ids_in(self.ids, short(r.name)).into_iter().map(|id| (r.tip, id)))
             .collect();
         let mut files = self.history.files_with(self.ids, &names).into_iter();
-        for (r, Reached { ahead, mut items, .. }) in moved.into_iter().zip(reached) {
+        for (
+            r,
+            Reached {
+                ahead,
+                mut items,
+                roots,
+                ..
+            },
+        ) in moved.into_iter().zip(reached)
+        {
             let named = ids_in(self.ids, short(r.name))
                 .into_iter()
                 .map(|id| meant(id, files.next().unwrap_or_default()))
@@ -380,8 +460,10 @@ impl Scanner<'_> {
             if let Some(was) = was.filter(|w| w.tip == r.tip) {
                 merge(&mut items, &was.items); // main moved, the branch didn't: what its commits said still holds
             }
-            let had_own =
-                ahead > 0 || was.is_some_and(|w| w.had_own && self.is_still(r, &w.tip)) || self.moved(r, main_tip);
+            let was_asked = was.is_some_and(|w| w.tip == r.tip && w.ahead == 0 && !w.main_tip.is_empty());
+            let had_own = ahead > 0
+                || was.is_some_and(|w| w.had_own && self.is_still(r, &w.tip))
+                || !was_asked && self.moved(r, main_tip);
             let left = set.remove(r.name).unwrap_or_default();
             let handed = left.iter().filter(|(_, (to, _))| *to == Status::HandedOff);
             known.insert(
@@ -393,6 +475,7 @@ impl Scanner<'_> {
                     had_own,
                     items,
                     named,
+                    roots,
                     handed: handed.map(|(item, (_, who))| (item.clone(), who.clone())).collect(),
                     set: left.into_iter().map(|(item, (status, _))| (item, status)).collect(),
                 },
@@ -430,12 +513,15 @@ impl Scanner<'_> {
         remembered.shallow = shallow;
         // With nowhere to keep it, as on a read-only disk, it's worked out again each time.
         let _ = save(&path, &remembered);
-        Ok(remembered.by.swap_remove(0).1)
+        Ok((remembered.by.swap_remove(0).1, unread))
     }
 
     /// Every commit on these branches that isn't on main: its parents, and the ids in its trailers. One
     /// `git log` for them all.
     fn own_commits(&self, main_tip: &str, refs: &[&Ref<'_>]) -> Result<HashMap<String, Commit>, GitError> {
+        if refs.is_empty() {
+            return Ok(HashMap::new());
+        }
         let tips: BTreeSet<&str> = refs.iter().map(|r| r.tip).collect();
         let mut input: String = tips.iter().flat_map(|t| [t, "\n"]).collect();
         input.push_str(&format!("^{main_tip}\n"));
@@ -487,6 +573,9 @@ impl Scanner<'_> {
     /// The files whose item's status each of these branches' own commits changed. Merges aren't asked: what they bring is
     /// said where it was done.
     fn status_changes(&self, main_tip: &str, refs: &[&Ref<'_>]) -> Result<HashMap<String, Vec<String>>, GitError> {
+        if refs.is_empty() {
+            return Ok(HashMap::new());
+        }
         let tips: BTreeSet<&str> = refs.iter().map(|r| r.tip).collect();
         let mut input: String = tips.iter().flat_map(|t| [t, "\n"]).collect();
         input.push_str(&format!("^{main_tip}\n"));
@@ -652,17 +741,22 @@ struct Reached<'c> {
     items: BTreeMap<Meant, bool>,
     /// The files whose item's status they changed.
     changed: BTreeSet<&'c str>,
+    /// Those whose parents are all on main.
+    roots: BTreeSet<String>,
 }
 
 fn reach<'c>(commits: &HashMap<String, Commit>, changes: &'c HashMap<String, Vec<String>>, tip: &str) -> Reached<'c> {
     let (mut seen, mut items, mut todo) = (HashSet::new(), BTreeMap::new(), vec![tip]);
-    let (mut changed, mut is_cut) = (BTreeSet::new(), false);
+    let (mut changed, mut roots, mut is_cut) = (BTreeSet::new(), BTreeSet::new(), false);
     while let Some(sha) = todo.pop() {
         // Not there: it's on main.
         if let Some(commit) = commits.get(sha).filter(|_| seen.insert(sha)) {
             merge(&mut items, &commit.items);
             changed.extend(changes.get(sha).into_iter().flatten().map(String::as_str));
             is_cut |= commit.parents.is_empty();
+            if !commit.parents.iter().any(|p| commits.contains_key(p)) {
+                roots.insert(sha.to_owned());
+            }
             todo.extend(commit.parents.iter().map(String::as_str));
         }
     }
@@ -674,6 +768,7 @@ fn reach<'c>(commits: &HashMap<String, Commit>, changes: &'c HashMap<String, Vec
         ahead: seen.len(),
         items,
         changed,
+        roots,
     }
 }
 
@@ -682,9 +777,7 @@ fn read_ref(line: &str) -> Option<Ref<'_>> {
     Some(Ref {
         name: parts.next()?,
         tip: parts.next()?,
-        when: parts.next()?.parse().unwrap_or(0),
         upstream: parts.next()?,
-        track: parts.next()?,
         symref: parts.next()?,
         head: parts.next()? == "*",
     })

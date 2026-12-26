@@ -14,6 +14,7 @@ use super::{
     item_named,
     show::{after, holds_up, matching, read_query, say_around, say_chosen, shown_teams},
 };
+use crate::branch::say_unread;
 use hark_core::{
     NAME,
     change::ops,
@@ -339,6 +340,7 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
     let wanted = matching(&plan, &query, None, |i| {
         teams.as_ref().is_none_or(|v| plan.is_of(i, &v.teams))
     })?;
+    say_unread(c, &plan)?;
     let mut s = Standup::new(&plan, args.start.as_deref(), who.as_deref(), &|i| {
         wanted.contains(&i.row)
     });
