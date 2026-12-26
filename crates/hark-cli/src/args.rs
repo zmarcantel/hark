@@ -667,7 +667,13 @@ pub struct ReportArgs {
     /// Say who does what, and whose days off make something late
     #[arg(long)]
     pub people: bool,
-    /// Default: from -o's extension, else md
+    /// Draw it with another template: a name, for .plan/templates/reports/NAME.html (or .md, or .csv, by the format), or a path
+    #[arg(long, value_name = "NAME")]
+    pub template: Option<String>,
+    /// Print the template that hark uses for the format (html, md, or csv), to begin one from, and do nothing else
+    #[arg(long, conflicts_with_all = ["item", "since", "until", "depth", "sort_milestones", "sort_items", "query", "people", "template", "output"])]
+    pub print_template: bool,
+    /// Default: from -o's extension, else a --template path's, else md
     #[arg(long, value_enum)]
     pub format: Option<ReportFormat>,
     /// Write here: .html, .md, .csv (a row for each item), or .json

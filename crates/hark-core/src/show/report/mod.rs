@@ -5,6 +5,7 @@
 //! unless it's asked for: who does what, and who is away. Titles, and what's waited for, are shown as they're written.
 
 mod draw;
+mod look;
 
 use std::{
     cmp::Reverse,
@@ -15,7 +16,9 @@ use jiff::civil::Date;
 use serde::Serialize;
 use strum::{EnumString, IntoStaticStr, VariantArray, VariantNames};
 
-pub use draw::{Form, ReportError, draw};
+pub use draw::{Form, ReportError, Template, draw};
+pub use look::{LogoError, Look, Scheme};
+pub(crate) use look::{PARTS, is_logo};
 
 use crate::{
     change::archive::{self, ArchivedHeader},
@@ -83,7 +86,9 @@ words!(ItemOrder);
 /// The whole of a report, as its JSON has it, and as a template is given it.
 #[derive(Debug, Serialize)]
 pub struct Report {
+    /// What it's of: the project, or one item.
     pub title: String,
+    pub project: String,
     /// The day that it's of.
     pub day: Date,
     /// The point that it's of, if it isn't of now: a tag, a branch, or a day.
@@ -951,6 +956,8 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
         Vec::new()
     };
     let since = start.as_ref().map(|s| s.name.clone());
+    // As its settings are now, for a report of another point too.
+    let project = look::project(here);
     let late = milestones.iter().filter(|m| is_likely_late(m)).count();
     let (total, milestones) = (milestones.len(), shown(milestones, is_shown));
     let hidden = (milestones.len() < total).then_some((milestones.len(), total));
@@ -958,7 +965,8 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
         title: asked
             .root
             .filter(|r| maker.may_show(r))
-            .map_or_else(|| "Where the plan stands".to_owned(), |r| r.title.clone()),
+            .map_or_else(|| project.clone(), |r| r.title.clone()),
+        project,
         day: plan.today,
         until: end.map(|e| e.name.clone()),
         headline,

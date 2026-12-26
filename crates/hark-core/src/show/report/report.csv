@@ -1,0 +1,3 @@
+Id,Title,Kind,Status,Milestone,Due,Likely,Late,Started,Finished{% if people %},Owner,Assignees{% endif %}
+{% for i in items %}{{ i.id | cell }},{{ i.title | cell }},{{ i.kind | cell }},{{ i.status | cell }},{{ i.milestone | cell }},{{ i.due | cell }},{{ i.likely | cell }},{{ i.late | cell }},{{ i.started | cell }},{{ i.finished | cell }}{% if people %},{{ i.owner | cell }},{{ i.assignees | cell }}{% endif %}
+{% endfor %}

@@ -32,7 +32,7 @@ use crate::{
     plan::Overlay,
     plan::query::Field,
     plan::report::{self, Severity},
-    show::report::{ItemOrder, MilestoneOrder},
+    show::report::{self as reports, ItemOrder, MilestoneOrder},
     sites::{self, Sites},
     storage::{Said, Storage},
     text,
@@ -214,6 +214,9 @@ settings! {
     GraphColors: "graph.colors", Both, "your colours, a set per theme (light, dark), each over that theme's own: a fill, border, and text per status; background, lines, boxes";
     GraphFont: "graph.font", Both, "the font to draw in; unset, the renderer's own";
     GraphRenderer: "graph.renderer", Both, "for images: mermaid, graphviz, or auto (graphviz for dense graphs); unset, whichever is installed";
+    ReportTitle: "report.title", Plan, "what a report calls the project; unset, the repository's name, so that radio-app is Radio App";
+    ReportLogo: "report.logo", Plan, "a picture for the top of a report's page: an .svg, .png, or .jpg in .plan/, by its path from there";
+    ReportColors: "report.colors", Plan, "a report's colours, a set per theme (light, dark), each over that theme's own: text, quiet, lines, background, panel, accent, late, good";
     ReportSortMilestones: "report.sort.milestones", Plan, "what order a report has milestones in: newest, for the latest worked on first; late, for the latest by its due date first; or plan, for the plan's own";
     ReportSortItems: "report.sort.items", Plan, "what order a report has a milestone's finished items in: impact, for what matters the most first; newest; or plan";
     Me: "me", Personal, "your handle in people.yml, when git's user.email doesn't say";
@@ -287,13 +290,19 @@ impl Setting {
             Setting::GraphTheme => word("light"),
             Setting::ReportSortMilestones => word(MilestoneOrder::default().word()),
             Setting::ReportSortItems => word(ItemOrder::default().word()),
-            Setting::GraphColors | Setting::Keys | Setting::LabelGroups | Setting::Sites => Value::Map(Map::default()),
+            Setting::GraphColors
+            | Setting::ReportColors
+            | Setting::Keys
+            | Setting::LabelGroups
+            | Setting::Sites => Value::Map(Map::default()),
             Setting::TuiOpeningTab => word(Tab::Auto.word()),
             Setting::Releases
             | Setting::DefaultSite
             | Setting::BranchesMain
             | Setting::GraphFont
             | Setting::GraphRenderer
+            | Setting::ReportTitle
+            | Setting::ReportLogo
             | Setting::Me
             | Setting::Timezone => Value::Null,
         }
@@ -385,6 +394,17 @@ impl Setting {
             Setting::Sites => sites::sites_problem(value),
             Setting::BranchesPattern => pattern_problem(value),
             Setting::GraphColors => colors_problem(value),
+            Setting::ReportTitle => said(
+                value
+                    .as_str()
+                    .is_some_and(|t| !t.trim().is_empty() && !t.contains('\n')),
+                "must be some text, on one line",
+            ),
+            Setting::ReportLogo => said(
+                value.as_str().is_some_and(reports::is_logo),
+                "must be an .svg, .png, or .jpg in .plan/, by its path from there, like logo.svg",
+            ),
+            Setting::ReportColors => report_colors_problem(value),
             Setting::Keys => keys_problem(value),
         }
     }
@@ -564,7 +584,7 @@ fn keys_problem(value: &Value) -> Option<String> {
 }
 
 /// A colour as `#abc` or `#aabbcc`.
-fn is_hex(value: &Value) -> bool {
+pub(crate) fn is_hex(value: &Value) -> bool {
     value
         .as_str()
         .and_then(|v| v.strip_prefix('#'))
@@ -593,6 +613,38 @@ fn colors_problem(value: &Value) -> Option<String> {
             ));
         };
         colours.iter().find_map(|(key, value)| colour_problem(&key.to_string(), value)).map(|why| format!("{name}.{why}"))
+    })
+}
+
+/// `{light: {accent: '#0b6bcb'}, dark: {...}}`, either or both.
+fn report_colors_problem(value: &Value) -> Option<String> {
+    let parts = reports::PARTS.join(", ");
+    let Some(map) = value.as_map().filter(|m| !m.is_empty()) else {
+        return Some(
+            "one set of colours per theme, like {light: {accent: '#0b6bcb'}, dark: {accent: '#58a6ff'}}".to_owned(),
+        );
+    };
+    map.iter().find_map(|(theme, colours)| {
+        let theme = theme.to_string();
+        if reports::PARTS.contains(&theme.as_str()) {
+            return Some(format!(
+                "one set per theme: put {theme} under light: or dark:, like {{light: {{{theme}: '#0b6bcb'}}}}"
+            ));
+        }
+        if !GRAPH_THEMES.contains(&theme.as_str()) {
+            return Some(format!("'{theme}' isn't a theme: light or dark"));
+        }
+        let Some(colours) = colours.as_map() else {
+            return Some(format!(
+                "{theme}: must map what to colour to colours, like {{accent: '#0b6bcb'}}"
+            ));
+        };
+        colours.iter().find_map(|(key, colour)| {
+            if !key.as_str().is_some_and(|k| reports::PARTS.contains(&k)) {
+                return Some(format!("{theme}: '{key}' isn't something to colour: one of {parts}"));
+            }
+            (!is_hex(colour)).then(|| format!("{theme}.{key}: a colour like '#3b82f6'"))
+        })
     })
 }
 

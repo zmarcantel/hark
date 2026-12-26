@@ -38,6 +38,18 @@ use hark_core::{
 /// Lines of what changed; a change to more items says how many more.
 const SUMMARY_SHOWN: usize = 20;
 
+/// What a file says, or stdin for `-`.
+pub(super) fn read(path: &Path) -> Result<String> {
+    if path == Path::new("-") {
+        let mut text = String::new();
+        io::stdin().read_to_string(&mut text)?;
+        return Ok(text);
+    }
+    let data = files::read(path).map_err(|why| CliError::Said(why.to_string()))?;
+    let data = data.ok_or_else(|| CliError::Said(format!("{}: no such file", path.display())))?;
+    String::from_utf8(data).map_err(|_| CliError::Said(format!("{}: not UTF-8 text", path.display())))
+}
+
 /// The plan, to change it: held already, unless this only shows what it would do.
 pub(super) fn open(c: &Context, dry_run: bool) -> Result<Workspace> {
     let root = c.root()?;
@@ -153,18 +165,6 @@ pub(super) fn new(c: &mut Context, args: NewArgs) -> Result<Outcome> {
         (true, _) => Kind::Milestone,
         (_, true) => Kind::Decision,
         _ => Kind::Task,
-    };
-    let read = |path: &std::path::Path| -> Result<String> {
-        let mut text = String::new();
-        if path == std::path::Path::new("-") {
-            io::stdin().read_to_string(&mut text)?;
-        } else {
-            let data = files::read(path).map_err(|why| CliError::Said(why.to_string()))?;
-            let data = data.ok_or_else(|| CliError::Said(format!("{}: no such file", path.display())))?;
-            text =
-                String::from_utf8(data).map_err(|_| CliError::Said(format!("{}: not UTF-8 text", path.display())))?;
-        }
-        Ok(text)
     };
     let body = match (&args.body_file, &args.template) {
         (Some(file), _) => Start::Text(read(file)?),

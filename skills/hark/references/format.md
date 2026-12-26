@@ -27,6 +27,8 @@ beside them. This document is the specification. The `hark` command implements i
       milestone.md
       decision.md
       bug.md                one of the project's own, for `hark new --template bug`
+    reports/                for `hark report --template acme`; optional
+      acme.html
 ```
 
 - **A plan is a `.plan/` with `tasks/` or a `config.yml`.** `hark init` writes both, but git keeps no empty

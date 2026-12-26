@@ -39,6 +39,9 @@ A name with a dot in it is one inside another: `tui.editor` is `editor` under `t
 | `graph.colors` | your colours, a set per theme (light, dark), each over that theme's own: a fill, border, and text per status; background, lines, boxes | none | either |
 | `graph.font` | the font to draw in; unset, the renderer's own | none | either |
 | `graph.renderer` | for images: mermaid, graphviz, or auto (graphviz for dense graphs); unset, whichever is installed | none | either |
+| `report.title` | what a report calls the project; unset, the repository's name, so that radio-app is Radio App | none | the project's |
+| `report.logo` | a picture for the top of a report's page: an .svg, .png, or .jpg in .plan/, by its path from there | none | the project's |
+| `report.colors` | a report's colours, a set per theme (light, dark), each over that theme's own: text, quiet, lines, background, panel, accent, late, good | none | the project's |
 | `report.sort.milestones` | what order a report has milestones in: newest, for the latest worked on first; late, for the latest by its due date first; or plan, for the plan's own | `newest` | the project's |
 | `report.sort.items` | what order a report has a milestone's finished items in: impact, for what matters the most first; newest; or plan | `impact` | the project's |
 | `me` | your handle in people.yml, when git's user.email doesn't say | none | yours |
@@ -89,6 +92,11 @@ graph:
   font: Inter
   renderer: graphviz
 report:
+  title: Radio App
+  logo: logo.svg
+  colors:
+    light: {accent: "#0b6bcb"}
+    dark: {accent: "#58a6ff"}
   sort:
     milestones: late
     items: newest

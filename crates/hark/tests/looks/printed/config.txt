@@ -47,6 +47,12 @@ exit 0
                    ‹2›the font to draw in; unset, the renderer's own‹0›
   graph.renderer   unset  ‹2›(default; either)‹0›
                    ‹2›for images: mermaid, graphviz, or auto (graphviz for dense graphs); unset, whichever is installed‹0›
+  report.title     unset  ‹2›(default; repository)‹0›
+                   ‹2›what a report calls the project; unset, the repository's name, so that radio-app is Radio App‹0›
+  report.logo      unset  ‹2›(default; repository)‹0›
+                   ‹2›a picture for the top of a report's page: an .svg, .png, or .jpg in .plan/, by its path from there‹0›
+  report.colors    {}  ‹2›(default; repository)‹0›
+                   ‹2›a report's colours, a set per theme (light, dark), each over that theme's own: text, quiet, lines, background, panel, accent, late, good‹0›
   report.sort.milestones newest  ‹2›(default; repository)‹0›
                    ‹2›what order a report has milestones in: newest, for the latest worked on first; late, for the latest by its due date first; or plan, for the plan's own‹0›
   report.sort.items impact  ‹2›(default; repository)‹0›

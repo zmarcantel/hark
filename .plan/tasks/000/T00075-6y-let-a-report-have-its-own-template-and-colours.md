@@ -2,13 +2,14 @@
 id: T00075
 title: Let a report have its own template and colours
 kind: task
-status: in-progress
+status: done
 parent: T00073
 labels: [feature, cli]
 assignees: [zach]
 requires:
   - T00074
 started: 2026-12-25
+finished: 2026-12-25
 ---
 
 # T00075: Let a report have its own template and colours
@@ -34,6 +35,10 @@ The library is Tera, of three that were tried on this. By itself it refuses a se
 Tera doesn't stop a template that goes on for ever, as MiniJinja can. So it's drawn on a thread of its own, and hark gives up on it after some seconds. What one could use up of memory in that time is still to be tried.
 
 It isn't quite Jinja: `default(value="none")`, and components in place of macros. The guide has to say so.
+
+The colours are hark's own amber and charcoal, which Zach chose over the first ones, that were near GitHub's. With no title set, a report is headed with the repository's name in title case. There's no switch between light and dark, as it couldn't remember, and no word of hark in the footer.
+
+One that goes on for ever is given up on after ten seconds, and one that writes without end after 256 MB. What it uses up of memory by itself isn't limited: doubling a string took 4 GB in half a second. A limit would need an allocator of our own, which is `unsafe`. The guide says to take a template only from someone you'd trust that far, and none is used unless `--template` asks for it.
 
 ## Done when
 

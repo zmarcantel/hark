@@ -9,13 +9,14 @@ use hark_core::{
     config::Setting,
     history::forecast,
     plan::Plan,
-    show::report::{Asked, Form, ItemOrder, MilestoneOrder, draw, report as made},
-    text,
+    show::report::{Asked, Form, ItemOrder, Look, MilestoneOrder, ReportError, Template, draw, report as made},
+    templates, text,
 };
 
 use crate::{
     CliError, Context, Outcome, Result,
     args::{ReportArgs, ReportFormat},
+    edit::read,
     history::write_out,
     item_named,
     show::{matching, read_query},
@@ -42,13 +43,33 @@ fn format_of(path: &Path) -> Result<ReportFormat> {
     })
 }
 
+fn said(error: impl ToString) -> CliError {
+    CliError::Said(error.to_string())
+}
+
 pub(super) fn report(c: &mut Context, args: &ReportArgs) -> Result<Outcome> {
-    let plan = c.valid_plan()?;
+    let path = args
+        .template
+        .as_deref()
+        .filter(|t| templates::is_path(t))
+        .map(Path::new);
     let format = match (args.format, &args.output) {
         (Some(format), _) => format,
         (None, Some(output)) => format_of(output)?,
-        (None, None) => ReportFormat::Md,
+        (None, None) => path.map_or(Ok(ReportFormat::Md), format_of)?,
     };
+    let form = match format {
+        ReportFormat::Html => Form::Html,
+        ReportFormat::Md => Form::Md,
+        ReportFormat::Csv => Form::Csv,
+        ReportFormat::Json => Form::Json,
+    };
+    if args.print_template {
+        let ours = form.template().ok_or(ReportError::NotForJson).map_err(said)?;
+        c.out.raw(ours.trim_end())?;
+        return Ok(Outcome::Fine);
+    }
+    let plan = c.valid_plan()?;
     let here: &Plan = &plan;
     let until = args.until.as_deref().map(|to| forecast::until(here, to)).transpose()?;
     let plan = until.as_ref().map_or(here, |u| &u.plan);
@@ -73,14 +94,23 @@ pub(super) fn report(c: &mut Context, args: &ReportArgs) -> Result<Outcome> {
             .or_else(|| ItemOrder::parse(set(Setting::ReportSortItems)?))
             .unwrap_or_default(),
     };
-    let form = match format {
-        ReportFormat::Html => Form::Html,
-        ReportFormat::Md => Form::Md,
-        ReportFormat::Csv => Form::Csv,
-        ReportFormat::Json => Form::Json,
+    let template = match (&args.template, path) {
+        (_, Some(path)) => Some(Template {
+            name: format!("{}", Path::new(".").join(path).display()), // which isn't what ours is called
+            text: read(path)?,
+        }),
+        (Some(name), None) => Some(Template::named(here, name, form).map_err(said)?),
+        (None, None) => None,
     };
-    let said = made(here, until.as_ref(), &asked)?;
-    let data = draw(&said, form).map_err(|e| CliError::Said(e.to_string()))?;
+    let look = Look::of(here).map_err(said)?;
+    if form == Form::Html {
+        look.colors
+            .hard_to_read()
+            .iter()
+            .try_for_each(|why| c.err.warning(why))?;
+    }
+    let report = made(here, until.as_ref(), &asked)?;
+    let data = draw(&report, &look, form, template.as_ref()).map_err(said)?;
     let Some(output) = &args.output else {
         // On a screen, the marks that a spreadsheet needs would only be in the way.
         if form == Form::Csv && !io::stdout().is_terminal() {
@@ -95,7 +125,7 @@ pub(super) fn report(c: &mut Context, args: &ReportArgs) -> Result<Outcome> {
         return Ok(Outcome::Fine);
     };
     write_out(here, output, data.as_bytes())?;
-    let size = text::count(said.items.len(), "item");
+    let size = text::count(report.items.len(), "item");
     let word: &str = format.into();
     c.out.text(format!("wrote {}: {size}, {word}", output.display()))?;
     Ok(Outcome::Fine)

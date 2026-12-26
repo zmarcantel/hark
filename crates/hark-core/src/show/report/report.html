@@ -4,20 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {% block policy %}<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
-{% endblock policy %}<title>{% block title %}{{ title }}{% endblock title %}</title>
+{% endblock policy %}<title>{% block title %}{{ title }}: status, {{ day | day(full=true) }}{% endblock title %}</title>
 <style>
 {% block style %}:root {
   color-scheme: light dark;
-  --text: #1f2328; --quiet: #59636e; --line: #d8dee4; --back: #ffffff; --panel: #f6f8fa;
-  --accent: #0b6bcb; --late: #b42318; --good: #1a7f37;
+  {% set c = colors.light %}--text: {{ c.text }}; --quiet: {{ c.quiet }}; --line: {{ c.lines }}; --back: {{ c.background }}; --panel: {{ c.panel }};
+  --accent: {{ c.accent }}; --late: {{ c.late }}; --good: {{ c.good }};
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --text: #e6edf3; --quiet: #9198a1; --line: #30363d; --back: #0d1117; --panel: #161b22;
-    --accent: #58a6ff; --late: #ff7b72; --good: #56d364;
+    {% set c = colors.dark %}--text: {{ c.text }}; --quiet: {{ c.quiet }}; --line: {{ c.lines }}; --back: {{ c.background }}; --panel: {{ c.panel }};
+    --accent: {{ c.accent }}; --late: {{ c.late }}; --good: {{ c.good }};
   }
 }
 * { box-sizing: border-box; }
+header { padding-top: 1.25rem; border-top: .25rem solid var(--accent); }
+.logo { display: block; max-width: 100%; max-height: 3rem; margin-bottom: 1rem; }
 body {
   margin: 0 auto; max-width: 64rem; padding: 2.5rem 1.5rem 4rem;
   font: 1rem/1.5 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--text); background: var(--back);
@@ -99,8 +101,9 @@ th:last-child, td:last-child { padding-right: 0; }
 </head>
 <body>
 <header>
-{% block header %}<h1>{{ title }}</h1>
-<p class="quiet">{% if until and until != day %}{{ until | day }}, {% endif %}{{ day | day(full=true) }}{% if since %}, compared with {{ since | day }}{% if since != since_day %} ({{ since_day | day }}){% endif %}{% endif %}</p>
+{% block header %}{% if logo %}<img class="logo" src="{{ logo }}" alt="{% if title != project %}{{ project }}{% endif %}">
+{% endif %}<h1>{{ title }}</h1>
+<p class="quiet">{% if title != project %}{{ project }}: status{% else %}Status{% endif %} {% if until and until != day %}at {{ until | day }}, {% else %}on {% endif %}{{ day | day(full=true) }}{% if since %}, compared with {{ since | day }}{% if since != since_day %} ({{ since_day | day }}){% endif %}{% endif %}</p>
 {% endblock header %}{% block summary %}{% if headline or summary %}<div class="sum">
 {% if headline %}<p><strong{% if late > 0 %} class="late"{% endif %}>{{ headline }}</strong></p>
 {% endif %}{% if summary %}<p>{{ summary }}</p>

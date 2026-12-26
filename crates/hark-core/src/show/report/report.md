@@ -1,6 +1,6 @@
 {% block header %}# {{ title }}
 
-{% if until and until != day %}{{ until | day }}, {% endif %}{{ day | day(full=true) }}{% if since %}, compared with {{ since | day }}{% if since != since_day %} ({{ since_day | day }}){% endif %}{% endif %}
+{% if title != project %}{{ project }}: status{% else %}Status{% endif %} {% if until and until != day %}at {{ until | day }}, {% else %}on {% endif %}{{ day | day(full=true) }}{% if since %}, compared with {{ since | day }}{% if since != since_day %} ({{ since_day | day }}){% endif %}{% endif %}
 
 {% endblock header %}{% block summary %}{% if headline %}**{{ headline }}**{% if summary %} {% endif %}{% endif %}{{ summary }}{% if headline or summary %}
 

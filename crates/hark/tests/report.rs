@@ -18,7 +18,7 @@ use hark_core::{
     config::Env,
     history::forecast,
     plan::{Plan, query::Query},
-    show::report::{Asked, Form, ItemOrder, MilestoneOrder, draw},
+    show::report::{Asked, Form, ItemOrder, Look, MilestoneOrder, draw},
 };
 use jiff::civil::date;
 use serde_json::Value;
@@ -128,7 +128,9 @@ fn report(repo: &Repo, args: &[&str]) -> String {
     let form = after("--format").unwrap_or("md").parse::<Form>().unwrap();
     draw(
         &hark_core::show::report::report(&here, until.as_ref(), &asked).unwrap(),
+        &Look::of(&here).unwrap(),
         form,
+        None,
     )
     .unwrap()
 }
@@ -332,7 +334,7 @@ fn the_files_name_says_which_it_is() {
     let repo = plan();
     for (name, starts) in [
         ("a.html", "<!doctype"),
-        ("a.md", "# Where"),
+        ("a.md", "# "),
         ("a.csv", "\u{feff}Id,"),
         ("a.json", "{"),
     ] {
@@ -449,7 +451,7 @@ fn it_can_be_of_a_point_gone_by() {
     assert!(groups(&json(&repo, &["--since", "0.5", "--until", "v0.5.0"])).is_empty());
     let page = report(&repo, &["--until", "0.6", "--format", "html"]);
     assert!(
-        page.contains("v0.6.0, December 4, 2026") && page.contains("Finished by v0.6.0"),
+        page.contains("at v0.6.0, December 4, 2026") && page.contains("Finished by v0.6.0"),
         "{page}"
     );
     // As the commands have it.
@@ -731,4 +733,184 @@ fn the_guide_says_what_the_json_has() {
     let said = page.split("## What's in the JSON").nth(1).unwrap();
     let missing: Vec<_> = all.iter().filter(|n| !said.contains(&format!("`{n}`"))).collect();
     assert!(missing.is_empty() && all.len() > 25, "{missing:?}");
+}
+
+const PNG: &str = "not a real picture";
+
+#[test]
+fn it_looks_as_the_project_does() {
+    let repo = plan();
+    let page = |args: &[&str]| repo.run(&[&["report", "--format", "html"], args].concat());
+    // By its repository, until it says.
+    repo.git(&["remote", "add", "origin", "git@example.com:acme/radio-app.git"]);
+    let usual = page(&[]).fine().out;
+    assert!(
+        usual.contains("<h1>Radio App</h1>") && usual.contains("<title>Radio App: status, "),
+        "{usual}"
+    );
+    assert!(usual.contains("--accent: #a65a00") && !usual.contains("<img"));
+    repo.write(".plan/images/logo.png", PNG);
+    repo.write(
+        ".plan/config.yml",
+        "report:\n  title: radio & more\n  logo: images/logo.png\n  colors: {light: {accent: '#0b6bcb', late: '#f99'}}\n",
+    );
+    let did = page(&[]).fine();
+    for has in [
+        "<h1>radio &amp; more</h1>",
+        "src=\"data:image/png;base64,bm90IGEgcmVhbCBwaWN0dXJl\" alt=\"\"",
+        "--accent: #0b6bcb",
+        "--accent: #f9b45b",
+        "Status on ",
+    ] {
+        assert!(did.out.contains(has), "{has}: {}", did.out);
+    }
+    let why =
+        "light.late (#f99) is hard to read on the light.background (#ffffff): a contrast of 2, where text needs 4.5";
+    assert!(did.err.contains(why), "{}", did.err);
+    let one = page(&["T00001"]).fine().out;
+    assert!(
+        one.contains("<h1>The first release</h1>") && one.contains("radio &amp; more: status on "),
+        "{one}"
+    );
+    // It's told of when it's gone, and nothing outside the plan can be one.
+    repo.write(".plan/config.yml", "report: {logo: other.svg}\n");
+    assert!(page(&[]).refused().err.contains("there's no .plan/other.svg"));
+    let checked = |said: &str, why: &str| {
+        repo.write(".plan/config.yml", said);
+        let did = repo.run(&["check"]);
+        assert!(
+            did.code == 1 && format!("{}{}", did.out, did.err).contains(why),
+            "{said}: {did:?}"
+        );
+    };
+    checked(
+        "report: {logo: ../secret.png}",
+        "report.logo: must be an .svg, .png, or .jpg in .plan/",
+    );
+    checked("report: {title: ''}", "report.title: must be some text, on one line");
+    checked(
+        "report: {colors: {accent: '#fff'}}",
+        "one set per theme: put accent under light: or dark:",
+    );
+    checked(
+        "report: {colors: {dark: {acent: '#fff'}}}",
+        "dark: 'acent' isn't something to colour",
+    );
+    checked(
+        "report: {colors: {dark: {accent: 'red; }'}}}",
+        "dark.accent: a colour like",
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_logo_or_a_template_is_never_a_way_out_of_the_plan() {
+    let repo = plan();
+    repo.write("secret.png", PNG);
+    repo.write(".plan/config.yml", "report: {logo: logo.png}\n");
+    std::os::unix::fs::symlink("../secret.png", repo.plan().join("logo.png")).unwrap();
+    repo.run(&["report", "--format", "html"]).refused();
+    repo.write(".plan/config.yml", "");
+    repo.write(".plan/templates/reports/x.md", "x");
+    std::os::unix::fs::symlink("../../../secret.png", repo.plan().join("templates/reports/out.md")).unwrap();
+    repo.run(&["report", "--template", "out"]).refused();
+}
+
+#[test]
+fn a_project_can_have_its_own_template() {
+    let repo = plan();
+    let own = |name: &str, says: &str| repo.write(&format!(".plan/templates/reports/{name}"), says);
+    let run = |args: &[&str]| repo.run(&[&["report"], args].concat());
+    // Only what it replaces is another.
+    own(
+        "acme.html",
+        "{% extends \"report.html\" %}{% block footer %}<p>Call {{ project | upper }}</p>{% endblock footer %}",
+    );
+    let ours = run(&["--format", "html"]).fine().out;
+    let theirs = run(&["--format", "html", "--template", "acme"]).fine().out;
+    let at = theirs.find("<p>Call ").unwrap();
+    assert!(ours.starts_with(theirs[..at].trim_end()), "{theirs}");
+    // Ours, printed, makes what ours does.
+    for form in ["html", "md", "csv"] {
+        own(
+            &format!("same.{form}"),
+            &run(&["--print-template", "--format", form]).fine().out,
+        );
+        assert_eq!(
+            run(&["--format", form, "--template", "same"]).fine().out,
+            run(&["--format", form]).fine().out
+        );
+    }
+    // A path's ending says what it makes, and what's in a title is escaped whatever the template is called.
+    repo.item("T00009", "title: <b>=1</b>\nkind: milestone\nstatus: todo", "");
+    repo.write("mine.html", "{% for m in milestones %}{{ m.title }}{% endfor %}");
+    let said = run(&["--template", "./mine.html"]).fine().out;
+    assert!(said.contains("&lt;b&gt;=1"), "{said}");
+    repo.write("report.html", "Just this");
+    assert_eq!(run(&["--template", "report.html"]).fine().out.trim(), "Just this");
+    own(
+        "sheet.csv",
+        "Name,Due\n{% for i in items %}{{ i.title | cell }},{{ i.due | cell }}\n{% endfor %}",
+    );
+    let said = run(&["--template", "sheet", "--format", "csv"]).fine().out;
+    assert!(
+        said.contains("Name,Due\r\n") && said.contains("\r\nShip it,2026-12-28\r\n"),
+        "{said:?}"
+    );
+    // Nobody is named unless it's asked for.
+    own(
+        "who.md",
+        "{% for m in milestones %}{{ m.owner }}{{ m.assignees }}{% endfor %}",
+    );
+    assert!(!run(&["--template", "who"]).fine().out.contains("Ana"));
+    assert!(run(&["--template", "who", "--people"]).fine().out.contains("Ana"));
+}
+
+#[test]
+fn a_mistake_in_a_template_is_told_of() {
+    let repo = plan();
+    let wrong = |says: &str, form: &str, why: &str| {
+        repo.write(&format!(".plan/templates/reports/x.{form}"), says);
+        let did = repo.run(&["report", "--template", "x", "--format", form]).refused();
+        assert!(did.err.contains(why), "{says}: {}", did.err);
+        assert!(
+            did.err.contains(&format!(".plan/templates/reports/x.{form}")),
+            "{says}: {}",
+            did.err
+        );
+    };
+    let base = "{% extends \"report.html\" %}";
+    wrong(
+        &format!("{base}{{% block foter %}}x{{% endblock %}}"),
+        "html",
+        "`foter` is not defined",
+    );
+    wrong(&format!("{base} lost words"), "html", "x.html:1:");
+    wrong("{{ headlin }}", "md", "`headlin` is not defined");
+    wrong(
+        "{% for i in items %}{{ i.nope | cell }}{% endfor %}",
+        "csv",
+        "there's no such field",
+    );
+    wrong("{% for i in items %}{{ i.nope }}{% endfor %}", "md", "nope");
+    wrong("{{ get_env(name=\"HOME\") }}", "md", "get_env");
+    wrong("{% include \"/etc/passwd\" %}", "md", "/etc/passwd");
+    wrong(
+        "{% component a() %}{{<a/>}}{% endcomponent a %}{{<a/>}}",
+        "md",
+        "recursion",
+    );
+    let did = repo.run(&["report", "--template", "other"]).refused();
+    assert!(
+        did.err
+            .contains("no template other.md in .plan/templates/reports/: there are x."),
+        "{}",
+        did.err
+    );
+    assert!(
+        repo.run(&["report", "--template", "x", "--format", "json"])
+            .refused()
+            .err
+            .contains("JSON")
+    );
 }

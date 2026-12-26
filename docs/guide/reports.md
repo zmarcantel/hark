@@ -73,6 +73,66 @@ hark report --where '-label:internal' -o status.html
 Titles, and what's waited for or why it's on hold, are in it as you wrote them. If those name someone, or say what a
 client shouldn't read, so does the report: look it over before you send it.
 
+## Your own look
+
+A report is headed with the name of your repository, so that `radio-app` is Radio App. A project can say its name, and
+have its logo and colours:
+
+```yaml
+# .plan/config.yml
+report:
+  title: Radio App
+  logo: logo.svg        # an .svg, .png, or .jpg in .plan/, of a megabyte at most
+  colors:
+    light: {accent: "#0b6bcb"}
+    dark: {accent: "#58a6ff", background: "#0d1117"}
+```
+
+If your repository's name isn't for clients to see, give it a title. There's one logo for both themes, so take one that
+can be seen on both. The page is light or dark as its reader's computer is.
+
+`accent` is for links and how much is done, `late` and `good` for what they say, and `text`, `quiet`, `lines`,
+`background`, and `panel`, behind the summary, for the rest. Any that you leave out stay as they are. hark warns of text
+that would be hard to read, by the contrast that accessibility guidelines ask for.
+
+## Your own template
+
+To change more than that, make a template. `--template acme` takes `.plan/templates/reports/acme.html` for a page,
+`acme.md` for Markdown, and `acme.csv` for a CSV. With a `/` or a `.` in it, it's a path instead, from where you are.
+
+It can take hark's and replace only some of its blocks:
+
+```html
+{% extends "report.html" %}
+{% block footer %}<p>Questions? status@acme.example</p>{% endblock footer %}
+```
+
+```sh
+hark report --since 2w --template acme -o status.html
+```
+
+The blocks are `header`, `summary`, `milestones`, `decisions`, `waits`, `progress`, `finished`, and `footer`; and in the
+page, `title`, for the browser's tab, `style`, and `policy`, which lets the page load nothing from elsewhere.
+`{{ super() }}` in one is what hark's has there. Or start from the whole of it: `hark report --print-template --format
+html` prints it.
+
+A template is given what's [in the JSON](#whats-in-the-json), and for a page `logo` and `colors` too. It has only what
+the report may show: nobody is named without `--people`. A block with no such name, a field that isn't there, and words
+outside every block are errors, which say where.
+
+These are [Tera](https://keats.github.io/tera/) templates. They're much like Jinja's, but a filter's arguments have
+names, as in `default(value="none")`, and there are components in place of macros. hark adds two filters: `day` writes
+a date as `Dec 25`, or in full with `day(full=true)`; and `cell` is for a CSV, where every value needs it:
+
+```
+Name,Due
+{% for i in items %}{{ i.title | cell }},{{ i.due | cell }}
+{% endfor %}
+```
+
+A template can't read a file or run a program, and hark gives up on one after ten seconds. It could still use up your
+computer's memory by then, so take one from someone else only if you'd trust them that far.
+
 ## From CI
 
 This publishes the page on GitHub Pages each morning and after each push. Anyone can read a site there, even a private
@@ -114,7 +174,7 @@ Every form is made from this and nothing else. The names may change until hark 1
 from then on they're kept. A day is like `2027-02-26`, and what isn't known or wasn't asked for is `null`, or an empty
 list.
 
-- `title`; `day`, which it's of; `until`, the tag, branch, or day that was asked for; `since`, the same for what it's
+- `title`, of what it tells of, and `project`; `day`, which it's of; `until`, the tag, branch, or day that was asked for; `since`, the same for what it's
   compared with, and `since_day`; and `people`, whether it says who does what.
 - `headline`, how the open milestones are doing; how many are overdue or likely to be `late`; and `summary`, what was
   finished and what's to be decided.

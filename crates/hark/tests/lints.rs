@@ -134,12 +134,13 @@ fn no_screen_or_command_names_a_color() {
     }
     assert!(files.len() > 50, "{files:?}");
     let may = [
-        "hark-core/src/show/style.rs", // what each meaning is
-        "hark-tui/src/theme.rs",       // and how it looks
-        "hark-cli/src/term.rs",        // and in a terminal's own colors
-        "hark-tui/src/svg.rs",         // a picture of what was drawn
-        "hark-core/src/show/graph.rs", // diagrams, whose colors can be set
-        "hark-core/src/config.rs",     // and the setting for them
+        "hark-core/src/show/style.rs",       // what each meaning is
+        "hark-tui/src/theme.rs",             // and how it looks
+        "hark-cli/src/term.rs",              // and in a terminal's own colors
+        "hark-tui/src/svg.rs",               // a picture of what was drawn
+        "hark-core/src/show/graph.rs",       // diagrams, whose colors can be set
+        "hark-core/src/show/report/look.rs", // and reports, likewise
+        "hark-core/src/config.rs",           // and the settings for them
         "hark-tui/src/edit_text/vim/tests.rs",
         "hark-tui/src/edit_text/vim/against_vim.rs",
     ];
