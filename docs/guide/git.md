@@ -22,19 +22,23 @@ What they do:
   both change the same thing, git shows only that. Two branches that each made an item with the same id and title still
   have two, and one of them gets a new id. If they're the same work, `hark drop --duplicate-of T0002A T0002B` leaves it
   to one of them.
-- **Merge `people.yml` and `teams.yml` by person and team.** Two branches that each add someone, or that change different
-  things about one team, don't conflict.
-- **Act on commit messages.** `Fixes: T00012` marks the item done, in the same commit. See [Trailers](#trailers). When you
-  write a message in your editor, the hooks offer the items you're working on.
+- **Merge `people.yml` and `teams.yml` by person and team.** Two branches that each add someone, or that change
+  different things about one team, don't conflict.
+- **Act on commit messages.** `Fixes: T00012` marks the item done, in the same commit. See [Trailers](#trailers). When
+  you write a message in your editor, the hooks offer the items you're working on.
 - **Refuse what would break the plan**: a commit that adds errors, a trailer that names an item that can't be
   finished, or a push of two items with one id or of a plan that can't be read.
-- **Say when a merge or a rebase breaks the plan.** One branch finishes an item while another has it wait for open work: each is
-  fine alone, and git joins them without asking. The hooks say what's wrong, and it can't be pushed until it's right.
+- **Say when a merge or a rebase breaks the plan.** One branch finishes an item while another has it wait for open work:
+  each is fine alone, and git joins them without asking. The hooks say what's wrong, and it can't be pushed until it's
+  right.
 
 Everything install writes is inside `.git/`, never in the repository's files: the hooks themselves (yours are kept,
 with hark's part marked so it can be taken out; `core.hooksPath` is honoured, but never one the repository tracks),
 `merge.hark` in `.git/config`, and which files it merges in `.git/info/attributes`. Run `hark hooks install` again
 after upgrading hark, since new versions can add hooks.
+
+A plan has to be in git for any of this. Some repositories have git ignore every file that starts with a dot, as Linux's
+does, and `.plan/` with them. `hark init` and `hark check` say so, and how to put it right.
 
 ## Trailers
 
@@ -54,13 +58,14 @@ Fixes: T00012
 | `Verified:` | Marks it done too, but says that earlier commits did the work, and it has now been seen to hold: a CI run passed, say. `Verified: T00009 79c137a` names the commit that was checked, and `hark show` lists both |
 | `Refs:` or `See:` | Only mentions it, so that `hark show` lists the commit |
 
-A short id with its letters will do: `Fixes: t12` is written into the message as `Fixes: T00012`. A number alone won't, as
-it could be anything.
+A short id with its letters will do: `Fixes: t12` is written into the message as `Fixes: T00012`. A number alone won't,
+as it could be anything.
 
 Git takes lines for trailers only in the last paragraph of a message, after the first line, and only if it's made up of
 them. The hooks say so if a `Fixes: T00012` is anywhere else at the end, where it does nothing. Issues of another
-tracker, such as `#412` or `acme/pod#412`, may stand beside the ids, and are passed over. So is a line that names a commit, as Linux's do:
-`Fixes: 1a2b3c4d5e6f ("mm: count pages")`.
+tracker, such as `#412` or `acme/pod#412`, may stand beside the ids, and are passed over. So is a line that names only a
+commit, as Linux's do: `Fixes: 1a2b3c4d5e6f ("mm: count pages")`. No item is looked for in it, and the commit still
+counts as any other does. An item beside a commit is refused, except in `Verified:`.
 
 `trailers` in the [settings](settings.md) says what each does, and can add your own.
 
@@ -76,8 +81,8 @@ Uma has it in `hark next` before anything is merged, which is when a review is.
 
 A branch has started an item if:
 
-- **its own commits set the item's status,** and left it in progress, handed off, or done. One that set it back to todo, or dropped
-  it, hasn't, whatever else says so;
+- **its own commits set the item's status,** and left it in progress, handed off, or done. One that set it back to todo,
+  or dropped it, hasn't, whatever else says so;
 - or, if they didn't touch the status, the branch is **named** for the item, as `hark branch` names one, or **linked**
   to it with `hark branch link`, or a commit on it has a **trailer** such as `Starts:`. `Refs:` only mentions an item.
 
@@ -85,9 +90,10 @@ Only a branch's own commits count: those that main doesn't have. `hark branch` l
 for.
 
 It's a hint. hark never fetches, so it knows a remote's branches as of your last `git fetch`, and only those with a
-commit in the last 90 days (`branches.window_days`). Nothing said of an item doesn't mean that nobody has started it: they
-may not have pushed. In a shallow or partial clone, a status that can't be read without fetching is left out, and names,
-links, and trailers say the rest. Every remote's main is left out, and so are the branches of GitHub's merge queue.
+commit in the last 90 days (`branches.window_days`). Nothing said of an item doesn't mean that nobody has started it:
+they may not have pushed. In a shallow or partial clone, a status that can't be read without fetching is left out, and
+names, links, and trailers say the rest. Every remote's main is left out, and so are the branches of GitHub's merge
+queue.
 
 hark keeps what it read, and reads a branch again only when it moves or main takes in some of it. The first time, with
 thousands of them, it reads the newest 5,000, says how many are left, and goes on with those the next time.
@@ -140,7 +146,8 @@ as in a clone without them or by GitHub's merge button, it does nothing, and the
 the check reads the commits since that one, and fails if a trailer in them asked for a change that was never made. It
 names the item, the commit, and the command that makes the change. A commit that's reverted, or an item that was
 reopened since, is no error. A trailer in a merge's own message does nothing either, with the hooks or without: hark
-says so after the merge, with the command to run. Only those commits are read, so it's as quick on a long history as on a short one.
+says so after the merge, with the command to run. Only those commits are read, so it's as quick on a long history as on
+a short one.
 
 `hark check --new` fails only for errors a branch adds, for a plan that has some already, and checks the trailers of the
 branch's own commits. `--format json` gives them to a script.

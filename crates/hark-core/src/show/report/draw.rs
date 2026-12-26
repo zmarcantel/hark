@@ -344,7 +344,7 @@ mod tests {
         assert_eq!(cell("a-1"), "a-1");
     }
 
-    /// Whatever it does, hark goes on.
+    /// However long it would take, hark goes on. One that nests too deep, or takes all the memory, can still end it.
     #[test]
     fn one_that_never_ends_is_given_up_on() {
         let drawn = |text: &str| {

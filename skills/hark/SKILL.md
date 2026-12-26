@@ -17,11 +17,11 @@ for a status change or a question, this page is enough.
 
 ## Rules
 
-- **Run `${CLAUDE_SKILL_DIR}/scripts/hark`**, from anywhere in the repository; this page calls it `hark`. Never run
-  a task runner or script of that name instead. It runs the hark the user installed, if that's at least the version
-  this skill was released with, and never one from inside the repository. Otherwise, the first time, it fetches the version this skill was released
-  with from PyPI and checks it against the checksum it shipped with, saying so; after that it only runs it. It finds
-  the nearest `.plan/` above, or takes `--dir`. `hark --version` says which one you have.
+- **Run `${CLAUDE_SKILL_DIR}/scripts/hark`**, from anywhere in the repository; this page calls it `hark`. Never run a
+  task runner or script of that name instead. It runs the hark the user installed, if that's at least the version this
+  skill was released with, and never one from inside the repository. Otherwise, the first time, it fetches the version
+  this skill was released with from PyPI and checks it against the checksum it shipped with, saying so; after that it
+  only runs it. It finds the nearest `.plan/` above, or takes `--dir`. `hark --version` says which one you have.
 - **If hark says that the plan is in a format it can't read, stop there.** Tell the user, with the commands it gives
   for upgrading. Don't read or edit the plan's files yourself instead, or change `format`: they no longer mean what this
   page says.
@@ -32,15 +32,16 @@ for a status change or a question, this page is enough.
   command writes it, so edit it yourself. Each command waits its turn and is made whole
   or not at all, so you can run several at once and never need to retry one that said it worked. An edit of your own
   made from text read before someone else's change loses that change, and nothing can tell.
-- **Some things are the user's**: answering a decision, impacts, estimates, due dates, who does what, adding people, who is in which team, archiving,
-  anything about their personal settings file, and, when a plan is started, its id prefix and whether to install the
-  git hooks. Propose; don't decide. Never invent an answer or an estimate to get
-  a command through.
+- **Some things are the user's**: answering a decision, impacts, estimates, due dates, who does what, adding people, who
+  is in which team, archiving, anything about their personal settings file, and, when a plan is started, its id prefix
+  and whether to install the git hooks. Propose; don't decide. Never invent an answer or an estimate to get a command
+  through.
 - **Write each relation once.** A child names its `parent`, and an item names what it `requires`. Never list an item's
   children or what it blocks anywhere: `show` works that out, and a second copy would drift.
 - **`require` means can't be finished before that's done** (or dropped), not "better after". Read the other way, it
-  *blocks*. Nothing passes down the tree: what's under the item doesn't wait, unless the item is on hold. Preferences about order go in prose, in
-  the milestone or `.plan/README.md`. Otherwise "blocked" stops meaning blocked, and `next` can't be trusted.
+  *blocks*. Nothing passes down the tree: what's under the item doesn't wait, unless the item is on hold. Preferences
+  about order go in prose, in the milestone or `.plan/README.md`. Otherwise "blocked" stops meaning blocked, and `next`
+  can't be trusted.
 - **Never delete an item's file or rename it.** Ids are never reused, and links name the file. Drop it instead.
 - **Ids in full in files and commit messages** (`T00009`); in a command, `t9` or `9` will do, and in a trailer `t9`,
   which the hooks write in full.
@@ -72,16 +73,19 @@ for a status change or a question, this page is enough.
 | `hark people [--team [TEAM] \| --everyone]` | Everyone in `.plan/people.yml`, or who is in a team: what involves each, which is you, and who is part-time, away, or gone. |
 | `hark config [--keys]` | Every setting, its value, and where it comes from; `--keys`, the TUI's keys. |
 
-`--team` on `next`, `standup`, and `people` is for the teams whoever runs it is in, or those named (`--team ux,ads`); in a plan
-with no teams, it's everyone. It shows what those teams have themselves, then counts: what's open and untaken in each team right
-below, and what's untaken in the one above. `standup --team` also lists what the team has that nobody has taken, with how
-long it has been in the plan: `untaken` in JSON, each with `added` and `days`, and the counts are `around`.
+`--team` on `next`, `standup`, and `people` is for the teams whoever runs it is in, or those named (`--team ux,ads`); in
+a plan with no teams, it's everyone. It shows what those teams have themselves, then counts: what's open and untaken in
+each team right below, and what's untaken in the one above. `standup --team` also lists what the team has that nobody
+has taken, with how long it has been in the plan: `untaken` in JSON, each with `added` and `days`, and the counts are
+`around`.
 
-**For a script, or to read many items at once**, `list`, `next`, `show`, `search`, `since`, `standup`, `catchup`, `waiting`, `forecast`, `workload`, `check`,
-`review`, and `new` take `--format json`. `list`, `next`, and `show` give each item's fields with what the views work
-out (`blocked_by`, `ready`, `started_on` if a branch has begun it, and then it isn't `ready`, `overdue`, its effective `due` and `due_from`, and `children_estimate`, its children's roll-up in hours,
-and a milestone's `elsewhere`: the same for the work it requires outside itself, never counted in the first). `--fields id,title,status`
-on `list`, `search`, `next`, or `show` keeps only those fields, and implies `--format json`: ask for what you need.
+**For a script, or to read many items at once**, `list`, `next`, `show`, `search`, `since`, `standup`, `catchup`,
+`waiting`, `forecast`, `workload`, `check`, `review`, and `new` take `--format json`. `list`, `next`, and `show` give
+each item's fields with what the views work out (`blocked_by`, `ready`, `started_on` if a branch has begun it, and then
+it isn't `ready`, `overdue`, its effective `due` and `due_from`, and `children_estimate`, its children's roll-up in
+hours, and a milestone's `elsewhere`: the same for the work it requires outside itself, never counted in the first).
+`--fields id,title,status` on `list`, `search`, `next`, or `show` keeps only those fields, and implies `--format json`:
+ask for what you need.
 
 ### Queries
 
@@ -112,10 +116,10 @@ invalid, saying why. A plan with errors already can still be changed, as long as
 `--dry-run`, which prints the diff, but `people` and `branch`. A new file's name has a random part, which the real
 run picks again: use the path it prints, not the one in the diff.
 
-`status`, `require`, `unrequire`, `move`, `drop`, `impact`, `estimate`, `due`, `label`, `owner`, `assign`, and `watch` take
-several items, or every item a query matches (`--where`), as one change:
-`hark status done T00004 T00005`, `hark label add net --where 'in:T00028'`. In a terminal, `--where` lists what it
-matched and asks first unless given `--yes`; anywhere else it doesn't ask, so look with `--dry-run` first.
+`status`, `require`, `unrequire`, `move`, `drop`, `impact`, `estimate`, `due`, `label`, `owner`, `assign`, and `watch`
+take several items, or every item a query matches (`--where`), as one change: `hark status done T00004 T00005`,
+`hark label add net --where 'in:T00028'`. In a terminal, `--where` lists what it matched and asks first unless given
+`--yes`; anywhere else it doesn't ask, so look with `--dry-run` first.
 
 | Command | What it does |
 | --- | --- |
@@ -158,37 +162,54 @@ keeping by hand. After editing a file any other way, run `hark check`.
 
 ## Doing what's asked
 
-**Starting a plan.** Only when asked. Ask three things first: the id prefix (`T`, or their own such as `ACE-`; it
-can't change once there are ids), whether to install the git hooks, and whether to add them to `people.yml`. Then
-`hark init --prefix … --hooks|--no-hooks --me|--no-me --yes`, with `--milestone TITLE` if they've named a goal, and
-write the reasoning into `.plan/README.md` as the plan takes shape. If they can't be asked, as in a run nobody is
-watching, use `--prefix T --no-hooks --no-me` and say so when you're done: the hooks and people can be added later,
-but the prefix stays. Never make `.plan/` by hand.
+**Starting a plan.** Only when asked. Ask three things first: the id prefix (`T`, or their own such as `ACE-`; it can't
+change once there are ids), whether to install the git hooks, and whether to add them to `people.yml`. Then
+`hark init --prefix … --hooks|--no-hooks --me|--no-me --yes`, which says so if git ignores `.plan/` and how to put that
+right; with `--milestone TITLE` if they've named a goal, and write the reasoning into `.plan/README.md` as the plan
+takes shape. If they can't be asked, as in a run nobody is watching, use `--prefix T --no-hooks --no-me` and say so when
+you're done: the hooks and people can be added later, but the prefix stays. Never make `.plan/` by hand.
 
-**Where things stand.** `hark standup` (theirs; `--team` for their teams', `--everyone` for all) or `hark next`. Summarise; don't recite.
+**Where things stand.** `hark standup` (theirs; `--team` for their teams', `--everyone` for all) or `hark next`.
+Summarise; don't recite.
+
+**After time away.** "What did I miss?" is `hark catchup`, and "where was I?" is `hark catchup --mine`: fetch first, if
+you may. When the user stops partway through something, offer to write where they are in its notes
+(`hark edit <id> --append Notes`), as that's what `--mine` gives them back.
+
+**A status for someone else.** For a client, a manager, or anyone without hark, make a report and don't write one of
+your own: `hark report --since 2w -o status.html`, or as Markdown for an email. Ask who it's for: that says whether to
+leave work out (`--where '-label:internal'`), and whether to name people (`--people`), which is only for the user to
+say. Then have them read it before it's sent. For the user's own question, "are we late?" or "why did it slip?",
+`hark forecast [--since 2w]` answers in the terminal.
+
+**When a date moves.** `hark forecast <id> --since FROM` says why; tell the user the reasons it gives, and none of your
+own. "What if" is a change, then `hark forecast --since HEAD`, and then it's undone, unless the user wants it kept.
+Likely dates are only as good as the estimates, and count work that nobody has as if whoever's free will take it: say so
+if much of it is.
 
 **What to do next.** `next` lists what's *allowed* to start, not what *should*. Read the milestone's body and
 `.plan/README.md`, where the judgement calls are, and recommend from both, saying which part is which. If a decision is
 holding work up, say so.
 
 **A new task.** `hark new`, then the body: the sections the project's template has, or what and why, scope, out of
-scope, done when, notes, and links to the design under `## Links`. A task is one reviewable piece of work; if "done when" needs a paragraph, it's probably two.
-Several pieces of one task are its children (`--parent`): the parent is never ready while they're open, and can't be
-done before them. A goal with a test for when it's met is a milestone. A decision only groups what's under it, as
-pre-work: any kind of item, milestones included, may sit under one, and can be finished whenever its own requirements
-allow. Nothing under a decision is made to require it.
+scope, done when, notes, and links to the design under `## Links`. A task is one reviewable piece of work; if "done
+when" needs a paragraph, it's probably two. Several pieces of one task are its children (`--parent`): the parent is
+never ready while they're open, and can't be done before them. A goal with a test for when it's met is a milestone. A
+decision only groups what's under it, as pre-work: any kind of item, milestones included, may sit under one, and can be
+finished whenever its own requirements allow. Nothing under a decision is made to require it.
 
-**Waiting and pausing.** For something outside the plan, a delivery or someone's approval, use `--event`, or `--link` if it has
-an address to look at, such as a pull request in a library; to pause
-work, put a hold on the item above it all, and lift it to go on: nothing under it needs changing. Holding, lifting, and
-the days are the user's to decide. Never say that an event has happened, or what's linked to is done, because its day has passed: ask, or look at the
-address. hark never looks itself. In JSON, `waits`
-has each, with the item it's `from` and whether it's `late`. "What are we waiting for?" is `hark waiting`, and of another team, `hark waiting --team`.
+**Waiting and pausing.** For something outside the plan, a delivery or someone's approval, use `--event`, or `--link` if
+it has an address to look at, such as a pull request in a library; to pause work, put a hold on the item above it all,
+and lift it to go on: nothing under it needs changing. Holding, lifting, and the days are the user's to decide. Never
+say that an event has happened, or what's linked to is done, because its day has passed: ask, or look at the address.
+hark never looks itself. In JSON, `waits` has each, with the item it's `from` and whether it's `late`. "What are we
+waiting for?" is `hark waiting`, and of another team, `hark waiting --team`.
 
-**The backlog.** Something wanted but not planned goes in the backlog: an item on hold with no `--until`, whatever it's called (Backlog,
-Triage, Icebox), and what's under it. Find it with `hark waiting`, and don't make a second. If there's none, offer to make one: `hark new
-"Backlog"`, then `hark require ID --hold "not planned yet"`. Before starting something in it, ask where it's planned now, and `hark move --to`
-there first: `check` and `standup` warn of what's started in a backlog.
+**The backlog.** Something wanted but not planned goes in the backlog: an item on hold with no `--until`, whatever it's
+called (Backlog, Triage, Icebox), and what's under it. Find it with `hark waiting`, and don't make a second. If there's
+none, offer to make one: `hark new "Backlog"`, then `hark require ID --hold "not planned yet"`. Before starting
+something in it, ask where it's planned now, and `hark move --to` there first: `check` and `standup` warn of what's
+started in a backlog.
 
 **A question.** When work turns up a question someone else has to answer, make a decision (`new --decision`) with the
 question, the options, and a recommendation, rather than burying it in a task. Make an item require it only if the item
@@ -200,15 +221,16 @@ met; a milestone only when its test passes. `estimate --remaining` for what's le
 all of it is done. When you commit work that finishes an item and the hooks are installed, a `Fixes:` trailer does it;
 don't also run `status`.
 
-**Handing off.** When the user says that someone else has an item next, for a review, a test, or a fix that one asked for,
-`status handed-off --assign` them, with their reason as `--why`. Who that is, and how much is left for them, is the user's
-to say: ask who if it wasn't said, and mention what's left, as the command does, rather than guess `--remaining`. It isn't
-done until someone says it is. A review is one item, however often it goes back and forth.
+**Handing off.** When the user says that someone else has an item next, for a review, a test, or a fix that one asked
+for, `status handed-off --assign` them, with their reason as `--why`. Who that is, and how much is left for them, is the
+user's to say: ask who if it wasn't said, and mention what's left, as the command does, rather than guess `--remaining`.
+It isn't done until someone says it is. A review is one item, however often it goes back and forth.
 
 **Branches.** Main is the plan, and a branch is a proposal until it's merged. "Started on" a branch means that its own
-commits left the item in progress or done, or, if they never set its status, that its name, a link, or a trailer names the
-item. It's a hint, as of the last fetch: don't start such an item without asking, and never take its absence for proof that
-nobody has. What others have to see, such as a question for them, has to be on main: say so if you make one on a branch.
+commits left the item in progress or done, or, if they never set its status, that its name, a link, or a trailer names
+the item. It's a hint, as of the last fetch: don't start such an item without asking, and never take its absence for
+proof that nobody has. What others have to see, such as a question for them, has to be on main: say so if you make one
+on a branch.
 
 **Stale work, merged branches.** When `check` says something is stale, or asks whether an item is done because its
 branch merged, ask the user. Being untouched proves nothing. Paused means back to `todo`.
@@ -226,11 +248,11 @@ work depends on one again.
 Only name people the user has named. If hark can't tell who the user is, it says why; usually their git email isn't
 in their entry.
 
-**Release notes.** `hark since last-release --format json` (or `since previous-release --until last-release`, or
-`since <tag>`; `--tags 'v*'` if other tags exist; with no tags, ask where to start). Lead with what was finished, grouped
-by `top_title` or label, written for the project's users from each item's `summary` and its commits; then anything
-worth a line from `other`. Leave out plan bookkeeping (`added`, `re-estimated`, `retitled`). Credit people from
-`credits` only if the user wants it. Show the draft and the range; don't tag, commit, or publish.
+**Release notes.** `hark since last-release --format json` (or `since previous-release --until last-release`, or `since
+<tag>`; `--tags 'v*'` if other tags exist; with no tags, ask where to start). Lead with what was finished, grouped by
+`top_title` or label, written for the project's users from each item's `summary` and its commits; then anything worth a
+line from `other`. Leave out plan bookkeeping (`added`, `re-estimated`, `retitled`). Credit people from `credits` only
+if the user wants it. Show the draft and the range; don't tag, commit, or publish.
 
 **Pictures.** `hark graph` prints Mermaid for a PR, issue, or doc; `hark graph T00001 -o docs/plan.md` writes it.
 If neither `mmdc` nor `dot` is installed for an image, say so and offer the Mermaid; don't install anything.
@@ -248,10 +270,11 @@ rearrange the plan. It reloads by itself as you change files.
 
 ## Git hooks
 
-`hark hooks install` adds them to this clone (each clone needs its own); `hark hooks uninstall` takes them out.
-Without them, trailers do nothing: no item changes, and nothing says so but `hark check --new`, or `--commits FROM` on CI. Then run `hark status done <id>` (or
-`in-progress`) yourself, stage the item's file under `.plan/`, and commit it with the work. Run `hark check` first,
-since nothing else checks the plan. Keep the trailer all the same: it links the commit to the item.
+`hark hooks install` adds them to this clone (each clone needs its own); `hark hooks uninstall` takes them out. Without
+them, trailers do nothing: no item changes, and nothing says so but `hark check --new`, or `--commits FROM` on CI. Then
+run `hark status done <id>` (or `in-progress`) yourself, stage the item's file under `.plan/`, and commit it with the
+work. Run `hark check` first, since nothing else checks the plan. Keep the trailer all the same: it links the commit to
+the item.
 
 Hooks already there are kept, and `core.hooksPath` is honoured. The plan has to be at the top of the repository. If
 the output says `NOT installed` for a hook, pass that on.
@@ -279,13 +302,15 @@ They act on commit trailers, one id or several (`Fixes: T00012, T00027`):
 
 They go in the message's last paragraph, after an empty line, with nothing else in it but other trailers: a `Fixes
 #470` line there, with no colon, has git take none of them. The hooks warn of one that does nothing. `Fixes: #412` is
-an issue elsewhere, and passed over, as is a line that names a commit: `Fixes: 1a2b3c4d5e6f ("mm: count pages")`.
+an issue elsewhere, and passed over, as is a line that names only a commit: `Fixes: 1a2b3c4d5e6f ("mm: count pages")`.
+An item beside a commit is refused, but in `Verified:`. In the message of a merge commit, a trailer does nothing: run
+the command that the hooks give, and commit what it changes.
 
 Use `Verified:` for an item that waited on a check, such as a CI run that has since passed, in whichever commit comes
-next: `Fixes:` there would say that commit did the work. One commit can have both, for different items.
-Name the commit that was checked after the item, if you know it: `Verified: T00012 79c137a, T00027 4be01d2`. The item
-then lists it as `Verified as of:`. It has to be in the branch's history already, and a squash or rebase would change its
-hash, so prefer one that's on the main branch.
+next: `Fixes:` there would say that commit did the work. One commit can have both, for different items. Name the commit
+that was checked after the item, if you know it: `Verified: T00012 79c137a, T00027 4be01d2`. The item then lists it as
+`Verified as of:`. It has to be in the branch's history already, and a squash or rebase would change its hash, so prefer
+one that's on the main branch.
 
 `commit-msg` checks the plan as staged: it refuses errors the commit would add, and any trailer whose change would be
 refused (an unknown id, open children, unfinished requirements, a decision with no outcome, unstaged edits in its

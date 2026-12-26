@@ -28,8 +28,8 @@ hark people edit ana --days mon,tue --hours 6  # part-time; none for each puts i
 hark people edit sam --left 2027-01-29         # their last day
 ```
 
-It doesn't say why anyone's away. After someone's last day they're given no work, and open work that's only theirs counts
-as nobody's. They stay in the file, as finished work names them.
+It doesn't say why anyone's away. After someone's last day they're given no work, and open work that's only theirs
+counts as nobody's. They stay in the file, as finished work names them.
 
 An estimate means the same whoever does it: `1d` is the project's day, and takes longer in shorter ones.
 
@@ -41,8 +41,8 @@ hark teams add ux.mobile --member lee,kim
 hark assign --teams ux.mobile T00012
 ```
 
-The name says what a team is in: `ux.mobile` is in `ux`, which has to be there first. Members do a team's work, and leads
-answer for it. They're in `.plan/teams.yml`, and `hark teams` lists them.
+The name says what a team is in: `ux.mobile` is in `ux`, which has to be there first. Members do a team's work, and
+leads answer for it. They're in `.plan/teams.yml`, and `hark teams` lists them.
 
 What's under an item has its teams, unless it has some of its own. An item with neither has the teams of whoever it's
 assigned to, so in many plans only the milestones need one.
@@ -78,16 +78,17 @@ hark status done T00012                        # or it's good as it is
 - **They see it first,** as `Handed to you`, in `next`, `mine`, `standup`, and the terminal UI, with who it's from, for
   how long, and why.
 - **It isn't done.** What requires it waits, and a milestone counts it apart: `3/7 done · 1 handed off`.
-- **The estimate stays as it is,** and what's left of it is the next one's work. hark can't know how much that is, so say
-  it with `--remaining 2h`, or let whoever has it now set it. Likely dates go by it, and allow nothing for another round.
+- **The estimate stays as it is,** and what's left of it is the next one's work. hark can't know how much that is, so
+  say it with `--remaining 2h`, or let whoever has it now set it. Likely dates go by it, and allow nothing for another
+  round.
 - **`## Handoffs` in the item keeps a line for each,** such as `- 2026-12-19  carla → uma: breaks on Safari`. It's for
   people to read, and yours to change.
 
 A commit can do it too, with `Hands-off: T00012 uma` as a [trailer](git.md#trailers).
 
 A review is one item, however often it goes back and forth. Pieces that would each have an estimate of their own are
-several items. If you need to tell stages apart, such as `in-review` and `in-testing`, make them a group of labels in the
-[settings](settings.md).
+several items. If you need to tell stages apart, such as `in-review` and `in-testing`, make them a group of labels in
+the [settings](settings.md).
 
 Two branches that hand an item to different people are a conflict when they're merged, for you to settle. A team can't
 have the same name as a person, since an item can be assigned to either.
@@ -124,14 +125,14 @@ hark forecast --since HEAD                   # what that did to each milestone
 git restore .plan                            # or commit it; this undoes all that isn't committed or staged there
 ```
 
-What a branch does to the dates can be asked without switching to it: `hark forecast --since main --until ana/T00012-retry`
-compares it with where it left main, as of today.
+What a branch does to the dates can be asked without switching to it:
+`hark forecast --since main --until ana/T00012-retry` compares it with where it left main, as of today.
 
 ## Who has too much
 
-`hark workload` shows how much work each person has left, by milestone, with when that's due and when they're likely done.
-It also says who has nothing open, who leaves before their work is likely done, and what nobody has. With `--team`, it's
-what the teams have.
+`hark workload` shows how much work each person has left, by milestone, with when that's due and when they're likely
+done. It also says who has nothing open, who leaves before their work is likely done, and what nobody has. With
+`--team`, it's what the teams have.
 
 `hark waiting` lists what the plan waits for from outside, and who to ask. With `--team`, what the team waits for from
 other teams comes first, and what they wait for from it, with the last day each can be done and still be in time.

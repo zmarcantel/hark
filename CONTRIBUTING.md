@@ -47,10 +47,11 @@ work. Every task has a type, one of these labels, as in `hark new "Title" --labe
 
 Every plan before 1.0 is in format v0, and says nothing of it. v0 may break, so that the format is right by 1.0:
 
-- **What can be written in more than one shape is read in any of them.** An entry of `requires` is an id or a mapping, and
-  each says which it is by what's written. Never try each shape until one fits: a mistake then couldn't be named.
+- **What can be written in more than one shape is read in any of them.** An entry of `requires` is an id or a mapping,
+  and each says which it is by what's written. Never try each shape until one fits: a mistake then couldn't be named.
 - **hark writes one shape,** with an entry on each line and nothing in braces, and puts what it reads in that shape:
-  `change/tidy.rs`. Otherwise it changes only the entry it's asked to, and the others stay as they were, comments and all.
+  `change/tidy.rs`. Otherwise it changes only the entry it's asked to, and the others stay as they were, comments and
+  all.
 - **Reading and writing change together.** A list that's read in a new shape and written in the old loses what's new.
 - **What isn't known is kept, and never guessed at.** A field that isn't known is warned of. An entry of `requires` that
   isn't known holds its item back, and `check` fails.
@@ -63,10 +64,10 @@ At 1.0 the format is locked: what's redundant goes, and plans say `format: 1` in
 a `format` that it doesn't know: no command shows or changes such a plan, and the hooks let through only what doesn't
 change it. `OtherFormat` in `crates/hark-core/src/config.rs` is what tells.
 
-A change goes in the [format](skills/hark/references/format.md), with tests in `crates/hark/tests/newer.rs` for what isn't
-known, and in `crates/hark/tests/waits.rs` for the shapes in `requires`. Each shape of a field is also in the sample plan
-in `crates/hark/tests/sample`, which `shapes.rs` puts through every command that writes: `SAMPLE=new cargo test --test
-shapes` writes again what's kept beside it.
+A change goes in the [format](skills/hark/references/format.md), with tests in `crates/hark/tests/newer.rs` for what
+isn't known, and in `crates/hark/tests/waits.rs` for the shapes in `requires`. Each shape of a field is also in the
+sample plan in `crates/hark/tests/sample`, which `shapes.rs` puts through every command that writes:
+`SAMPLE=new cargo test --test shapes` writes again what's kept beside it.
 
 ## Commit messages
 
@@ -154,8 +155,8 @@ Fixes: T00042
 
 ## Pull requests
 
-A pull request with one commit is rebased onto `main`; one with several is squashed into one, whose message follows
-the form above. Nothing is merged with a merge commit.
+A pull request is rebased onto `main` with its commits as they are, so each has a message in the form above. Then its
+branch is deleted. Nothing is squashed, or merged with a merge commit.
 
 ## Releases
 

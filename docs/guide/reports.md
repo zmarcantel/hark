@@ -14,8 +14,8 @@ done, when it's due and when it's likely done, and why, if it's late or has no d
 what's waited for or on hold; and what's in progress. With `--since`, it also has what was finished and how far each
 date moved. `--since` takes what `hark since` does: a tag, a branch, a commit, a date, a time like `2w`, or
 `last-release`. A version will do for its tag, and `0.6` is all of 0.6: from `v0.6.0` with `--since`, and up to the last
-of its patches, such as `v0.6.2`, with `--until`. The likely dates are those of [`hark
-forecast`](people.md#likely-dates).
+of its patches, such as `v0.6.2`, with `--until`. The likely dates are those of
+[`hark forecast`](people.md#likely-dates).
 
 `--until` tells of the plan as it was at such a point: what was open then, when that was likely done, and all that had
 been finished by then, that point included. With `--since` too, it's what was finished between the two.
@@ -61,10 +61,10 @@ A report never has the text of an item, a commit, or an email address. It says w
 something late, only with `--people`; without it, a date that's late for someone's days off says only that fewer people
 are there.
 
-[A backlog](waiting.md#the-backlog) is one line at the end, by its own title: "Backlog: 8 items, not planned yet". There's
-none if nothing is open in it. What's in it isn't listed, nor are its decisions, unless a milestone waits for them; all of
-it is still in the CSV and the JSON's `items`, and `hark report T00062` tells of that one. What's in progress in a backlog
-is shown with the rest, as "not in a planned milestone".
+[A backlog](waiting.md#the-backlog) is one line at the end, by its own title: "Backlog: 8 items, not planned yet".
+There's none if nothing is open in it. What's in it isn't listed, nor are its decisions, unless a milestone waits for
+them; all of it is still in the CSV and the JSON's `items`. To report on a backlog itself, name it:
+`hark report T00062`. What's in progress in a backlog is shown with the rest, as "not in a planned milestone".
 
 `--where` leaves items out altogether: they're neither named nor counted.
 
@@ -113,10 +113,10 @@ It can take hark's and replace only some of its blocks:
 hark report --since 2w --template acme -o status.html
 ```
 
-The blocks are `header`, `summary`, `milestones`, `decisions`, `waits`, `progress`, `finished`, `backlog`, and `footer`; and in the
-page, `title`, for the browser's tab, `style`, and `policy`, which lets the page load nothing from elsewhere.
-`{{ super() }}` in one is what hark's has there. Or start from the whole of it: `hark report --print-template --format
-html` prints it.
+The blocks are `header`, `summary`, `milestones`, `decisions`, `waits`, `progress`, `finished`, `backlog`, and `footer`;
+and in the page, `title`, for the browser's tab, `style`, and `policy`, which lets the page load nothing from elsewhere.
+`{{ super() }}` in one is what hark's has there. Or start from the whole of it:
+`hark report --print-template --format html` prints it.
 
 A template is given what's [in the JSON](#whats-in-the-json), and for a page `logo` and `colors` too. It has only what
 the report may show: nobody is named without `--people`. A block with no such name, a field that isn't there, and words
@@ -132,8 +132,9 @@ Name,Due
 {% endfor %}
 ```
 
-A template can't read a file or run a program, and hark gives up on one after ten seconds. It could still use up your
-computer's memory by then, so take one from someone else only if you'd trust them that far.
+A template can't read a file or run a program, and hark gives up on one after ten seconds. By then, one that's made to
+do harm could still use up your computer's memory, or crash hark. Neither changes the plan, but take a template from
+someone else only if you'd trust them that far.
 
 ## From CI
 
@@ -176,8 +177,8 @@ Every form is made from this and nothing else. The names may change until hark 1
 from then on they're kept. A day is like `2027-02-26`, and what isn't known or wasn't asked for is `null`, or an empty
 list.
 
-- `title`, of what it tells of, and `project`; `day`, which it's of; `until`, the tag, branch, or day that was asked for; `since`, the same for what it's
-  compared with, and `since_day`; and `people`, whether it says who does what.
+- `title`, of what it tells of, and `project`; `day`, which it's of; `until`, the tag, branch, or day that was asked
+  for; `since`, the same for what it's compared with, and `since_day`; and `people`, whether it says who does what.
 - `headline`, how the open milestones are doing; how many are `late`: overdue, likely to be late, or due with no likely
   date; and `summary`, what was
   finished and what's to be decided.
@@ -193,13 +194,14 @@ list.
   - With `--since`: `was_there`, `was_due`, `was_likely`, and `moved_days`, which is less than none if it's sooner.
   - `owner` and `assignees`, with `--people`.
 - `finished`, with `--since` or `--until`: each milestone that anything was finished in, by `id` and `title`, the
-  milestone it's `within`, whether it's `done` the day it was `finished`, and how many `days_late` that was; and its `items`, each with `id`, `title`, `kind`, `impact`, and
-  `day`. What's in no milestone is last, under one with no `id`.
+  milestone it's `within`, whether it's `done` the day it was `finished`, and how many `days_late` that was; and its
+  `items`, each with `id`, `title`, `kind`, `impact`, and `day`. What's in no milestone is last, under one with no `id`.
 - `decisions` still to be made: `id`, `title`, `milestone`, `due`, `days_overdue`, `owner`, and how many items
   each `holds_up`.
 - `waits`: `kind` (`event`, `link`, or `hold`), `what` for, its `url`, `until` when, whether that's `late`, `since`
   when, the `id`, `title`, and `milestone` of the item that waits, how many it `holds_up`, and who to `ask`.
 - `backlogs`: `id`, `title`, and how many `items` are open in it, but for what's in progress.
-- `in_progress`: `id`, `title`, `milestone`, the `backlog` that it's in if no milestone has it, `status`, the day it was `started`, and `assignees`.
+- `in_progress`: `id`, `title`, `milestone`, the `backlog` that it's in if no milestone has it, `status`, the day it was
+  `started`, and `assignees`.
 - `items`: a row of the CSV each: `id`, `title`, `kind`, `status`, `milestone`, `due`, `likely`, `late`, `started`,
   `finished`, `owner`, and `assignees`.

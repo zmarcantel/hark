@@ -1,8 +1,8 @@
 # Plan
 
-This directory is hark's own plan, kept with hark: what is being built, in what order, and why. Each task, milestone, and decision is
-one file in [`tasks/`](tasks/), in hark's format. This page is the reasoning that connects them. It isn't a list of
-every item, because hark prints that, worked out from the files:
+This directory is hark's own plan, kept with hark: what is being built, in what order, and why. Each task, milestone,
+and decision is one file in [`tasks/`](tasks/), in hark's format. This page is the reasoning that connects them. It
+isn't a list of every item, because hark prints that, worked out from the files:
 
 ```
 hark list         # milestones in order, each with its items
@@ -15,13 +15,14 @@ hark check        # validate after editing
 
 Milestones are versions: each says what has to be true for that version to go out.
 
-**[v0.1](tasks/000/T00001-w2-release-v0-1.md) gets hark to other people.** Nearly all of it is publishing, which can't be tried until it's
-done, so it holds no new features. One fault is in it because it loses work: `init`
-([T00002](tasks/000/T00002-3o-never-let-init-touch-a-plan-made-while-it-was.md)) could write over a plan made while it was
-asking its questions.
+**[v0.1](tasks/000/T00001-w2-release-v0-1.md) gets hark to other people.** Nearly all of it is publishing, which can't
+be tried until it's done, so it holds no new features. One fault is in it because it loses work: `init`
+([T00002](tasks/000/T00002-3o-never-let-init-touch-a-plan-made-while-it-was.md)) could write over a plan made while it
+was asking its questions.
 
-**[v0.2](tasks/000/T0000A-6e-release-v0-2.md) is what could wait.** Two audits before v0.1 found small faults and missing tests, none of which
-loses anything. What people run into once they use v0.1 goes here too, and may well matter more.
+**[v0.2](tasks/000/T0000A-6e-release-v0-2.md) is what could wait.** Two audits before v0.1 found small faults and
+missing tests, none of which loses anything. What people run into once they use v0.1 goes here too, and may well matter
+more.
 
 **[v0.3](tasks/000/T00028-6l-release-v0-3.md) comes after.** It begins with writing down the terminal UI's rules
 ([T00029](tasks/000/T00029-q9-write-guidelines-for-the-terminal-ui.md)), so that what's added to it later keeps to them.
@@ -33,18 +34,20 @@ doesn't know, so nothing could be added without everyone upgrading at once. It g
 people have by the time a plan has teams in it. The schedule that follows who has the work
 ([T00036](tasks/000/T00036-w4-schedule-work-by-who-does-it.md)) goes with it, since it was on main already.
 
-**[v0.3.2](tasks/000/T00060-f0-release-v0-3-2.md) puts likely dates right.** A milestone that requires work elsewhere is called on track when it
-can't be ([T00061](tasks/000/T00061-u8-count-what-a-milestone-requires-in-its-likely.md)). It goes out by itself, because dates will
-move, and what v0.4 adds to them has to start from ones that are right. It also has two faults that v0.4's lists would make
-common, one of which loses edits in a merge, and it's the first version that stops at a format it doesn't know.
+**[v0.3.2](tasks/000/T00060-f0-release-v0-3-2.md) puts likely dates right.** A milestone that requires work elsewhere is
+called on track when it can't be ([T00061](tasks/000/T00061-u8-count-what-a-milestone-requires-in-its-likely.md)). It
+goes out by itself, because dates will move, and what v0.4 adds to them has to start from ones that are right. It also
+has two faults that v0.4's lists would make common, one of which loses edits in a merge, and it's the first version that
+stops at a format it doesn't know.
 
-**[v0.4](tasks/000/T00035-j1-release-v0-4.md) lets work wait for more than another item:** something that has to happen outside the plan, or a
-hold, until a day or until someone lifts it. In [its design](tasks/000/T0005F-48-design-what-an-item-can-wait-for-and-the-plan-s.md) an entry
-of `requires` can be an id or a wait, so plans stay as they are, and nothing has to be migrated. Until 1.0 the format may
-break, and is then locked. What's at an address, such as a pull request in another project, can be waited for too
-([T00070](tasks/000/T00070-3e-let-an-item-wait-for-a-pull-request-or-an-issue.md)): how it's written comes now, so that the format needn't change
-again for hark to follow its status later. It's before teams because work that's on hold still takes people's time today, which makes
-every date wrong.
+**[v0.4](tasks/000/T00035-j1-release-v0-4.md) lets work wait for more than another item:** something that has to happen
+outside the plan, or a hold, until a day or until someone lifts it. In [its
+design](tasks/000/T0005F-48-design-what-an-item-can-wait-for-and-the-plan-s.md) an entry of `requires` can be an id or a
+wait, so plans stay as they are, and nothing has to be migrated. Until 1.0 the format may break, and is then locked.
+What's at an address, such as a pull request in another project, can be waited for too
+([T00070](tasks/000/T00070-3e-let-an-item-wait-for-a-pull-request-or-an-issue.md)): how it's written comes now, so that
+the format needn't change again for hark to follow its status later. It's before teams because work that's on hold still
+takes people's time today, which makes every date wrong.
 
 **[v0.5](tasks/000/T00050-9w-release-v0-5.md) is about who does the work.** Teams come first
 ([T00057](tasks/000/T00057-e0-add-teams-their-file-and-a-field-on-items.md)), to
@@ -52,12 +55,18 @@ every date wrong.
 person has, people who are part-time or away, what one team waits for from another, and catching up after time away
 ([T00051](tasks/000/T00051-y1-say-what-happened-while-you-were-away.md)), are built on them or go with them.
 
-**[v0.6](tasks/000/T00073-x4-release-v0-6.md) is for more than those who run hark.** It begins with
-[a report](tasks/000/T00074-z3-report-where-a-plan-stands-to-people-without.md) for people who won't install it. The rest is being chosen from
-what eight people missed, who tried v0.5 on projects of every size.
+**[v0.6](tasks/000/T00073-x4-release-v0-6.md) is for more than those who run hark.** It begins with [a
+report](tasks/000/T00074-z3-report-where-a-plan-stands-to-people-without.md) for people who won't install it. The rest
+is what eight people missed, who tried v0.5 on projects of every size: handing work off, picking up where you left off,
+items that start the project's own way, and a check in CI for trailers that did nothing. Before it went out, four
+experts read the code and then every test, and what they found that could mislead someone is in it too.
 
-**[v0.7](tasks/000/T0007F-3z-release-v0-7.md)** has what was accepted for later than v0.6, and isn't planned beyond that.
+**[v0.6.1](tasks/000/T00092-c5-release-v0-6-1.md) is the rest of what they found.** None of it loses work, and each part
+is better changed on its own than in a hurry before a release.
 
-**[The backlog](tasks/000/T00062-23-backlog.md) is what's wanted and in no version.** Something goes under a release when it's chosen
-for it, so that it isn't moved from each release to the next. It's on
-hold, so that `hark next` offers only what's in a release; what's chosen moves out from under the hold.
+**[v0.7](tasks/000/T0007F-3z-release-v0-7.md)** has what was accepted for later than v0.6, and isn't planned beyond
+that.
+
+**[The backlog](tasks/000/T00062-23-backlog.md) is what's wanted and in no version.** Something goes under a release
+when it's chosen for it, so that it isn't moved from each release to the next. It's on hold, so that `hark next` offers
+only what's in a release; what's chosen moves out from under the hold.

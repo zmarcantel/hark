@@ -36,15 +36,16 @@ beside them. This document is the specification. The `hark` command implements i
 - **Templates** are plain Markdown, that goes under a new item's heading as it is. `task.md`, `milestone.md`, and
   `decision.md` are for new items of each kind, instead of hark's outline; an empty one gives only the heading. Links
   in one are as from an item's directory. Nothing holds an item to the template it was made with.
-- **Settings** live in two places. `.plan/config.yml` holds the plan's policy, shared by everyone: `id_prefix`, `random_length`, `stale_days`,
-  `releases` (the tag pattern), `trailers`, `branches.main`, `report.*`, and defaults for `gantt.workers`, `graph.*`,
-  `branches.window_days`, `branches.pattern`, and `branches.trailer`. A personal file holds preferences: `me`, `keys`, `tui.*`, and your own
-  `gantt.workers`, `graph.*`, and `branches.*`. The personal file is the first of
-  `~/.hark`, `~/.hark.yml`, `~/.hark.yaml`, `$XDG_CONFIG_HOME/hark.yml` and `.yaml` (`~/.config` by default),
-  or the file `HARK_CONFIG` names. A setting in the wrong file is ignored with a warning; `hark config` lists every
-  setting, its value, and where the value came from.
-- **`format` in `config.yml`** says which format the plan is in. This page is about 0.3.0, which a plan is in if it
-  doesn't say. hark neither shows nor changes a plan in one that it doesn't know. Never set it by hand.
+- **Settings** live in two places. `.plan/config.yml` holds the plan's policy, shared by everyone: `id_prefix`,
+  `random_length`, `stale_days`, `releases` (the tag pattern), `trailers`, `branches.main`, `report.*`, and defaults for
+  `gantt.workers`, `graph.*`, `branches.window_days`, `branches.pattern`, and `branches.trailer`. A personal file holds
+  preferences: `me`, `keys`, `tui.*`, and your own `gantt.workers`, `graph.*`, and `branches.*`. The personal file is
+  the first of `~/.hark`, `~/.hark.yml`, `~/.hark.yaml`, `$XDG_CONFIG_HOME/hark.yml` and `.yaml` (`~/.config` by
+  default), or the file `HARK_CONFIG` names. A setting in the wrong file is ignored with a warning; `hark config` lists
+  every setting, its value, and where the value came from.
+- **`format` in `config.yml`** says which format the plan is in. Until hark 1.0 there's only the one that a plan is in
+  if it doesn't say, which is what this page is about. hark neither shows nor changes a plan in one that it doesn't
+  know. Never set it by hand.
 
 - **Files are sharded by id, never by meaning.** An item's directory is its bucket: the first three of its id's
   five digits, so `T0A3F1` is in `tasks/0A3/`. Each bucket holds 256 ids, so no directory grows past a few hundred
@@ -173,21 +174,21 @@ nothing. `estimate` is a mapping written on one line, and `due`, `started`, and 
 Quote a title that contains `: ` or ` #`, or starts with a character YAML treats specially. hark quotes what needs
 it, and what another program that reads YAML would take for a number, a date, or a switch.
 
-Every field but `requires` fits on one line, so a change to one is a one-line diff. `requires` has a line for each entry,
-and for each part of an event, a link, or a hold, so that branches that change different ones can be merged. `[a, b]` and
-`{a: b}` are read there too, and hark writes them out over lines, comments and all, in any file it reads: it says so, and
-the files are yours to commit. It leaves them for a later read in a dry run, while something else is changing the plan,
-and while git is in the middle of a merge, a rebase, or the like.
+Every field but `requires` fits on one line, so a change to one is a one-line diff. `requires` has a line for each
+entry, and for each part of an event, a link, or a hold, so that branches that change different ones can be merged.
+`[a, b]` and `{a: b}` are read there too, and hark writes them out over lines, comments and all, in any file it reads:
+it says so, and the files are yours to commit. It leaves them for a later read in a dry run, while something else is
+changing the plan, and while git is in the middle of a merge, a rebase, or the like.
 
 `started` and `finished` record what happened, so that estimates can be compared with it. `hark status` keeps them:
 `in-progress` sets `started` unless it is already set, `done` sets `finished`, going back to `in-progress` clears
-`finished`, and going back to `todo` clears both. Dropping an item leaves them as they were; one that's `done` has to go back to `todo` before it can be dropped. Set them by hand only to
-correct them.
+`finished`, and going back to `todo` clears both. Dropping an item leaves them as they were; one that's `done` has to go
+back to `todo` before it can be dropped. Set them by hand only to correct them.
 
 `handed-off` is for work whose last part is done, and whose next part someone else has and hasn't started, such as a
 review. Its `assignees` are exactly those who have it now, at least one; those who had it are added to `watchers`.
-`started` and `estimate` stay as they were, but for a `remaining` that's given. `hark status handed-off` also adds a line
-to the item's `## Handoffs`, made if it's missing: the day, from whom, to whom, and why, if it's said:
+`started` and `estimate` stay as they were, but for a `remaining` that's given. `hark status handed-off` also adds a
+line to the item's `## Handoffs`, made if it's missing: the day, from whom, to whom, and why, if it's said:
 
 ```markdown
 ## Handoffs
@@ -196,8 +197,8 @@ to the item's `## Handoffs`, made if it's missing: the day, from whom, to whom, 
 - 2026-12-19  carla → uma: breaks on Safari
 ```
 
-The last line that names whoever has it now says since when. If there's none, it's since the commit that handed it off, as
-"at least". Nothing else is worked out from them, so they may be changed as any text may.
+The last line that names whoever has it now says since when. If there's none, it's since the commit that handed it off,
+as "at least". Nothing else is worked out from them, so they may be changed as any text may.
 
 `duplicate` is on an item that was dropped because another covers it: `hark drop --duplicate-of T00001 T00002` drops
 T00002, writes `duplicate: T00001` in it, and points whatever required T00002 at T00001. Setting its status again takes
@@ -311,8 +312,8 @@ ads:
     - growth
 ```
 
-- **A name is one or more words with dots between,** each written as a handle is. `ux.mobile` is in `ux`, which has to be
-  in the file too. `none`, `any`, and `me` can't be teams, nor can a handle in `people.yml`.
+- **A name is one or more words with dots between,** each written as a handle is. `ux.mobile` is in `ux`, which has to
+  be in the file too. `none`, `any`, and `me` can't be teams, nor can a handle in `people.yml`.
 - **`members` do the work, and `leads` answer for it.** Both are handles from `people.yml`. Someone can be in several
   teams, and can both lead one and be a member of it. A team may have nobody.
 - **`was` is what a team used to be called.** An item that has an old name means the team that has it now, so renaming a
@@ -376,8 +377,9 @@ requires:
 | `hold`  | we're choosing not to do it yet  | `why`     | `until`, `review` |
 
 `what` and `why` are one line of text: quote it, since a colon in it could otherwise end it. `url` is a whole address,
-which starts with `https://` and has no name or password in it, and is what a link is known by. The rest are dates. An item is always written as its id alone, and only ids are in the body's `- Requires:` line. An item with an
-event, a link, or a hold isn't ready and can't be done, though it may be started and worked on.
+which starts with `https://` and has no name or password in it, and is what a link is known by. The rest are dates. An
+item is always written as its id alone, and only ids are in the body's `- Requires:` line. An item with an event, a
+link, or a hold isn't ready and can't be done, though it may be started and worked on.
 
 - **An event ends when someone takes it out,** and never by itself: a day that passes doesn't make it have happened. One
   that hasn't come by the day after `expected` is late, and is shown as what's overdue is.
@@ -428,16 +430,17 @@ default_site: parser    # so 12 alone is parser:12
   Without it, two values have a `#` between them, in the address's order. Three or more need one.
 - **`service`** has the addresses of what a site runs, and `url` is then only where it is: `github`, `gitlab`,
   `forgejo`, or `jira`. `repo` is for a site that's one repository. On GitHub and Forgejo an issue and a pull request
-  never have the same number, so `#12` is either, and `#pr/12` says which. On GitLab it has to be `#issue/12` or `#mr/12`.
+  never have the same number, so `#12` is either, and `#pr/12` says which. On GitLab it has to be `#issue/12` or
+  `#mr/12`.
 
 An address is shown short if a site has it, and what's shown would be read back as that very address. Changing `sites`
 never changes what an item waits for.
 
 ### Blocked, ready, and order
 
-- **Blocked:** a `todo` item that requires something not finished, or waits for an event, a link, or a hold. An item already in
-  progress isn't listed as blocked, but still can't be done until what it requires is. A `todo` item under one that's on
-  hold is blocked too.
+- **Blocked:** a `todo` item that requires something not finished, or waits for an event, a link, or a hold. An item
+  already in progress isn't listed as blocked, but still can't be done until what it requires is. A `todo` item under
+  one that's on hold is blocked too.
 - **Ready:** a `todo` task that is not blocked and has no open children. A task with open children is never ready
   itself; its children are. Milestones and decisions are never "ready". `next` lists open decisions in a section of
   their own, with how many items each one holds up.
@@ -522,9 +525,9 @@ due: 2027-02-26
 - **A team's work stays with the team.** What it has and nobody does goes to one of its members, or of a team below it.
   Each does their own team's first, then a level up at a time, but for what would be late by then. Leads aren't given
   work for leading. With nobody there to do it there's no likely date, nor for anything that requires it.
-- **An item is at risk** when that schedule puts its finish after its effective due date, and **overdue** when it is open
-  and its effective due date has passed. Views show both in a warning style. What has a due date and no likely date is
-  at risk, but for what's on hold with no `until`: that's neither at risk nor overdue.
+- **An item is at risk** when that schedule puts its finish after its effective due date, and **overdue** when it is
+  open and its effective due date has passed. Views show both in a warning style. What has a due date and no likely date
+  is at risk, but for what's on hold with no `until`: that's neither at risk nor overdue.
 
 A date may be quoted or not, and has to be in that form.
 
@@ -536,7 +539,8 @@ A date may be quoted or not, and has to be in that form.
 - A file in `tasks/` or `archive/` that isn't a task file in its bucket: a stray file, a file in the wrong bucket,
   or one straight in `tasks/`.
 - A file whose prefix isn't the plan's `id_prefix`: the prefix was changed after ids were made.
-- Missing or malformed frontmatter, text that isn't UTF-8, a missing required field, an empty title, or a value of the wrong type.
+- Missing or malformed frontmatter, text that isn't UTF-8, a missing required field, an empty title, or a value of the
+  wrong type.
 - A field or a setting that's one slip from the name of one there is: a letter added, missing, or wrong, two swapped, or
   the wrong case. `asignees` is one. See below.
 - An `id` that does not match the filename, or two files with one id.
@@ -545,13 +549,14 @@ A date may be quoted or not, and has to be in that form.
   parents.
 - A `requires` entry that does not exist, names the file itself, names an ancestor or a descendant, or names a
   `dropped` item.
-- A `requires` entry that isn't an id or a wait: a kind that isn't `event`, `link`, or `hold`, no kind or two, no `what`, `url`, or
-  `why`, an address that isn't one, a date that isn't real, a key with no value, or the same wait twice. The rest of the plan can still be read.
+- A `requires` entry that isn't an id or a wait: a kind that isn't `event`, `link`, or `hold`, no kind or two, no
+  `what`, `url`, or `why`, an address that isn't one, a date that isn't real, a key with no value, or the same wait
+  twice. The rest of the plan can still be read.
 - A `duplicate` that does not exist, or names the file itself.
 - A cycle in the requirements.
 - A parent marked `done` while one of its children is still open.
-- An item marked `done` while something it requires is still open, or with an event, a link, or a hold left on it. A hold with
-  `until` is only a warning.
+- An item marked `done` while something it requires is still open, or with an event, a link, or a hold left on it. A
+  hold with `until` is only a warning.
 - A decision marked `done` with an empty `## Outcome`.
 - An `estimate` that is not a mapping, has keys other than `total` and `remaining`, lacks `total`, has a duration that
   does not parse or is longer than a hundred years of work, or has a `total` of zero.
@@ -559,27 +564,27 @@ A date may be quoted or not, and has to be in that form.
 - A `- Requires:` item in `## Links` that does not list exactly the ids in `requires`. A file with `requires` needs the
   item; a file without it must not have one.
 - A link to an item file that does not exist, in an item or in `.plan/README.md`.
-- An `owner`, `assignees`, or `watchers` entry naming someone who isn't in `people.yml`, or used with no `people.yml`. In
-  `assignees`, a team in `teams.yml` will do.
+- An `owner`, `assignees`, or `watchers` entry naming someone who isn't in `people.yml`, or used with no `people.yml`.
+  In `assignees`, a team in `teams.yml` will do.
 - An item that's `handed-off` and isn't a task, or is assigned to nobody.
 - A `teams` entry that isn't in `teams.yml`, by its name or an old one, or used with no `teams.yml`.
-- In `teams.yml`: a name that isn't one, or is also a person's handle, a team whose parent isn't there, a member or a lead who isn't in `people.yml`, or
-  a name in `was` that's another team's, now or before.
-- In `people.yml`: a `work` that `config.yml` couldn't have, an `away` or a `left` that isn't a real date, or a range that
-  ends before it starts.
+- In `teams.yml`: a name that isn't one, or is also a person's handle, a team whose parent isn't there, a member or a
+  lead who isn't in `people.yml`, or a name in `was` that's another team's, now or before.
+- In `people.yml`: a `work` that `config.yml` couldn't have, an `away` or a `left` that isn't a real date, or a range
+  that ends before it starts.
 - In `people.yml`: a handle that isn't one, `me` as a handle, or an email or a username that belongs to two people.
 - A setting in `config.yml` with a value it can't have, or that belongs in a personal file.
 
 An error stops every command but `check` and those that change the plan, with four exceptions, which `check` fails for
-while the rest goes on: a slip in a name, a setting that's wrong, what's wrong with an event, a link, or a hold, and what's
-wrong with teams, or with `work`, `away`, or `left`. A wrong `id_prefix` does stop
-it, since no id can be read without the right one. A `format` it doesn't know stops every command, and settings that
-can't be read stop every change, since they could say so.
+while the rest goes on: a slip in a name, a setting that's wrong, what's wrong with an event, a link, or a hold, and
+what's wrong with teams, or with `work`, `away`, or `left`. A wrong `id_prefix` does stop it, since no id can be read
+without the right one. A `format` it doesn't know stops every command, and settings that can't be read stop every
+change, since they could say so.
 
 It reports these as warnings.
 
-- A field or a setting it doesn't know, in an item, `people.yml`, `teams.yml`, or `config.yml`, that isn't a slip for one it does. A
-  newer hark may have written it, so it's left out of every view, and kept by every change.
+- A field or a setting it doesn't know, in an item, `people.yml`, `teams.yml`, or `config.yml`, that isn't a slip for
+  one it does. A newer hark may have written it, so it's left out of every view, and kept by every change.
 - An item in progress that nothing has touched for `stale_days`: no commit mentions it or changes its file.
 - An item in progress under one that was on hold already, with no day given, when it was started: it's in a backlog.
 - An open item whose branch has merged: is it done? Not once a newer branch is for it, or a later commit names it.

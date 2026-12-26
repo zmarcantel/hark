@@ -129,14 +129,15 @@ gantt:
 
 ## Which teams you're shown
 
-`--team` shows the [teams](people.md#teams) you're in. To see another as well, or leave one out with all below it, say so in the project:
+`--team` shows the [teams](people.md#teams) you're in. To see another as well, or leave one out with all below it, say
+so in the project:
 
 ```
 hark teams show +payments -ux.mobile.ios
 ```
 
-That isn't in either file. Yours is for every project, and two projects can each have a team `payments` when you want to see
-only one of them. So it's in git's config, as `hark.teams`, and never committed:
+That isn't in either file. Yours is for every project, and two projects can each have a team `payments` when you want to
+see only one of them. So it's in git's config, as `hark.teams`, and never committed:
 
 | | Your own file | `hark teams show` |
 | --- | --- | --- |
@@ -163,8 +164,8 @@ To choose once for every clone of a project, tell git to go by where they're clo
     teams = +payments -ux.mobile.ios
 ```
 
-The address has to be as `git remote -v` shows it, so there's one for `https://` and one for `git@`. A clone's own choice
-comes before the shared one. hark reads what git says, and never writes to `~/.gitconfig`.
+The address has to be as `git remote -v` shows it, so there's one for `https://` and one for `git@`. A clone's own
+choice comes before the shared one. hark reads what git says, and never writes to `~/.gitconfig`.
 
 ## Groups of labels
 
@@ -178,7 +179,8 @@ label_groups:
 
 Then `check` refuses an item with two from one group, and warns of an open task with none from a required group. The
 TUI's new-item form and its labels dialog (`l`) give a choice for each group, and `--where 'type:bug'` or `type:none`
-finds items by them. `hark label add feature T00012` on a `bug` is refused; `hark label swap feature T00012` puts it in `bug`'s place.
+finds items by them. `hark label add feature T00012` on a `bug` is refused; `hark label swap feature T00012` puts it in
+`bug`'s place.
 
 ## Sites that work waits for things at
 

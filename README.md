@@ -53,9 +53,10 @@ files as you or an agent change them:
 
 <p align="center"><img src="https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tour-look.gif" alt="The terminal UI: the whole plan as a tree, a search, an item's page, an edit of its body with vim's keys, and the item finished, which makes the next one ready"></p>
 
-`?` lists every key, and `ctrl+p` every command. A few to start with: `/` searches every view, `:` and an id goes to
-an item, `n` makes a new one, `s` sets its status, `u` undoes your last change (on an item's page, the last one to
-that item), `e` edits its body, with vim's keys [if you like](docs/guide/settings.md), and `E` opens the file in your own editor.
+`?` lists every key, and `ctrl+p` every command. A few to start with: `/` searches every view, `:` and an id goes to an
+item, `n` makes a new one, `s` sets its status, `u` undoes your last change (on an item's page, the last one to that
+item), `e` edits its body, with vim's keys [if you like](docs/guide/settings.md), and `E` opens the file in your own
+editor.
 
 Up close:
 
@@ -113,8 +114,8 @@ uv tool install hark-tasks          # or: pipx install hark-tasks
 ```
 
 That puts `hark` on your `PATH`. The package is `hark-tasks`, since another project has the name `hark`, and
-`uvx hark-tasks` runs the same program without installing it. Wheels are built for macOS (Apple silicon and Intel), Linux
-(x86-64 and ARM, any distribution: the program is static), and Windows (x86-64 and ARM). The Windows builds are
+`uvx hark-tasks` runs the same program without installing it. Wheels are built for macOS (Apple silicon and Intel),
+Linux (x86-64 and ARM, any distribution: the program is static), and Windows (x86-64 and ARM). The Windows builds are
 untested: hark compiles for Windows, but nobody has run it there yet, so please report what you find.
 
 ### The skill, for Claude Code
@@ -124,10 +125,10 @@ untested: hark compiles for Windows, but nobody has run it there yet, so please 
 /plugin install hark@hark
 ```
 
-The skill runs the `hark` you've installed, if it's at least the version the skill was released with. It never runs
-one from inside the repository, where a clone could have put its own. Otherwise it fetches its own copy from PyPI the first time it's used: the version the
-skill names, checked against the sha256 the skill was released with before it runs, and kept in `~/.cache/hark`. So it
-works without the step above, and with it, there's one hark.
+The skill runs the `hark` you've installed, if it's at least the version the skill was released with. It never runs one
+from inside the repository, where a clone could have put its own. Otherwise it fetches its own copy from PyPI the first
+time it's used: the version the skill names, checked against the sha256 the skill was released with before it runs, and
+kept in `~/.cache/hark`. So it works without the step above, and with it, there's one hark.
 
 As a session starts in a repository with a `.plan/`, the plugin runs `hark index` in the background, so a
 [big plan](#big-plans) is ready when it's needed; the first time, that's when it fetches hark, from
@@ -154,13 +155,16 @@ claude plugin marketplace update hark  # the skill, if you have it: what there i
 claude plugin update hark@hark         # and then the skill itself; restart Claude Code after
 ```
 
-Claude Code can keep the skill up to date for you, but doesn't unless it's told to: in `/plugin`, under **Marketplaces**,
-choose `hark` and turn on auto-update. The skill and the command needn't be the same version, since the skill fetches its
-own copy when yours is too old for it.
+Claude Code can keep the skill up to date for you, but doesn't unless it's told to: in `/plugin`, under
+**Marketplaces**, choose `hark` and turn on auto-update. The skill and the command needn't be the same version, since
+the skill fetches its own copy when yours is too old for it.
 
 People who share a plan needn't all upgrade at once: from 0.3.1, hark warns of a field that it doesn't know, leaves it
 out, and keeps it in the file. Versions before that refuse the whole plan, so have everyone on 0.3.1 or later before the
 plan uses anything newer.
+
+Before anyone hands an item off, have everyone on 0.6 or later: an older version can't read a plan with a `handed-off`
+item in it, and says so. The `report` settings are safe: older versions warn of them and go on.
 
 Before a plan uses teams, or says when people work, have everyone on 0.5 or later: older versions keep what they don't
 know, but leave it out of likely dates, so theirs won't match yours.
@@ -224,15 +228,15 @@ ignores them.
   answers it, and it can be settled whenever the answer is known.
 - **Requires** means "can't be finished before": an item that requires another can't be done until that one is. Read
   the other way, the required item *blocks* it. Nothing passes down the tree.
-- **Events, links, and holds** go in `requires` too. `hark require T00007 --event "supplier delivers" --expected 2027-03-03` waits
-  for something outside the plan, and `hark require T00007 --link github:acme/parser#1234` for something at an address:
-  an issue, a pull request, a parcel. `hark require T00001 --hold "waiting on budget"` pauses an item and all that's under
-  it, until `hark unrequire T00001 --hold`. Likely dates count them all, and `hark waiting` lists them, with
-  for how long and who to ask. [A backlog](docs/guide/waiting.md#the-backlog) is an item on hold with no day given, and
-  what's under it.
-- **Statuses** are `todo`, `in-progress`, `handed-off`, `done`, and `dropped`. An item is
-  [handed off](docs/guide/people.md#handing-work-off) while whoever has the next part, such as a review, hasn't started it. "Ready" and "blocked" are never written down: hark
-  works them out.
+- **Events, links, and holds** go in `requires` too.
+  `hark require T00007 --event "supplier delivers" --expected 2027-03-03` waits for something outside the plan, and
+  `hark require T00007 --link github:acme/parser#1234` for something at an address: an issue, a pull request, a parcel.
+  `hark require T00001 --hold "waiting on budget"` pauses an item and all that's under it, until
+  `hark unrequire T00001 --hold`. Likely dates count them all, and `hark waiting` lists them, with for how long and who
+  to ask. [A backlog](docs/guide/waiting.md#the-backlog) is an item on hold with no day given, and what's under it.
+- **Statuses** are `todo`, `in-progress`, `handed-off`, `done`, and `dropped`. An item is [handed
+  off](docs/guide/people.md#handing-work-off) while whoever has the next part, such as a review, hasn't started it.
+  "Ready" and "blocked" are never written down: hark works them out.
 - **Ids** are a prefix and five hex digits, in buckets of 256 (`tasks/000/`, `tasks/001/`, and so on). When two branches
   add items with the same id, hark renumbers one after the merge or rebase, and every link follows it.
 - **A file's name** is its id, two random letters or digits, and its first title: `T0002A-b7-retry-sync.md`. The name
@@ -242,7 +246,8 @@ ignores them.
 - **People** are in `.plan/people.yml`, under short handles that items name them by. hark knows you by git's email.
   `username: {github: anas, slack: ana.r}` says what someone is called elsewhere, so that typing any of their names
   finds them. `work`, `away`, and `left` say when someone works, for the [likely dates](docs/guide/people.md).
-- **Teams** are in `.plan/teams.yml`, one in another by name: `ux.mobile` is in `ux`. What's under an item has its teams.
+- **Teams** are in `.plan/teams.yml`, one in another by name: `ux.mobile` is in `ux`. What's under an item has its
+  teams.
 - **`.plan/README.md`** is the plan's prose: the reasoning behind the order, which no field can hold.
 
 The front matter holds the facts, and the body is yours. The `- Requires:` line and the heading are kept in step with
