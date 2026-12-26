@@ -230,8 +230,13 @@ fn an_open_plan_that_was_migrated_isnt_written() {
         let repo = Repo::new();
         let place = repo.item("T00001", "title: One\nkind: task\nstatus: todo", "");
         let before = repo.read(&place);
+        let config = repo.path(".plan/config.yml");
+        let was = std::fs::metadata(&config).unwrap().modified().unwrap();
         let mut space = Workspace::open(&repo.plan(), &Arc::new(Env::default()), Duration::from_secs(3));
         repo.write(".plan/config.yml", "format: 0.4.0\nrandom_length: 0\n");
+        // As if both were written in one tick of the disk's clock, which is some milliseconds on Linux.
+        let file = std::fs::File::options().append(true).open(&config).unwrap();
+        file.set_modified(was).unwrap();
         if heard {
             space.note_changed(["config.yml".to_owned()]);
         }

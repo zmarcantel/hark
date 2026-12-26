@@ -232,7 +232,11 @@ impl Storage for Disk {
     /// this program changes one, but for those that write in place. And when its settings were written, however they
     /// were: they say whether this version may write to it at all.
     fn mark(&self) -> Mark {
-        let time = |path: PathBuf| fs::metadata(&path).and_then(|m| m.modified()).ok().map(|t| (path, t));
+        // Its size too: two writes in one tick of the disk's clock leave the same time.
+        let time = |path: PathBuf| {
+            let found = fs::metadata(&path).ok()?;
+            Some((path, found.modified().ok()?, found.len()))
+        };
         let within = |top: &str| {
             fs::read_dir(self.root.join(top))
                 .into_iter()
@@ -242,7 +246,7 @@ impl Storage for Disk {
                 .collect::<Vec<_>>()
         };
         let tops = ["", "tasks", "archive"].map(|top| self.root.join(top));
-        let mut times: Vec<(PathBuf, SystemTime)> = tops
+        let mut times: Vec<(PathBuf, SystemTime, u64)> = tops
             .into_iter()
             .chain(within("tasks"))
             .chain(within("archive"))
