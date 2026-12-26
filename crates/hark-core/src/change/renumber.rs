@@ -926,8 +926,9 @@ fn replaced_at<'r>(
     let (mut out, mut at) = (String::with_capacity(line.len()), 0);
     for place in places {
         out.push_str(text::slice(line, at, place.start));
-        out.push_str(&replaced(text::slice(line, place.start, place.end), &mut new));
-        at = place.end;
+        // One with a comment after it is said to end where the next begins.
+        at = place.end.min(line.len());
+        out.push_str(&replaced(text::slice(line, place.start, at), &mut new));
     }
     out.push_str(text::slice_from(line, at));
     out
@@ -1137,6 +1138,26 @@ mod tests {
             text(&after, "tasks/000/T00003-c.md"),
             front("T00004") + "see T00001\nnew T00001\n[T00004](T00004-b.md)\n"
         );
+    }
+
+    /// Quoted, with a comment after it, among other things that are waited for.
+    #[test]
+    fn a_reference_with_a_comment_after_it_is_replaced() {
+        let ids = Ids::new("T");
+        let file = |id: &str| {
+            format!(
+                "---\nrequires:\n  - '{id}'  # quoted, of T00001\n  # Ask ben.\n  - event:\n      what: T00001\n---\n"
+            )
+        };
+        let had = file("T00001");
+        let here = plan(&[
+            ("tasks/000/T00001-a.md", "---\n---\nx"),
+            ("tasks/000/T00003-c.md", &had),
+        ]);
+        let moves = moves_for(&here, &["T00001".into()], &ids, None, 4).unwrap();
+        let (after, _) = Renumbering::new(&here, &moves, None).made_in(&here).unwrap();
+        let want = file("T00004").replace("of T00001", "of T00004");
+        assert_eq!(text(&after, "tasks/000/T00003-c.md"), want);
     }
 
     /// However a reference is written now, it means what the same field meant by the same id.
