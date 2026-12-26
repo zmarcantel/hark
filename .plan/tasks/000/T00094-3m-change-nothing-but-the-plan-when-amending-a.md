@@ -19,4 +19,6 @@ To put the plan's change in a commit, hark amends it (`hooks/commit.rs`), and th
 
 ## Done when
 
-- Each is right, or said plainly where it can't be, and has a test that fails without the fix. Those of signatures sign with SSH keys made for the test.
+- Each of the person's own hooks runs once for a commit. hark's part of `post-commit` goes first, and amends with no hooks, so theirs sees the final commit.
+- A clone whose hooks an older hark installed does as before until `hark hooks install` is run again, and hark says to.
+- Each of the others is right, or said plainly where it can't be, and has a test that fails without the fix. Those of signatures sign with SSH keys made for the test.

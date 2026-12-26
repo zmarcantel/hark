@@ -13,5 +13,7 @@ With `git sparse-checkout set src`, a commit with `Fixes: T00001` is made, nothi
 
 ## Done when
 
-- A trailer that can't be judged on the whole plan isn't acted on, and the message says to run `git sparse-checkout add .plan`.
+- Without the whole plan checked out, a commit with a trailer that would change the plan is refused, and the message says to run `git sparse-checkout add .plan`.
+- A commit without one isn't held up, so a CI job that commits nothing to the plan can stay sparse.
+- A shallow clone that has `.plan` works as any other, with a test: hark tells the two apart.
 - `hark check` says that the plan isn't all there, and not that links are broken.
