@@ -929,7 +929,7 @@ fn a_time_before_the_beginning_is_the_beginning() {
 fn a_reason_names_nobody_unless_asked() {
     const WHO: &str = "quill: {name: Quillon Marsh}\nwexford: {name: Wexford Dale}\n";
     const NOBODY: &str = "Nobody is there to do Print";
-    const DAYS: &str = "the days that people work changed (17 working days later)";
+    const DAYS: &str = "The days that people work changed (17 working days later)";
     const GIVEN: &str = "Print: given to someone else (17 working days later)";
     let names = ["quill", "Quillon", "Marsh", "wexford", "Wexford", "Dale", "zephyr"];
     let task =

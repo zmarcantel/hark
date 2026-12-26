@@ -439,7 +439,9 @@ impl<'a> Maker<'a> {
         };
         let what = match &cause.title {
             Some(title) => format!("{}: {change}", one_run(title)),
-            None => change,
+            // It begins with whoever's days they are, spelled as they are elsewhere.
+            None if cause.nameless.is_some() && self.asked.people => change,
+            None => text::capitalized(&change),
         };
         let by = match cause.effect? {
             Effect::MovedHours(by) => self.later(by),
