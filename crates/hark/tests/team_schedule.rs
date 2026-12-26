@@ -256,8 +256,18 @@ fn nothing_goes_to_another_team() {
             .map(|n| {
                 let team = usize::try_from(pick(5)).unwrap();
                 let mut more = format!("teams: [{}]", names[team]);
+                let mut needs = Vec::new();
                 if n > 1 && pick(3) == 0 {
-                    more += &format!("\nrequires: [T{:05X}]", 1 + pick(n - 1));
+                    needs.push(format!("T{:05X}", 1 + pick(n - 1)));
+                }
+                match pick(12) {
+                    0 => needs.push(format!("event: {{what: a part, expected: 2026-12-{}}}", 12 + pick(10))),
+                    1 => needs.push(format!("hold: {{why: budget, until: 2026-12-{}}}", 12 + pick(10))),
+                    2 => needs.push("hold: {why: budget}".to_owned()),
+                    _ => {}
+                }
+                if !needs.is_empty() {
+                    more += &format!("\nrequires: [{}]", needs.join(", "));
                 }
                 if pick(3) == 0 {
                     more += &format!("\ndue: 2026-12-{}", 14 + pick(10));

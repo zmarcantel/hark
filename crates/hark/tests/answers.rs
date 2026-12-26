@@ -18,7 +18,12 @@ use std::{
 };
 
 use common::Repo;
-use hark_core::{change::archive, config::Env, format::units::Rollup, plan::Plan};
+use hark_core::{
+    change::archive,
+    config::{Env, Workers},
+    format::units::Rollup,
+    plan::{Plan, schedule::build},
+};
 use jiff::civil::{Date, date};
 
 const TODAY: Date = date(2026, 12, 16); // a Wednesday
@@ -125,12 +130,27 @@ impl Dice {
     }
 }
 
+/// What a thing waits for from outside the plan: when that's expected, or a hold ends, if there's a day.
+#[derive(Debug, Clone, Copy)]
+enum Wait {
+    Event(Option<Date>),
+    Hold(Option<Date>),
+}
+
+impl Wait {
+    /// A hold ends on its day. An event is over once someone says so, and not before.
+    fn is_over(self) -> bool {
+        matches!(self, Wait::Hold(Some(until)) if until <= TODAY)
+    }
+}
+
 #[derive(Debug, Clone)]
 struct Thing {
     kind: &'static str,
     status: &'static str,
     parent: Option<usize>,
     requires: BTreeSet<usize>,
+    waits: Vec<Wait>,
     total: Option<(&'static str, f64)>,
     left: Option<(&'static str, f64)>,
     impact: Option<&'static str>,
@@ -143,7 +163,7 @@ impl Thing {
     }
 
     fn open(&self) -> bool {
-        matches!(self.status, "todo" | "in-progress")
+        matches!(self.status, "todo" | "in-progress" | "handed-off")
     }
 }
 
@@ -186,6 +206,21 @@ fn first(world: &World, n: usize) -> BTreeSet<usize> {
         under(world, n)
     };
     needs(world, n).into_iter().chain(under).collect()
+}
+
+/// What a thing waits for still: what's its own, and the holds on what it's under.
+fn waits(world: &World, n: usize) -> Vec<Wait> {
+    let own = world[&n].waits.iter().copied();
+    let above = above(world, n).into_iter().flat_map(|m| world[&m].waits.clone());
+    let holds = above.filter(|w| matches!(w, Wait::Hold(_)));
+    own.chain(holds).filter(|w| !w.is_over()).collect()
+}
+
+/// Whether it, or anything that has to come before it, waits with no day to go by.
+fn has_no_day(world: &World, n: usize) -> bool {
+    let own = waits(world, n);
+    own.iter().any(|w| matches!(w, Wait::Event(None) | Wait::Hold(None)))
+        || first(world, n).iter().any(|m| world[m].open() && has_no_day(world, *m))
 }
 
 fn goes_round(world: &World) -> bool {
@@ -232,6 +267,7 @@ fn world(dice: &mut Dice) -> World {
             status: "todo",
             parent: (!parents.is_empty() && dice.chance(75)).then(|| dice.one(&parents)),
             requires: BTreeSet::new(),
+            waits: Vec::new(),
             total: dice.chance(55).then(|| dice.one(&SIZES)),
             left: dice.chance(40).then(|| dice.one(&LEFT)),
             impact: dice.chance(50).then(|| dice.one(&["XS", "S", "M", "L", "XL"])),
@@ -272,20 +308,45 @@ fn world(dice: &mut Dice) -> World {
             world.get_mut(n).unwrap().status = "done";
         }
     }
+    for thing in world.values_mut().filter(|t| t.open()) {
+        if thing.kind == "task" && thing.status == "in-progress" && dice.chance(35) {
+            thing.status = "handed-off";
+        }
+        for _ in 0..2 {
+            if dice.chance(8) {
+                let days = i64::try_from(dice.below(11)).unwrap() - 3;
+                let day = dice
+                    .chance(60)
+                    .then(|| TODAY.saturating_add(jiff::Span::new().days(days)));
+                thing.waits.push(dice.one(&[Wait::Event(day), Wait::Hold(day)]));
+            }
+        }
+    }
     world
 }
 
 fn written(world: &World) -> Repo {
     let repo = Repo::new();
+    repo.write(".plan/people.yml", "ana: {}\n");
     for (n, t) in world {
         let mut front = format!("title: Thing {n}\nkind: {}\nstatus: {}", t.kind, t.status);
         if let Some(parent) = t.parent {
             front += &format!("\nparent: {}", id(parent));
         }
+        if t.status == "handed-off" {
+            front += "\nassignees: [ana]";
+        }
         let mut body = String::new();
-        if !t.requires.is_empty() {
-            let all: Vec<String> = t.requires.iter().map(|r| id(*r)).collect();
+        let day = |name: &str, day: &Option<Date>| day.map(|d| format!(", {name}: {d}")).unwrap_or_default();
+        let waits = t.waits.iter().enumerate().map(|(n, w)| match w {
+            Wait::Event(expected) => format!("event: {{what: part {n}{}}}", day("expected", expected)),
+            Wait::Hold(until) => format!("hold: {{why: budget {n}{}}}", day("until", until)),
+        });
+        let all: Vec<String> = t.requires.iter().map(|r| id(*r)).chain(waits).collect();
+        if !all.is_empty() {
             front += &format!("\nrequires: [{}]", all.join(", "));
+        }
+        if !t.requires.is_empty() {
             let links: Vec<String> = t
                 .requires
                 .iter()
@@ -384,6 +445,9 @@ fn random_plans_say_what_the_model_says() {
         assert!(wrong.is_empty(), "seed {seed}: {wrong:?}");
 
         let blocked = |n: usize| needs(&world, n).iter().any(|r| world[r].open());
+        let childless = |n: usize| !world.values().any(|t| t.parent == Some(n) && t.open());
+        let is_waiting = |n: usize| !waits(&world, n).is_empty();
+        let is_shelved = |n: usize| waits(&world, n).iter().any(|w| matches!(w, Wait::Hold(None)));
         let due = |n: usize| {
             above(&world, n)
                 .into_iter()
@@ -407,7 +471,7 @@ fn random_plans_say_what_the_model_says() {
             );
             assert_eq!(
                 plan.is_overdue(item),
-                t.open() && due(*n).is_some_and(|d| d < TODAY),
+                t.open() && due(*n).is_some_and(|d| d < TODAY) && !is_shelved(*n),
                 "seed {seed}: {} overdue",
                 item.id
             );
@@ -418,6 +482,47 @@ fn random_plans_say_what_the_model_says() {
                     "seed {seed}: {} blocked",
                     item.id
                 );
+                let is_blocked = blocked(*n) || is_waiting(*n);
+                assert_eq!(plan.is_blocked(item), is_blocked, "seed {seed}: {} waits", item.id);
+            }
+            if t.open() {
+                assert_eq!(plan.is_waiting(item), is_waiting(*n), "seed {seed}: {} waits", item.id);
+                assert_eq!(
+                    plan.is_shelved(item),
+                    is_shelved(*n),
+                    "seed {seed}: {} shelved",
+                    item.id
+                );
+            }
+        }
+
+        // Nothing is begun before what it waits for is over, and what has no day to go by has no date.
+        let made = build(&plan, Workers::Assigned);
+        let row = |n: usize| plan.get(&id(n)).unwrap().row;
+        for n in world.keys().copied().filter(|n| world[n].open()) {
+            assert_eq!(
+                made.likely(row(n)).is_none(),
+                has_no_day(&world, n),
+                "seed {seed}: whether {} has a date",
+                id(n)
+            );
+            let Some(bar) = made.bars.get(&row(n)) else {
+                continue;
+            };
+            let begins = made.ends_on(bar.start + 0.01);
+            for wait in waits(&world, n) {
+                let can = match wait {
+                    Wait::Event(Some(expected)) => begins > expected,
+                    Wait::Hold(Some(until)) => begins >= until,
+                    _ => false,
+                };
+                assert!(can, "seed {seed}: {} begins on {begins}, with {wait:?}", id(n));
+            }
+            // A decision can be settled with what's under it still to do.
+            let is_first = |m: &usize| world[m].open() && (world[m].kind != "decision" || childless(*m));
+            for before in needs(&world, n).into_iter().filter(is_first) {
+                let (_, end) = made.extent(row(before)).unwrap();
+                assert!(end <= bar.start + 1e-9, "seed {seed}: {} before {}", id(n), id(before));
             }
         }
 
@@ -440,11 +545,12 @@ fn random_plans_say_what_the_model_says() {
                 .unwrap();
             order.push(next);
         }
-        let childless = |n: usize| !world.values().any(|t| t.parent == Some(n) && t.open());
         let mut ready: Vec<usize> = order
             .iter()
             .copied()
-            .filter(|n| world[n].kind == "task" && world[n].status == "todo" && !blocked(*n) && childless(*n))
+            .filter(|n| {
+                world[n].kind == "task" && world[n].status == "todo" && !blocked(*n) && !is_waiting(*n) && childless(*n)
+            })
             .collect();
         // Those alike in all of it stay in the plan's order.
         let early = |n: usize| {
@@ -452,7 +558,11 @@ fn random_plans_say_what_the_model_says() {
             over.flat_map(|m| world[&m].requires.clone())
                 .any(|r| world[&r].kind == "milestone" && world[&r].open())
         };
-        let begun = |n: usize| above(&world, n).iter().any(|m| world[m].status == "in-progress");
+        let begun = |n: usize| {
+            above(&world, n)
+                .iter()
+                .any(|m| matches!(world[m].status, "in-progress" | "handed-off"))
+        };
         let turn = |n: usize| {
             let gravity = -gravity(&world, n);
             let due = due(n).unwrap_or(Date::MAX);

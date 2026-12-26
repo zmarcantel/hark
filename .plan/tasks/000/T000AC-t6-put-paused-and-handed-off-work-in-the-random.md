@@ -2,9 +2,10 @@
 id: T000AC
 title: Put paused and handed-off work in the random plans
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [test, core]
+finished: 2026-12-26
 ---
 
 # T000AC: Put paused and handed-off work in the random plans
