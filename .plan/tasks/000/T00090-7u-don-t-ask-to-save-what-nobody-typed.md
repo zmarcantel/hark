@@ -2,9 +2,10 @@
 id: T00090
 title: Don't ask to save what nobody typed
 kind: task
-status: todo
+status: done
 parent: T00073
 labels: [bug, tui]
+finished: 2026-12-26
 ---
 
 # T00090: Don't ask to save what nobody typed

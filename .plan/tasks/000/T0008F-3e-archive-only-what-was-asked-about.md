@@ -2,9 +2,10 @@
 id: T0008F
 title: Archive only what was asked about
 kind: task
-status: todo
+status: done
 parent: T00073
 labels: [bug, tui]
+finished: 2026-12-26
 ---
 
 # T0008F: Archive only what was asked about

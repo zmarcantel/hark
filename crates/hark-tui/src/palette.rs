@@ -190,6 +190,7 @@ pub fn offer_to_archive(state: &mut State, found: Result<Vec<ItemId>, ArchiveErr
              any of it.",
         );
     }
+    let asked = text::join(&ids, " ");
     let detail = format!(
         "{}\n{} unarchive brings any back.",
         id_ranges(&state.plan().ids, &ids),
@@ -197,11 +198,12 @@ pub fn offer_to_archive(state: &mut State, found: Result<Vec<ItemId>, ArchiveErr
     );
     state.open(
         Confirm::new(
-            format!("Archive {} finished items?", ids.len()),
+            format!("Archive {}?", text::count(ids.len(), "finished item")),
             detail,
-            |state, yes| {
+            move |state, yes| {
                 if yes {
-                    relocate(state, "Archived", &Request::Archive(None));
+                    // Those that were asked about, and not what else is finished by now.
+                    relocate(state, "Archived", &Request::Archive(Some(asked.as_str().into())));
                 }
             },
         )

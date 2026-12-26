@@ -117,10 +117,19 @@ fn with_place(body: &str) -> (String, usize) {
     match first {
         Some(line) if !is_heading(lines.get(line)) => (body.to_owned(), line),
         _ => {
-            let (heading, rest) = body.split_once('\n').unwrap_or((body, ""));
-            (format!("{heading}{PLACE}{}", rest.trim_start_matches('\n')), 2)
+            let heading = lines.first().copied().unwrap_or_default();
+            let rest = body.get(heading.len() + gap(body).len()..).unwrap_or_default();
+            (format!("{heading}{PLACE}{rest}"), 2)
         }
     }
+}
+
+/// What's between a body's first line and the next that has anything on it.
+fn gap(body: &str) -> &str {
+    let from = body.find('\n').unwrap_or(body.len());
+    let after = body.get(from..).unwrap_or_default();
+    let blank = after.split_inclusive('\n').take_while(|l| l.trim().is_empty());
+    after.get(..blank.map(str::len).sum()).unwrap_or_default()
 }
 
 /// What's between a heading and the next with an empty line to type on.
@@ -162,15 +171,20 @@ impl BodyEditor {
     /// The body as it's typed, as `was` has it.
     fn typed(&self) -> String {
         let text = format!("{}\n", self.area.text().trim_matches('\n'));
-        // The place to type, if nothing was typed there.
+        // What was there before the place to type, if nothing was typed in it.
+        let gap = gap(&self.was);
         let text = match text.split_once('\n') {
             Some((heading, rest)) if self.was.lines().next() == Some(heading) && text.contains(PLACE) => rest
                 .strip_prefix(PLACE.get(1..).unwrap_or_default())
                 .filter(|rest| rest.starts_with('#'))
-                .map(|rest| format!("{heading}\n\n{rest}")),
+                .map(|rest| format!("{heading}{gap}{rest}")),
             _ => None,
         }
         .unwrap_or(text);
+        // Nor are empty lines at either end anything typed.
+        if text.trim_matches('\n') == self.was.trim_matches('\n') {
+            return self.now(&self.was);
+        }
         self.now(&text)
     }
 

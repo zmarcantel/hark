@@ -1557,6 +1557,40 @@ fn the_editor_opens_under_the_heading() {
     }
 }
 
+/// However a file has its empty lines, looking at it asks nothing and writes nothing, and typing changes only what's
+/// typed.
+#[test]
+fn the_editor_keeps_the_empty_lines_that_were_there() {
+    let gaps = ["\n", "\n\n", "\n\n\n", "\n\n\n\n\n", "\n  \n"];
+    for (gap, end) in gaps.iter().flat_map(|gap| ["", "\n\n"].map(|end| (gap, end))) {
+        for vim in [false, true] {
+            let repo = plan();
+            let at = repo.item("T00009", "title: Alone\nkind: task\nstatus: todo", "");
+            let front = repo.read(&at).split_once("# T00009").unwrap().0.to_owned();
+            let before = format!("{front}# T00009: Alone{gap}## Notes\n\nOne.\n{end}");
+            repo.write(&at, &before);
+            let mut s = if vim {
+                open_with_vim(&repo, "T00009")
+            } else {
+                open(&repo, "T00009")
+            };
+            s.press("e").sees("Editing T00009");
+            s.press("ctrl+s").sees("No change.");
+            s.press(if vim { ": q enter" } else { "escape" });
+            s.sees("T00009 — task").misses("Close without saving?");
+            assert_eq!(repo.read(&at), before, "{gap:?} {end:?} {vim}");
+            // Something typed elsewhere leaves them too.
+            s.press("e").press(if vim { "G i" } else { "ctrl+end" });
+            s.say("Two.").press("ctrl+s");
+            let text = repo.read(&at);
+            assert!(
+                text.contains("Two.") && text.contains(&format!("# T00009: Alone{gap}## Notes\n")),
+                "{gap:?} {end:?} {vim}: {text:?}"
+            );
+        }
+    }
+}
+
 /// What's typed before the heading on its line is the body's.
 #[test]
 fn text_typed_into_the_heading_goes_under_it() {
@@ -3847,6 +3881,21 @@ fn choosing_people_fits_a_short_window() {
         assert_eq!(border.trim_matches('─'), "", "{height}:\n{}", s.text());
         s.sees("escape cancels").sees("nosuch");
     }
+}
+
+/// What's finished while the question is open wasn't asked about.
+#[test]
+fn only_what_was_asked_about_is_archived() {
+    let repo = Repo::new();
+    repo.item("T00001", "title: Old\nkind: task\nstatus: done", "");
+    repo.item("T00002", "title: New\nkind: task\nstatus: in-progress", "");
+    let mut s = main(&repo);
+    command(&mut s, "Archive finished work");
+    s.sees("Archive 1 finished item?").sees("T00001");
+    repo.run(&["status", "done", "T00002"]).fine();
+    s.press("y");
+    assert!(repo.path(".plan/archive/000/T00001-x.md").exists(), "{}", s.said());
+    assert!(repo.path(".plan/tasks/000/T00002-x.md").exists(), "{}", s.said());
 }
 
 /// Undo doesn't take it back.
