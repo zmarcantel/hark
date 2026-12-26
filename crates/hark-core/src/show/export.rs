@@ -179,6 +179,9 @@ pub fn item<'p>(plan: &'p Plan, it: &'p Item) -> ItemData<'p> {
     let due = plan.effective_due(it);
     let has = plan.teams_of(it);
     let ids = |items: Vec<&'p Item>| items.into_iter().map(|i| &i.id).collect();
+    if it.status == Status::Todo {
+        plan.begun_on_branches(); // a script can't be told "ready" of what isn't
+    }
     ItemData {
         id: &it.id,
         title: &it.title,

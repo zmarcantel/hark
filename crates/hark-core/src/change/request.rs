@@ -337,6 +337,9 @@ impl Items<'_> {
                 };
                 let read: Query = query.parse().map_err(failed)?;
                 read.check(plan).map_err(failed)?;
+                if read.asks_whats_ready() {
+                    plan.begun_on_branches();
+                }
                 let matcher = read.matcher(plan);
                 let found: Vec<&Item> = plan.items().filter(|i| matcher.matches(i)).collect();
                 match (found.is_empty(), agreed) {

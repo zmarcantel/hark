@@ -27,6 +27,7 @@ pub(super) fn how(how: How) -> &'static str {
         How::Name => "named for it",
         How::Trailer => "a commit's trailer",
         How::Link => "linked",
+        How::Status => "sets its status",
     }
 }
 
@@ -78,7 +79,7 @@ fn start(c: &mut Context, plan: &Plan, item: &Item, from: Option<&str>, claims: 
         .branches()
         .into_iter()
         .flat_map(|b| b.for_item(&item.id))
-        .filter(|b| b.is_under_way() && !b.mentioned.contains(&item.id))
+        .filter(|b| b.begun().any(|i| *i == item.id))
         .filter(|b| b.name != name && !(is_pushed && b.name.ends_with(&format!("/{name}"))))
         .map(|b| {
             let local = if b.remote {

@@ -609,6 +609,12 @@ impl Query {
         self.tree == Node::Everything
     }
 
+    /// Whether it asks what's ready, which is told only once what branches have begun is read.
+    pub fn asks_whats_ready(&self) -> bool {
+        let asks = |t: &&Term| t.condition == Condition::Is(State::Ready);
+        self.terms().iter().any(asks)
+    }
+
     fn terms(&self) -> Vec<&Term> {
         let (mut out, mut stack) = (Vec::new(), vec![&self.tree]);
         while let Some(node) = stack.pop() {

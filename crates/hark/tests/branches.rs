@@ -588,25 +588,21 @@ fn whats_begun_on_a_branch_isnt_called_ready() {
         "{drawn}"
     );
 
-    // What a search finds, and what scripts are told, stay as they are, with the branch said too.
-    for args in [
-        &["list", "--where", "is:ready", "--format", "json"][..],
-        &["search", word, "--format", "json"],
-    ] {
-        let said: serde_json::Value = serde_json::from_str(&repo.run(args).fine().out).unwrap();
-        let of = |id: &str| {
-            said["items"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|i| i["id"] == id)
-                .unwrap()
-                .clone()
-        };
-        assert_eq!(of("T00001")["ready"], true);
-        assert_eq!(of("T00001")["started_on"], serde_json::json!(["ben/T00001-editor"]));
-        assert!(of("T00002").get("started_on").is_none());
-    }
+    // Nor is it to a script, which is told where it was begun.
+    let said = repo.run(&["search", word, "--format", "json"]).fine().out;
+    let said: serde_json::Value = serde_json::from_str(&said).unwrap();
+    let of = |id: &str| {
+        said["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["id"] == id)
+            .unwrap()
+    };
+    assert_eq!(of("T00001")["ready"], false);
+    assert_eq!(of("T00001")["started_on"], serde_json::json!(["ben/T00001-editor"]));
+    assert_eq!(of("T00002")["ready"], true);
+    assert!(of("T00002").get("started_on").is_none());
     let said = repo.run(&["show", "T1", "--format", "json"]).fine().out;
     assert!(said.contains("\"started_on\""), "{said}");
     let said = repo.run(&["next", "--everyone", "--format", "json"]).fine().out;

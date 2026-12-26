@@ -831,13 +831,22 @@ pub(crate) fn differing(top: &Path, pairs: &[(String, String)]) -> Result<Vec<Di
 /// What these git objects hold, by id or `rev:path`; None for one that doesn't exist. By id is much
 /// faster in a big plan: a path is looked up in its tree each time. One git call.
 pub(crate) fn read_objects(names: &[&str], top: &Path) -> Result<Vec<Option<Vec<u8>>>, GitError> {
+    read_objects_with_env(names, top, &[])
+}
+
+/// The same, with None also for one that a clone with only part of its objects would have to fetch.
+pub(crate) fn read_objects_here(names: &[&str], top: &Path) -> Result<Vec<Option<Vec<u8>>>, GitError> {
+    read_objects_with_env(names, top, &git::FETCHING_NOTHING)
+}
+
+fn read_objects_with_env(names: &[&str], top: &Path, env: &[(&str, &str)]) -> Result<Vec<Option<Vec<u8>>>, GitError> {
     if names.is_empty() {
         return Ok(Vec::new());
     }
     // It's asked a line at a time, so a name of two lines would be two questions.
     let is_asked = |name: &str| !name.contains('\n');
     let input: String = names.iter().filter(|n| is_asked(n)).flat_map(|n| [n, "\n"]).collect();
-    let done = git::run(Some(top), &["cat-file", "--batch"], Some(input.as_bytes()))?;
+    let done = git::run_with_env(Some(top), &["cat-file", "--batch"], Some(input.as_bytes()), env)?;
     let mut rest = done.stdout.as_slice();
     let mut next = || {
         let end = rest.iter().position(|b| *b == b'\n')?;

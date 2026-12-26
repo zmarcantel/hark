@@ -273,6 +273,11 @@ impl Status {
         matches!(self, Status::Todo | Status::InProgress)
     }
 
+    /// Whether anyone has worked on it.
+    pub fn is_begun(self) -> bool {
+        matches!(self, Status::InProgress | Status::Done)
+    }
+
     /// Not dropped.
     pub fn is_live(self) -> bool {
         self != Status::Dropped

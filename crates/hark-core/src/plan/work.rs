@@ -100,13 +100,8 @@ impl Plan {
 
     fn read_begun(&self) -> Begun {
         let mut out = Begun::new();
-        let working = self
-            .branches()
-            .into_iter()
-            .flat_map(|b| &b.all)
-            .filter(|b| b.is_under_way());
-        for branch in working {
-            for id in branch.items.keys().filter(|i| !branch.mentioned.contains(*i)) {
+        for branch in self.branches().into_iter().flat_map(|b| &b.all) {
+            for id in branch.begun() {
                 if self
                     .get(id)
                     .is_some_and(|i| i.status == Status::Todo && !i.is_milestone())

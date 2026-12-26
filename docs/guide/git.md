@@ -62,6 +62,31 @@ tracker, such as `#412` or `acme/pod#412`, may stand beside the ids, and are pas
 
 `trailers` in the [settings](settings.md) says what each does, and can add your own.
 
+## Branches
+
+Main is the plan, and a branch is a proposal until it's merged. An item that's in progress on a branch is still todo on
+main, so hark reads the branches in your clone too, and says of it `started on ana/T00012-retry`. It's then not ready:
+not in `hark next`, nor by `is:ready`, nor in the terminal UI, and `ready` is `false` in JSON, with the branches in
+`started_on`.
+
+A branch has started an item if:
+
+- **its own commits set the item's status,** and left it in progress or done. One that set it back to todo, or dropped
+  it, hasn't, whatever else says so;
+- or, if they didn't touch the status, the branch is **named** for the item, as `hark branch` names one, or **linked**
+  to it with `hark branch link`, or a commit on it has a **trailer** such as `Starts:`. `Refs:` only mentions an item.
+
+Only a branch's own commits count: those that main doesn't have. `hark branch` lists the branches, and what each is
+for.
+
+It's a hint. hark never fetches, so it knows a remote's branches as of your last `git fetch`, and only those with a
+commit in the last 90 days (`branches.window_days`). Nothing said of an item doesn't mean that nobody has started it: they
+may not have pushed. In a shallow or partial clone, a status that can't be read without fetching is left out, and names,
+links, and trailers say the rest. Every remote's main is left out, and so are the branches of GitHub's merge queue.
+
+So what others have to see goes on main: a question to answer, a new date, or that you've taken an item, if two people
+starting it would cost much.
+
 ## Merging without the hooks
 
 A merge made where the hooks don't run, such as GitHub's merge button or a clone without them, can leave two items

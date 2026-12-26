@@ -51,7 +51,7 @@ use crate::{
     format::place::{TASKS, TASKS_IN},
     format::units::{Rollup, WorkWeek},
     history::followed::Names,
-    history::{Branch, Branches, Git, History, Known},
+    history::{Branch, Branches, Git, History, How, Known},
     people::{self, PEOPLE_FILE, People, Unknown},
     plan::report::{Part, Problem, Report, Severity},
     storage::files::{self, FileError},
@@ -1038,7 +1038,14 @@ impl Plan {
         !self.children(item).any(|c| c.is_open())
     }
 
+    /// Whether it can be started, and hasn't been, here or on a branch as far as that's been read: see
+    /// `begun_on_branches`.
     pub fn is_ready(&self, item: &Item) -> bool {
+        self.could_start(item) && self.started_on(item).is_empty()
+    }
+
+    /// Whether nothing stops an item, by what the plan here says alone.
+    pub fn could_start(&self, item: &Item) -> bool {
         item.kind == Kind::Task && item.status == Status::Todo && self.is_leaf(item) && !self.is_blocked(item)
     }
 
@@ -1219,7 +1226,9 @@ impl Plan {
         // By its last branch, where several have merged.
         let mut last: BTreeMap<&ItemId, &Branch> = BTreeMap::new();
         for branch in all().filter(|b| b.merged) {
-            for id in branch.items.keys().filter(|i| !branch.mentioned.contains(*i)) {
+            // One that sets a status needn't be work on the item: it may only have planned some.
+            let works_on = |(id, how): &(&ItemId, &How)| **how != How::Status && !branch.mentioned.contains(*id);
+            for (id, _) in branch.items.iter().filter(works_on) {
                 let one = last.entry(id).or_insert(branch);
                 if branch.when > one.when {
                     *one = branch;

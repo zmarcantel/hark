@@ -32,3 +32,5 @@ When main moves, every recent branch is read again. With 16,000 branches, `next`
 ## Notes
 
 Six people looked into this, and three of them came to the roots by themselves. Their prototypes, which weren't in hark, took 19 to 41 ms for main moving by a commit, with 3,000 branches, where hark's reads of git take some 520.
+
+Since "Mean one thing by started and ready", a second `git log` reads what branches did to statuses. With 3,000 branches, `next` takes some 585 ms when main moves, and took 512 before. In a clone made with `--filter=tree:0`, that log fetches nothing, but `EverNamed` still fetches trees: `git::FETCHING_NOTHING` would stop it.

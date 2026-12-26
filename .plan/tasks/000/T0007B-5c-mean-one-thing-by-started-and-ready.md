@@ -2,9 +2,12 @@
 id: T0007B
 title: Mean one thing by started and ready
 kind: task
-status: todo
+status: done
 parent: T00073
 labels: [bug, core]
+assignees: [zach]
+started: 2026-12-25
+finished: 2026-12-25
 ---
 
 # T0007B: Mean one thing by started and ready
@@ -29,3 +32,7 @@ An item that's started on a branch isn't in `next`'s Ready, but `is:ready` finds
 ## Done when
 
 - Tests have a branch that: only sets the status; sets it back; has only a name; has only a trailer; is behind main; and was merged in part. Every view and the JSON agree on each.
+
+## Notes
+
+For the release notes: `ready` is now false in JSON, and `is:ready` finds nothing, for an item that is started on a branch. In 0.5 both went by main alone, so a script that reads `ready` will see fewer.

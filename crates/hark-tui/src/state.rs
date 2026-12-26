@@ -740,7 +740,12 @@ impl State {
             Found::Hashes(found) => self.commits.learn(found),
             Found::Questions(found) if current => {
                 self.questions = found;
-                self.begun = self.plan().begun_on_branches().clone();
+                let begun = self.plan().begun_on_branches().clone();
+                let is_news = begun != self.begun;
+                self.begun = begun;
+                if is_news && self.query.parse::<Query>().is_ok_and(|q| q.asks_whats_ready()) {
+                    self.reshow();
+                }
             }
             found @ Found::Archivable(_) => return Some(found),
             found if current => return Some(found),

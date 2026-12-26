@@ -192,10 +192,10 @@ fn badges(plan: &Plan, item: &Item, skip: &[Badge]) -> Vec<(Badge, Line)> {
             let text = format!("blocked by {}", text::join(all, ", "));
             return Some(held(is_late, text));
         }
-        plan.is_ready(item).then(|| match plan.started_on(item) {
-            [] => Line::styled(Style::READY, "ready"),
-            on => started_on(on),
-        })
+        match plan.started_on(item) {
+            [] => plan.is_ready(item).then(|| Line::styled(Style::READY, "ready")),
+            on => Some(started_on(on)),
+        }
     });
     add(Badge::Impact, &|| item.impact.map(|i| Line::dim(format!("impact {i}"))));
     add(Badge::Estimate, &|| estimate_badge(plan, item));
@@ -323,8 +323,8 @@ pub fn fitted(plan: &Plan, item: &Item, width: usize, beside: Beside<'_>) -> Lin
                 if let Some((_, state)) = state {
                     let late = plan.waiting(item).iter().any(|w| plan.is_late(w.wait));
                     *state = match (item.status, late) {
-                        _ if plan.is_ready(item) && plan.started_on(item).is_empty() => continue,
-                        _ if plan.is_ready(item) => Line::styled(Style::UNDER_WAY, "branch"),
+                        _ if plan.is_ready(item) => continue,
+                        (Status::Todo, _) if !plan.is_blocked(item) => Line::styled(Style::UNDER_WAY, "branch"),
                         (_, true) => Line::styled(Style::WRONG, "late"),
                         (Status::Todo, _) => Line::styled(Style::STOPPED, "blocked"),
                         _ => Line::styled(Style::STOPPED, "waiting"),

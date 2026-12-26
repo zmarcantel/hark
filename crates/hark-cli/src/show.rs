@@ -54,6 +54,9 @@ pub(super) fn read_query(plan: &Plan, query: Option<&str>) -> Result<Query> {
     };
     let query: Query = text.parse().map_err(failed)?;
     query.check(plan).map_err(failed)?;
+    if query.asks_whats_ready() {
+        plan.begun_on_branches();
+    }
     Ok(query)
 }
 

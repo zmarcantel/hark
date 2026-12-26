@@ -33,6 +33,10 @@ const PLAINLY: [&str; 10] = [
     "log.showSignature=false",
 ];
 
+/// For a question that isn't worth asking a server: in a clone that has only part of its objects, git would fetch
+/// those it's missing. An older git doesn't know the first of these, and then has no way to reach one.
+pub(crate) const FETCHING_NOTHING: [(&str, &str); 2] = [("GIT_NO_LAZY_FETCH", "1"), ("GIT_ALLOW_PROTOCOL", "none")];
+
 #[derive(Debug, Error)]
 pub enum GitError {
     #[error("{0} holds HEAD and objects/, which would make git take it for a repository")]
@@ -72,8 +76,18 @@ pub fn command(top: Option<&Path>) -> Result<Command, GitError> {
 
 /// Run a git command, with `input` on its stdin, and give back everything it said, however it ended.
 pub fn run(top: Option<&Path>, args: &[&str], input: Option<&[u8]>) -> Result<Output, GitError> {
+    run_with_env(top, args, input, &[])
+}
+
+/// `run`, with these variables in git's environment.
+pub(crate) fn run_with_env(
+    top: Option<&Path>,
+    args: &[&str],
+    input: Option<&[u8]>,
+    env: &[(&str, &str)],
+) -> Result<Output, GitError> {
     let mut git = command(top)?;
-    git.args(args);
+    git.args(args).envs(env.iter().copied());
     finish(git, input)
 }
 
@@ -97,7 +111,7 @@ pub fn output(top: Option<&Path>, args: &[&str]) -> Result<String, GitError> {
 }
 
 pub(crate) fn output_with_input(top: Option<&Path>, args: &[&str], input: Option<&[u8]>) -> Result<String, GitError> {
-    output_with_env(top, args, input, &[])
+    output_with_env(top, args, input, &[("", ""); 0])
 }
 
 /// `output_with_input`, with these variables in git's environment.
@@ -105,7 +119,7 @@ pub(crate) fn output_with_env(
     top: Option<&Path>,
     args: &[&str],
     input: Option<&[u8]>,
-    env: &[(&str, &OsStr)],
+    env: &[(&str, impl AsRef<OsStr> + Copy)],
 ) -> Result<String, GitError> {
     let mut git = command(top)?;
     git.args(args).envs(env.iter().copied());

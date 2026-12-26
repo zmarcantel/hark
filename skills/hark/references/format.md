@@ -43,7 +43,8 @@ beside them. This document is the specification. The `hark` command implements i
   the file name within a bucket, `../0A4/...` across buckets.
 - **Nothing about branches is written in the plan.** Branches are local, short-lived, and named as their authors like,
   so which items a branch is for is worked out from git each time: an id in the branch's name, a trailer on a commit of
-  its own (one not on the main branch), or a link made with `hark branch link`, which stays in that clone. The
+  its own (one not on the main branch), a link made with `hark branch link`, which stays in that clone, or the item's
+  status, if the branch's own commits set it, which also settles whether the branch has started the item. The
   answers are cached in `.git/hark/`, which is never committed.
 - **Large plans load through a store.** From about 500 items, what each file says is kept in one file in `.git/hark/`,
   per clone and worktree, never committed, and only files that changed since are read again. How items relate is worked

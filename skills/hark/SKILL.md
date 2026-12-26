@@ -78,7 +78,7 @@ long it has been in the plan: `untaken` in JSON, each with `added` and `days`, a
 
 **For a script, or to read many items at once**, `list`, `next`, `show`, `search`, `since`, `standup`, `catchup`, `waiting`, `forecast`, `workload`, `check`,
 `review`, and `new` take `--format json`. `list`, `next`, and `show` give each item's fields with what the views work
-out (`blocked_by`, `ready`, `started_on` if a branch has begun it, `overdue`, its effective `due` and `due_from`, and `children_estimate`, its children's roll-up in hours,
+out (`blocked_by`, `ready`, `started_on` if a branch has begun it, and then it isn't `ready`, `overdue`, its effective `due` and `due_from`, and `children_estimate`, its children's roll-up in hours,
 and a milestone's `elsewhere`: the same for the work it requires outside itself, never counted in the first). `--fields id,title,status`
 on `list`, `search`, `next`, or `show` keeps only those fields, and implies `--format json`: ask for what you need.
 
@@ -192,6 +192,11 @@ answer `hark edit <id> --section Outcome` then `hark status done <id>`. Record o
 met; a milestone only when its test passes. `estimate --remaining` for what's left. `--cascade` only when the user says
 all of it is done. When you commit work that finishes an item and the hooks are installed, a `Fixes:` trailer does it;
 don't also run `status`.
+
+**Branches.** Main is the plan, and a branch is a proposal until it's merged. "Started on" a branch means that its own
+commits left the item in progress or done, or, if they never set its status, that its name, a link, or a trailer names the
+item. It's a hint, as of the last fetch: don't start such an item without asking, and never take its absence for proof that
+nobody has. What others have to see, such as a question for them, has to be on main: say so if you make one on a branch.
 
 **Stale work, merged branches.** When `check` says something is stale, or asks whether an item is done because its
 branch merged, ask the user. Being untouched proves nothing. Paused means back to `todo`.

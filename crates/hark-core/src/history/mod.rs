@@ -32,7 +32,7 @@ use crate::{
     change::renumber::Stray,
     config::{Config, Env},
     format::ids::Ids,
-    format::item::{Handle, ItemId},
+    format::item::{Handle, ItemId, Status},
     history::followed::Names,
     history::shown::Touched,
     plan::Overlay,
@@ -233,13 +233,15 @@ pub struct Commit {
     pub files: BTreeSet<ItemId>,
 }
 
-/// How it's known that a branch is for an item.
+/// How it's known that a branch is for an item, the plainest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum How {
     Name,
     Link,
     Trailer,
+    /// Its own commits set the item's status.
+    Status,
 }
 
 impl fmt::Display for How {
@@ -248,6 +250,7 @@ impl fmt::Display for How {
             How::Name => "name",
             How::Link => "link",
             How::Trailer => "trailer",
+            How::Status => "status",
         })
     }
 }
@@ -265,6 +268,9 @@ pub struct Branch {
     /// Only on a remote: no local branch tracks it.
     pub remote: bool,
     pub items: BTreeMap<ItemId, How>,
+    /// The status there of each item that its own commits changed the status of, also where they changed it back.
+    /// One that can't be told, as where history is cut off, isn't among them.
+    pub set: BTreeMap<ItemId, Status>,
     pub current: bool,
     /// Merged, as far as git can tell: it had commits of its own and main has them all now, or the
     /// branch it tracked was deleted, as a host does when a pull request merges, squashed or not. A new
@@ -281,6 +287,16 @@ impl Branch {
     /// Whether it has work that main doesn't.
     pub fn is_under_way(&self) -> bool {
         !self.merged && self.ahead > 0
+    }
+
+    /// The items it has begun: what it says of each itself, by its status there, or else those it's for by name, link,
+    /// or trailer.
+    pub fn begun(&self) -> impl Iterator<Item = &ItemId> {
+        let is_begun = |id: &ItemId| match self.set.get(id) {
+            Some(status) => status.is_begun(),
+            None => !self.mentioned.contains(id),
+        };
+        self.items.keys().filter(move |id| self.is_under_way() && is_begun(id))
     }
 
     /// How it stands, in a few words: `3 ahead, 2026-12-17`, or `merged, ...`.
