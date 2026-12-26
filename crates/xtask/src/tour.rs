@@ -20,7 +20,7 @@ use ratatui::{
 };
 use xtask::screen::{Screen, env};
 
-use super::{Done, painted, run};
+use super::{Done, driftwood, page, painted, run};
 
 /// The dark theme's page, under a last row that's only part of a pixel high.
 const PAGE: &str = "#121416";
@@ -108,6 +108,36 @@ impl Clip {
         Ok(())
     }
 
+    /// The top of a web page under the caption, in the place of the terminal.
+    fn page(&mut self, png: &Path, hundredths: u32) -> Done {
+        let (wide, high) = self.size;
+        self.show(&Buffer::empty(Rect::new(0, 0, wide, high)), "", hundredths)?;
+        let frame = self.frames.join(format!("{:03}.png", self.many - 1));
+        let made = self.frames.join(format!("{:03}-page.png", self.many - 1));
+        let below = format!("[0][1]overlay=0:H*{ABOVE}/{}", high + ABOVE);
+        run(
+            "ffmpeg",
+            &[
+                "-loglevel",
+                "error",
+                "-y",
+                "-i",
+                &frame.to_string_lossy(),
+                "-i",
+                &png.to_string_lossy(),
+                "-filter_complex",
+                &below,
+                "-pix_fmt",
+                "rgba",
+                &made.to_string_lossy(),
+            ],
+        )?;
+        self.list = self
+            .list
+            .replace(&frame.display().to_string(), &made.display().to_string());
+        Ok(())
+    }
+
     fn save(mut self, gif: &Path) -> Done {
         // The last frame again, as ffmpeg's concat wants, so that its duration counts.
         let last = self.frames.join(format!("{:03}.png", self.many.max(1) - 1));
@@ -120,6 +150,9 @@ impl Clip {
                 "-loglevel",
                 "error",
                 "-y",
+                // One frame that says another thing of its colours would have it begin the clip again.
+                "-reinit_filter",
+                "0",
                 "-f",
                 "concat",
                 "-safe",
@@ -339,7 +372,7 @@ fn opened(plan: &Path, who: &Arc<Env>, size: (u16, u16)) -> Screen {
     Screen::started(app, size)
 }
 
-/// The four clips, in `images` as `tour-NAME.gif`. `lived_in` is Driftwood, some weeks on.
+/// The five clips, in `images` as `tour-NAME.gif`. `lived_in` is Driftwood, some weeks on.
 pub fn tour(hark: &Path, lived_in: &Path, images: &Path, scratch: &Path) -> Done {
     let home = scratch.join("home");
     let project = scratch.join("podcasts");
@@ -360,7 +393,8 @@ pub fn tour(hark: &Path, lived_in: &Path, images: &Path, scratch: &Path) -> Done
     start(&mut shell, scratch, images)?;
     look(lived_in, scratch, images)?;
     dates(&mut shell, scratch, images)?;
-    agent(&mut shell, scratch, images)
+    agent(&mut shell, scratch, images)?;
+    report(&mut shell, scratch, images)
 }
 
 fn start(shell: &mut Shell, scratch: &Path, images: &Path) -> Done {
@@ -433,6 +467,7 @@ fn look(lived_in: &Path, scratch: &Path, images: &Path) -> Done {
     press(&mut clip, &mut s, "escape", "", 5)?;
 
     press(&mut clip, &mut s, "s", "s", 110)?;
+    press(&mut clip, &mut s, "down", "↓", 30)?; // past handed-off
     press(&mut clip, &mut s, "down", "↓", 60)?;
     press(&mut clip, &mut s, "enter", "enter", 380)?;
     if !s.text().contains("Resume partial downloads  ready") {
@@ -523,4 +558,36 @@ fn agent(shell: &mut Shell, scratch: &Path, images: &Path) -> Done {
         400,
     )?;
     clip.save(&images.join("tour-agent.gif"))
+}
+
+/// A page for those who won't install hark, from Driftwood on a worse day: Chi is away, and a date moves. In `images` it's
+/// `report-light.png` and `report-dark.png` too.
+fn report(shell: &mut Shell, scratch: &Path, images: &Path) -> Done {
+    let again = scratch.join("again");
+    create_dir_all(&again)?;
+    shell.directory = driftwood(&shell.hark, &again)?;
+    shell.margin = 0;
+    let plan = Loaded::load(&shell.directory.join(".plan"), &env(Some("ana"))).plan;
+    let on = |days| plan.week.days_on(plan.today, days);
+    shell.quietly(&format!(
+        "hark status done T6; hark people away {}..{} chi; git add -A; git commit -qm 'Chi is away'",
+        on(1),
+        on(15)
+    ))?;
+    let mut clip = shell.clip(scratch, "report", (100, 25))?;
+    clip.caption = "Not everyone will install hark. Send them a page.".to_owned();
+    shell.runs(&mut clip, "$", "hark report --since 2w -o status.html", "", 130)?;
+    let html = shell.directory.join("status.html");
+    for look in ["light", "dark"] {
+        page(&html, &images.join(format!("report-{look}.png")), 1600, look)?;
+    }
+    let shown = scratch.join("shown.png");
+    page(&html, &shown, 1200, "dark")?;
+    clip.caption = "What's late, by how much, and why.".to_owned();
+    clip.page(&shown, 600)?;
+    shell.clear();
+    clip.caption = "Or paste it in an email.".to_owned();
+    shell.runs(&mut clip, "$", "hark report --since 2w | head -n 19", "", 420)?;
+    shell.tells("after it's due")?;
+    clip.save(&images.join("tour-report.gif"))
 }

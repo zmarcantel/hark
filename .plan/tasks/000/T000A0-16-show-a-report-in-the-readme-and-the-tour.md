@@ -2,9 +2,11 @@
 id: T000A0
 title: Show a report in the README and the tour
 kind: task
-status: todo
+status: done
 parent: T00073
 labels: [docs, cli]
+started: 2026-12-26
+finished: 2026-12-26
 ---
 
 # T000A0: Show a report in the README and the tour

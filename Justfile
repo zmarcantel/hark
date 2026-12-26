@@ -63,7 +63,7 @@ tag notes:
 ## the README's pictures
 ##------------------------------------------------------------------------------
 
-# Every picture in the README, from a made-up project: needs python3, rsvg-convert, and ffmpeg.
+# Every picture in the README, from a made-up project: needs python3, rsvg-convert, ffmpeg, and a Mac with its developer tools.
 media:
     cargo xtask media
 

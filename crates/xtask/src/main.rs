@@ -2,7 +2,8 @@
 //! runs it (see `.cargo/config.toml`); `cargo test` and `cargo build` leave it be.
 //!
 //! - `cargo xtask media`: the README's pictures and its clips, in docs/images, from a made-up project, and the
-//!   plugin's icon; `cargo xtask tour` makes the clips alone. Needs python3, rsvg-convert, and ffmpeg.
+//!   plugin's icon; `cargo xtask tour` makes the clips alone. Needs python3, rsvg-convert, ffmpeg, and a Mac with
+//!   its developer tools, whose WebKit draws a report.
 //! - `cargo xtask screens PLAN`: every screen of the TUI over a plan, in target/screens. KEYS instead gives
 //!   the keys to press, with a comma between pictures, SIZE the size, and OUT where to.
 //! - `cargo xtask commands PLAN [COMMAND,...]`: what commands print, as pictures.
@@ -99,7 +100,26 @@ fn clips() -> Done {
     tour::tour(&hark, &project, &out_or(top()?.join("docs/images"))?, scratch.path())
 }
 
-/// Driftwood, a made-up podcast player with a lived-in plan.
+/// A web page as a PNG, this many pixels wide, as it looks where the system is light or dark.
+fn page(html: &Path, png: &Path, wide: u32, look: &str) -> Done {
+    // As wide as a report is meant to be read, whatever the picture's size.
+    const READ_AT: u32 = 1000;
+    let scale = f64::from(wide) / f64::from(READ_AT);
+    let drawn_by = top()?.join("docs/media/page.swift");
+    run(
+        "swift",
+        &[
+            &drawn_by.to_string_lossy(),
+            &html.to_string_lossy(),
+            &png.to_string_lossy(),
+            &READ_AT.to_string(),
+            &scale.to_string(),
+            look,
+        ],
+    )
+}
+
+/// Driftwood, a made-up podcast player with a lived-in plan. In a directory of that name, as a report's title is.
 fn driftwood(hark: &Path, scratch: &Path) -> Done<PathBuf> {
     let project = scratch.join("driftwood");
     let made = Command::new("python3")

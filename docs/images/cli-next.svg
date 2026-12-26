@@ -22,7 +22,7 @@
 <text x="50.4" y="158" fill="#e0e0e0" textLength="386.4" xml:space="preserve"> T0000B  Feed fetches time out on slow hosts  </text>
 <text x="436.8" y="158" fill="#58d1eb" textLength="42.0" xml:space="preserve">ready</text>
 <text x="495.6" y="158" fill="#a0a7ae" textLength="42.0" xml:space="preserve">4h/4h</text>
-<text x="554.4" y="158" fill="#ff8096" font-weight="bold" textLength="151.2" xml:space="preserve">overdue 2026-12-23</text>
+<text x="554.4" y="158" fill="#ff8096" font-weight="bold" textLength="151.2" xml:space="preserve">overdue 2026-12-24</text>
 <text x="722.4" y="158" fill="#b49aff" textLength="33.6" xml:space="preserve">@ben</text>
 <text x="772.8" y="158" fill="#a0a7ae" textLength="75.6" xml:space="preserve">feeds bug</text>
 <text x="84.0" y="176" fill="#a0a7ae" textLength="201.6" xml:space="preserve">in T00005 Listen offline</text>

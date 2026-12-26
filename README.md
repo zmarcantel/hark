@@ -73,6 +73,21 @@ Your coding agent works from the same plan. You talk to it as you would anyway, 
 
 <p align="center"><img src="https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tour-agent.gif" alt="A conversation: asked what's next, the agent runs hark next and offers to take a task; it asks which format to keep, records the answer in the plan, and commits the finished work"></p>
 
+For everyone who won't install hark, `hark report` writes a page to send them: one file that loads nothing from
+anywhere, with no names in it unless you ask for them.
+
+<p align="center"><img src="https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tour-report.gif" alt="hark report writes status.html: a page that says one of four milestones is likely late, by nine days, because someone's working days changed; then the same as Markdown, for an email"></p>
+
+<details>
+<summary>The whole page, which is light or dark as its reader's system is</summary>
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/report-dark.png"><img src="https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/report-light.png" alt="A report: a sentence on what's late, each milestone with how much is done, when it's due and when it's likely done, the decisions to make, what's in progress, and what was finished in two weeks" width="800"></picture></p>
+
+</details>
+
+It can be Markdown, a CSV for a spreadsheet, or JSON too, say how things stood at a tag or a date, and have your
+project's own title, logo, and colors, or a template of your own. The [guide](docs/guide/reports.md) has all of it.
+
 On the command line, `hark next` lists what's in progress, what can start, and the decisions holding work up:
 
 ![hark next](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/cli-next.svg)
@@ -307,7 +322,7 @@ just check           # lints, layout, doctests, and every test
 just test            # the tests only; --release for a faster run of a slower build
 just bench           # how long the core's work takes on plans of 1,000 and 10,000 items
 just looks           # redraw the terminal UI's snapshots after changing how it looks, then read the diff
-just media           # every picture in this README (needs python3, rsvg-convert, and ffmpeg)
+just media           # every picture in this README (needs python3, rsvg-convert, ffmpeg, and a Mac)
 scripts/targets      # check that it compiles for macOS, Linux, and Windows, from any one of them
 ```
 
