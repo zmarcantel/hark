@@ -11,6 +11,8 @@ on:
       - skills/hark/scripts/wheels
   merge_group:
   workflow_dispatch:
+  # A release runs all of this before it publishes anything.
+  workflow_call:
 
 permissions:
   contents: read

@@ -1,5 +1,5 @@
-# On a tag such as v0.2.0: build a wheel for every platform, check each one runs, publish them to PyPI and
-# the crates to crates.io, make a GitHub release with the wheels and their checksums, then open a pull request
+# On a tag such as v0.2.0: run the tests, build a wheel for every platform, check each one runs, and only then
+# publish them to PyPI and the crates to crates.io, make a GitHub release with the wheels and their checksums, then open a pull request
 # that pins the skill to them. The release's notes are the tag's message, as `just tag` makes it, and without
 # them nothing is published. Both are published to by trusted publishing, so there's no token to keep: each
 # is told, once, to trust this repository, this workflow (release.yml), and the environment `release`.
@@ -36,6 +36,11 @@ jobs:
       - run: |
           git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
           scripts/release-notes "$GITHUB_REF_NAME"
+
+  tests:
+    name: Tests
+    needs: version
+    uses: ./.github/workflows/test.yml
 
   wheels:
     name: Wheel, ${{ matrix.target }}
@@ -139,7 +144,7 @@ jobs:
 
   publish:
     name: Publish to PyPI
-    needs: [version, runs, sdist]
+    needs: [version, tests, runs, sdist]
     runs-on: ubuntu-latest
     environment:
       name: release
@@ -155,7 +160,7 @@ jobs:
 
   crates:
     name: Publish to crates.io
-    needs: [version, runs, sdist]
+    needs: [version, tests, runs, sdist]
     runs-on: ubuntu-latest
     environment: release
     permissions:

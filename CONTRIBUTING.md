@@ -170,7 +170,8 @@ page on GitHub says.
 3. Once CI passes on that commit, `just tag notes.md` makes the tag. A tag made by hand loses its headings, since git
    takes a line that starts with `#` for a comment.
 4. `git push origin v0.2.0` publishes it: to PyPI, to crates.io, and as a release on GitHub, with a link to everything
-   that changed under the notes. It stops before any of that if the tag isn't the version, or has no notes.
+   that changed under the notes. It stops before any of that if the tag isn't the version or has no notes, or if a
+   test fails.
 5. Merge the pull request that it opens, which has the skill use the new version, once its tests pass.
 
 What's published can't be taken back, but the notes on GitHub can be edited there. The tag keeps what it was made with.
