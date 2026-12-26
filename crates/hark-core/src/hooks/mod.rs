@@ -440,8 +440,7 @@ fn with_whole_ids(line: &str, ids: &Ids) -> String {
 /// The line that git puts above what it shows of a change in the editor, and cuts away with all that's under it.
 const CUT: &str = "------------------------ >8 ------------------------";
 
-/// The lines at the end of a message that read as the plan's trailers and name items, but that git doesn't take for
-/// trailers, so neither do the hooks nor the history. And whether each is the message's first line.
+/// The lines of a message that's being written that git doesn't take for trailers: see `missed`.
 fn passed_over(message: &str, config: &Config, ids: &Ids) -> Result<Vec<(String, bool)>> {
     let written = message.lines().take_while(|l| !l.ends_with(CUT));
     let written = git::output_with_input(
@@ -449,22 +448,43 @@ fn passed_over(message: &str, config: &Config, ids: &Ids) -> Result<Vec<(String,
         &["stripspace", "--strip-comments"],
         Some(text::join(written, "\n").as_bytes()),
     )?;
-    let last = written.trim_end().rsplit("\n\n").next().unwrap_or_default();
-    let is_whole = written.trim_end() == last;
-    let known: Vec<String> = config.trailers().into_iter().map(|(name, _)| name).collect();
+    Ok(missed(&written, &parsed(message)?, config, ids))
+}
+
+/// The lines of a message that read as the plan's trailers and name items, but aren't among those that git found, so
+/// neither the hooks nor the history take them for any. And whether each is the first line of a message of one paragraph.
+/// Before the last paragraph, only those that ask for a change: the rest may as well be prose.
+pub(crate) fn missed(written: &str, found: &str, config: &Config, ids: &Ids) -> Vec<(String, bool)> {
+    let known: HashMap<String, Option<Status>> = config.trailers().into_iter().collect();
     let read = |line: &str| {
         let (name, value) = line.split_once(':')?;
         let (name, value) = (name.trim().to_lowercase(), value.trim().to_owned());
         let names_some = words(&value).any(|t| ids.parse(t).or_else(|| ids.short(t)).is_some());
-        (known.contains(&name) && names_some).then_some((name, value))
+        (known.contains_key(&name) && names_some && !is_of_a_commit(ids, &name, &value)).then_some((name, value))
     };
-    let found = parsed(message)?;
     let found: Vec<(String, String)> = found.lines().filter_map(read).collect();
-    let lines = last.lines().enumerate();
-    let missed = lines.filter(|(_, line)| read(line).is_some_and(|it| !found.contains(&it)));
-    Ok(missed
-        .map(|(n, line)| (line.trim().to_owned(), is_whole && n == 0))
-        .collect())
+    let is_found = |(name, value): &(String, String)| {
+        // One that goes on over several lines is found as one.
+        let starts = |all: &String| {
+            all.strip_prefix(value.as_str())
+                .is_some_and(|r| r.is_empty() || r.starts_with(' '))
+        };
+        found.iter().any(|(n, all)| n == name && starts(all))
+    };
+    let written = written.trim_end();
+    let last = written.rfind("\n\n").map_or(0, |at| at + 2);
+    let mut at = 0;
+    let mut out = Vec::new();
+    for line in written.split_inclusive('\n') {
+        let (is_last, is_first) = (at >= last, at == 0 && last == 0);
+        at += line.len();
+        let Some(it) = read(line) else { continue };
+        let asks = known.get(&it.0).is_some_and(Option::is_some) && !line.starts_with([' ', '\t']);
+        if (is_last || asks) && !is_found(&it) {
+            out.push((line.trim().to_owned(), is_first));
+        }
+    }
+    out
 }
 
 /// The plan's trailers in a commit message. Git decides what counts as a trailer, so this agrees with

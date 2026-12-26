@@ -430,6 +430,7 @@ impl History for Git {
                 is_merge: parents.split_whitespace().count() > 1,
                 trailers: trailers.to_owned(),
                 reverts: gitlog::reverts(body).map(str::to_owned).collect(),
+                text: body.to_owned(),
             })
         });
         Ok(each.collect())

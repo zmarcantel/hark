@@ -396,6 +396,8 @@ pub struct Message {
     pub trailers: String,
     /// The commits that it says it reverts, as it names them.
     pub reverts: Vec<String>,
+    /// All of it.
+    pub text: String,
 }
 
 /// The main line of work, as others have it.

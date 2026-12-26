@@ -45,10 +45,16 @@ fn standing(messages: &[Message]) -> impl Iterator<Item = &Message> {
 pub(crate) fn report(plan: &Plan, after: &str, to: &mut Report) -> Result<(), HistoryError> {
     let messages = plan.history.messages(after, "HEAD")?;
     let merges: HashSet<&str> = messages.iter().filter(|m| m.is_merge).map(|m| m.sha.as_str()).collect();
-    let mut wants: Vec<(&str, Want)> = Vec::new();
-    for message in standing(&messages).filter(|m| !m.trailers.trim().is_empty()) {
+    let mut wants: Vec<(&str, Want, bool)> = Vec::new();
+    for message in standing(&messages) {
+        let sha = message.sha.as_str();
+        let missed = crate::hooks::missed(&message.text, &message.trailers, &plan.config, &plan.ids);
+        for (line, _) in missed {
+            let found = crate::hooks::wants(&line, &plan.config, &plan.ids).unwrap_or_default();
+            wants.extend(found.into_iter().map(|want| (sha, want, true)));
+        }
         match crate::hooks::wants(&message.trailers, &plan.config, &plan.ids) {
-            Ok(found) => wants.extend(found.into_iter().map(|want| (message.sha.as_str(), want))),
+            Ok(found) => wants.extend(found.into_iter().map(|want| (sha, want, false))),
             // It can only be put right by rewriting the commit, which may be out already.
             Err(why @ (HookError::NoItem(_) | HookError::NotAnId { .. } | HookError::NoItemBefore { .. })) => {
                 let short = text::slice_to(&message.sha, 7);
@@ -61,11 +67,11 @@ pub(crate) fn report(plan: &Plan, after: &str, to: &mut Report) -> Result<(), Hi
             Err(_) => {}
         }
     }
-    wants.retain(|(_, want)| want.status.is_some());
-    let asked: Vec<(&str, ItemId)> = wants.iter().map(|(sha, want)| (*sha, want.item.clone())).collect();
+    wants.retain(|(_, want, _)| want.status.is_some());
+    let asked: Vec<(&str, ItemId)> = wants.iter().map(|(sha, want, _)| (*sha, want.item.clone())).collect();
     let files = plan.history.files_with(&plan.ids, &asked);
     let mut told: HashSet<(&str, ItemId)> = HashSet::new();
-    for ((sha, want), files) in wants.iter().zip(files) {
+    for ((sha, want, is_misplaced), files) in wants.iter().zip(files) {
         let Some(asked) = want.status else { continue };
         let short = text::slice_to(sha, 7);
         let said = format!("commit {short} says `{}: {}`", want.trailer, want.item);
@@ -90,6 +96,8 @@ pub(crate) fn report(plan: &Plan, after: &str, to: &mut Report) -> Result<(), Hi
             item.status,
             if merges.contains(sha) {
                 IN_A_MERGE
+            } else if *is_misplaced {
+                "git takes only the lines of a message's last paragraph for trailers"
             } else {
                 "the git hooks didn't run there"
             },

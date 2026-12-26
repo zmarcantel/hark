@@ -100,6 +100,22 @@ fn one_in_a_squash_fails_the_check() {
     says(&since(&repo, "v0"), &[&commit[..7], "`Fixes: T00001`"]);
 }
 
+/// GitHub's own button puts those who worked on it in a paragraph after the trailer, so git doesn't take it for one.
+#[test]
+fn one_thats_not_in_the_last_paragraph_fails_the_check() {
+    let repo = repo();
+    let commit = work(&repo, "Do it (#12)\n\nFixes: T00001\n\nCo-authored-by: Uma <uma@x.org>");
+    let wanted = [
+        &commit[..7],
+        "`Fixes: T00001`",
+        "last paragraph",
+        "hark status done T00001",
+    ];
+    says(&since(&repo, "v0"), &wanted);
+    repo.run(&["status", "done", "T00001"]).fine();
+    since(&repo, "v0").fine();
+}
+
 #[test]
 fn those_that_the_hooks_acted_on_are_fine() {
     let repo = repo();

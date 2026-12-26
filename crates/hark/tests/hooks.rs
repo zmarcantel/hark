@@ -1025,6 +1025,9 @@ fn what_git_doesnt_take_for_a_trailer_is_told_of() {
         ("Fixes: T00001", first),
         ("x\n\nFixes #470\nFixes: T00001", beside),
         ("x\nFixes: T00001", beside),
+        // The likeliest: others put an empty line before what they add.
+        ("x\n\nFixes: T00001\n\nReviewed-by: Uma <uma@x.org>", beside),
+        ("x\n\nFixes: T00001\n\nAnd that's all.", beside),
     ] {
         let did = tries(&repo, &["-m", message]).fine();
         assert!(
@@ -1037,6 +1040,12 @@ fn what_git_doesnt_take_for_a_trailer_is_told_of() {
         "fix: a typo in T00001's text",
         "Fixes #470",
         "x\n\nSee: T00001\nFixes: T00003",
+        // Further up, what asks for nothing, or is only shown, is prose.
+        "x\n\nSee: T00001 for why\n\nIt's done so.",
+        "x\n\nAn example:\n\n    Fixes: T00001\n\nThat's how.",
+        "x\n\nFixes: 1a2b3c4d5e6f (\"T00001 again\")\n\nReviewed-by: Uma <uma@x.org>",
+        // Nor is one that goes on over two lines taken for another.
+        "x\n\nRefs: T00001,\n T00002",
     ] {
         let did = tries(&repo, &["-m", message]).fine();
         assert!(!did.err.contains("changes nothing"), "{message:?}: {did:?}");
