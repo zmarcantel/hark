@@ -330,7 +330,13 @@ impl Hook<'_> {
         if !is_merge || git_path("rebase-merge")?.is_dir() {
             return Ok(());
         }
-        self.say_broken("merge", at, &["HEAD^1".to_owned()])
+        self.say_broken("merge", at, &["HEAD^1".to_owned()])?;
+        let trailers = super::parsed(&ask(&["log", "-1", "--format=%B"])?)?;
+        let idle = crate::history::idle::in_merge(&self.plan(), &trailers);
+        if !idle.is_empty() {
+            self.say(Tone::Warn, idle.join("\n"));
+        }
+        Ok(())
     }
 
     /// The errors that joining two sides made, which these didn't have. What's been put right since, and is staged, isn't

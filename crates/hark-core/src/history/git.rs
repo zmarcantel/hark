@@ -385,14 +385,16 @@ impl History for Git {
     fn messages(&self, after: &str, end: &str) -> Result<Vec<Message>> {
         self.within()?;
         let field = field();
-        let format = format!("--format=%x00%H{field}{TRAILERS_FORMAT}{field}%B");
+        let format = format!("--format=%x00%H{field}%P{field}{TRAILERS_FORMAT}{field}%B");
         let range = format!("{after}..{end}");
         let said = git::output(Some(&self.root), &["log", "--topo-order", &format, &range, "--"])?;
         let each = said.split(RECORD).filter_map(|commit| {
-            let mut parts = commit.splitn(3, field);
-            let (sha, trailers, body) = (parts.next()?, parts.next()?, parts.next()?);
+            let mut parts = commit.splitn(4, field);
+            let (sha, parents) = (parts.next()?, parts.next()?);
+            let (trailers, body) = (parts.next()?, parts.next()?);
             Some(Message {
                 sha: sha.to_owned(),
+                is_merge: parents.split_whitespace().count() > 1,
                 trailers: trailers.to_owned(),
                 reverts: gitlog::reverts(body).map(str::to_owned).collect(),
             })

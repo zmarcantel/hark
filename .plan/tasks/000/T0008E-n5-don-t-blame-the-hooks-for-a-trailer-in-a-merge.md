@@ -2,9 +2,10 @@
 id: T0008E
 title: Don't blame the hooks for a trailer in a merge's message
 kind: task
-status: todo
+status: done
 parent: T00073
 labels: [bug, core]
+finished: 2026-12-26
 ---
 
 # T0008E: Don't blame the hooks for a trailer in a merge's message

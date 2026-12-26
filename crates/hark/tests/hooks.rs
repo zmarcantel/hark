@@ -44,6 +44,49 @@ fn a_fix_in_a_commit_finishes_the_item_in_it() {
     assert!(!repo.path(".git/hooks/commit-msg").exists());
 }
 
+/// The hooks ran, so it isn't for want of them that it did nothing.
+#[test]
+fn a_trailer_in_a_merges_own_message_is_said_to_do_nothing() {
+    let repo = repo();
+    repo.run(&["hooks", "install"]).fine();
+    repo.git(&["switch", "-q", "-c", "side"]).fine();
+    repo.write("a.txt", "a\n");
+    repo.commit("Work").fine();
+    repo.git(&["switch", "-q", "main"]).fine();
+    let before = repo.git(&["rev-parse", "HEAD"]).out.trim().to_owned();
+    let said = repo
+        .git(&[
+            "merge",
+            "--no-ff",
+            "side",
+            "-m",
+            "Merge side\n\nFixes: T00002\nRefs: T00001",
+        ])
+        .fine()
+        .err;
+    let warned = "a trailer in a merge's own message does nothing";
+    assert_eq!(said.matches(warned).count(), 1, "{said}");
+    assert!(said.contains("T00002 is still todo: hark status done T00002"), "{said}");
+    assert!(!said.contains("T00001"), "{said}");
+    let check = repo.run(&["check", "--commits", &before]);
+    let told = format!("{}{}", check.out, check.err);
+    assert_eq!(check.code, 1, "{told}");
+    assert!(told.contains(warned) && !told.contains("hooks didn't run"), "{told}");
+    // What it says to do puts it right, and then a merge that says the same has nothing to say.
+    repo.run(&["status", "done", "T00002"]).fine();
+    repo.commit("Say so").fine();
+    repo.run(&["check", "--commits", &before]).fine();
+    repo.git(&["switch", "-q", "side"]).fine();
+    repo.write("b.txt", "b\n");
+    repo.commit("More").fine();
+    repo.git(&["switch", "-q", "main"]).fine();
+    let said = repo
+        .git(&["merge", "--no-ff", "side", "-m", "Merge again\n\nFixes: T00002"])
+        .fine()
+        .err;
+    assert!(!said.contains(warned), "{said}");
+}
+
 /// A package manager's link on PATH lasts through an upgrade; the version it leads to now doesn't.
 #[test]
 fn hooks_keep_the_path_that_lasts() {

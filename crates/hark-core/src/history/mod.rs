@@ -388,6 +388,7 @@ pub struct Trailer {
 #[derive(Debug, Clone)]
 pub struct Message {
     pub sha: String,
+    pub is_merge: bool,
     /// One on each line, as git reads them.
     pub trailers: String,
     /// The commits that it says it reverts, as it names them.

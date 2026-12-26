@@ -44,6 +44,7 @@ fn standing(messages: &[Message]) -> impl Iterator<Item = &Message> {
 /// out.
 pub(crate) fn report(plan: &Plan, after: &str, to: &mut Report) -> Result<(), HistoryError> {
     let messages = plan.history.messages(after, "HEAD")?;
+    let merges: HashSet<&str> = messages.iter().filter(|m| m.is_merge).map(|m| m.sha.as_str()).collect();
     let mut wants: Vec<(&str, Want)> = Vec::new();
     for message in standing(&messages).filter(|m| !m.trailers.trim().is_empty()) {
         match crate::hooks::wants(&message.trailers, &plan.config, &plan.ids) {
@@ -85,13 +86,44 @@ pub(crate) fn report(plan: &Plan, after: &str, to: &mut Report) -> Result<(), Hi
             format!("that's {} now, which is", item.id)
         };
         let message = format!(
-            "{said}, but {is_now} still {}: the git hooks didn't run there. {}",
+            "{said}, but {is_now} still {}: {}. {}",
             item.status,
+            if merges.contains(sha) {
+                IN_A_MERGE
+            } else {
+                "the git hooks didn't run there"
+            },
             command(item, want, asked)
         );
         to.error(Part::Extra, &item.place, message);
     }
     Ok(())
+}
+
+/// Why one that's in a merge's own message did nothing, wherever it was made.
+const IN_A_MERGE: &str = "a trailer in a merge's own message does nothing";
+
+/// What a merge that was just made asks for in its own message, which nobody does: a line for each item, with the command
+/// that does it.
+pub(crate) fn in_merge(plan: &Plan, trailers: &str) -> Vec<String> {
+    // Nothing looked at them before the merge, so they may say anything.
+    let wants = crate::hooks::wants(trailers, &plan.config, &plan.ids).unwrap_or_default();
+    let mut out: Vec<String> = Vec::new();
+    for want in wants {
+        let Some((asked, item)) = want.status.zip(plan.get(&want.item)) else {
+            continue;
+        };
+        if !has(item.status, asked) {
+            let line = format!("{} is still {}: {}", item.id, item.status, command(item, &want, asked));
+            if !out.contains(&line) {
+                out.push(line);
+            }
+        }
+    }
+    if !out.is_empty() {
+        out.insert(0, IN_A_MERGE.to_owned());
+    }
+    out
 }
 
 /// Whether an item had that status in the commit, or in any since: then what it is now, someone made it.
