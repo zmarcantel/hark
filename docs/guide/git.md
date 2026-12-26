@@ -43,6 +43,11 @@ stays. If you amend a commit and take `Fixes:` out, your `post-commit` and `post
 have seen the one that's gone. A signed commit is signed again, and one that isn't stays so. If you signed with an SSH
 key other than your usual one, it's signed with the usual one, and hark says so.
 
+Several people or agents can commit at once in the same folder. Each commit gets the changes that its own trailers ask
+for, and no others. If someone's commit lands on top of yours before yours is done, hark makes theirs again too, with
+nothing in it changed, so its hash is another. Git itself makes only one commit at a time: whoever is told that
+`index.lock` exists has to try again.
+
 A plan has to be in git for any of this. Some repositories have git ignore every file that starts with a dot, as Linux's
 does, and `.plan/` with them. `hark init` and `hark check` say so, and how to put it right.
 

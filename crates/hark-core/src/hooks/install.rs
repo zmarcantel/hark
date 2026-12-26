@@ -53,13 +53,21 @@ impl Kind {
             // commit. A message without a trailer, with nothing of the plan staged, has nothing to
             // check: say so here, without starting anything. Its first line is never one, though
             // `fix: typo` looks it; but one with an id is told of.
+            //
+            // Before that, note what the commit is made on, by the process that makes it. It's how post-commit knows
+            // which one it's for, when others are made in the same working tree.
             Kind::CommitMsg => format!(
-                r#"if sed 1d "$1" | grep -qE '^[A-Za-z][A-Za-z0-9-]*[[:space:]]*:' ||
+                r#"{{ read -r hark_dir; read -r hark_on; }} <<END
+$(git rev-parse --git-dir HEAD 2>/dev/null)
+END
+hark_note=$hark_dir/hark-commit.$PPID
+case "$hark_on" in ""|HEAD) rm -f "$hark_note" ;; *) echo "$hark_on" > "$hark_note" ;; esac
+if sed 1d "$1" | grep -qE '^[A-Za-z][A-Za-z0-9-]*[[:space:]]*:' ||
    sed 1q "$1" | grep -qE '^[A-Za-z][A-Za-z0-9-]*[[:space:]]*:.*[A-Za-z]-?[0-9]' ||
    git diff --cached --name-only | grep -qF '{plan}/'; then
 "$hark_bin" hooks commit-msg "$1" || {{
   hark_status=$?
-  [ "$hark_status" -eq 127 ] || exit "$hark_status"
+  [ "$hark_status" -eq 127 ] || {{ rm -f "$hark_note"; exit "$hark_status"; }}
   echo '{NAME}: could not start, so this commit was not checked' >&2
 }}
 fi"#,
@@ -67,15 +75,33 @@ fi"#,
             ),
             // Commits a rebase replays already carry their plan changes; skip them. A cherry-pick can bring
             // an item whose id is taken, and git runs nothing else for it. Nor is anything started for one with
-            // neither a trailer, a revert nor a second parent.
-            Kind::PostCommit => r#"if [ -d "$(git rev-parse --git-path rebase-merge)" ]; then :
-elif [ -f "$(git rev-parse --git-path CHERRY_PICK_HEAD)" ]; then
+            // neither a trailer, a revert nor a second parent. Which commit
+            // it's for is what git's own log says was made on the one that commit-msg noted. Someone else's may be the
+            // last by now.
+            Kind::PostCommit => {
+                r#"{ read -r hark_dir; read -r hark_rebase; read -r hark_pick; read -r hark_log; } <<END
+$(git rev-parse --git-dir --git-path rebase-merge --git-path CHERRY_PICK_HEAD --git-path logs/HEAD)
+END
+hark_note=$hark_dir/hark-commit.$PPID
+hark_said=$(git log -1 --format="commit %H parents %P%n%B")
+if [ -f "$hark_note" ]; then
+  read -r hark_on < "$hark_note"
+  rm -f "$hark_note"
+  case "$hark_said" in *" parents $hark_on"*) ;; *)
+    hark_commit=$(sed -n "s/^$hark_on \([0-9a-f]*\) .*/\1/p" "$hark_log" 2>/dev/null | tail -n 1)
+    [ -z "$hark_commit" ] || hark_said=$(git log -1 --format="commit %H parents %P%n%B" "$hark_commit") ;;
+  esac
+fi
+if [ -d "$hark_rebase" ]; then :
+elif [ -f "$hark_pick" ]; then
 "$hark_bin" hooks post-commit
-elif git log -1 --format="parents %P%n%B" | sed 2d |
-   grep -qE '^parents [^ ]+ |^[A-Za-z][A-Za-z0-9-]*[[:space:]]*:|^This reverts commit '; then
-HARK_HOOK_FIRST=1 "$hark_bin" hooks post-commit
+elif printf '%s\n' "$hark_said" | sed 2d |
+   grep -qE '^commit [^ ]+ parents [^ ]+ |^[A-Za-z][A-Za-z0-9-]*[[:space:]]*:|^This reverts commit '; then
+hark_said=${hark_said#commit }
+HARK_HOOK_FIRST=${hark_said%% *} "$hark_bin" hooks post-commit
 fi"#
-            .to_owned(),
+                .to_owned()
+            }
             Kind::PostMerge => format!("\"$hark_bin\" hooks post-merge \"$1\"\n{INDEX}"),
             Kind::PostCheckout => INDEX.to_owned(),
             // Git lists the rewritten commits on stdin, which only one reader can have: keep a copy,

@@ -40,7 +40,7 @@ use crate::{
 };
 
 /// Whether any of these commits is on a remote branch, as of the last fetch.
-fn pushed(shas: &[&str]) -> Result<bool> {
+pub(super) fn pushed(shas: &[&str]) -> Result<bool> {
     if shas.is_empty() {
         return Ok(false);
     }

@@ -1903,7 +1903,9 @@ fn someones_own_hooks_run_once_for_a_commit() {
 fn a_hook_that_ran_too_soon_is_told_of_the_commit_that_stays() {
     let repo = repo();
     repo.run(&["hooks", "install"]).fine();
-    let ours = repo.read(".git/hooks/post-commit").replace("HARK_HOOK_FIRST=1 ", "");
+    let ours = repo
+        .read(".git/hooks/post-commit")
+        .replace("HARK_HOOK_FIRST=${hark_said%% *} ", "");
     let ours = ours.strip_prefix("#!/bin/sh\n").unwrap();
     hook(
         &repo,
@@ -2126,4 +2128,152 @@ fn a_shallow_clone_acts_on_trailers_as_any_other() {
     let did = repo.commit("Work\n\nFixes: T00001").fine();
     assert!(did.err.contains("T00001 done; added to this commit"), "{did:?}");
     repo.run(&["check", "--commits", "HEAD~1"]).fine();
+}
+
+/// A commit that no hook has run for yet, as one is while another gets in before its own does.
+fn commit_unhooked(repo: &Repo, message: &str) -> String {
+    repo.git(&[
+        "-c",
+        "core.hooksPath=/dev/null",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        message,
+    ])
+    .fine();
+    head(repo)
+}
+
+/// What its hook then does.
+fn hook_for(repo: &Repo, commit: &str) -> Did {
+    let mut hark = repo.hark(&["hooks", "post-commit"]);
+    hark.env("HARK_HOOK_FIRST", commit).output().unwrap().into()
+}
+
+/// What a commit changes in the plan.
+fn plan_changes(repo: &Repo, commit: &str) -> String {
+    let shown = repo
+        .git(&["show", "--name-only", "--format=", commit, "--", ".plan"])
+        .out;
+    let names = shown.lines().filter_map(|l| l.rsplit('/').next());
+    names.collect::<Vec<_>>().join(" ")
+}
+
+/// Another commit is made in the same working tree before the first has its change: it still goes in the first, and
+/// the other, made again on top, is only that.
+#[test]
+fn a_change_goes_in_its_own_commit_when_others_are_on_top() {
+    let repo = repo();
+    let first = commit_unhooked(&repo, "One\n\nFixes: T00001");
+    repo.write("a.txt", "1\n");
+    repo.git(&["add", "a.txt"]).fine();
+    let plain = commit_unhooked(&repo, "Plain");
+    let last = commit_unhooked(&repo, "Two\n\nFixes: T00002");
+    repo.write("b.txt", "1\n");
+    repo.git(&["add", "b.txt"]).fine();
+
+    let did = hook_for(&repo, &first).fine();
+    assert!(did.err.contains("T00001 done; added to this commit"), "{did:?}");
+    assert_eq!(plan_changes(&repo, "HEAD~2"), "T00001-x.md");
+    assert_eq!(plan_changes(&repo, "HEAD~"), "");
+    assert_eq!(plan_changes(&repo, "HEAD"), "");
+    // The other's own hook finds it, though it's not the commit that it was.
+    assert_ne!(head(&repo), last);
+    let did = hook_for(&repo, &last).fine();
+    assert!(did.err.contains("T00002 done; added to this commit"), "{did:?}");
+    assert_eq!(plan_changes(&repo, "HEAD"), "T00002-x.md");
+    assert_eq!(
+        repo.git(&["log", "-3", "--format=%s"]).out,
+        "Two\nPlain\nOne\n",
+        "{plain} is there, once"
+    );
+    assert_eq!(repo.git(&["show", "--name-only", "--format=", "HEAD~"]).out, "a.txt\n");
+    // What someone has staged stays so.
+    assert_eq!(repo.git(&["status", "--porcelain"]).out, "A  b.txt\n");
+}
+
+/// Where the commit can't be changed under what's on top, it's left alone, and that's said.
+#[test]
+fn a_commit_under_a_merge_or_a_change_to_its_item_is_left_alone() {
+    let repo = repo();
+    let first = commit_unhooked(&repo, "One\n\nFixes: T00001");
+    let place = ".plan/tasks/000/T00001-x.md";
+    let was = repo.read(place);
+    repo.write(place, &was.replace("title: Item T00001", "title: Other"));
+    repo.git(&["add", "-A"]).fine();
+    let on_top = commit_unhooked(&repo, "Its item");
+    let did = hook_for(&repo, &first);
+    assert!(did.err.contains("can't be changed under them"), "{did:?}");
+    assert_eq!(head(&repo), on_top);
+}
+
+/// Several at once, over and over, some with nothing for the plan: each has what it asks for, and no more.
+#[test]
+fn commits_made_at_once_each_have_their_own_change() {
+    const ROUNDS: usize = 6;
+    const AT_ONCE: usize = 4;
+    let repo = Repo::with_git();
+    for n in 1..=ROUNDS * AT_ONCE {
+        repo.task(&format!("T{n:05X}"));
+    }
+    repo.commit("The plan").fine();
+    repo.run(&["hooks", "install"]).fine();
+    // Git doesn't wait for another: whoever is told that one is at it tries again, from the start, as git can forget
+    // what was added meanwhile.
+    let until_done = |file: &str, commit: &[&str]| -> String {
+        let run = |args: &[&str]| -> Did { repo.command("git").args(args).output().unwrap().into() };
+        for _ in 0..2000 {
+            // It may be added from the last time, whatever this says.
+            let did = [run(&["add", file]), run(commit)];
+            if did[1].code == 0 {
+                return did[1].err.clone();
+            }
+            let is_busy = |d: &Did| d.code == 0 || d.err.contains("lock") || d.err.contains("did not match any");
+            assert!(did.iter().all(is_busy), "{commit:?}: {did:?}");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("never its turn: {commit:?}");
+    };
+    let is_plain = |n: usize| n.is_multiple_of(AT_ONCE);
+    for round in 0..ROUNDS {
+        std::thread::scope(|scope| {
+            for n in (1..=AT_ONCE).map(|k| round * AT_ONCE + k) {
+                let until_done = &until_done;
+                let repo = &repo;
+                scope.spawn(move || {
+                    let file = format!("f{n}");
+                    repo.write(&file, "1\n");
+                    let message = if is_plain(n) {
+                        format!("Work {n:05X}")
+                    } else {
+                        format!("Work {n:05X}\n\nFixes: T{n:05X}")
+                    };
+                    // The plain ones take the plan along as it is by then, with whatever the others are at.
+                    let commit = ["commit", "-q", "-m", &message, &file, ".plan"];
+                    let said = until_done(&file, &commit[..if is_plain(n) { 6 } else { 5 }]);
+                    assert!(
+                        is_plain(n) || said.contains("done; added to this commit"),
+                        "{n}: {said}"
+                    );
+                });
+            }
+        });
+    }
+    for n in 1..=ROUNDS * AT_ONCE {
+        let found = repo.git(&["log", "--format=%H", &format!("--grep=^Work {n:05X}$")]).out;
+        let [commit] = found.lines().collect::<Vec<_>>()[..] else {
+            panic!("{n}: {found}")
+        };
+        let meant = if is_plain(n) {
+            String::new()
+        } else {
+            format!("T{n:05X}-x.md")
+        };
+        assert_eq!(plan_changes(&repo, commit), meant, "{n}");
+        let files = repo.git(&["show", "--name-only", "--format=", commit, "--", "f*"]).out;
+        assert_eq!(files, format!("f{n}\n"));
+    }
+    assert_eq!(repo.git(&["status", "--porcelain"]).out, "");
+    repo.run(&["check"]).fine();
 }

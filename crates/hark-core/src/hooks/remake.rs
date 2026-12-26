@@ -5,13 +5,21 @@
 //! time, tidy the message, refuse a commit that's left empty, and sign as the settings say.
 
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     ffi::OsStr,
+    fs,
     path::Path,
+    thread,
+    time::{Duration, Instant},
 };
 
-use super::{Hook, Result, Tone, ask, ask_if, paths};
-use crate::{change::Change, git, plan::PLAN_DIR, storage::files::Scratch};
+use super::{Hook, HookError, Result, Tone, ask, ask_if, paths, reconcile::pushed};
+use crate::{
+    change::Change,
+    git::{self, GitError},
+    plan::PLAN_DIR,
+    storage::files::{self, Scratch},
+};
 
 const NAMES: [&str; 6] = [
     "GIT_AUTHOR_NAME",
@@ -60,25 +68,193 @@ pub(super) fn commit_again(
     commit_with(commit, tree.trim(), parents, message)
 }
 
-/// The last commit again, with these files as they are on disk, in its place. What else is staged stays so.
-pub(super) fn put_in_last(files: &[&str]) -> Result<Remade> {
-    let before = ask(&["rev-parse", "HEAD"])?;
-    let parents = ask(&["log", "-1", "--format=%P", &before])?;
-    let parents: Vec<&str> = parents.split_whitespace().collect();
+/// How long to wait for a `git commit` or `git add` of someone else's, in the same working tree.
+const PATIENCE: Duration = Duration::from_secs(10);
+
+/// How many commits others may have made on top of one before it has its change.
+const MOST_ON_TOP: usize = 100;
+
+/// What an index has for a file: its mode and its content's hash. None if it isn't there.
+type Entry = Option<String>;
+
+/// A commit again, with these files as they are on disk, in its place. What else is staged stays so. For someone
+/// with a turn to change the plan.
+///
+/// Others may commit in the same working tree meanwhile, as several agents do, since git is done with this one. Theirs
+/// are then made again on top of it, and changed in nothing else.
+pub(super) fn put_in(commit: &str, files: &[&str], top: &Path) -> Result<Remade> {
+    let commit = &ask(&["rev-parse", commit])?;
+    // This first: whoever starts a commit from here on has the change in the index, and can't undo it unknowingly.
+    stage(files)?;
     let scratch = Scratch::new()?;
+    let since = Instant::now();
+    loop {
+        let mine = now_at(commit, top);
+        let head = ask(&["rev-parse", "HEAD"])?;
+        let on_top = on_top_of(&mine, &head)?;
+        let made = make_all(&mine, &on_top, files, &scratch)?;
+        let Some((after, last)) = made.first().zip(made.last()) else {
+            return Err(HookError::Overtaken);
+        };
+        let why = concat!(crate::name!(), ": the plan's change, by this commit's trailers");
+        match ask(&["update-ref", "-m", why, "HEAD", last, &head]) {
+            Ok(_) => {
+                note_moves(on_top.iter().zip(made.iter().skip(1)), top);
+                // `git commit FILE` reads the index before it locks it, and so may have put back what it held before:
+                // the next commit would undo the change.
+                let staged = [&["diff", "--cached", "--quiet", "HEAD", "--"], files].concat();
+                for _ in 0..5 {
+                    if git::succeeds(None, &staged) {
+                        break;
+                    }
+                    stage(files)?;
+                }
+                return Ok(Remade {
+                    before: mine,
+                    after: after.clone(),
+                });
+            }
+            // One more has come since, unless it's for another reason.
+            Err(why) => {
+                if since.elapsed() > PATIENCE || ask(&["rev-parse", "HEAD"])? == head {
+                    return Err(why);
+                }
+            }
+        }
+    }
+}
+
+/// Stage files as they are, once nobody else is at it.
+fn stage(files: &[&str]) -> Result<()> {
+    let args = [&["update-index", "--add", "--remove", "--"], files].concat();
+    let since = Instant::now();
+    loop {
+        match ask(&args) {
+            Err(HookError::Git(GitError::Failed { stderr, .. }))
+                if stderr.contains("index.lock") && since.elapsed() < PATIENCE =>
+            {
+                thread::sleep(Duration::from_millis(20));
+            }
+            done => return done.map(drop),
+        }
+    }
+}
+
+/// The commits on top of one, up to another, the oldest first. An error where they can't be made again.
+fn on_top_of(commit: &str, head: &str) -> Result<Vec<String>> {
+    if commit == head {
+        return Ok(Vec::new());
+    }
+    if !git::succeeds(None, &["merge-base", "--is-ancestor", commit, head]) {
+        return Err(HookError::Overtaken);
+    }
+    let range = format!("{commit}..{head}");
+    let listed = ask(&["rev-list", "--reverse", "--topo-order", "--parents", &range])?;
+    let mut before = commit;
+    let mut out = Vec::new();
+    for line in listed.lines() {
+        // Each has the one before it as its only parent, or there's more to it than commits made one after another.
+        match line.split(' ').collect::<Vec<_>>()[..] {
+            [this, parent] if parent == before => {
+                out.push(this.to_owned());
+                before = this;
+            }
+            _ => return Err(HookError::Overtaken),
+        }
+    }
+    let all: Vec<&str> = std::iter::once(commit).chain(out.iter().map(String::as_str)).collect();
+    if out.len() > MOST_ON_TOP || pushed(&all)? {
+        return Err(HookError::Overtaken);
+    }
+    Ok(out)
+}
+
+/// A commit with these files as they are on disk, and those on top of it with the same change under them.
+fn make_all(commit: &str, on_top: &[String], files: &[&str], scratch: &Scratch) -> Result<Vec<String>> {
     let index = scratch.path().join("index");
     let env: [(&str, &OsStr); 1] = [("GIT_INDEX_FILE", index.as_os_str())];
+    let with = |args: &[&str], input: Option<&str>| -> Result<String> {
+        let input = input.map(str::as_bytes);
+        Ok(git::output_with_env(None, args, input, &env)?.trim().to_owned())
+    };
+    // `100644 <hash> 0<tab>path`, for those that are there.
+    let entries = || -> Result<BTreeMap<String, String>> {
+        let args = [&["ls-files", "--stage", "--full-name", "-z", "--"], files].concat();
+        let listed = with(&args, None)?;
+        let split = paths(&listed).filter_map(|l| l.split_once('\t'));
+        Ok(split.map(|(entry, path)| (path.to_owned(), entry.to_owned())).collect())
+    };
+    with(&["read-tree", commit], None)?;
+    let was = entries()?;
     // By git's own reading of the files, since it may keep them with other line ends.
-    let stage = [&["update-index", "--add", "--remove", "--"], files].concat();
-    git::output_with_env(None, &["read-tree", &before], None, &env)?;
-    git::output_with_env(None, &stage, None, &env)?;
-    let tree = git::output_with_env(None, &["write-tree"], None, &env)?;
-    let after = commit_with(&before, tree.trim(), &parents, str::to_owned)?;
-    ask(&stage)?;
-    // Only from the commit that was read: someone else's may have come since.
-    let why = concat!(crate::name!(), ": the plan's change, by this commit's trailers");
-    ask(&["update-ref", "-m", why, "HEAD", &after, &before])?;
-    Ok(Remade { before, after })
+    with(&[&["update-index", "--add", "--remove", "--"], files].concat(), None)?;
+    let is = entries()?;
+    let tree = with(&["write-tree"], None)?;
+    let parents = ask(&["log", "-1", "--format=%P", commit])?;
+    let parents: Vec<&str> = parents.split_whitespace().collect();
+    let mut made = vec![commit_with(commit, &tree, &parents, str::to_owned)?];
+    let changed: BTreeSet<&String> = was.keys().chain(is.keys()).collect();
+    let changed: Vec<(&String, Entry, Entry)> = changed
+        .into_iter()
+        .map(|path| (path, was.get(path).cloned(), is.get(path).cloned()))
+        .collect();
+    for commit in on_top {
+        with(&["read-tree", commit], None)?;
+        let has = entries()?;
+        let mut input = String::new();
+        for (path, was, is) in &changed {
+            let has = has.get(*path).cloned();
+            if has == *is {
+                continue; // it took the change along, from the working tree
+            }
+            if has != *was {
+                return Err(HookError::Overtaken); // it has changed the item too
+            }
+            input += &match is {
+                Some(entry) => format!("{entry}\t{path}\0"),
+                None => format!("0 {}\t{path}\0", "0".repeat(commit.len())),
+            };
+        }
+        with(&["update-index", "-z", "--index-info"], Some(&input))?;
+        let tree = with(&["write-tree"], None)?;
+        let parent = made.last().map(String::as_str).unwrap_or_default();
+        made.push(commit_with(commit, &tree, &[parent], str::to_owned)?);
+    }
+    Ok(made)
+}
+
+/// Where commits went that were made again under someone who isn't done with them: a line each, `old new`.
+const MOVES: &str = "remade.txt";
+
+/// Where a commit is now. Whoever made it may still be about to act on it.
+fn now_at(commit: &str, top: &Path) -> String {
+    let moves = git::cache_dir(top)
+        .ok()
+        .and_then(|d| fs::read_to_string(d.join(MOVES)).ok());
+    let mut at = commit.to_owned();
+    for (old, new) in moves.iter().flat_map(|m| m.lines()).filter_map(|l| l.split_once(' ')) {
+        if old == at {
+            at = new.to_owned();
+        }
+    }
+    at
+}
+
+/// If it can't be kept, whoever looks for it is told that their commit was overtaken.
+fn note_moves<'m>(moves: impl Iterator<Item = (&'m String, &'m String)>, top: &Path) {
+    let new: String = moves.map(|(old, new)| format!("{old} {new}\n")).collect();
+    let Ok(path) = git::cache_dir(top).map(|d| d.join(MOVES)) else {
+        return;
+    };
+    if new.is_empty() {
+        return;
+    }
+    let had = fs::read_to_string(&path).unwrap_or_default();
+    // Only those of the last moments are ever looked for.
+    let skipped = had.lines().count().saturating_sub(1000);
+    let kept: String = had.lines().skip(skipped).flat_map(|l| [l, "\n"]).collect();
+    let _ = path.parent().map(files::create_dir_all);
+    let _ = files::write_own(&path, (kept + &new).as_bytes());
 }
 
 /// A commit that has taken another's place.

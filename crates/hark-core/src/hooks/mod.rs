@@ -59,7 +59,8 @@ use crate::{
 /// Set while a person's own hooks are run for a commit that was made again, so that hark's part isn't.
 const GUARD: &str = crate::variable!("HOOK_AMENDING");
 
-/// Set by the hook that `install` writes, where hark's part comes before a person's own.
+/// The commit that was just made, given by the hook that `install` writes, where hark's part comes before a person's own.
+/// Someone else's may be the last by the time it's asked for.
 const FIRST: &str = crate::variable!("HOOK_FIRST");
 
 /// A reason to stop the commit, or to leave the plan as it is. The message is for the person
@@ -118,6 +119,8 @@ pub enum HookError {
     Breaks(String),
     #[error("it's already pushed")]
     Pushed,
+    #[error("other commits were made on top of it, and it can't be changed under them")]
+    Overtaken,
     #[error("ids still collide after renumbering")]
     StillCollide,
     #[error("renumbering would add errors: {0}")]
@@ -192,6 +195,8 @@ struct Hook<'h> {
     /// Where the plan is.
     root: PathBuf,
     top: PathBuf,
+    /// The commit that the hook is for, or `HEAD`.
+    commit: String,
     /// Whether a person's own `post-commit` has run for the last commit already.
     theirs_saw: bool,
     say: &'h mut dyn FnMut(Tone, &str),
@@ -219,8 +224,11 @@ pub fn run(event: &Event<'_>, env: &Arc<Env>, say: &mut dyn FnMut(Tone, &str)) -
     {
         return Ok(Verdict::Proceed);
     }
+    let first = env::var(FIRST)
+        .ok()
+        .filter(|c| c.len() >= 40 && c.bytes().all(|b| b.is_ascii_hexdigit()));
     let theirs_saw = match event {
-        Event::PostCommit => env::var_os(FIRST).is_none(),
+        Event::PostCommit => first.is_none(),
         Event::PostRewrite { .. } => true,
         // Git runs no post-commit for a merge that it makes by itself.
         _ => false,
@@ -229,6 +237,7 @@ pub fn run(event: &Event<'_>, env: &Arc<Env>, say: &mut dyn FnMut(Tone, &str)) -
         env,
         root,
         top,
+        commit: first.unwrap_or_else(|| "HEAD".to_owned()),
         theirs_saw,
         say,
     };

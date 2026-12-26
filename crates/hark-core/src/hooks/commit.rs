@@ -9,7 +9,7 @@ use std::{
 use super::{
     Hook, HookError, Result, Tone, Verdict, Wanted, ask, ask_if, changes, git_path, in_full, install, names,
     passed_over, read_text, reconcile,
-    remake::{put_in_last, signer},
+    remake::{put_in, signer},
     replaying, trailers, work_out, write_text,
 };
 use crate::{
@@ -26,7 +26,7 @@ use crate::{
     history::gitlog,
     plan::report::Problem,
     plan::{Item, PLAN_DIR, Plan},
-    storage::{Disk, PlanLock, Storage, WAIT},
+    storage::{Disk, PlanLock, Storage, WAIT, files},
     text,
 };
 
@@ -243,13 +243,18 @@ impl Hook<'_> {
     /// Apply the trailers and amend the commit to include the plan update. A post-commit hook can't
     /// stop the commit, so problems are reported and the plan is left as it was.
     pub(super) fn post_commit(&mut self) -> Result<()> {
+        clear_old_notes();
         if replaying()? {
             if git_path("CHERRY_PICK_HEAD")?.is_file() && !git_path("rebase-merge")?.is_dir() {
                 self.say_collisions("this cherry-pick");
             }
             return Ok(());
         }
-        if ask(&["log", "-1", "--format=%P"])?.split_whitespace().count() > 1 {
+        if ask(&["log", "-1", "--format=%P", &self.commit])?
+            .split_whitespace()
+            .count()
+            > 1
+        {
             // A merge that stopped on a conflict ends with this commit, and post-merge never runs.
             return self.post_merge(false);
         }
@@ -262,7 +267,7 @@ impl Hook<'_> {
     fn act_on_commit(&mut self) -> Result<()> {
         let config = self.config();
         let ids = Ids::new(config.id_prefix());
-        let message = ask(&["log", "-1", "--format=%B"])?;
+        let message = ask(&["log", "-1", "--format=%B", &self.commit])?;
         let reverted: Vec<&str> = gitlog::reverts(&message).collect();
         if !reverted.is_empty() {
             // What each marked done is worked out before the plan is held.
@@ -282,7 +287,7 @@ impl Hook<'_> {
         self.act_on_trailers(&message)
     }
 
-    /// Make the changes that a message asks for, in the last commit.
+    /// Make the changes that the commit's message asks for, in it.
     pub(super) fn act_on_trailers(&mut self, message: &str) -> Result<()> {
         let config = self.config();
         let wants = trailers(message, &config, &Ids::new(config.id_prefix()))?;
@@ -327,7 +332,7 @@ impl Hook<'_> {
 
     /// Whoever wrote the last commit, if people.yml has them: it may be another's, committed for them.
     fn author(&self, plan: &Plan) -> Result<Option<Handle>> {
-        let email = ask(&["log", "-1", "--format=%ae"])?;
+        let email = ask(&["log", "-1", "--format=%ae", &self.commit])?;
         Ok(plan.people.as_ref().and_then(|p| p.with_email(email.trim())))
     }
 
@@ -364,7 +369,7 @@ impl Hook<'_> {
             .keys()
             .map(|place| place.on_disk(&self.root).to_string_lossy().into_owned())
             .collect();
-        let remade = match put_in_last(&strs(&files)) {
+        let remade = match put_in(&self.commit, &strs(&files), &self.top) {
             Ok(remade) => remade,
             Err(why) => {
                 self.say(Tone::Note, why.to_string());
@@ -799,4 +804,18 @@ pub(super) fn listed(problems: &[Problem]) -> String {
         lines.push(format!("  and {} more", problems.len() - SHOWN));
     }
     lines.join("\n")
+}
+
+/// Commits that came to nothing after commit-msg leave its note behind: see `install`.
+fn clear_old_notes() {
+    let notes = ask(&["rev-parse", "--git-dir"])
+        .ok()
+        .and_then(|dir| fs::read_dir(dir).ok());
+    for note in notes.into_iter().flatten().flatten() {
+        let is_note = note.file_name().to_string_lossy().starts_with("hark-commit.");
+        let age = || note.metadata().ok()?.modified().ok()?.elapsed().ok();
+        if is_note && age().is_some_and(|age| age.as_secs() > 60 * 60) {
+            let _ = files::remove_own(&note.path());
+        }
+    }
 }
