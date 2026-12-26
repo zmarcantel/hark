@@ -2,9 +2,10 @@
 id: T00096
 title: Say when a trailer can't act in a sparse checkout
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [bug, core]
+finished: 2026-12-26
 ---
 
 # T00096: Say when a trailer can't act in a sparse checkout

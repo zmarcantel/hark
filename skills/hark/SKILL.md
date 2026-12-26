@@ -305,8 +305,8 @@ They go in the message's last paragraph, after an empty line, with nothing else 
 line there, with no colon, has git take none of them. An empty line between a trailer and a `Co-authored-by:` loses it
 too. The hooks warn of a `Fixes: T00012` that does nothing, and `check --commits` finds it. `Fixes: #412` is an issue
 elsewhere, and passed over, as is a line that names only a commit: `Fixes: 1a2b3c4d5e6f ("mm: count pages")`. An item
-beside a commit is refused, but in `Verified:`. In the message of a merge commit, a trailer does nothing: run the
-command that the hooks give, and commit what it changes.
+beside a commit is refused, but in `Verified:`. In the message of a merge commit, a trailer acts too, but can't stop
+the merge: where it can't be followed, the hooks say why, and which command to run.
 
 Use `Verified:` for an item that waited on a check, such as a CI run that has since passed, in whichever commit comes
 next: `Fixes:` there would say that commit did the work. One commit can have both, for different items. Name the commit

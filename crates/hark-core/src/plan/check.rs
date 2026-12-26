@@ -2,7 +2,7 @@
 
 use std::{
     collections::{BTreeSet, HashSet},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 use rayon::prelude::*;
@@ -418,48 +418,49 @@ impl Plan {
         }
         let (mut index, around) = (DocIndex::default(), docs::around(&self.root));
         let tasks: &Path = &self.root.join(TASKS);
+        // Each broken link: its item, what to say, and the file that isn't there, if that's why.
+        let mut broken: Vec<(&Item, String, Option<PathBuf>)> = Vec::new();
         for item in &self.items {
             let Some(facts) = self.files.tasks.get(item.name()).map(|f| &f.facts) else {
                 continue;
             };
             let mut seen = HashSet::new();
+            let directory = tasks.join(item.bucket());
             for link in facts.doc_refs.iter().filter(|l| seen.insert(&l.href)) {
-                let doc = index.resolve(&tasks.join(item.bucket()), &link.location);
-                if !doc.starts_with(&around) {
-                    report.warn(
-                        Part::Links(item.name().to_owned()),
-                        item.name(),
-                        format!("links to {}, outside the repository", link.href),
-                    );
-                    continue;
-                }
-                let why = match index.headings(&doc) {
-                    None => "which does not exist",
-                    Some(found) if !link.anchor.is_empty() && !found.iter().any(|h| h.anchor == link.anchor) => {
-                        "but there is no such section"
+                let doc = index.resolve(&directory, &link.location);
+                let (why, missing) = if !doc.starts_with(&around) {
+                    ("outside the repository", None)
+                } else {
+                    match index.headings(&doc) {
+                        None => ("which does not exist", Some(doc)),
+                        Some(found) if !link.anchor.is_empty() && !found.iter().any(|h| h.anchor == link.anchor) => {
+                            ("but there is no such section", None)
+                        }
+                        Some(_) => continue,
                     }
-                    Some(_) => continue,
                 };
-                report.warn(
-                    Part::Links(item.name().to_owned()),
-                    item.name(),
-                    format!("links to {}, {why}", link.href),
-                );
+                broken.push((item, format!("links to {}, {why}", link.href), missing));
             }
             for location in facts.other_refs.iter().filter(|l| seen.insert(l)) {
-                let found = index.resolve(&tasks.join(item.bucket()), location);
-                let why = if !found.starts_with(&around) {
-                    "outside the repository"
+                let found = index.resolve(&directory, location);
+                let (why, missing) = if !found.starts_with(&around) {
+                    ("outside the repository", None)
                 } else if found.exists() {
                     continue;
                 } else {
-                    "which does not exist"
+                    ("which does not exist", Some(found))
                 };
-                report.warn(
-                    Part::Links(item.name().to_owned()),
-                    item.name(),
-                    format!("links to {location}, {why}"),
-                );
+                broken.push((item, format!("links to {location}, {why}"), missing));
+            }
+        }
+        // One that a sparse checkout leaves out is there all the same. Asked about at once, as that's git's work.
+        let place = |path: &Path| Some(path.strip_prefix(&around).ok()?.to_string_lossy().replace('\\', "/"));
+        let missing: Vec<String> = broken.iter().filter_map(|(.., path)| place(path.as_deref()?)).collect();
+        let missing: Vec<&str> = missing.iter().map(String::as_str).collect();
+        let left_out: HashSet<String> = self.history.not_checked_out(&missing).into_iter().collect();
+        for (item, message, path) in broken {
+            if !path.and_then(|p| place(&p)).is_some_and(|p| left_out.contains(&p)) {
+                report.warn(Part::Links(item.name().to_owned()), item.name(), message);
             }
         }
     }

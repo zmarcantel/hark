@@ -1,13 +1,15 @@
-//! What the hooks do where the plan is in a format that this version doesn't know, since a plan can be migrated by
-//! someone else while this one is still installed. Code must still get through.
+//! What the hooks do where they can't work on the plan: it's in a format that this version doesn't know, since it can be
+//! migrated by someone else while this one is still installed; or a sparse checkout leaves some of it out. Code must
+//! still get through.
 
-use super::{Event, Hook, PLAN_DIR, Result, Tone, Verdict, ask, replaying, trailers};
+use std::fmt::Display;
+
+use super::{Event, Hook, PLAN_DIR, Result, Tone, Verdict, ask, read_text, replaying, trailers};
 use crate::{
     config::{self, OtherFormat},
     format::ids::Ids,
     git,
     history::gitlog,
-    storage::Disk,
     text,
 };
 
@@ -30,34 +32,82 @@ impl Hook<'_> {
                 );
                 return Ok(Verdict::Stop);
             }
+            _ => self.say_not_done(event, other)?,
+        }
+        Ok(Verdict::Proceed)
+    }
+
+    /// The same where only some of the plan is checked out, or none. What a trailer asks for can't be told to be right
+    /// without the rest: an item may wait for one that isn't here. The commit isn't made yet, so it's refused, rather
+    /// than say later that nothing was done.
+    pub(super) fn without_all_of_it(&mut self, event: &Event<'_>) -> Result<Verdict> {
+        let how = git::CHECK_OUT_THE_PLAN;
+        let why =
+            format!("this sparse checkout leaves out some of the plan; `{how}` at the top of the repository adds it");
+        match event {
+            Event::CommitMsg { message } => {
+                if replaying()? || !self.asks_for_something(&read_text(message)?) {
+                    return Ok(Verdict::Proceed);
+                }
+                self.say(Tone::Refused, format!("a trailer here changes the plan, and {why}"));
+                self.say(
+                    Tone::Note,
+                    format!(
+                        "the commit was not made; to retry with your message: git commit -e -F {}",
+                        message.display()
+                    ),
+                );
+                return Ok(Verdict::Stop);
+            }
+            // It needs only what git has.
+            Event::PrePush { pushing } => return self.pre_push(pushing, true),
+            // With none of it here, merges are of code, and saying this each time would only be noise.
+            Event::PostMerge { .. } | Event::PostRewrite { .. } if !self.root.is_dir() => {
+                if matches!(event, Event::PostMerge { .. }) {
+                    self.say_undone(&why)?;
+                }
+            }
+            _ => self.say_not_done(event, &why)?,
+        }
+        Ok(Verdict::Proceed)
+    }
+
+    fn say_undone(&mut self, why: &dyn Display) -> Result<()> {
+        if !replaying()? && self.asks_for_something(&ask(&["log", "-1", "--format=%B"])?) {
+            self.say(
+                Tone::Warn,
+                format!("this commit's trailers changed nothing in the plan: {why}"),
+            );
+        }
+        Ok(())
+    }
+
+    fn say_not_done(&mut self, event: &Event<'_>, other: &dyn Display) -> Result<()> {
+        match event {
             Event::PostCommit => {
                 let is_merge = ask(&["log", "-1", "--format=%P"])?.split_whitespace().count() > 1;
                 if is_merge {
                     self.say(Tone::Warn, format!("the plan was merged unchecked: {other}"));
-                } else if !replaying()? && self.asks_for_something()? {
-                    self.say(
-                        Tone::Warn,
-                        format!("this commit's trailers changed nothing in the plan: {other}"),
-                    );
+                } else {
+                    self.say_undone(other)?;
                 }
             }
             Event::PostMerge { .. } | Event::PostRewrite { by: "rebase", .. } => {
                 self.say(Tone::Warn, format!("the plan was left unchecked: {other}"));
             }
-            Event::PostRewrite { .. } | Event::PrepareCommitMsg { .. } | Event::PrePush { .. } => {}
+            Event::PostRewrite { .. }
+            | Event::PrepareCommitMsg { .. }
+            | Event::CommitMsg { .. }
+            | Event::PrePush { .. } => {}
         }
-        Ok(Verdict::Proceed)
+        Ok(())
     }
 
-    /// Whether the last commit has trailers that would have been acted on, or refused.
-    fn asks_for_something(&self) -> Result<bool> {
-        let config = config::load(Some(&Disk::at(&self.root)), self.env).config;
-        let wants = trailers(
-            &ask(&["log", "-1", "--format=%B"])?,
-            &config,
-            &Ids::new(config.id_prefix()),
-        );
-        Ok(wants.map_or(true, |wants| !wants.is_empty()))
+    /// Whether a message has trailers that would have been acted on, or refused.
+    fn asks_for_something(&self, message: &str) -> bool {
+        let config = self.config();
+        let wants = trailers(message, &config, &Ids::new(config.id_prefix()));
+        wants.map_or(true, |wants| wants.iter().any(|w| w.status.is_some()))
     }
 
     /// Why the plan in a commit can't be read, if it says that it's in another format.

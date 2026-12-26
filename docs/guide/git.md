@@ -74,6 +74,14 @@ another tracker, such as `#412` or `acme/pod#412`, may stand beside the ids, and
 names only a commit, as Linux's do: `Fixes: 1a2b3c4d5e6f ("mm: count pages")`. No item is looked for in it, and the
 commit still counts as any other does. An item beside a commit is refused, except in `Verified:`.
 
+A trailer in a merge's own message acts as in any other commit. What's in it can't stop the merge, though: if an item
+can't be finished, say, the merge is kept, and hark says why and what to run. A merge that came to you as it is, by a
+pull that only moved your branch forward, is left as it was made.
+
+In a sparse checkout, a trailer that changes the plan needs all of `.plan` checked out, since an item may wait for one
+that isn't there. Without it, the commit is refused, and `git sparse-checkout add .plan` puts that right. The rest can
+stay out, and a commit with no such trailer isn't held up. A shallow clone has every file, and works as any other.
+
 `trailers` in the [settings](settings.md) says what each does, and can add your own.
 
 ## Branches
@@ -152,8 +160,7 @@ jobs:
 as in a clone without them or by GitHub's merge button, it does nothing, and the item stays open. With `--commits FROM`,
 the check reads the commits since that one, and fails if a trailer in them asked for a change that was never made. It
 names the item, the commit, and the command that makes the change. A commit that's reverted, or an item that was
-reopened since, is no error. A trailer in a merge's own message does nothing either, with the hooks or without: hark
-says so after the merge, with the command to run. Only those commits are read, so it's as quick on a long history as on
+reopened since, is no error. Only those commits are read, so it's as quick on a long history as on
 a short one.
 
 `hark check --new` fails only for errors a branch adds, for a plan that has some already, and checks the trailers of the

@@ -570,6 +570,16 @@ impl History for Git {
         ask(&self.root, &["rev-parse", "--is-shallow-repository"]).is_ok_and(|said| said == "true")
     }
 
+    fn left_out(&self) -> usize {
+        let all = |at: &Within| git::not_checked_out(&at.top, &[at.plan.as_str()]).len();
+        self.within().map_or(0, all)
+    }
+
+    fn not_checked_out(&self, paths: &[&str]) -> Vec<String> {
+        let these = |at: &Within| git::not_checked_out(&at.top, paths);
+        self.within().map_or_else(|_| Vec::new(), these)
+    }
+
     fn leaves_out(&self) -> Option<String> {
         git::ignored(&self.root, git::A_NEW_ITEM)
             .filter(|i| i.is_shared)

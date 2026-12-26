@@ -178,6 +178,34 @@ pub(crate) fn ignored(root: &Path, name: &str) -> Option<Ignored> {
     })
 }
 
+/// Has everything of a plan checked out, in a sparse checkout that leaves some out.
+pub const CHECK_OUT_THE_PLAN: &str = "git sparse-checkout add .plan";
+
+/// Which of these files, or of those under these directories, git has and a sparse checkout leaves out. A clone with
+/// only the last commits is another thing: it has every file.
+pub(crate) fn not_checked_out(top: &Path, paths: &[&str]) -> Vec<String> {
+    let is_sparse = || output(Some(top), &["config", "--type=bool", "core.sparseCheckout"]);
+    if paths.is_empty() || !is_sparse().is_ok_and(|said| said.trim() == "true") {
+        return Vec::new();
+    }
+    let ask = |some: &[&str]| {
+        let args = [&["--literal-pathspecs", "ls-files", "-t", "-z", "--"], some].concat();
+        output(Some(top), &args).unwrap_or_default()
+    };
+    // A command can only be so long.
+    let listed = paths.chunks(500).map(ask);
+    let left_out = |out: String| -> Vec<String> {
+        let marked = out.split('\0').filter_map(|line| line.strip_prefix("S "));
+        marked.map(str::to_owned).collect()
+    };
+    listed.flat_map(left_out).collect()
+}
+
+/// Whether the repository that a directory is in has a plan that isn't checked out here.
+pub fn has_plan_not_checked_out(directory: &Path) -> bool {
+    toplevel(directory).is_ok_and(|top| !not_checked_out(&top, &[crate::plan::PLAN_DIR]).is_empty())
+}
+
 /// The top of the repository the current directory is in; None outside one.
 pub(crate) fn current_toplevel() -> Option<PathBuf> {
     let top = output(None, &["rev-parse", "--show-toplevel"]).ok()?;

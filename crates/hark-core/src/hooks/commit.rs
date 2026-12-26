@@ -2,12 +2,12 @@
 
 use std::{
     collections::{BTreeSet, HashSet},
-    env, fs,
+    fs,
     path::Path,
 };
 
 use super::{
-    FIRST, Hook, HookError, Result, Tone, Verdict, Wanted, ask, ask_if, changes, git_path, in_full, install, names,
+    Hook, HookError, Result, Tone, Verdict, Wanted, ask, ask_if, changes, git_path, in_full, install, names,
     passed_over, read_text, reconcile,
     remake::{put_in_last, signer},
     replaying, trailers, work_out, write_text,
@@ -92,6 +92,10 @@ impl Hook<'_> {
     /// Check the trailers. Stopping aborts the commit, and git keeps the message for a retry.
     pub(super) fn commit_msg(&mut self, message: &Path) -> Result<Verdict> {
         if replaying()? {
+            // A merge isn't stopped by what its message says. What it means is still written for good.
+            if git_path("MERGE_HEAD")?.exists() && !git_path("rebase-merge")?.is_dir() {
+                let _ = self.write_ids_in_full(message);
+            }
             return Ok(Verdict::Proceed);
         }
         self.write_ids_in_full(message)?;
@@ -120,7 +124,7 @@ impl Hook<'_> {
         let Ok(text) = fs::read_to_string(message) else {
             return Ok(());
         };
-        let config = config::load(Some(&Disk::at(&self.root)), self.env).config;
+        let config = self.config();
         match in_full(&text, &config, &Ids::new(config.id_prefix()))? {
             Some(full) => write_text(message, &full),
             None => Ok(()),
@@ -130,7 +134,7 @@ impl Hook<'_> {
     /// Git finds trailers only in the last of several paragraphs, and the history is read as git reads it. So a line
     /// anywhere else can't be acted on, and nobody would know.
     fn say_passed_over(&mut self, message: &Path) -> Result<()> {
-        let config = config::load(Some(&Disk::at(&self.root)), self.env).config;
+        let config = self.config();
         for (line, is_first) in passed_over(&read_text(message)?, &config, &Ids::new(config.id_prefix()))? {
             let how = if is_first {
                 "write what the commit does first, then an empty line, then this"
@@ -148,7 +152,7 @@ impl Hook<'_> {
     }
 
     fn check_message(&self, message: &Path) -> Result<()> {
-        let config = config::load(Some(&Disk::at(&self.root)), self.env).config;
+        let config = self.config();
         let wants = trailers(&read_text(message)?, &config, &Ids::new(config.id_prefix()))?;
         let staged = !ask(&["diff", "--cached", "--name-only", "--", &self.root.to_string_lossy()])?.is_empty();
         if wants.is_empty() && !staged {
@@ -256,7 +260,7 @@ impl Hook<'_> {
     }
 
     fn act_on_commit(&mut self) -> Result<()> {
-        let config = config::load(Some(&Disk::at(&self.root)), self.env).config;
+        let config = self.config();
         let ids = Ids::new(config.id_prefix());
         let message = ask(&["log", "-1", "--format=%B"])?;
         let reverted: Vec<&str> = gitlog::reverts(&message).collect();
@@ -275,7 +279,13 @@ impl Hook<'_> {
             self.say_collisions("this revert");
             return Ok(());
         }
-        let wants = trailers(&message, &config, &ids)?;
+        self.act_on_trailers(&message)
+    }
+
+    /// Make the changes that a message asks for, in the last commit.
+    pub(super) fn act_on_trailers(&mut self, message: &str) -> Result<()> {
+        let config = self.config();
+        let wants = trailers(message, &config, &Ids::new(config.id_prefix()))?;
         if wants.is_empty() {
             return Ok(());
         }
@@ -362,7 +372,7 @@ impl Hook<'_> {
             }
         };
         self.say_signer(signer(&remade.before), &remade.after);
-        if env::var_os(FIRST).is_none() {
+        if self.theirs_saw {
             // Theirs have been told of a commit that's gone.
             self.tell_theirs(&remade)?;
             if install::is_after_theirs()? {
@@ -406,7 +416,7 @@ impl Hook<'_> {
         if replaying()? {
             return Ok(());
         }
-        let config = config::load(Some(&Disk::at(&self.root)), self.env).config;
+        let config = self.config();
         let ids = Ids::new(config.id_prefix());
         let said: HashSet<ItemId> = self
             .did("HEAD", &config, &ids)
@@ -463,7 +473,7 @@ impl Hook<'_> {
     /// After a rebase: git runs no check on a message that was changed in one, so say what it claims to have
     /// finished and hasn't.
     pub(super) fn say_unfinished(&mut self, olds: &[String], news: &[String]) -> Result<()> {
-        let config = config::load(Some(&Disk::at(&self.root)), self.env).config;
+        let config = self.config();
         let ids = Ids::new(config.id_prefix());
         let messages = |commits: &[String]| -> Result<Vec<String>> {
             let input: String = commits.iter().flat_map(|c| [c, "\n"]).collect();

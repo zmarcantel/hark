@@ -192,7 +192,7 @@ fn read_names(tree: &str, top: &Path) -> Result<Vec<String>> {
 
 impl Hook<'_> {
     fn reconciled(&mut self, head: &Overlay, sides: Sides) -> Result<Reconcile> {
-        let config = crate::config::load(Some(&Disk::at(&self.root)), self.env).config;
+        let config = self.config();
         let ids = Ids::new(config.id_prefix());
         let here = renumber::first_free(&ids, head.keys()).saturating_sub(1);
         let elsewhere = Elsewhere {
@@ -335,10 +335,31 @@ impl Hook<'_> {
             return Ok(());
         }
         self.say_broken("merge", at, &["HEAD^1".to_owned()])?;
-        let trailers = super::parsed(&ask(&["log", "-1", "--format=%B"])?)?;
+        self.act_on_merge(at)
+    }
+
+    /// Do what the merge's own message asks for, and say what's left. Nothing looked at it before the merge was made,
+    /// which can't be stopped now, so it may ask for anything.
+    fn act_on_merge(&mut self, at: Settled) -> Result<()> {
+        let message = ask(&["log", "-1", "--format=%B"])?;
+        let trailers = super::parsed(&message)?;
+        if trailers.is_empty() {
+            return Ok(());
+        }
+        // One that came as it is, as by a pull, is someone's already: made again, the two would part.
+        let is_ours = !ask_if(&["reflog", "-1", "--format=%gs"]).ends_with("Fast-forward")
+            && !pushed(&[&ask(&["rev-parse", "HEAD"])?])?;
+        let why = match at {
+            Settled::Staged => Some("the new ids are staged, and not in the merge".to_owned()),
+            Settled::InCommit if !is_ours => Some("the merge was made elsewhere".to_owned()),
+            Settled::InCommit => self.act_on_trailers(&message).err().map(|why| why.to_string()),
+        };
         let idle = crate::history::idle::in_merge(&self.plan(), &trailers);
-        if !idle.is_empty() {
-            self.say(Tone::Warn, idle.join("\n"));
+        if let Some(why) = why
+            && !idle.is_empty()
+        {
+            let what = "the merge stands, without what its own message asks for";
+            self.say(Tone::Warn, format!("{what}: {why}\n{}", idle.join("\n")));
         }
         Ok(())
     }

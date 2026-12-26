@@ -178,6 +178,12 @@ pub trait History: fmt::Debug + Send + Sync {
     /// Whether it goes back only so far, as a clone can be told to.
     fn is_cut_short(&self) -> bool;
 
+    /// How many of the plan's files a sparse checkout leaves out.
+    fn left_out(&self) -> usize;
+
+    /// Of these paths from the top of the repository, those that a sparse checkout leaves out.
+    fn not_checked_out(&self, paths: &[&str]) -> Vec<String>;
+
     /// Why the plan's new files won't be in history for anyone, if something that everyone has leaves them out.
     fn leaves_out(&self) -> Option<String>;
 
@@ -554,6 +560,14 @@ impl History for Nothing {
 
     fn is_cut_short(&self) -> bool {
         false
+    }
+
+    fn left_out(&self) -> usize {
+        0
+    }
+
+    fn not_checked_out(&self, _paths: &[&str]) -> Vec<String> {
+        Vec::new()
     }
 
     fn leaves_out(&self) -> Option<String> {

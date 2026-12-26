@@ -103,7 +103,7 @@ pub(crate) fn report(plan: &Plan, after: &str, to: &mut Report) -> Result<(), Hi
             "{said}, but {is_now} still {}: {}. {}",
             item.status,
             if merges.contains(sha) {
-                IN_A_MERGE
+                "the git hooks didn't run there, or couldn't act on it"
             } else if *is_misplaced {
                 "git takes only the lines of a message's last paragraph for trailers"
             } else {
@@ -116,13 +116,8 @@ pub(crate) fn report(plan: &Plan, after: &str, to: &mut Report) -> Result<(), Hi
     Ok(())
 }
 
-/// Why one that's in a merge's own message did nothing, wherever it was made.
-const IN_A_MERGE: &str = "a trailer in a merge's own message does nothing";
-
-/// What a merge that was just made asks for in its own message, which nobody does: a line for each item, with the command
-/// that does it.
+/// What a merge asks for in its own message, and wasn't done: a line for each item, with the command that does it.
 pub(crate) fn in_merge(plan: &Plan, trailers: &str) -> Vec<String> {
-    // Nothing looked at them before the merge, so they may say anything.
     let wants = crate::hooks::wants(trailers, &plan.config, &plan.ids).unwrap_or_default();
     let mut out: Vec<String> = Vec::new();
     for want in wants {
@@ -135,9 +130,6 @@ pub(crate) fn in_merge(plan: &Plan, trailers: &str) -> Vec<String> {
                 out.push(line);
             }
         }
-    }
-    if !out.is_empty() {
-        out.insert(0, IN_A_MERGE.to_owned());
     }
     out
 }

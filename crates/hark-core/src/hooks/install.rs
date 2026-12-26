@@ -382,8 +382,8 @@ impl std::fmt::Display for Installed {
 }
 
 /// Add hark's part to each hook of the repository that a directory is in. An existing hook is kept, and runs first, except in post-rewrite
-/// and pre-push, where hark's part goes first so that it can pass git's input on to the rest, in post-commit, so that
-/// the rest sees the commit as it stays, and in a hook that ends itself, which nothing after it would survive. One that can't take a part
+/// and pre-push, where hark's part goes first so that it can pass git's input on to the rest, in post-commit and post-merge, so
+/// that the rest sees the commit as it stays, and in a hook that ends itself, which nothing after it would survive. One that can't take a part
 /// in shell is left alone, and said to be. Installing twice replaces hark's part rather than adding
 /// it again.
 pub fn install(here: &Path) -> Result<Vec<Installed>> {
@@ -410,7 +410,10 @@ pub fn install(here: &Path) -> Result<Vec<Installed>> {
         } else {
             format!("{SHEBANG}\n")
         });
-        let is_first = matches!(hook, Kind::PostCommit | Kind::PostRewrite | Kind::PrePush) || ends_itself(&text);
+        let is_first = matches!(
+            hook,
+            Kind::PostCommit | Kind::PostMerge | Kind::PostRewrite | Kind::PrePush
+        ) || ends_itself(&text);
         let is_after = !is_first && !matches!(text.trim(), "" | SHEBANG);
         let block = hook.block(program.as_deref(), is_after);
         let text = if is_first {

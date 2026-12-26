@@ -43,14 +43,14 @@ use crate::{
     change::renumber::RenumberError,
     change::three_way,
     change::{Change, ChangeError},
-    config::{self, Config, Env, OtherFormat},
+    config::{self, Config, Env, OtherFormat, REPO_FILES},
     format::ids::{Ids, has_scheme},
     format::item::{Handle, ItemId, Status},
     format::place::Place,
     format::place::TASKS,
     git::{self, GitError},
     history::gitlog,
-    plan::{Item, PLAN_DIR, Plan},
+    plan::{Item, Overlay, PLAN_DIR, Plan},
     storage::files::{self, FileError},
     storage::{self, Disk, LockError, Storage},
     text,
@@ -192,6 +192,8 @@ struct Hook<'h> {
     /// Where the plan is.
     root: PathBuf,
     top: PathBuf,
+    /// Whether a person's own `post-commit` has run for the last commit already.
+    theirs_saw: bool,
     say: &'h mut dyn FnMut(Tone, &str),
 }
 
@@ -211,15 +213,33 @@ pub fn run(event: &Event<'_>, env: &Arc<Env>, say: &mut dyn FnMut(Tone, &str)) -
             &["rev-parse", "--verify", "--quiet", &format!("HEAD:{PLAN_DIR}/tasks")],
         )
     };
-    if !tasks.is_dir() || !committed() && ask(&["ls-files", "--", &tasks.to_string_lossy()])?.is_empty() {
+    let is_partly_here = !git::not_checked_out(&top, &[PLAN_DIR]).is_empty();
+    if !is_partly_here && !tasks.is_dir()
+        || !committed() && ask(&["ls-files", "--", &tasks.to_string_lossy()])?.is_empty()
+    {
         return Ok(Verdict::Proceed);
     }
-    let mut hook = Hook { env, root, top, say };
-    let other = config::load(Some(&Disk::at(&hook.root)), env).config.other_format;
+    let theirs_saw = match event {
+        Event::PostCommit => env::var_os(FIRST).is_none(),
+        Event::PostRewrite { .. } => true,
+        // Git runs no post-commit for a merge that it makes by itself.
+        _ => false,
+    };
+    let mut hook = Hook {
+        env,
+        root,
+        top,
+        theirs_saw,
+        say,
+    };
+    let other = hook.config().other_format;
     if let Some(other) = &other
         && !matches!(event, Event::PrePush { .. })
     {
         return hook.without_the_plan(event, other);
+    }
+    if is_partly_here {
+        return hook.without_all_of_it(event);
     }
     match event {
         Event::PrepareCommitMsg { message, source } => hook.prepare_commit_msg(message, source)?,
@@ -230,6 +250,21 @@ pub fn run(event: &Event<'_>, env: &Arc<Env>, say: &mut dyn FnMut(Tone, &str)) -
         Event::PrePush { pushing } => return hook.pre_push(pushing, other.is_some()),
     }
     Ok(Verdict::Proceed)
+}
+
+impl Hook<'_> {
+    /// The plan's settings, and whoever's running this's.
+    fn config(&self) -> Config {
+        let disk = Disk::at(&self.root);
+        if REPO_FILES.iter().any(|name| self.root.join(name).is_file()) {
+            return config::load(Some(&disk), self.env).config;
+        }
+        // A sparse checkout may leave them out: go by what git has.
+        let names = REPO_FILES.map(|name| format!(":{PLAN_DIR}/{name}"));
+        let held = gitlog::read_objects(&names.each_ref().map(String::as_str), &self.top).unwrap_or_default();
+        let found: Overlay = REPO_FILES.map(Place::from).into_iter().zip(held).collect();
+        config::with_overlay(&disk, &found, self.env).map_or_else(|| config::load(None, self.env).config, |l| l.config)
+    }
 }
 
 /// Git's merging of one file: merge the second and third of these, both made from the first, into the second.

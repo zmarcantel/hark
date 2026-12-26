@@ -44,47 +44,133 @@ fn a_fix_in_a_commit_finishes_the_item_in_it() {
     assert!(!repo.path(".git/hooks/commit-msg").exists());
 }
 
-/// The hooks ran, so it isn't for want of them that it did nothing.
+/// A branch to merge, with nothing of the plan in it, and a change on main that it can conflict with.
+fn to_merge(repo: &Repo, name: &str, place: &str) {
+    repo.git(&["switch", "-q", "-c", name]).fine();
+    repo.write(place, name);
+    repo.commit("Work").fine();
+    repo.git(&["switch", "-q", "main"]).fine();
+}
+
+/// However the merge is made, what its own message asks for is done in it.
 #[test]
-fn a_trailer_in_a_merges_own_message_is_said_to_do_nothing() {
+fn a_trailer_in_a_merges_own_message_acts() {
+    let repo = repo();
+    repo.run(&["hooks", "install"]).fine();
+    let message = "Merge side\n\nFixes: t2\nRefs: T00001";
+    let is_done = |how: &str, err: &str| {
+        assert!(err.contains("T00002 done; added to this commit"), "{how}: {err}");
+        assert!(
+            repo.git(&["show", "HEAD:.plan/tasks/000/T00002-x.md"])
+                .out
+                .contains("status: done"),
+            "{how}"
+        );
+        assert_eq!(repo.git(&["status", "--porcelain"]).out, "", "{how}");
+        // A short id is written in full here too.
+        assert!(
+            repo.git(&["log", "-1", "--format=%B"]).out.contains("Fixes: T00002"),
+            "{how}"
+        );
+        let parents = repo.git(&["log", "-1", "--format=%P"]).out.split_whitespace().count();
+        repo.run(&["check", "--commits", "HEAD^1"]).fine();
+        repo.run(&["status", "todo", "T00002"]).fine();
+        repo.commit("Again").fine();
+        parents
+    };
+
+    to_merge(&repo, "plain", "a.txt");
+    let did = repo.git(&["merge", "--no-ff", "plain", "-m", message]);
+    assert_eq!(is_done("plain", &did.err), 2);
+
+    to_merge(&repo, "stopped", "b.txt");
+    repo.git(&["merge", "-q", "--no-ff", "--no-commit", "stopped"]).fine();
+    let did = repo.git(&["commit", "-q", "-m", message]);
+    assert_eq!(is_done("--no-commit", &did.err), 2);
+
+    to_merge(&repo, "conflict", "c.txt");
+    repo.write("c.txt", "ours");
+    repo.commit("Ours").fine();
+    let merge: Did = repo
+        .command("git")
+        .args(["merge", "-q", "conflict"])
+        .output()
+        .unwrap()
+        .into();
+    assert_eq!(merge.code, 1, "{merge:?}");
+    repo.write("c.txt", "both");
+    repo.git(&["add", "-A"]).fine();
+    let did = repo.git(&["commit", "-q", "-m", message]);
+    assert_eq!(is_done("conflict", &did.err), 2);
+
+    to_merge(&repo, "one", "d.txt");
+    to_merge(&repo, "two", "e.txt");
+    repo.write("f.txt", "ours");
+    repo.commit("Ours").fine();
+    let did = repo.git(&["merge", "-q", "one", "two", "-m", message]);
+    assert_eq!(is_done("several", &did.err), 3);
+}
+
+/// Ids are settled in the merge first, and what the message names is what's then done.
+#[test]
+fn a_merges_message_acts_once_its_ids_are_settled() {
     let repo = repo();
     repo.run(&["hooks", "install"]).fine();
     repo.git(&["switch", "-q", "-c", "side"]).fine();
-    repo.write("a.txt", "a\n");
-    repo.commit("Work").fine();
+    repo.made("T00004", "Theirs", "");
+    repo.commit("Theirs").fine();
     repo.git(&["switch", "-q", "main"]).fine();
-    let before = repo.git(&["rev-parse", "HEAD"]).out.trim().to_owned();
-    let said = repo
-        .git(&[
-            "merge",
-            "--no-ff",
-            "side",
-            "-m",
-            "Merge side\n\nFixes: T00002\nRefs: T00001",
-        ])
-        .fine()
-        .err;
-    let warned = "a trailer in a merge's own message does nothing";
-    assert_eq!(said.matches(warned).count(), 1, "{said}");
-    assert!(said.contains("T00002 is still todo: hark status done T00002"), "{said}");
-    assert!(!said.contains("T00001"), "{said}");
-    let check = repo.run(&["check", "--commits", &before]);
-    let told = format!("{}{}", check.out, check.err);
-    assert_eq!(check.code, 1, "{told}");
-    assert!(told.contains(warned) && !told.contains("hooks didn't run"), "{told}");
-    // What it says to do puts it right, and then a merge that says the same has nothing to say.
-    repo.run(&["status", "done", "T00002"]).fine();
-    repo.commit("Say so").fine();
-    repo.run(&["check", "--commits", &before]).fine();
-    repo.git(&["switch", "-q", "side"]).fine();
-    repo.write("b.txt", "b\n");
-    repo.commit("More").fine();
+    repo.made("T00004", "Ours", "");
+    repo.commit("Ours").fine();
+    let did = repo
+        .git(&["merge", "-q", "side", "-m", "Merge\n\nFixes: T00002"])
+        .fine();
+    assert!(did.err.contains("T00005") && did.err.contains("T00002 done"), "{did:?}");
+    assert_eq!(repo.git(&["status", "--porcelain"]).out, "");
+    repo.run(&["check"]).fine();
+}
+
+/// A merge can't be stopped by what its message asks for: it's kept, and what wasn't done is told of.
+#[test]
+fn a_merge_whose_message_cant_be_followed_is_kept() {
+    let repo = repo();
+    repo.run(&["require", "T00002", "--on", "T00003"]).fine();
+    repo.commit("Wait").fine();
+    repo.run(&["hooks", "install"]).fine();
+    to_merge(&repo, "side", "a.txt");
+    let did = repo.git(&["merge", "-q", "--no-ff", "side", "-m", "Merge\n\nFixes: T00002"]);
+    assert!(
+        did.err
+            .contains("the merge stands, without what its own message asks for")
+            && did.err.contains("T00003")
+            && did.err.contains("T00002 is still todo: hark status done T00002"),
+        "{did:?}"
+    );
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%P"]).out.split_whitespace().count(),
+        2
+    );
+    assert_eq!(repo.git(&["status", "--porcelain"]).out, "");
+}
+
+/// One that was made elsewhere, where no hooks ran, stays the commit that it is there.
+#[test]
+fn a_merge_made_elsewhere_isnt_made_again() {
+    let repo = repo();
+    repo.git(&["branch", "whole"]).fine();
+    to_merge(&repo, "side", "a.txt");
+    repo.git(&["switch", "-q", "whole"]).fine();
+    repo.git(&["merge", "-q", "--no-ff", "side", "-m", "Merge\n\nFixes: T00002"])
+        .fine();
+    let merge = head(&repo);
+    repo.run(&["hooks", "install"]).fine();
     repo.git(&["switch", "-q", "main"]).fine();
-    let said = repo
-        .git(&["merge", "--no-ff", "side", "-m", "Merge again\n\nFixes: T00002"])
-        .fine()
-        .err;
-    assert!(!said.contains(warned), "{said}");
+    let did = repo.git(&["merge", "whole"]).fine();
+    assert_eq!(head(&repo), merge);
+    assert!(
+        did.err.contains("made elsewhere") && did.err.contains("hark status done T00002"),
+        "{did:?}"
+    );
 }
 
 /// A package manager's link on PATH lasts through an upgrade; the version it leads to now doesn't.
@@ -1960,4 +2046,84 @@ fn a_merge_made_again_is_signed_as_it_was() {
     let did = repo.git(&["merge", "-q", "-S", "-m", "Merge", "side"]).fine();
     assert!(did.err.contains("T00005"), "{did:?}");
     assert!(repo.git(&["cat-file", "commit", "HEAD"]).out.contains("\ngpgsig "));
+}
+
+/// A clone of a plan of two buckets, with a file outside it that an item links to.
+fn cloned(args: &[&str]) -> (Repo, Repo) {
+    let from = repo();
+    from.write(
+        ".plan/config.yml",
+        "id_prefix: T\ntrailers: {fixes: done, ends: done, refs: null}\n",
+    );
+    from.item(
+        "T00101",
+        "title: Late\nkind: task\nstatus: todo\nrequires: [T00001]",
+        "[It](../../../docs/d.md)\n",
+    );
+    from.run(&["require", "T00101", "--on", "T00001"]).fine();
+    from.write("docs/d.md", "# D\n");
+    from.write("app/a.txt", "1\n");
+    from.commit("More").fine();
+    from.write("app/a.txt", "2\n");
+    from.commit("And more").fine();
+    let to = Repo::with_git();
+    fs::remove_dir_all(to.path(".git")).unwrap();
+    fs::remove_dir_all(to.plan()).unwrap();
+    let url = format!("file://{}", from.path("").display());
+    // Git clones only into an empty directory.
+    to.git(&[&["clone", "-q", "--no-checkout"], args, &[&url, "c"]].concat())
+        .fine();
+    fs::rename(to.path("c/.git"), to.path(".git")).unwrap();
+    fs::remove_dir(to.path("c")).unwrap();
+    to.git(&["reset", "-q", "--hard"]).fine();
+    to.git(&["config", "user.name", "Ana"]).fine();
+    to.git(&["config", "user.email", "ana@example.com"]).fine();
+    to.run(&["hooks", "install"]);
+    (from, to)
+}
+
+/// What a trailer asks for can't be told to be right without the rest of the plan, so the commit isn't made.
+#[test]
+fn a_trailer_is_refused_where_the_plan_isnt_all_checked_out() {
+    let (_from, repo) = cloned(&["--sparse"]);
+    let commit = |message: &str| -> Did {
+        repo.write("app/a.txt", message);
+        let mut git = repo.command("git");
+        git.args(["commit", "-qa", "-m", message]).output().unwrap().into()
+    };
+    let how = "git sparse-checkout add .plan";
+    for (what, dirs) in [("none", &["app"][..]), ("some", &["app", ".plan/tasks/001"])] {
+        repo.git(&[&["sparse-checkout", "set"], dirs].concat()).fine();
+        // Its settings may be left out too, and are read all the same.
+        for message in ["Work\n\nFixes: T00101", "Work\n\nEnds: T00101"] {
+            let did = commit(message).refused();
+            assert!(did.err.contains(how) && did.err.contains("not made"), "{what}: {did:?}");
+        }
+        // One that changes nothing in the plan isn't held up, and nothing is said.
+        for message in ["Work", "Work\n\nRefs: T00101"] {
+            let did = commit(message).fine();
+            assert_eq!(did.err, "", "{what}");
+        }
+        let did = repo.run(&["check"]).refused();
+        let said = format!("{}{}", did.out, did.err);
+        assert!(said.contains(how) && !said.contains("T00001"), "{what}: {said}");
+    }
+    repo.git(&["sparse-checkout", "add", ".plan"]).fine();
+    let did = repo.run(&["check"]).fine();
+    assert!(
+        !format!("{did:?}").contains("docs/d.md"),
+        "it's there, and not here: {did:?}"
+    );
+    let did = commit("Work\n\nFixes: T00001").fine();
+    assert!(did.err.contains("T00001 done; added to this commit"), "{did:?}");
+}
+
+/// A shallow clone has every file, and only the last commits.
+#[test]
+fn a_shallow_clone_acts_on_trailers_as_any_other() {
+    let (_from, repo) = cloned(&["--depth", "1"]);
+    repo.write("app/a.txt", "3\n");
+    let did = repo.commit("Work\n\nFixes: T00001").fine();
+    assert!(did.err.contains("T00001 done; added to this commit"), "{did:?}");
+    repo.run(&["check", "--commits", "HEAD~1"]).fine();
 }

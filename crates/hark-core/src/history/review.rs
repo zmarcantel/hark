@@ -5,12 +5,13 @@ use thiserror::Error;
 
 use crate::{
     config::{OtherFormat, REPO_FILES},
+    git,
     history::HistoryError,
     history::idle,
     history::questions,
     history::since::{self, SinceError},
     people::PEOPLE_FILE,
-    plan::report::{Problem, Report, new_errors},
+    plan::report::{Part, Problem, Report, new_errors},
     plan::{Overlay, Plan},
     teams::TEAMS_FILE,
     text,
@@ -103,6 +104,21 @@ pub fn point(plan: &Plan, name: &str) -> Result<String> {
 
 /// All that `check` tells of a plan.
 pub fn problems(plan: &Plan) -> Report {
+    let absent = plan.history.left_out();
+    if absent > 0 {
+        // What's here may refer to any of them, so nothing that could be said of it would be sure.
+        let mut report = Report::default();
+        let files = text::count(absent, "file");
+        report.error(
+            Part::Extra,
+            "git",
+            format!(
+                "this is a sparse checkout, without {files} of the plan, so it can't be checked: run `{}` at the top of the repository",
+                git::CHECK_OUT_THE_PLAN
+            ),
+        );
+        return report;
+    }
     // The second is git at work, and waits for nothing of the first's.
     let (mut report, history) = rayon::join(|| plan.full_report(), || questions::report(plan));
     report.extend(history);

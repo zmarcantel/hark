@@ -42,7 +42,7 @@ use hark_core::{
     config::{Env, OverrideValue, Setting},
     format::ids,
     format::item::ItemId,
-    git::GitError,
+    git::{self, GitError},
     history::branches::BranchError,
     history::since::SinceError,
     hooks::HookError,
@@ -63,6 +63,11 @@ const SLIPS: usize = 3;
 enum CliError {
     #[error("no plan here or above: start one with `{NAME} init`, or pass --dir")]
     NoPlan,
+    #[error(
+        "the plan isn't checked out here: run `{}` at the top of the repository",
+        git::CHECK_OUT_THE_PLAN
+    )]
+    NotCheckedOut,
     /// What stops the plan being read, for a command that needs to.
     #[error("the plan can't be read until {} fixed; `{NAME} check` lists everything", if .0.len() == 1 { "that is" } else { "those are" })]
     Broken(Vec<Problem>),
@@ -142,7 +147,13 @@ struct Context {
 impl Context {
     fn root(&self) -> Result<PathBuf> {
         let here = || std::env::current_dir().ok().and_then(|d| find_root(&d));
-        self.dir.clone().or_else(here).ok_or(CliError::NoPlan)
+        self.dir.clone().or_else(here).ok_or_else(|| {
+            if git::has_plan_not_checked_out(".".as_ref()) {
+                CliError::NotCheckedOut
+            } else {
+                CliError::NoPlan
+            }
+        })
     }
 
     /// The plan, whatever state it's in. It's never given back: the command ends with it, and freeing a big
