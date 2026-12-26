@@ -21,7 +21,7 @@ labels: [feature, cli]
 - **`--for HANDLE --mine`** is the same for someone else.
 - For someone alone, the line that nothing changed is left out.
 - Long notes are cut to a few lines, and only the most recent few items are shown in full, unless `--all` asks.
-- The JSON has the same, and the TUI's catch-up shows it by the same rule.
+- The JSON has the same.
 - The guide and the skill say so.
 
 ## Out of scope
