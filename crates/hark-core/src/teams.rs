@@ -397,6 +397,9 @@ impl Lines {
 
     /// Someone in a team, by another handle.
     pub(crate) fn rename_person(&mut self, team: &str, old: &str, new: &str) {
+        if self.is_renamed_in_braces(team, old, new) {
+            return;
+        }
         self.open_up(team);
         let Some(entry) = self.entry(team) else { return };
         let mut in_people = false;
@@ -416,6 +419,47 @@ impl Lines {
                 );
             }
         }
+    }
+
+    /// The same in an entry that's in braces, if nothing else in it has that name.
+    fn is_renamed_in_braces(&mut self, team: &str, old: &str, new: &str) -> bool {
+        let fields = |lines: &[String]| yaml::load(&lines.join("\n")).ok()?.as_map()?.iter().next()?.1.to_map();
+        let Some(entry) = self.entry(team) else { return false };
+        let was = self.0.get(entry.clone()).unwrap_or_default();
+        let is_in_braces = |l: &String| {
+            l.split_once(':')
+                .is_some_and(|(_, rest)| rest.trim_start().starts_with('{'))
+        };
+        if !was.first().is_some_and(is_in_braces) {
+            return false;
+        }
+        let now = was.iter().enumerate().map(|(n, line)| {
+            let start = if n == 0 { line.find(':').unwrap_or_default() } else { 0 };
+            let end = line.len() - if is_comment(line) { line } else { comment_of(line) }.len();
+            let value = replace_word(text::slice(line, start.min(end), end), old, new);
+            format!(
+                "{}{value}{}",
+                text::slice_to(line, start.min(end)),
+                text::slice_from(line, end)
+            )
+        });
+        let now: Vec<String> = now.collect();
+        let (Some(had), Some(has)) = (fields(was), fields(&now)) else {
+            return false;
+        };
+        let is_right = had.iter().zip(has.iter()).all(|((key, before), (is, after))| {
+            let people = |v: &Value| -> Vec<String> { v.strings().into_iter().map(str::to_owned).collect() };
+            let renamed = |who: String| if who == old { new.to_owned() } else { who };
+            let same = match key.as_str() {
+                Some(LEADS | MEMBERS) => people(before).into_iter().map(renamed).eq(people(after)),
+                _ => before == after,
+            };
+            key == is && same
+        });
+        if is_right {
+            self.0.splice(entry, now);
+        }
+        is_right
     }
 
     /// An entry that's in braces, on lines of its own.
@@ -471,7 +515,7 @@ fn key_of(line: &str) -> Option<&str> {
 }
 
 /// What an entry of a list says, if it's on a line by itself.
-fn entry_of(line: &str) -> Option<String> {
+pub(crate) fn entry_of(line: &str) -> Option<String> {
     let Ok(Value::List(all)) = yaml::load(line.trim_start()) else {
         return None;
     };

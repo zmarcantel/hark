@@ -2,9 +2,10 @@
 id: T000B5
 title: Keep the comments in people.yml when someone is changed
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [bug, files]
+finished: 2026-12-26
 ---
 
 # T000B5: Keep the comments in people.yml when someone is changed

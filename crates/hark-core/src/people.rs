@@ -17,6 +17,7 @@
 use std::{
     collections::{BTreeSet, HashMap},
     fmt,
+    ops::Range,
 };
 
 use jiff::civil::Date;
@@ -24,6 +25,7 @@ use thiserror::Error;
 
 use crate::{
     NAME,
+    change::edit::{comment_of, is_comment},
     config::{Config, DAY_PROBLEM, DAYS_PROBLEM, Env, day_of, days_of},
     format::characters::line_problem,
     format::item::Handle,
@@ -33,6 +35,7 @@ use crate::{
     history::{History, Identity},
     plan::report::{self, Severity},
     storage::Storage,
+    teams::entry_of,
     text,
 };
 
@@ -54,9 +57,6 @@ fn meaning(word: &str) -> String {
 const ME_VARIABLE: &str = crate::variable!("ME");
 pub(crate) const FIELDS: [&str; 6] = ["name", "emails", "username", "work", "away", "left"];
 const WORK_FIELDS: [&str; 2] = ["days", "hours_per_day"];
-/// Those that are written again whenever someone is changed. The others stay as the file has them unless they're what
-/// changed, since they may hold comments, or a mistake.
-const REWRITTEN: [&str; 3] = ["name", "emails", "username"];
 
 /// When someone works, where that isn't as the project does.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -376,9 +376,12 @@ impl Person {
         self.left.is_some_and(|last| last < today)
     }
 
-    /// The fields that differ from another's, of those that stay as they're written.
+    /// The fields that differ from another's, in the order they're written in.
     pub(crate) fn changed_from(&self, was: &Person) -> Vec<&'static str> {
         let all = [
+            ("name", self.name != was.name),
+            ("emails", self.emails != was.emails),
+            ("username", self.usernames != was.usernames),
             ("work", self.work != was.work),
             ("away", self.away != was.away),
             ("left", self.left != was.left),
@@ -814,15 +817,23 @@ pub fn form(person: &Person) -> String {
         line("emails", email_list(&person.emails)),
         line("username", render_usernames(&person.usernames)),
     );
-    out += &apart(person, &["work", "away", "left"], "", &[]);
+    out += &written(person, &["work", "away", "left"], "");
     out
 }
 
-/// The lines of these of someone's fields, of those that most don't have. Days away that are among the lines there are
-/// stay as they're written, with what's said beside them.
-fn apart(person: &Person, fields: &[&str], margin: &str, was: &[&str]) -> String {
+/// The lines of these of someone's fields, but for those with nothing in them.
+fn written(person: &Person, fields: &[&str], margin: &str) -> String {
     let mut out = String::new();
     let mut line = |text: String| out += &format!("{margin}{text}\n");
+    if fields.contains(&"name") && !person.name.is_empty() {
+        line(format!("name: {}", yaml::render_str(&person.name, false)));
+    }
+    if fields.contains(&"emails") && !person.emails.is_empty() {
+        line(format!("emails: {}", email_list(&person.emails)));
+    }
+    if fields.contains(&"username") && !person.usernames.is_empty() {
+        line(format!("username: {}", render_usernames(&person.usernames)));
+    }
     if fields.contains(&"work") && !person.work.is_empty() {
         line("work:".to_owned());
         person
@@ -837,14 +848,7 @@ fn apart(person: &Person, fields: &[&str], margin: &str, was: &[&str]) -> String
     }
     if fields.contains(&"away") && !person.away.is_empty() {
         line("away:".to_owned());
-        for days in &person.away {
-            let entry = format!("- {days}");
-            let written = was.iter().map(|l| l.trim()).find(|l| {
-                l.strip_prefix(&entry)
-                    .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
-            });
-            line(format!("  {}", written.unwrap_or(&entry)));
-        }
+        person.away.iter().for_each(|days| line(format!("  - {days}")));
     }
     if let Some(left) = person.left.filter(|_| fields.contains(&"left")) {
         line(format!("left: {left}"));
@@ -943,41 +947,196 @@ pub(crate) fn check_handle(handle: &str) -> Result<(), PersonError> {
     }
 }
 
-/// `text` with someone in it as they are now, in place of who they were, if they were there.
+/// `text` with someone in it as they are now, in place of who they were, if they were there. What didn't change stays as
+/// it's written, with what's said beside it.
 pub(crate) fn with_person(text: &str, person: &Person, was: Option<&Person>) -> String {
-    let nobody = Person::default();
-    let changed = person.changed_from(was.unwrap_or(&nobody));
-    let handle = &was.unwrap_or(person).handle;
-    let written: Vec<&str> = REWRITTEN.into_iter().chain(changed.iter().copied()).collect();
-    replace_entry(text, handle, Some(&entry(person, &changed, text)), &written)
+    if let Some(edited) = was.and_then(|was| edited(text, person, was)) {
+        return edited;
+    }
+    // One that's in braces, say. What didn't change of the last three may hold a mistake, so it stays as it is.
+    let changed = person.changed_from(was.unwrap_or(&Person::default()));
+    let fields: Vec<&str> = FIELDS.iter().copied().take(3).chain(changed).collect();
+    let handle = yaml::render_str(&person.handle, false);
+    let new = format!("{handle}:\n{}", written(person, &fields, "  "));
+    replace_entry(text, &was.unwrap_or(person).handle, Some(&new), &fields)
 }
 
-/// A person's lines in people.yml, with these of the fields that otherwise stay as they're written.
-fn entry(person: &Person, with: &[&str], was: &str) -> String {
-    let mut out = format!("{}:\n", yaml::render_str(&person.handle, false));
-    if !person.name.is_empty() {
-        out += &format!("  name: {}\n", yaml::render_str(&person.name, false));
+/// One field of an entry, as it's written.
+#[derive(Default)]
+struct Part<'t> {
+    key: &'t str,
+    /// Comments and blank lines before it.
+    above: Vec<&'t str>,
+    lines: Vec<&'t str>,
+}
+
+/// The same with only the lines of what changed written again. None if the entry isn't one field after another, each on
+/// lines of its own, or it wouldn't say what it should.
+fn edited(text: &str, person: &Person, was: &Person) -> Option<String> {
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let at = entry_at(&lines, &was.handle)?;
+    let (head, held) = lines.get(at.clone())?.split_first()?;
+    let (key, rest) = head.split_once(':')?; // a handle has none in it
+    if !(rest.trim().is_empty() || rest.trim_start().starts_with('#')) {
+        return None;
     }
-    if !person.emails.is_empty() {
-        out += &format!("  emails: {}\n", email_list(&person.emails));
+    let indent = |l: &str| l.len() - l.trim_start().len();
+    let is_text = |l: &str| !l.trim().is_empty() && !is_comment(l);
+    let margin = held.iter().find(|l| is_text(l)).map_or(2, |l| indent(l));
+    let pad = " ".repeat(margin);
+    let mut parts: Vec<Part<'_>> = Vec::new();
+    let mut above = Vec::new();
+    for line in held.iter().copied() {
+        let starts = is_text(line) && indent(line) == margin && !line.trim_start().starts_with('-');
+        if starts {
+            let key = line.split_once(':')?.0.trim().trim_matches(['"', '\'']);
+            let above = std::mem::take(&mut above);
+            let lines = vec![line];
+            parts.push(Part { key, above, lines });
+        } else if let Some(part) = parts.last_mut().filter(|_| is_text(line) || indent(line) > margin) {
+            part.lines.append(&mut above);
+            part.lines.push(line);
+        } else {
+            above.push(line);
+        }
     }
-    if !person.usernames.is_empty() {
-        out += &format!("  username: {}\n", render_usernames(&person.usernames));
+
+    let changed = person.changed_from(was);
+    let mut new: Vec<(&str, String)> = parts
+        .iter()
+        .filter_map(|part| {
+            let now = if changed.contains(&part.key) {
+                Some(rewritten(part, person, &pad)).filter(|now| !now.is_empty())?
+            } else {
+                part.lines.concat()
+            };
+            Some((part.key, part.above.concat() + &now))
+        })
+        .collect();
+    for field in changed {
+        let now = written(person, &[field], &pad);
+        if now.is_empty() || parts.iter().any(|p| p.key == field) {
+            continue;
+        }
+        // After the last of those that come before it.
+        let sooner: Vec<&str> = FIELDS.iter().copied().take_while(|f| *f != field).collect();
+        let at = new
+            .iter()
+            .rposition(|(key, _)| sooner.contains(key))
+            .map_or(0, |n| n + 1);
+        new.insert(at, (field, now));
     }
-    out + &apart(person, with, "  ", &was.lines().collect::<Vec<_>>())
+    let key = if person.handle == was.handle {
+        key.to_owned()
+    } else {
+        yaml::render_str(&person.handle, false)
+    };
+    let ended = |text: String| {
+        if text.is_empty() || text.ends_with('\n') {
+            text
+        } else {
+            text + "\n"
+        }
+    };
+    let mut out: String = lines.iter().take(at.start).copied().collect();
+    out += &ended(format!("{key}:{rest}"));
+    new.into_iter().for_each(|(_, now)| out += &ended(now));
+    out.extend(above);
+    out.extend(lines.iter().skip(at.end).copied());
+
+    let others = |text: &str, handle: &str| -> Option<Vec<(String, Value)>> {
+        let all = yaml::load(text).ok()?.to_map()?.get(handle)?.to_map()?;
+        let others = all.unknown_keys(&FIELDS).into_iter();
+        Some(
+            others
+                .filter_map(|key| Some((key.clone(), all.get(&key)?.clone())))
+                .collect(),
+        )
+    };
+    let says = parse(&out).0;
+    let is_right = says
+        .get(&person.handle)
+        .is_some_and(|now| now.changed_from(person).is_empty())
+        && others(&out, &person.handle) == others(text, &was.handle);
+    is_right.then_some(out)
+}
+
+/// A field that says something else now. The entries of a list that stay do so as they're written, with the comments
+/// above and beside them, and so does the comment beside its name.
+fn rewritten(part: &Part<'_>, person: &Person, pad: &str) -> String {
+    let now = written(person, &[part.key], pad);
+    let Some((first, held)) = part.lines.split_first().filter(|_| !now.is_empty()) else {
+        return now;
+    };
+    let first = first.trim_end();
+    let beside = comment_of(first);
+    let is_list = first.trim_start().trim_end_matches(beside).ends_with(':');
+    let entries: Vec<String> = match part.key {
+        "emails" => person.emails.iter().map(|e| yaml::render_str(e, true)).collect(),
+        "away" => person.away.iter().map(ToString::to_string).collect(),
+        _ => Vec::new(),
+    };
+    if entries.is_empty() || !is_list {
+        let (line, more) = now.split_once('\n').unwrap_or((&now, ""));
+        return format!("{line}{beside}\n{more}");
+    }
+    let mut there: Vec<(String, String)> = Vec::new();
+    let mut above = String::new();
+    for line in held {
+        above += line;
+        if let Some(one) = entry_of(line) {
+            let one = if part.key == "emails" {
+                yaml::render_str(&one, true)
+            } else {
+                one
+            };
+            there.push((one, std::mem::take(&mut above)));
+        }
+    }
+    let inner = held.iter().find(|l| l.trim_start().starts_with('-'));
+    let inner = inner.map_or(pad.len() + 2, |l| l.len() - l.trim_start().len());
+    let mut out = format!("{first}\n");
+    for one in entries {
+        let kept = there
+            .iter()
+            .find(|(entry, _)| *entry == one)
+            .map(|(_, lines)| lines.trim_end_matches('\n'));
+        match kept {
+            Some(lines) => out += lines,
+            None => out += &format!("{}- {one}", " ".repeat(inner)),
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// Where someone's entry is, without the blank lines after it.
+fn entry_at(lines: &[&str], handle: &str) -> Option<Range<usize>> {
+    let starts = |line: &&str| {
+        !line.starts_with([' ', '\t', '#', '\n', '\r'])
+            && line
+                .split_once(':')
+                .is_some_and(|(key, _)| key.trim().trim_matches(['"', '\'']) == handle)
+    };
+    let start = lines.iter().position(starts)?;
+    let is_blank = |l: &&&str| l.trim().is_empty();
+    let held = lines.iter().skip(start + 1);
+    let held = held.take_while(|l| is_blank(l) || l.starts_with([' ', '\t'])).count();
+    // Blank lines between entries stay where they are.
+    let blank = lines
+        .iter()
+        .take(start + 1 + held)
+        .skip(start + 1)
+        .rev()
+        .take_while(is_blank);
+    Some(start..start + 1 + held - blank.count())
 }
 
 /// `text` with the entry for `handle` replaced by `new`, or removed if `new` is None, or `new` added
 /// at the end if there is no such entry. What the old one says stays, but for the fields that `new` is about.
 pub(crate) fn replace_entry(text: &str, handle: &str, new: Option<&str>, written: &[&str]) -> String {
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    let starts = |line: &str| {
-        !line.starts_with([' ', '\t', '#', '\n', '\r'])
-            && line
-                .split_once(':')
-                .is_some_and(|(key, _)| key.trim().trim_matches(['"', '\'']) == handle)
-    };
-    let Some(start) = lines.iter().position(|l| starts(l)) else {
+    let Some(Range { start, end }) = entry_at(&lines, handle) else {
         let gap = if text.is_empty() || text.ends_with('\n') {
             ""
         } else {
@@ -985,20 +1144,6 @@ pub(crate) fn replace_entry(text: &str, handle: &str, new: Option<&str>, written
         };
         return new.map_or_else(|| text.to_owned(), |new| format!("{text}{gap}{new}"));
     };
-    let held = lines
-        .iter()
-        .skip(start + 1)
-        .take_while(|l| l.trim().is_empty() || l.starts_with([' ', '\t']))
-        .count();
-    // Blank lines between entries stay where they are.
-    let blank = lines
-        .iter()
-        .take(start + 1 + held)
-        .skip(start + 1)
-        .rev()
-        .take_while(|l| l.trim().is_empty())
-        .count();
-    let end = start + 1 + held - blank;
     let before = lines.iter().take(start).copied();
     let old: Vec<&str> = lines.iter().take(end).skip(start).copied().collect();
     let kept = new.map(|_| others_in(&old, written)).unwrap_or_default();
@@ -1108,7 +1253,7 @@ pub(crate) fn replace_word(text: &str, old: &str, new: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
     use super::*;
 
     #[test]
@@ -1125,14 +1270,65 @@ mod tests {
     fn entries_are_replaced_in_place() {
         let text = "# who\nana:\n  name: Ana\n\n# then\nbo:\n  name: Bo\n";
         assert_eq!(
-            replace_entry(text, "ana", Some("cy:\n"), &REWRITTEN),
+            replace_entry(text, "ana", Some("cy:\n"), &FIELDS[..3]),
             "# who\ncy:\n\n# then\nbo:\n  name: Bo\n"
         );
         assert_eq!(
-            replace_entry(text, "bo", None, &REWRITTEN),
+            replace_entry(text, "bo", None, &FIELDS[..3]),
             "# who\nana:\n  name: Ana\n\n# then\n"
         );
-        assert_eq!(replace_entry("a:", "z", Some("z:\n"), &REWRITTEN), "a:\nz:\n");
+        assert_eq!(replace_entry("a:", "z", Some("z:\n"), &FIELDS[..3]), "a:\nz:\n");
+    }
+
+    #[test]
+    fn only_what_changed_of_someone_is_written_again() {
+        let text = "# Us\n\"ben\":  # on the design\n   # Not Benjamin.\n   name: Ben  # or B\n   emails:  # both work\n   - ben@example.com\n     # At home.\n   - \"b@example.org\" # mornings\n\n   zebras: 1 # who knows\n   away:\n     - 2098-05-14 # a wedding\n   # The end.\n\ncy:\n  away: [2098-05-14]\n";
+        let was = parse(text).0.get("ben").unwrap().clone();
+        let edit = |change: fn(&mut Person)| {
+            let mut now = was.clone();
+            change(&mut now);
+            let out = with_person(text, &now, Some(&was));
+            assert!(
+                parse(&out).0.get(&now.handle).unwrap().changed_from(&now).is_empty(),
+                "{out}"
+            );
+            out
+        };
+        let with = |from: &str, to: &str| {
+            assert_eq!(text.matches(from).count(), 1, "{from}");
+            text.replace(from, to)
+        };
+        assert_eq!(edit(|_| {}), text);
+        assert_eq!(edit(|p| p.handle = "bo".into()), with("\"ben\":", "bo:"));
+        assert_eq!(edit(|p| p.name = "Bo".into()), with("name: Ben ", "name: Bo "));
+        assert_eq!(
+            edit(|p| p.emails[0] = "bo@example.com".into()),
+            with("- ben@example.com", "- bo@example.com")
+        );
+        assert_eq!(
+            edit(|p| p.emails.reverse()),
+            with(
+                "   - ben@example.com\n     # At home.\n   - \"b@example.org\" # mornings\n",
+                "     # At home.\n   - \"b@example.org\" # mornings\n   - ben@example.com\n"
+            )
+        );
+        assert_eq!(
+            edit(|p| p.away.push(parse_away("2098-06-01").unwrap()[0])),
+            with("# a wedding\n", "# a wedding\n     - 2098-06-01\n")
+        );
+        assert_eq!(
+            edit(|p| p.away.clear()),
+            with("   away:\n     - 2098-05-14 # a wedding\n", "")
+        );
+        assert_eq!(
+            edit(|p| p.left = parse_left("2098-12-31").unwrap()),
+            with("# a wedding\n", "# a wedding\n   left: 2098-12-31\n")
+        );
+        // What's said beside someone's day is of them.
+        let cy = parse(text).0.get("cy").unwrap().clone();
+        let mut now = cy.clone();
+        now.away.push(parse_away("2098-07-01").unwrap()[0]);
+        assert!(!with_person(text, &now, Some(&cy)).ends_with("wedding\n"));
     }
 
     #[test]
@@ -1149,7 +1345,7 @@ mod tests {
         ] {
             let text = format!("ana:\n{old}");
             assert_eq!(
-                replace_entry(&text, "ana", new, &REWRITTEN),
+                replace_entry(&text, "ana", new, &FIELDS[..3]),
                 format!("ana:\n  name: Di\n{kept}"),
                 "{old}"
             );
@@ -1159,12 +1355,12 @@ mod tests {
                 "ana: {name: Ana, teams: [ux, 'a: b'], away: {to: ~}}\nbo:\n",
                 "ana",
                 new,
-                &REWRITTEN
+                &FIELDS[..3]
             ),
             "ana:\n  name: Di\n  away: {to: null}\n  teams: [ux, \"a: b\"]\nbo:\n"
         );
         assert_eq!(
-            replace_entry("ana:\n  teams: [ux]\nbo:\n", "ana", None, &REWRITTEN),
+            replace_entry("ana:\n  teams: [ux]\nbo:\n", "ana", None, &FIELDS[..3]),
             "bo:\n"
         );
     }

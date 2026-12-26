@@ -143,15 +143,19 @@ fn a_last_day_is_set_by_command_and_the_rest_kept() {
     let people = || repo.read(".plan/people.yml");
     // Someone else's change leaves it, with what's said beside it.
     repo.run(&words("people edit sam --name Samuel")).fine();
-    assert_eq!(people(), PEOPLE.replace("Sam  # from the shop", "Samuel"));
+    assert_eq!(people(), PEOPLE.replace("Sam  #", "Samuel  #"));
     repo.run(&words("people edit sam --left 2020-02-28")).fine();
     assert!(
-        people().contains("sam:\n  name: Samuel\n  left: 2020-02-28\nkim:"),
+        people().contains("sam:\n  name: Samuel  # from the shop\n  left: 2020-02-28  # a Friday\nkim:"),
         "{}",
         people()
     );
     repo.run(&words("people edit sam --left none")).fine();
-    assert!(people().contains("sam:\n  name: Samuel\nkim:"), "{}", people());
+    assert!(
+        people().contains("sam:\n  name: Samuel  # from the shop\nkim:"),
+        "{}",
+        people()
+    );
     repo.run(&words("people add lee --name Lee --left 2020-02-28")).fine();
     assert!(
         people().ends_with("lee:\n  name: Lee\n  left: 2020-02-28\n"),

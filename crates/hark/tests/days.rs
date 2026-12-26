@@ -421,7 +421,7 @@ fn days_that_are_over_go_when_more_are_added() {
     run(&repo, "people edit ana --name Ann").fine();
     assert_eq!(repo.read(PEOPLE), start.replace("name: Ana", "name: Ann"));
     run(&repo, "people away 2099-05-14").fine();
-    let after = "  away:\n    - 2020-12-01..2021-02-01 # home\n    - 2099-01-05  # a wedding\n    - 2099-05-14\nben:\n";
+    let after = "  away:\n    # the long one\n    - 2020-12-01..2021-02-01 # home\n    - 2099-01-05  # a wedding\n    - 2099-05-14\nben:\n";
     assert_eq!(
         repo.read(PEOPLE),
         format!("{}{after}", ANA.replace("name: Ana", "name: Ann"))
