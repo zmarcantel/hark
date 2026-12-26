@@ -60,6 +60,7 @@ fn only_tests_allow_what_the_lints_deny() {
         "hark-core/src/storage/tests.rs",
         "hark-tui/src/edit_text/vim/against_vim.rs",
         "hark-tui/src/edit_text/vim/tests.rs",
+        "hark-tui/src/tests.rs",
     ];
     files.retain(|f| !tests.iter().any(|t| f.ends_with(t)));
     // The tests' screen, which xtask draws with too.
@@ -143,6 +144,7 @@ fn no_screen_or_command_names_a_color() {
         "hark-core/src/show/report/look.rs", // and reports, likewise
         "hark-core/src/config.rs",           // and the settings for them
         "hark-tui/src/edit_text/vim/tests.rs",
+        "hark-tui/src/tests.rs",
         "hark-tui/src/edit_text/vim/against_vim.rs",
     ];
     files.retain(|f| !may.iter().any(|m| f.ends_with(m)));

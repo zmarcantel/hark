@@ -29,10 +29,12 @@ mod views;
 mod watch;
 
 use std::{
+    backtrace::{Backtrace, BacktraceStatus},
     io::{self, IsTerminal, Write},
+    panic,
     path::PathBuf,
     sync::{
-        Arc,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
     thread,
@@ -72,11 +74,13 @@ pub use self::{
     theme::{Behind, DARK, LIGHT, Theme},
 };
 use hark_core::{
+    NAME,
     change::workspace::Loaded,
     format::item::ItemId,
     keys::{Action, Global},
     plan::Plan,
     show::style::{Line, Style},
+    text,
 };
 
 /// Something in front of the views, and for which state of things it was last made.
@@ -621,12 +625,45 @@ fn leave(out: &mut impl Write) -> io::Result<()> {
     terminal::disable_raw_mode()
 }
 
-/// The terminal as it was, however this ends.
-struct Restored;
+/// The terminal as it was, however this ends. If that's in a crash, then what it said of itself: said while the
+/// screen is up, it would go with the screen.
+struct Restored {
+    said: Arc<Mutex<Vec<String>>>,
+}
+
+impl Restored {
+    /// What says so from here on is kept, whichever thread it's in. What's caught, and told on the screen, is too: it
+    /// may have to do with a crash that comes after.
+    fn when_dropped() -> Restored {
+        let said = Arc::new(Mutex::new(Vec::new()));
+        let kept = Arc::clone(&said);
+        panic::set_hook(Box::new(move |why| {
+            let trace = Backtrace::capture();
+            let trace = match trace.status() {
+                BacktraceStatus::Captured => format!("\n{trace}"),
+                _ => String::new(),
+            };
+            let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
+            kept.push(format!("{why}{trace}"));
+        }));
+        Restored { said }
+    }
+}
 
 impl Drop for Restored {
     fn drop(&mut self) {
         let _ = leave(&mut io::stdout());
+        if thread::panicking() {
+            let said = self.said.lock().unwrap_or_else(PoisonError::into_inner);
+            let _ = writeln!(
+                io::stderr(),
+                "{NAME} {} crashed, which is a fault in {NAME}. What it was changing is whole or not made at all.\n\
+                 Please report it, with what follows: {}/issues\n\n{}",
+                env!("CARGO_PKG_VERSION"),
+                env!("CARGO_PKG_REPOSITORY"),
+                text::join(said.iter(), "\n")
+            );
+        }
     }
 }
 
@@ -666,8 +703,8 @@ pub fn run(read: Loaded, root: Option<ItemId>, item: Option<ItemId>) -> io::Resu
     for signal in hark_core::storage::platform::STOPS {
         signal_hook::flag::register(signal, Arc::clone(&stopped))?;
     }
+    let _restored = Restored::when_dropped();
     enter(&mut io::stdout())?;
-    let _restored = Restored;
     let listening = Arc::new(AtomicBool::new(false));
     leave_if_stuck(Arc::clone(&stopped), Arc::clone(&listening));
     // Only while it waits for a key may it be ended from outside: not with an editor open, or a file half read.
@@ -707,3 +744,6 @@ pub fn run(read: Loaded, root: Option<ItemId>, item: Option<ItemId>) -> io::Resu
     }
     Ok(())
 }
+
+#[cfg(all(test, unix))]
+mod tests;

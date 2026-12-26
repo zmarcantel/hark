@@ -2,9 +2,10 @@
 id: T000A6
 title: Keep the message when the terminal UI crashes
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [bug, tui]
+finished: 2026-12-26
 ---
 
 # T000A6: Keep the message when the terminal UI crashes
