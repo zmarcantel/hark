@@ -65,6 +65,7 @@ pub(super) fn save(root: &Path, edits: &Edits) -> Result<(), ChangeError> {
             let Undone { changed, failed, .. } = take_back(root, &done);
             let stuck: Vec<String> = failed
                 .into_iter()
+                .map(|why| format!("{why}; the next command tries again"))
                 .chain(changed.into_iter().map(|f| format!("{f}: changed meanwhile")))
                 .collect();
             if !stuck.is_empty() {

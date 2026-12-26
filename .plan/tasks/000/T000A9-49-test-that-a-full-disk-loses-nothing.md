@@ -2,9 +2,10 @@
 id: T000A9
 title: Test that a full disk loses nothing
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [test, core]
+finished: 2026-12-26
 ---
 
 # T000A9: Test that a full disk loses nothing

@@ -112,9 +112,14 @@ pub(crate) fn is_followed(root: &Path) -> bool {
 }
 
 /// What's wrong with a journal that `undo` left.
-pub fn problem() -> (&'static str, String) {
-    let why = "left by a change that was stopped partway, and it can't be undone from here: see what's changed with `git diff`, \
-               then remove this file";
+pub fn problem(root: &Path) -> (&'static str, String) {
+    let why = if is_followed(root) {
+        "left by a change that was stopped partway, and couldn't be undone yet: once there's room on the disk, and the plan's \
+         files can be written, the next command does that. Don't remove this file: it has what they held"
+    } else {
+        "left by a change that was stopped partway, and it can't be undone from here: see what's changed with `git diff`, \
+         then remove this file"
+    };
     (FILE, why.to_owned())
 }
 

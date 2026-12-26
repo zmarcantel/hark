@@ -165,7 +165,7 @@ impl Storage for Disk {
         // Then nothing is read: what's behind a symlink isn't the plan's, and git can't be asked anything.
         let readable = problems.is_empty();
         if undone.is_some() && journal::is_left(root) {
-            let (file, why) = journal::problem();
+            let (file, why) = journal::problem(root);
             problems.push((file.to_owned(), why));
         }
         Front {
