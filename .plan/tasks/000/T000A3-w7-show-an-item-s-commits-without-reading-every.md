@@ -1,19 +1,22 @@
 ---
 id: T000A3
-title: Show an item's commits without reading every message
+title: Find an item's commits without searching all of history
 kind: task
 status: todo
 parent: T00092
 labels: [bug, core]
 ---
 
-# T000A3: Show an item's commits without reading every message
+# T000A3: Find an item's commits without searching all of history
 
-`hark show` searches every commit message in history for the item's id. That's 1.5 s on vscode, with 174,000 commits, and 26 s on Linux, with 1.5 million, for each item and each time.
+`hark show` searches every commit message in history for the item's id. That's 1.5 s on vscode, with 174,000 commits, and some 25 s on Linux, with 1.5 million, for each item and each time.
 
-No commit from before the plan can name an item of it. Where the plan began takes git 4 s to find on Linux, and never changes, so it can be kept in the clone.
+`hark check` does the same search for each finished item whose finishing commit was reverted in the last 90 days, one after another. On Linux's history with its `Fixes:` lines made to name 99,000 tasks, that's 33 items, and more than ten minutes. 0.5 does so too.
+
+One pass over all 1.5 million messages that reads their trailers takes git 14 s. So what each commit names can be read once, kept in the clone as `names.txt` is, and added to as commits come.
 
 ## Done when
 
-- `hark show` takes under a second on Linux once that's known.
-- It finds the same commits as before on both.
+- On Linux's history, made into a hark repository in that way, `hark show` and `hark check` each take under two seconds once it's been read, and the first time under a minute.
+- Neither searches the history once for each item.
+- They find the same commits as before, there and on vscode.
