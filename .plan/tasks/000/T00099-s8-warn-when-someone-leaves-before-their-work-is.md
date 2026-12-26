@@ -2,9 +2,10 @@
 id: T00099
 title: Warn when someone leaves before their work is done, whatever else they have
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [bug, core]
+finished: 2026-12-26
 ---
 
 # T00099: Warn when someone leaves before their work is done, whatever else they have

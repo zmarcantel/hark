@@ -161,6 +161,26 @@ fn who_is_leaving_is_said_beside_their_work() {
     }
 }
 
+/// Something else of theirs with no likely date doesn't hide that.
+#[test]
+fn work_that_outlasts_someone_is_said_whatever_else_they_have() {
+    let repo = plan();
+    let soon = jiff::ZonedDateTime::now()
+        .date()
+        .checked_add(jiff::Span::new().days(3))
+        .unwrap();
+    repo.write(".plan/people.yml", &format!("ana:\n  left: {soon}\nben:\ncat:\n"));
+    item(
+        &repo,
+        "T00021",
+        "task",
+        "\nparent: T00001\nassignees: [ana]\nrequires:\n  - external: a vendor",
+    );
+    let ana = &of(&repo, "--for ana")["people"][0];
+    assert_eq!(ana["by_milestone"][1]["likely"], Value::Null, "{ana}");
+    assert_eq!(ana["runs_past_left"], true, "{ana}");
+}
+
 #[test]
 fn one_person_or_one_milestone() {
     let repo = plan();

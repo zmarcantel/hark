@@ -206,8 +206,9 @@ pub fn workload(plan: &Plan, view: Option<&View<'_>>, who: Option<&str>, wanted:
     }
     let of_person = |person: &Person| {
         let items = theirs.get(person.handle.as_str()).cloned().unwrap_or_default();
+        // Whatever else they have with no likely date.
+        let last = items.iter().filter_map(|(item, _)| made.likely(item.row)).max();
         let work = work(plan, &made, items.into_iter());
-        let last = work.by_milestone.iter().filter_map(|part| part.likely).max();
         OfPerson {
             left: person.left,
             runs_past_left: person.left.zip(last).is_some_and(|(left, last)| last > left),
