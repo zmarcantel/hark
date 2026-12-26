@@ -881,7 +881,7 @@ fn finished_work_is_never_why() {
         (&beta["was_likely"], &beta["likely"]),
         (&"2026-12-16".into(), &"2026-12-22".into())
     );
-    let why = serde_json::json!(["Less was finished meanwhile than was planned"]);
+    let why = serde_json::json!(["What's left to do was planned for sooner"]);
     assert_eq!(beta["why"], why, "{beta:#}");
 }
 
@@ -1207,4 +1207,41 @@ fn a_mistake_in_a_template_is_told_of() {
             .err
             .contains("JSON")
     );
+}
+
+/// Nothing is asked of what's on hold with no day given, so it's no news that its due date has gone by.
+#[test]
+fn whats_paused_isnt_overdue() {
+    let repo = Repo::with_git();
+    let hold = |until: &str| format!("\nrequires:\n  - {{hold: {{why: budget{until}}}}}");
+    let launch = |hold: &str| {
+        let front = format!("title: Launch\nkind: milestone\nstatus: todo\ndue: 2020-03-03{hold}");
+        repo.item("T00001", &front, "");
+    };
+    repo.item(
+        "T00002",
+        "title: Which one?\nkind: decision\nstatus: todo\nparent: T00001",
+        "",
+    );
+    for (held, is_overdue) in [
+        (String::new(), true),
+        (hold(""), false),
+        (hold(", until: 2020-03-04"), true),
+    ] {
+        launch(&held);
+        let said = json(&repo, &[]);
+        assert_eq!(said["late"], i32::from(is_overdue), "{held}: {said}");
+        assert_eq!(
+            said["milestones"][0]["days_overdue"].is_null(),
+            !is_overdue,
+            "{held}: {said}"
+        );
+        assert_eq!(
+            said["decisions"][0]["days_overdue"].is_null(),
+            !is_overdue,
+            "{held}: {said}"
+        );
+        let page = report(&repo, &["--format", "md"]);
+        assert_eq!(page.contains("overdue"), is_overdue, "{held}: {page}");
+    }
 }

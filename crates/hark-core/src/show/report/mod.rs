@@ -430,7 +430,7 @@ impl<'a> Maker<'a> {
         };
         let change = if self.names_hidden(change) { "changed" } else { change };
         if cause.is_time {
-            return Some("Less was finished meanwhile than was planned".to_owned());
+            return Some("What's left to do was planned for sooner".to_owned());
         }
         let sizes = change.strip_prefix("estimate ").and_then(|c| c.split_once(" → "));
         let change = match sizes.filter(|(was, is)| *was != "none" && *is != "none") {
@@ -586,7 +586,7 @@ impl<'a> Maker<'a> {
                 .filter(|_| told.is_late)
                 .map(|due| days_between(due, likely.unwrap_or(plan.today).max(plan.today)))
                 .filter(|days| *days > 0),
-            days_overdue: self.days_since(told.due).filter(|_| item.is_open()),
+            days_overdue: self.days_since(told.due).filter(|_| plan.is_overdue(item)),
             why,
             was_there: was.map(|b| b.done.is_some()),
             was_due: before.and_then(|(plan, i)| plan.effective_due(i)).map(|(due, _)| due),
@@ -963,7 +963,9 @@ pub fn report(here: &Plan, end: Option<&Until>, asked: &Asked<'_>) -> Result<Rep
         title: item.title.clone(),
         milestone: maker.milestone_of(item),
         due: plan.effective_due(item).map(|(due, _)| due),
-        days_overdue: maker.days_since(plan.effective_due(item).map(|(due, _)| due)),
+        days_overdue: maker
+            .days_since(plan.effective_due(item).map(|(due, _)| due))
+            .filter(|_| plan.is_overdue(item)),
         holds_up: plan.held_up(item).into_iter().filter(|i| maker.may_show(i)).count(),
         owner: item.owner.as_ref().and_then(|h| maker.name(h)),
     });
