@@ -2,9 +2,10 @@
 id: T000AE
 title: Test every view with every filter
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [test, tui]
+finished: 2026-12-26
 ---
 
 # T000AE: Test every view with every filter
