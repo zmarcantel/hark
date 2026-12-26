@@ -120,7 +120,7 @@ fn a_value_that_means_nothing_here_still_stops_it() {
 }
 
 /// Every command that has to do with a plan's items.
-const COMMANDS: [&[&str]; 35] = [
+const COMMANDS: [&[&str]; 38] = [
     &["check"],
     &["check", "--format", "json"],
     &["check", "--new"],
@@ -137,6 +137,9 @@ const COMMANDS: [&[&str]; 35] = [
     &["mine", "ana"],
     &["people"],
     &["people", "add", "ben", "--name", "Ben"],
+    &["people", "edit", "ana", "--name", "Ben"],
+    &["people", "remove", "ana"],
+    &["people", "away", "2027-05-14", "ana"],
     &["archive"],
     &["unarchive", "T00001"],
     &["renumber", "T00001"],
@@ -168,6 +171,8 @@ fn a_plan_in_another_format_is_neither_shown_nor_changed() {
         ("0.4.0", "in format 0.4.0"),
         ("0.4", "in format 0.4,"),
         ("0.3.1", "in format 0.3.1"),
+        ("v1", "in format v1,"),
+        ("v", "a format that isn't a version"),
         ("", "a format that isn't a version"),
         ("[0.3.0]", "a format that isn't a version"),
         ("{is: 0.3.0}", "a format that isn't a version"),

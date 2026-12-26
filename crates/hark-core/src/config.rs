@@ -66,9 +66,11 @@ impl OtherFormat {
     fn in_settings(data: &Map) -> Option<OtherFormat> {
         let (_, value) = data.iter().find(|(key, _)| key.to_string() == FORMAT)?;
         let said = value.to_string();
-        let is_version = said.len() <= 20 && said.chars().all(|c| c.is_ascii_digit() || c == '.');
+        let number = said.strip_prefix('v').unwrap_or(&said);
+        let is_version =
+            said.len() <= 20 && !number.is_empty() && number.chars().all(|c| c.is_ascii_digit() || c == '.');
         (value.as_str() != Some(OWN_FORMAT)).then(|| {
-            OtherFormat::Named(if is_version && !said.is_empty() {
+            OtherFormat::Named(if is_version {
                 format!("format {said}")
             } else {
                 "a format that isn't a version".to_owned()

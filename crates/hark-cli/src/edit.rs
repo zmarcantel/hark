@@ -12,6 +12,7 @@ use std::{
 use super::{
     CliError, Context, Outcome, Result,
     args::{EachCommand, EditArgs, Format, NewArgs, Several, example},
+    check_format,
     term::{Out, ask, interactive},
 };
 use hark_core::{
@@ -67,6 +68,7 @@ pub(super) fn open(c: &Context, dry_run: bool) -> Result<Workspace> {
 pub(super) fn look(c: &Context) -> Result<Workspace> {
     let mut space = Workspace::open(&c.root()?, &c.env, WAIT);
     say_undone(&mut space)?;
+    check_format(space.plan())?;
     Ok(space)
 }
 
