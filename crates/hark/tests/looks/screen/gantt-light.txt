@@ -6,7 +6,7 @@
  █ estimated  ░ not estimated (1 day)  ━ group  ◆ due  red: over or at risk
                                                   today Dec 21    Dec 28
  ◐ T00001  Record                                 ━━━━━◆
-   ◐ T00003  Write it down                        █◆█
+   ◐ T00003  Write it down                        ◀██ due 2026-12-15
    ○ T00005  Which ink?                           ░░
    ○ T00004  Check what was written                  ██
  ○ T00006  Play                                       ━━━━━━━━━━
@@ -33,10 +33,10 @@ cccccccccccccccccccccddddddddddccccccccccccccccccccccccccccccccccceeeeeeeeeeeeee
 cccccccccccccceeeeeeeeeeeeeeeeeeeeeeecccccccccccjcccccckkkkkkkkkkkkkkkkkkkkccccccccccccccccccccccccc
 fffffffffffffffffffffffffffffffffffffffffffffffffflllllfllllllffffllllllffffffffffffffffffffffffffff
 mnnnnnnnnnnnnnnnnmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmooooopmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
-fffqqqqqqqqqqqqqqqqqqqqqqqffffffffffffffffffffffffrrrfffffffffffffffffffffffffffffffffffffffffffffff
+fffqqqqqqqqqqqqqqqqqqqqqqqffffffffffffffffffffffffrssfssssssssssssssffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffggffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-ffffffffffffffffffffffffffffffffffffffffffffffffffffffssssssssssffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffttttttttttffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffggffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
@@ -69,5 +69,6 @@ n Rgb(34, 106, 22) on Rgb(255, 226, 181) NONE
 o Rgb(31, 35, 40) on Rgb(255, 226, 181) BOLD
 p Rgb(0, 101, 124) on Rgb(255, 226, 181) NONE
 q Rgb(34, 106, 22) on Rgb(251, 251, 250) NONE
-r Rgb(173, 15, 59) on Rgb(251, 251, 250) BOLD
-s Rgb(31, 35, 40) on Rgb(251, 251, 250) BOLD
+r Rgb(173, 15, 59) on Rgb(251, 251, 250) BOLD | REVERSED
+s Rgb(173, 15, 59) on Rgb(251, 251, 250) BOLD
+t Rgb(31, 35, 40) on Rgb(251, 251, 250) BOLD

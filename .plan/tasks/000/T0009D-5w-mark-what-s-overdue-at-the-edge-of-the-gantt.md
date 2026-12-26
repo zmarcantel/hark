@@ -2,9 +2,10 @@
 id: T0009D
 title: Mark what's overdue at the edge of the Gantt chart
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [bug, tui]
+finished: 2026-12-26
 ---
 
 # T0009D: Mark what's overdue at the edge of the Gantt chart

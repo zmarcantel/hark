@@ -6,7 +6,7 @@
  █ estimated  ░ not estimated (1 day)  ━ group  ◆ due  red: over or at risk
                                                   today Dec 21    Dec 28
  ◐ T00001  Record                                 ━━━━━◆
-   ◐ T00003  Write it down                        █◆█
+   ◐ T00003  Write it down                        ◀██ due 2026-12-15
    ○ T00005  Which ink?                           ░░
    ○ T00004  Check what was written                  ██
  ○ T00006  Play                                       ━━━━━━━━━━
@@ -33,7 +33,7 @@ cccccccccccccccccccccddddddddddccccccccccccccccccccccccccccccccccceeeeeeeeeeeeee
 cccccccccccccceeeeeeeeeeeeeeeeeeeeeeecccccccccccjcccccckkkkkkkkkkkkkkkkkkkkccccccccccccccccccccccccc
 fffffffffffffffffffffffffffffffffffffffffffffffffflllllfllllllffffllllllffffffffffffffffffffffffffff
 fmmmmmmmmmmmmmmmmfffffffffffffffffffffffffffffffffnnnnnoffffffffffffffffffffffffffffffffffffffffffff
-pppqqqqqqqqqqqqqqqqqqqqqqqpppppppppppppppppppppppprrrppppppppppppppppppppppppppppppppppppppppppppppp
+pppqqqqqqqqqqqqqqqqqqqqqqqpppppppppppppppppppppppprsspsssssssssssssspppppppppppppppppppppppppppppppp
 ffffffffffffffffffffffffffffffffffffffffffffffffffggffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffnnnnnnnnnnffffffffffffffffffffffffffffffffffff
@@ -69,4 +69,5 @@ n Rgb(224, 224, 224) on Rgb(18, 20, 22) BOLD
 o Rgb(88, 209, 235) on Rgb(18, 20, 22) NONE
 p Rgb(224, 224, 224) on Rgb(70, 51, 15) NONE
 q Rgb(126, 203, 95) on Rgb(70, 51, 15) NONE
-r Rgb(255, 128, 150) on Rgb(70, 51, 15) BOLD
+r Rgb(255, 128, 150) on Rgb(70, 51, 15) BOLD | REVERSED
+s Rgb(255, 128, 150) on Rgb(70, 51, 15) BOLD

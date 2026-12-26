@@ -162,7 +162,24 @@ impl Chart<'_> {
             let mark = mark.into();
             out.push(Run { from, to, mark, style });
         }
-        if let Some(due) = item.due {
+        if let Some(due) = item.due.filter(|due| *due < self.schedule.today) {
+            // It's before the chart begins, so it's at the edge, and the day is said after the bar.
+            let after = out.iter().map(|r| r.to).max().unwrap_or(0).max(1) + 1;
+            let style = theme.drawn(Style::WRONG);
+            let hides = out.iter().any(|r| r.from == 0);
+            out.push(Run {
+                from: 0,
+                to: 1,
+                mark: "◀".into(),
+                style: if hides { theme.filled(style) } else { style },
+            });
+            out.push(Run {
+                from: after,
+                to: after + 1,
+                mark: format!("due {due}").into(),
+                style,
+            });
+        } else if let Some(due) = item.due {
             // At the end of its day, which the work has until then.
             let day = self
                 .schedule

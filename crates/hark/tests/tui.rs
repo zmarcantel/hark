@@ -636,6 +636,27 @@ fn a_due_date_never_hides_a_one_day_bar() {
     assert!(cell.bg != s.buffer[(u16::try_from(at + 3).unwrap(), 30)].bg || cell.modifier.contains(Modifier::REVERSED)); // filled, as the bar is
 }
 
+/// The chart starts today, so what was due before that is at its edge, and says when it was.
+#[test]
+fn whats_overdue_is_at_the_edge_of_the_chart() {
+    let repo = plan();
+    swap(
+        &repo,
+        "T00002",
+        "estimate: {total: 2d}",
+        "estimate: {total: 2d}\ndue: 2020-02-03",
+    );
+    let mut s = main(&repo);
+    s.press("6");
+    let row = |s: &Screen| s.lines()[usize::from(s.find("T00002").unwrap().1)].clone();
+    assert!(
+        row(&s).contains('◀') && row(&s).contains("█ due 2020-02-03"),
+        "{}",
+        s.text()
+    );
+    assert!(!row(&s).contains('◆'), "{}", s.text());
+}
+
 /// What an edit takes out of the search makes way for the next that's in it, not for what it was under.
 #[test]
 fn the_cursor_goes_on_when_an_edit_leaves_the_search() {
