@@ -1119,3 +1119,25 @@ fn no_commit_is_left_out() {
     let other: Vec<String> = other.map(subject).collect();
     assert_eq!(other, ["See T00099", "Set the TC358762's clock"]);
 }
+
+/// The first thing that someone new sees, before they've committed the plan that they made.
+#[test]
+fn before_the_first_commit_its_said_that_there_are_none() {
+    const YET: &str = "nothing is committed here yet";
+    let repo = Repo::with_git();
+    repo.task("T00001");
+    for args in [&["standup"][..], &["standup", "--format", "json"]] {
+        let did = repo.run(args).fine();
+        assert!(did.out.contains(YET) && !did.out.contains("fatal"), "{args:?}: {did:?}");
+    }
+    for args in [
+        &["since", "2w"][..],
+        &["since", "2026-01-31"],
+        &["since", "--until", "HEAD"],
+        &["report", "--since", "2w"],
+        &["forecast", "--since", "2w"],
+    ] {
+        let did = repo.run(args).refused();
+        assert!(did.err.contains(YET) && !did.err.contains("fatal"), "{args:?}: {did:?}");
+    }
+}

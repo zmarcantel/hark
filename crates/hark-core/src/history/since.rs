@@ -51,6 +51,8 @@ pub enum SinceError {
     NoRelease { tags: Option<String>, before: String },
     #[error("{0}: not a commit, tag, or branch, a date like 2026-01-31, a time like 2w, 14d, or 36h, or one of {presets}", presets = PRESETS.join(", "))]
     NotAStart(String),
+    #[error("nothing is committed here yet")]
+    NothingYet,
     #[error("{0}: no such commit")]
     NoCommit(String),
     #[error("at {at}, {other}")]
@@ -514,12 +516,21 @@ pub(crate) fn resolve(
         )
         .map(Some);
     }
+    // Before a repository's first commit, git has only an error of its own for each of these.
+    let is_new = || matches!(history.resolve("HEAD"), Ok(None));
+    let at = |time: Timestamp| {
+        if is_new() {
+            return Err(SinceError::NothingYet);
+        }
+        Ok(history.last_before(time)?)
+    };
     if let Some(length) = length_of_time(spec) {
-        return Ok(history.last_before(Timestamp::now().saturating_sub(length).unwrap_or(Timestamp::MIN))?);
+        return at(Timestamp::now().saturating_sub(length).unwrap_or(Timestamp::MIN));
     }
     match (named(spec), spec.parse::<Date>()) {
         (Ok(point), _) => Ok(Some(point)),
-        (Err(_), Ok(day)) if spec.len() == 10 => Ok(history.last_before(gitlog::start_of(day, zone))?),
+        (Err(_), Ok(day)) if spec.len() == 10 => at(gitlog::start_of(day, zone)),
+        (Err(SinceError::NotAStart(_)), _) if is_new() => Err(SinceError::NothingYet),
         (Err(why), _) => Err(why),
     }
 }
