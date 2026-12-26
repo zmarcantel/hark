@@ -2,9 +2,10 @@
 id: T000A4
 title: Test that recovery and new ids lose nothing
 kind: task
-status: todo
+status: done
 parent: T00092
 labels: [test, core]
+finished: 2026-12-26
 ---
 
 # T000A4: Test that recovery and new ids lose nothing

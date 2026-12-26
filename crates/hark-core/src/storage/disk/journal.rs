@@ -207,6 +207,28 @@ mod tests {
         assert!(!root.join("tasks/001").exists() && !is_left(&root));
     }
 
+    /// What can't be put back now may be later, so its journal stays for the next command to try again.
+    #[test]
+    fn a_change_that_cant_be_undone_yet_is_tried_again() {
+        let (_dir, root) = plan();
+        std::mem::forget(Journal::begin(&root, &edits()).unwrap());
+        let (a, b) = (root.join("tasks/000/a"), root.join("tasks/000/b"));
+        fs::write(&b, "after").unwrap();
+        // It can't be read, nor written.
+        fs::remove_file(&a).unwrap();
+        fs::create_dir(&a).unwrap();
+        assert_eq!(undo(&root), None);
+        assert!(is_left(&root) && is_followed(&root));
+        fs::remove_dir(&a).unwrap();
+        fs::write(&a, "after").unwrap();
+        let said = undo(&root).unwrap();
+        assert!(said.ends_with("1 file put back as before"), "{said}");
+        for file in [a, b] {
+            assert_eq!(fs::read_to_string(file).unwrap(), "before");
+        }
+        assert!(!is_left(&root));
+    }
+
     #[test]
     fn a_change_stopped_before_it_began_leaves_nothing_to_say() {
         let (_dir, root) = plan();

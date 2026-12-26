@@ -1080,6 +1080,31 @@ mod tests {
         );
     }
 
+    /// Archived items keep their ids, so a new one is never one of theirs.
+    #[test]
+    fn a_free_id_is_past_the_archives_too() {
+        let ids = Ids::new("T");
+        let places = ["tasks/000/T00002-a.md", "archive/000/T00007-b.md", "README.md"];
+        assert_eq!(first_free(&ids, places), 8);
+        assert_eq!(first_free(&ids, ["README.md"]), 1);
+    }
+
+    /// The same title doesn't make two files one item's, but an item that was added to is still itself.
+    #[test]
+    fn an_item_is_told_by_more_than_its_title() {
+        let item = |body: &str| format!("---\ntitle: Print\nkind: task\nstatus: todo\n---\n# Print\n\n{body}");
+        let mine = item("One line.\nTwo lines.\nThree lines.\nFour.\nFive.\nSix.\nSeven.\nEight.\n");
+        let more = mine.clone() + "## Notes\n\nSaid since.\nAnd this.\n";
+        let other = item("Quite\nanother\nitem\nby\nsomeone\nelse\nwith\nits title.\n");
+        let there = plan(&[("tasks/000/T00001-print.md", &mine)]);
+        let is_same = |text: &str| {
+            let here = plan(&[("tasks/000/T00005-print.md", text)]);
+            alike(&there, "tasks/000/T00001-print.md", &here, "tasks/000/T00005-print.md")
+        };
+        assert!(is_same(&mine) && is_same(&more));
+        assert!(!is_same(&other));
+    }
+
     #[test]
     fn a_reference_is_attributed_by_the_base() {
         let ids = Ids::new("T");
