@@ -363,11 +363,21 @@ fn is_elsewhere(token: &str) -> bool {
     token.rsplit_once('#').is_some_and(|(_, n)| is_number(n)) || has_scheme(token)
 }
 
-/// Whether a trailer names a commit and no item, as the kernel's `Fixes: 1a2b3c4d5e6f ("mm: count pages")` does: what comes
-/// after it is that commit's subject, whatever it says.
+/// Whether a trailer names a commit and no item, as the kernel's `Fixes: 1a2b3c4d5e6f ("mm: count pages")` does: what's in
+/// the brackets is that commit's subject, whatever it says. An item beside a commit is one that someone meant to finish.
 fn is_of_a_commit(ids: &Ids, name: &str, value: &str) -> bool {
-    let first = words(value).next();
-    !name.eq_ignore_ascii_case(gitlog::VERIFIED) && first.is_some_and(|w| gitlog::is_hash(w) && ids.parse(w).is_none())
+    if name.eq_ignore_ascii_case(gitlog::VERIFIED) {
+        return false;
+    }
+    let Some(first) = words(value).next() else {
+        return false;
+    };
+    let is_item = |w: &str| ids.parse(w).is_some() || ids.short(w).is_some();
+    if !gitlog::is_hash(first) || is_item(first) {
+        return false;
+    }
+    let mut unquoted = words(value).skip(1).take_while(|w| !w.starts_with(['(', '"']));
+    !unquoted.any(is_item)
 }
 
 /// A message with the short ids in the plan's trailers written in full, or None if there are none. All else in it,

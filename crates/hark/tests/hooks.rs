@@ -1003,6 +1003,12 @@ fn a_commit_thats_named_is_passed_over() {
     // One that's only mistyped is still refused, and so is a check with no item before the commit.
     tries(&repo, &["-m", "x\n\nFixes: 00001"]).refused();
     tries(&repo, &["-m", "x\n\nVerified: 1a2b3c4d5e6f"]).refused();
+    // Nor is an item beside the commit left as it was with nothing said.
+    for beside in ["1a2b3c4d5e6f T00002", "1a2b3c4d5e6f, t2", "1a2b3c4d5e6f t2 (\"mm: count pages\")"] {
+        let did = tries(&repo, &["-m", &format!("x\n\nFixes: {beside}")]).refused();
+        assert!(did.err.contains("'1a2b3c4d5e6f' is not an item id"), "{did:?}");
+    }
+    assert_eq!(status(&repo, 2), "todo");
 }
 
 /// Git takes only the last of several paragraphs for trailers, if it's nothing else, and a line that looks like one
