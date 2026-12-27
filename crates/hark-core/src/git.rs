@@ -37,7 +37,7 @@ const PLAINLY: [&str; 10] = [
 /// those it's missing. An older git doesn't know the first of these, and then has no way to reach one.
 pub(crate) const FETCHING_NOTHING: [(&str, &str); 2] = [("GIT_NO_LAZY_FETCH", "1"), ("GIT_ALLOW_PROTOCOL", "none")];
 
-/// The oldest git that hark is tested with, and that has all that's asked of it.
+/// The oldest git that has all that's asked of it.
 const OLDEST: (u32, u32) = (2, 37);
 /// What an older one doesn't know. Without it nothing can be said of recent commits.
 pub(crate) const SINCE: &str = "--since-as-filter";
