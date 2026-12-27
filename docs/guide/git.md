@@ -1,9 +1,10 @@
 # Git
 
-hark works with git in four places: hooks in your clone, trailers in commit messages, merges, and CI. It needs git
-2.37 (June 2022) or later, and its tests run with that one and with new ones. With an older git, `hark hooks install`
-says so, and so does any command that git couldn't answer. A newer one adds little: from 2.40 on, a `post-rewrite` hook
-of your own is told when hark makes a commit again, and from 2.44 on, a conflict in an item has your branches' names.
+hark works with git in four places: hooks in your clone, trailers in commit messages, merges, and CI. It needs git 2.37
+(June 2022) or later, and its tests run with that one and with new ones. With an older git, `hark hooks install` says
+so, and so does any command that git couldn't answer; `hark check` fails, as it can't look at recent merges. A newer one
+adds little: from 2.40 on, a `post-rewrite` hook of your own is told when hark makes a commit again, and from 2.44 on, a
+conflict in an item has your branches' names.
 
 ## The hooks
 

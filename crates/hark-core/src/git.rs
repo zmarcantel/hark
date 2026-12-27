@@ -95,8 +95,8 @@ pub fn too_old() -> Option<String> {
     let (major, minor) = OLDEST;
     (version_in(&said)? < OLDEST).then(|| {
         format!(
-            "{NAME} needs git {major}.{minor} or later, and this is {}: what it says of recent commits, and of what's stale, \
-             may leave some out",
+            "{NAME} needs git {major}.{minor} or later, and this is {}: it can't tell what's stale, what was committed \
+             lately, or whether a recent merge changed what a reference means",
             said.trim_end().trim_start_matches("git version ")
         )
     })
@@ -159,16 +159,16 @@ pub(crate) fn output_with_env(
     git.args(args).envs(env.iter().copied());
     let done = finish(git, input)?;
     if !done.status.success() {
+        let stderr = String::from_utf8_lossy(&done.stderr).trim().to_owned();
+        if stderr.starts_with("fatal: not a git repository") {
+            return Err(GitError::Outside);
+        }
         // By what was asked, as git says that it doesn't know it in the person's language.
         if args.iter().any(|a| a.starts_with(SINCE))
             && FOUND_TOO_OLD.get().is_none()
             && let Some(why) = too_old()
         {
             let _ = FOUND_TOO_OLD.set(why);
-        }
-        let stderr = String::from_utf8_lossy(&done.stderr).trim().to_owned();
-        if stderr.starts_with("fatal: not a git repository") {
-            return Err(GitError::Outside);
         }
         return Err(GitError::Failed {
             command: args.first().copied().unwrap_or_default().to_owned(),

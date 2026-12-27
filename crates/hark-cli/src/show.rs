@@ -20,6 +20,7 @@ use hark_core::{
     format::characters::folded,
     format::item::{Handle, ItemId, Kind, Role, Status},
     format::parse,
+    git,
     history::Mention,
     history::handoffs::{self, Handed},
     history::questions,
@@ -88,7 +89,7 @@ pub(super) fn matching(
 pub(super) fn check(c: &mut Context, args: &CheckArgs) -> Result<Outcome> {
     let plan = c.plan()?;
     let mut report = review::problems(&plan);
-    let new = if args.new || args.against.is_some() {
+    let mut new = if args.new || args.against.is_some() {
         let left = review::left(&plan, "HEAD", args.against.as_deref())?;
         let before = review::plan_at(&plan, &left.at)?;
         let mut added = review::added(&review::problems(&before), &report);
@@ -107,6 +108,15 @@ pub(super) fn check(c: &mut Context, args: &CheckArgs) -> Result<Outcome> {
                 .warning("there's no commit to read from, so no trailers were checked")?;
         } else {
             review::idle_trailers(&plan, &review::point(&plan, from)?, &mut report)?;
+        }
+    }
+    // Some of what it looks for wasn't looked for, so it can't say that all is well.
+    if let Some(why) = git::found_too_old() {
+        report.error(Part::Extra, "git", why);
+        if let Some((_, added)) = &mut new {
+            added
+                .errors
+                .extend(report.errors().into_iter().filter(|p| p.message == why));
         }
     }
     let errors = new

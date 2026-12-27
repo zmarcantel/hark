@@ -590,10 +590,13 @@ fn a_git_thats_too_old_is_told_of() {
         .find(|g| g.is_file())
         .unwrap();
     let old = |version: &str| {
+        // As a real one does, it looks for the repository first.
         let script = format!(
-            "#!/bin/sh\nfor a; do case \"$a\" in\nversion) echo 'git version {version}'; exit;;\n--since-as-filter=*) echo \"fatal: \
-             unrecognized argument: $a\" >&2; exit 128;;\nesac; done\nexec '{}' \"$@\"\n",
-            real.display()
+            "#!/bin/sh\nfor a; do case \"$a\" in\nversion) echo 'git version {version}'; exit;;\n--since-as-filter=*) \
+             '{real}' -C '{top}' rev-parse --git-dir >/dev/null && echo \"fatal: unrecognized argument: $a\" >&2; \
+             exit 128;;\nesac; done\nexec '{real}' \"$@\"\n",
+            real = real.display(),
+            top = repo.path("").display()
         );
         fs::write(bin.path().join("git"), script).unwrap();
         fs::set_permissions(bin.path().join("git"), fs::Permissions::from_mode(0o755)).unwrap();
@@ -608,12 +611,28 @@ fn a_git_thats_too_old_is_told_of() {
     };
     let needs = "hark needs git 2.37 or later, and this is 2.36.6";
     old("2.36.6");
-    for args in [&["mine", "ana"][..], &["check"], &["hooks", "install"]] {
-        let did = run(args);
+    for args in [&["mine", "ana"][..], &["hooks", "install"]] {
+        let did = run(args).fine();
         assert_eq!(did.err.matches(needs).count(), 1, "{args:?}: {did:?}");
+    }
+    // It couldn't look for all that it looks for, so it doesn't pass.
+    for args in [&["check"][..], &["check", "--new"], &["check", "--format", "json"]] {
+        let did = run(args);
+        assert_eq!(did.code, 1, "{args:?}: {did:?}");
+        assert_eq!(
+            (did.out.clone() + &did.err).matches(needs).count(),
+            1,
+            "{args:?}: {did:?}"
+        );
+        assert!(!did.out.contains("ok: "), "{args:?}: {did:?}");
     }
     // Not where nothing is missed, nor of one that's new enough.
     assert!(!run(&["list"]).fine().err.contains("needs git"));
     old("2.37.0");
     assert!(!run(&["hooks", "install"]).fine().err.contains("needs git"));
+    // Outside a repository, git has nothing to say, whichever it is.
+    old("2.36.6");
+    fs::rename(repo.path(".git"), repo.path("not-git")).unwrap();
+    let did = run(&["check"]).fine();
+    assert!(!(did.out.clone() + &did.err).contains("needs git"), "{did:?}");
 }
