@@ -14,27 +14,26 @@ use super::{
         STANDUP_SHOWN, SinceArgs, StandupArgs, UNOWNED_SHOWN,
     },
     item_named,
-    show::{after, holds_up, matching, read_query, say_around, say_chosen, shown_teams},
+    show::{matching, read_query, say_unknown, shown_teams},
 };
 use crate::branch::say_unread;
 use hark_core::{
     NAME,
     change::ops,
     config::Setting,
-    format::item::Status,
     git,
-    history::catchup::{self, Asked, Catchup, Moved},
+    history::catchup::{self, Asked, Catchup},
     history::forecast::{self, Cause, Done, Effect, Until},
-    history::handoffs::Handed,
     history::resume::{self, Resume},
     history::review,
     history::since::{self, Amount},
-    history::standup::{OfTeam, Promise, Standup},
+    history::standup::Standup,
     hooks::{self, Event, Marks, Tone, Verdict},
-    plan::teamwork::Untaken,
-    plan::{Item, Plan, schedule, schedule::ON_UNTAKEN},
+    plan::{Plan, schedule, schedule::ON_UNTAKEN},
+    show,
     show::graph::{CROWDED, Choice, Direction, Graph, Options, Shade, Theme},
-    show::render::{Badge, line, line_without, started_on, turn},
+    show::render::line,
+    show::standup::Shown,
     show::style::{Line, Style},
     storage::files,
     text,
@@ -260,6 +259,9 @@ fn forecast_all(c: &mut Context, here: &Plan, until: Option<&Until>, args: &Fore
 /// How much of a title a table has room for.
 const TITLE_SHOWN: usize = 48;
 
+/// How many items are told of in full, by where someone was with them.
+const MINE_SHOWN: usize = 3;
+
 pub(super) fn catchup(c: &mut Context, args: &CatchupArgs) -> Result<Outcome> {
     let plan = c.valid_plan()?;
     let (who, unknown) = match &args.who {
@@ -319,231 +321,20 @@ pub(super) fn catchup(c: &mut Context, args: &CatchupArgs) -> Result<Outcome> {
         return Ok(Outcome::Fine);
     }
     let is_me = who.is_none() || plan.me().is_ok_and(|me| Some(&me) == who.as_ref());
-    if let Some(mine) = &mine {
-        let whose = who.as_deref().filter(|_| !is_me);
-        say_resumed(c, mine, whose, full, args.cap.all)?;
-        if let Some(why) = &why_not {
-            c.out.blank()?;
-            c.out.dim(format!("Nothing more to tell: {why}"))?;
-        }
-    }
-    let Some(told) = told.filter(|told| !(alone && mine.is_some() && told.is_empty())) else {
-        return Ok(Outcome::Fine);
-    };
-    if mine.is_some() {
-        c.out.blank()?;
-    }
-    c.out
-        .line(Line::styled(Style::BOLD, "What happened").and(format!(" since {}", told.since.words)))?;
-    let until = &told.until;
-    match (until.fetched, until.days_old) {
-        (Some(day), Some(days)) => c.out.line(Line::styled(
-            Style::WARNING,
-            format!(
-                "up to {}, last fetched {day}, {days} days ago: run `git fetch` for the rest",
-                until.name
-            ),
-        ))?,
-        (Some(day), None) => c.out.dim(format!("up to {}, last fetched {day}", until.name))?,
-        _ => c.out.dim(format!("up to {}", until.name))?,
-    }
-    let about = match (&told.milestone, &told.teams) {
-        (Some(id), _) => format!("about {id} and what it needs, whoever has it"),
-        (None, Some(teams)) if !teams.is_empty() => format!("about {}, and what they need", teams.join(", ")),
-        (None, Some(_)) => "about what's yours, and what that needs: you're in no team".to_owned(),
-        (None, None) => String::new(),
-    };
-    if !about.is_empty() {
-        c.out.dim(about)?;
-    }
-
-    let by = |credits: &[String]| {
-        let by = text::join(credits.iter().map(|h| format!("@{h}")), " ");
-        if by.is_empty() {
-            Line::default()
-        } else {
-            Line::plain("  ").with(Style::PERSON, by)
-        }
-    };
-    let whose = match &who {
-        Some(who) if !is_me => format!("{who}'s"),
-        _ => "Yours".to_owned(),
-    };
-    let named = |id: &str, title: &str| Line::plain(format!("    {id}  {title}"));
-    let yours = told.yours.iter().map(|y| {
-        let head = named(&y.change.id, &y.change.title);
-        let mut rows = vec![
-            head.with(Style::DIM, format!("  {}", catchup::change_words(&y.change)))
-                .join(by(&y.change.credits)),
-        ];
-        rows.extend(
-            y.mentions
-                .iter()
-                .map(|m| Line::plain("        ").with(Style::DIM, "│ ").and(m)),
-        );
-        rows
-    });
-    let finished = told.finished.iter().map(|f| {
-        let head = named(&f.change.id, &f.change.title);
-        let kind = if f.change.kind == "milestone" {
-            "  milestone"
-        } else {
-            ""
-        };
-        let held = if f.was_holding.is_empty() {
-            String::new()
-        } else {
-            format!("  {} waited for it", text::join(&f.was_holding, ", "))
-        };
-        vec![
-            head.with(Style::GOOD, kind)
-                .with(Style::DIM, held)
-                .join(by(&f.change.credits)),
-        ]
-    });
-    let decided = told.decisions.iter().map(|d| {
-        let outcome = if d.outcome.is_empty() {
-            "it doesn't say what to"
-        } else {
-            &d.outcome
-        };
-        vec![
-            named(&d.id, &d.title).join(by(&d.credits)),
-            Line::plain(format!("        {outcome}")),
-        ]
-    });
-    let blocked = told.blocked.iter().map(|b| {
-        let on = text::join(&b.waits_for, ", ");
-        vec![named(&b.id, &b.title).with(Style::STOPPED, format!("  waits for {on}"))]
-    });
-    let none = || "none".to_owned();
-    let due = told.due_changed.iter().map(|d| {
-        let (was, now) = (d.was.clone().unwrap_or_else(none), d.now.clone().unwrap_or_else(none));
-        vec![named(&d.id, &d.title).and(format!("  due {was} → {now}"))]
-    });
-    let moved = told.moved.iter().map(|m| moved_lines(&plan, m));
-    let plain = |all: &[since::Changed]| -> Vec<Vec<Line>> {
-        let one = |change: &since::Changed| vec![named(&change.id, &change.title).join(by(&change.credits))];
-        all.iter().map(one).collect()
-    };
-    let sections: Vec<(&str, Vec<Vec<Line>>)> = vec![
-        (&whose, yours.collect()),
-        ("Finished", finished.collect()),
-        ("Decided", decided.collect()),
-        ("Blocked now, and weren't", blocked.collect()),
-        ("Due on another day", due.collect()),
-        ("Likely done on another day", moved.collect()),
-        ("Added", plain(&told.added)),
-        ("Dropped", plain(&told.dropped)),
-    ];
-    if sections.iter().all(|(_, all)| all.is_empty()) {
-        c.out.blank()?;
-        c.out.line(Line::plain("Nothing that has to do with it changed."))?;
-    }
-    for (title, all) in sections.into_iter().filter(|(_, all)| !all.is_empty()) {
-        c.out.heading(title, "")?;
-        let more = all.len().saturating_sub(cap);
-        c.out.lines(all.into_iter().take(cap).flatten())?;
-        if more > 0 {
-            c.out.dim(format!("    and {more} more: --all, or -n N"))?;
-        }
-    }
+    let page = show::catchup::page(
+        &plan,
+        &show::catchup::Told {
+            mine: mine.as_ref(),
+            rest: told.as_ref(),
+            why_not: why_not.map(|why| why.to_string()),
+            who: who.as_deref().filter(|_| !is_me),
+            alone,
+        },
+        cap,
+        full,
+    );
+    c.out.lines(page.into_lines())?;
     Ok(Outcome::Fine)
-}
-
-/// How many items are told of in full, by where someone was with them.
-const MINE_SHOWN: usize = 3;
-/// How many rows of a note, and how wide they are.
-const NOTE_ROWS: usize = 5;
-const NOTE_WIDTH: usize = 100;
-
-/// Where someone was. `whose`: their handle, if it isn't who asks.
-fn say_resumed(c: &mut Context, mine: &Resume, whose: Option<&str>, full: usize, all: bool) -> Result<()> {
-    let title = whose.map_or_else(|| "Where you were".to_owned(), |who| format!("Where {who} was"));
-    c.out.line(Line::styled(Style::BOLD, title))?;
-    if mine.in_progress.is_empty() && mine.finished.is_none() {
-        c.out.dim("    nothing in progress, and nothing finished")?;
-    }
-    for (n, item) in mine.in_progress.iter().chain(&mine.finished).enumerate() {
-        let how = match (item.status, item.started, item.finished) {
-            (Status::Done, _, Some(day)) => format!("the last you finished, {day}"),
-            (Status::Done, _, None) => "finished".to_owned(),
-            _ if !item.branches.is_empty() => format!("started on {}", text::join(&item.branches, ", ")),
-            (_, Some(day), _) => format!("in progress since {day}"),
-            (_, None, _) => "in progress".to_owned(),
-        };
-        let how = match whose {
-            Some(who) => how.replace("you finished", &format!("{who} finished")),
-            None => how,
-        };
-        c.out
-            .line(Line::plain(format!("    {}  {}", item.id, item.title)).with(Style::DIM, format!("  {how}")))?;
-        if n >= full {
-            continue;
-        }
-        if let Some(note) = &item.note {
-            let mut rows: Vec<String> = note.lines().flat_map(|l| text::wrap(l, NOTE_WIDTH)).collect();
-            if !all && rows.len() > NOTE_ROWS {
-                rows.truncate(NOTE_ROWS);
-                if let Some(last) = rows.last_mut() {
-                    last.push_str(" \u{2026}");
-                }
-            }
-            c.out.lines(
-                rows.into_iter()
-                    .map(|row| Line::plain("        ").with(Style::DIM, "│ ").and(row)),
-            )?;
-        }
-        c.out.lines(item.commits.iter().map(|m| {
-            let dim = Line::plain("        ").with(Style::DIM, format!("{} {}  ", m.short, m.date));
-            dim.and(&m.subject)
-        }))?;
-    }
-    if !mine.next.is_empty() {
-        c.out.heading("Next", "")?;
-        c.out.lines(
-            mine.next
-                .iter()
-                .map(|n| Line::plain(format!("    {}  {}", n.id, n.title))),
-        )?;
-    }
-    Ok(())
-}
-
-fn likely(day: Option<impl std::fmt::Display>) -> String {
-    day.map_or_else(|| "no likely date".to_owned(), |d| d.to_string())
-}
-
-/// What moved, from when to when, and then why.
-fn moved_lines(plan: &Plan, moved: &Moved) -> Vec<Line> {
-    let days = if moved.was == moved.likely {
-        format!("  {} as before", likely(moved.likely))
-    } else {
-        format!("  {} → {}", likely(moved.was), likely(moved.likely))
-    };
-    let due = moved.due.map(|d| format!(", due {d}")).unwrap_or_default();
-    let risk = match (moved.newly_at_risk, moved.at_risk) {
-        (true, _) => ", newly at risk",
-        (_, true) => ", at risk as before",
-        _ => "",
-    };
-    let style = if moved.at_risk { Style::WRONG } else { Style::DIM };
-    let head = Line::plain(format!("    {}  {}", moved.id, moved.title));
-    let mut out = vec![head.and(days).and(due).with(style, risk)];
-    if moved.why.is_none() {
-        out.push(Line::dim(format!(
-            "        for why, {NAME} forecast {} --since …",
-            moved.id
-        )));
-    }
-    out.extend(moved.told(3).into_iter().map(|cause| {
-        let effect = cause.effect.map(|e| forecast::effect_words(plan, e));
-        let effect = effect.unwrap_or_else(|| "no change".to_owned());
-        Line::plain("        ")
-            .with(Style::WARNING, effect)
-            .and(format!("  {}", cause.words()))
-    }));
-    out
 }
 
 pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
@@ -575,240 +366,20 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
         c.out.json(&s.data())?;
         return Ok(Outcome::Fine);
     }
-    let person = who.as_ref().and_then(|w| plan.people.as_ref()?.get(w));
+    if let Some(of) = &s.teams {
+        say_unknown(c, &of.view.chosen)?;
+    }
+    let is_usual = args.cap.count.is_none() && !args.cap.all;
+    let shown = Shown {
+        most: cap,
+        of_each_team: args.cap.limit(EACH_TEAM_SHOWN, args.format),
+        unowned: if is_usual { UNOWNED_SHOWN } else { usize::MAX },
+    };
     let has_teams = plan.teams.as_ref().is_some_and(|t| !t.is_empty());
-    let whose = match (person, &s.teams) {
-        (Some(p), _) => p.label(),
-        (None, Some(of)) => of.view.said(),
-        (None, None) if has_teams => "everyone".to_owned(),
-        (None, None) => "the team".to_owned(),
-    };
-    let whose = format!("Standup for {whose}");
-    c.out
-        .line(Line::styled(Style::BOLD, whose).and(format!(", since {}", s.since_words())))?;
-    if let Some(of) = &s.teams {
-        say_chosen(c, &of.view)?;
-    }
-    if let Some(why) = unknown {
-        c.out.dim(format!(
-            "{}'s, because {why}. --for HANDLE gives one person's.",
-            if has_teams { "Everyone" } else { "The team" }
-        ))?;
-    }
-    let more = |c: &mut Context, all: usize, cap: usize| -> Result<()> {
-        if all > cap {
-            c.out.dim(format!(
-                "    and {} more: {NAME} standup --all, -n N for more, or narrow it with --where",
-                all - cap
-            ))?;
-        }
-        Ok(())
-    };
-    c.out.heading("Changed", "")?;
-    match &s.changed {
-        Err(why) => c.out.dim(format!("    {why}"))?,
-        Ok(report) if report.changes.is_empty() && report.other.is_empty() => c.out.dim("    nothing")?,
-        Ok(report) => {
-            for change in report.changes.iter().take(cap) {
-                let by = text::join(change.credits.iter().map(|h| format!("@{h}")), " ");
-                let by = if by.is_empty() {
-                    Line::default()
-                } else {
-                    Line::plain("  ").with(Style::PERSON, by)
-                };
-                c.out.line(
-                    Line::plain(format!(
-                        "    {:<12} {}  {}",
-                        change.change.words(),
-                        change.id,
-                        change.title
-                    ))
-                    .join(by),
-                )?;
-            }
-            more(c, report.changes.len(), cap)?;
-            if !report.other.is_empty() {
-                c.out
-                    .dim(format!("    and {}", text::count(report.other.len(), "other commit")))?;
-            }
-        }
-    }
-    let progress = |item: &Item| {
-        let held = s.on_hold.get(&item.id);
-        let stale = if let Some(held) = held {
-            Line::plain("  ").with(Style::WRONG, format!("begun though {held} is on hold"))
-        } else if s.stale.contains(&item.id) {
-            Line::plain("  ").with(Style::WRONG, "stale")
-        } else {
-            Line::default()
-        };
-        match s.branches.get(&item.id) {
-            Some(on) if item.status == Status::Todo => stale.and("  ").join(started_on(&plan, item, on)),
-            Some(on) => stale.and("  ").with(Style::DIM, format!("on {}", on.join(", "))),
-            None => stale,
-        }
-    };
-    let merged = |branch: &str| Line::plain("  ").with(Style::WARNING, format!("{branch} merged"));
-    let plain = |items: &[&Item]| items.iter().map(|i| line(&plan, i, "    ")).collect::<Vec<_>>();
-    let blocked: Vec<&Item> = s.blocked.iter().map(|(i, _)| *i).collect();
-    let mut sections = Vec::new();
-    if !s.handed.is_empty() {
-        let row = |(i, how): &(&Item, Handed)| line(&plan, i, "    ").join(how.line());
-        sections.push(("Handed to you", s.handed.iter().map(row).collect::<Vec<_>>()));
-    }
-    let is_deep = s.teams.as_ref().is_some_and(|of| of.view.is_deep());
-    let under_way = |i: &Item| {
-        // One that only a branch has started is ready by the plan here, which isn't to be said of it.
-        let skip: &[Badge] = if i.status == Status::Todo { &[Badge::State] } else { &[] };
-        line_without(&plan, i, "    ", skip).join(progress(i))
-    };
-    sections.push((
-        "In progress",
-        s.in_progress.iter().map(|i| under_way(i)).collect::<Vec<_>>(),
-    ));
-    if !s.merged.is_empty() {
-        sections.push((
-            "Merged, not done?",
-            s.merged
-                .iter()
-                .map(|(i, b)| line(&plan, i, "    ").join(merged(b)))
-                .collect(),
-        ));
-    }
-    sections.push(("Blocked", plain(&blocked))); // the line itself says on what
-    sections.push((
-        "Decisions owed",
-        s.decisions
-            .iter()
-            .map(|(i, n)| {
-                let free = plan.answering(i).is_none() && plan.doing(i).is_empty();
-                let free = if free { Line::dim("  no owner") } else { Line::default() };
-                line(&plan, i, "    ").join(free).join(holds_up(*n))
-            })
-            .collect(),
-    ));
-    if let Some(of) = &s.teams {
-        let age = |days: Option<i64>| match days.and_then(|d| usize::try_from(d).ok()) {
-            None => "new".to_owned(),
-            Some(0) => "since today".to_owned(),
-            Some(days) => format!("for {}", text::count(days, "day")),
-        };
-        let row = |u: &Untaken<'_>| {
-            line(&plan, u.item, "    ")
-                .and("  ")
-                .with(Style::DIM, age(u.days(&plan)))
-        };
-        sections.push(("Untaken", of.untaken.iter().map(row).collect()));
-    }
-    // A large team has many that nobody has: those that hold up most, unless more are asked for.
-    let decisions_cap = if who.is_some() && args.cap.count.is_none() && !args.cap.all {
-        cap.min(s.decisions.len() - s.nobodys + UNOWNED_SHOWN)
-    } else {
-        cap
-    };
-    let met = |p: &Promise<'_>| match p.done_by {
-        // The line itself says so.
-        Some(day) if plan.is_overdue(p.item) => Line::plain("  ").with(Style::DIM, format!("likely done {day}")),
-        Some(day) if p.at_risk => Line::plain("  ").with(Style::WRONG, {
-            let why = if p.late_for.is_empty() {
-                String::new()
-            } else {
-                format!(", for {}", schedule::whose_days(&p.late_for))
-            };
-            format!("at risk: likely done {day}{why}")
-        }),
-        Some(day) => Line::plain("  ").with(Style::DIM, format!("on track: likely done {day}")),
-        None => {
-            let style = if p.at_risk { Style::WRONG } else { Style::DIM };
-            let why = p.held_by.map(|on| format!(": {}", plan.with_no_day(on)));
-            Line::plain("  ").with(style, format!("no likely date{}", why.unwrap_or_default()))
-        }
-    };
-    let dated = |p: &Promise<'_>| line_without(&plan, p.item, "    ", &[Badge::State]).join(met(p));
-    if let Some(of) = s.teams.as_ref().filter(|_| is_deep) {
-        // Each team has its own of these. What holds their work and is none of theirs is told of besides.
-        sections.retain(|(heading, _)| !["In progress", "Blocked", "Untaken"].contains(heading));
-        let also = s.late().filter(|p| !plan.is_of(p.item, &of.view.teams));
-        let also: Vec<Line> = also.map(dated).collect();
-        if !also.is_empty() {
-            sections.push(("Also late", also));
-        }
-        let cap = args.cap.limit(EACH_TEAM_SHOWN, args.format);
-        let rows = |team: &OfTeam<'_>| -> Vec<Line> {
-            let late = s.late().filter(|p| team.late.iter().any(|i| i.id == p.item.id));
-            let is_late = |i: &&&Item| team.late.iter().any(|l| l.id == i.id);
-            let begun = team.in_progress.iter().filter(|i| !is_late(i)).map(|i| under_way(i));
-            let blocked = team.blocked.iter().filter(|i| !is_late(i));
-            late.map(dated)
-                .chain(blocked.map(|i| line(&plan, i, "    ")))
-                .chain(begun)
-                .collect()
-        };
-        let (quiet, busy): (Vec<_>, Vec<_>) = of.each.iter().partition(|t| t.is_quiet());
-        c.out.heading(
-            "By team",
-            format!(" (likely dates are for {})", schedule::workers(&plan)),
-        )?;
-        for team in busy {
-            let count =
-                |n: usize, what: &str, style: Style| (n > 0).then(|| Line::styled(style, format!("{n} {what}")));
-            let counts = [
-                count(team.late.len(), "late", Style::WRONG),
-                count(team.blocked.len(), "blocked", Style::WARNING),
-                count(team.in_progress.len(), "in progress", Style::PLAIN),
-                count(team.untaken, "untaken", Style::DIM),
-            ];
-            let counts = counts.into_iter().flatten().enumerate();
-            let counts = counts.fold(Line::default(), |row, (n, one)| {
-                row.and(if n == 0 { "  " } else { ", " }).join(one)
-            });
-            c.out
-                .line(Line::plain("  ").with(Style::BOLD, &team.team.name).join(counts))?;
-            let rows = rows(team);
-            let all = rows.len();
-            rows.into_iter().take(cap).try_for_each(|r| c.out.line(r))?;
-            if all > cap {
-                let how = format!("    and {} more: {NAME} standup --team {}", all - cap, team.team.name);
-                c.out.dim(how)?;
-            }
-        }
-        if !quiet.is_empty() {
-            let names = text::join(quiet.iter().map(|t| &t.team.name), ", ");
-            c.out.dim(format!("  Nothing under way: {names}"))?;
-        }
-    } else if !s.due.is_empty() {
-        sections.push(("Due", s.due.iter().map(dated).collect()));
-    }
-    if !s.look_again.is_empty() {
-        sections.push(("To look at again", plain(&s.look_again)));
-    }
-    let up_next = s
-        .up_next
-        .iter()
-        .map(|r| line(&plan, r.item, "    ").join(after(turn(r))));
-    sections.push(("Up next", up_next.collect()));
-    for (heading, rows) in sections {
-        let rest = if heading == "Due" {
-            format!(" (likely dates are for {})", schedule::workers(&plan))
-        } else {
-            String::new()
-        };
-        c.out.heading(heading, rest)?;
-        if rows.is_empty() {
-            c.out.dim("    nothing")?;
-        }
-        let all = rows.len();
-        let cap = if heading == "Decisions owed" {
-            decisions_cap
-        } else {
-            cap
-        };
-        rows.into_iter().take(cap).try_for_each(|r| c.out.line(r))?;
-        more(c, all, cap)?;
-    }
-    if let Some(of) = &s.teams {
-        say_around(c, &of.around)?;
-    }
+    let whose = if has_teams { "Everyone" } else { "The team" };
+    let note = unknown.map(|why| format!("{whose}'s, because {why}. --for HANDLE gives one person's."));
+    let page = show::standup::page(&plan, &s, shown, note.as_deref());
+    c.out.lines(page.into_lines())?;
     Ok(Outcome::Fine)
 }
 

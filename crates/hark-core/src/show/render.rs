@@ -4,11 +4,14 @@
 use jiff::civil::Date;
 
 use crate::{
+    NAME,
     format::ids::Ids,
     format::item::{ItemId, Status},
     format::units::WorkWeek,
     format::wait::{Wait, WaitKind},
     history::Mention,
+    plan::shown::View,
+    plan::teamwork::{Around, Level},
     plan::waiting::Waiting,
     plan::work::Ready,
     plan::{HandedOn, HasBy, Item, Plan},
@@ -505,6 +508,63 @@ pub fn waiting(plan: &Plan, waiting: &Waiting<'_>, item: &Item) -> Line {
         Wait::Link { url, .. } if plan.config.sites.short(url).is_some() => line.with(Style::DIM, format!("  {url}")),
         _ => line,
     }
+}
+
+/// How much waits for something, to go after it.
+pub fn holds_up(n: usize) -> Line {
+    if n == 0 {
+        Line::default()
+    } else {
+        Line::plain("  ").with(Style::WARNING, format!("holds up {}", text::count(n, "item")))
+    }
+}
+
+/// Each of these, to go after an item.
+pub fn after(marks: Vec<Line>) -> Line {
+    marks
+        .into_iter()
+        .fold(Line::default(), |out, mark| out.and("  ").join(mark))
+}
+
+/// Who did something, to go after it.
+pub(crate) fn credits(handles: &[String]) -> Line {
+    let by = text::join(handles.iter().map(|h| format!("@{h}")), " ");
+    if by.is_empty() {
+        Line::default()
+    } else {
+        Line::plain("  ").with(Style::PERSON, by)
+    }
+}
+
+/// That someone chose which teams are shown.
+pub fn chosen(view: &View<'_>) -> Option<Line> {
+    let chosen = &view.chosen;
+    (!chosen.is_empty()).then(|| Line::dim(format!("by `{NAME} teams show`: {chosen}")))
+}
+
+/// How much there is at the levels that aren't shown.
+pub fn around(around: &Around) -> Vec<Line> {
+    let mut out = Vec::new();
+    let mut part = |title: &str, levels: &[Level], said: &dyn Fn(&Level) -> Line| {
+        if !levels.is_empty() {
+            out.extend([Line::default(), Line::styled(Style::BOLD, title)]);
+        }
+        out.extend(levels.iter().map(|level| {
+            let row = Line::plain("    ").with(Style::BOLD, &level.team).and("  ");
+            row.join(said(level))
+        }));
+    };
+    let untaken = |level: &Level| Line::styled(Style::WARNING, format!("{} untaken", level.untaken));
+    part("Below", &around.below, &|level| {
+        let open = Line::plain(format!("{} open", level.open));
+        if level.untaken == 0 {
+            open
+        } else {
+            open.and(", ").join(untaken(level))
+        }
+    });
+    part("Above", &around.above, &untaken);
+    out
 }
 
 #[cfg(test)]

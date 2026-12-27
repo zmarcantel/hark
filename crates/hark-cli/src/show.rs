@@ -25,7 +25,7 @@ use hark_core::{
     history::handoffs::{self, Handed},
     history::questions,
     history::review,
-    history::waits::{self, Waited},
+    history::waits,
     plan::between::{self, Owed},
     plan::query::{Query, QueryError, check_label},
     plan::report::{Part, Report},
@@ -500,13 +500,6 @@ pub(super) fn search(c: &mut Context, args: &SearchArgs) -> Result<Outcome> {
     Ok(Outcome::Fine)
 }
 
-/// Each of these, to go after an item.
-pub(super) fn after(marks: Vec<Line>) -> Line {
-    marks
-        .into_iter()
-        .fold(Line::default(), |out, mark| out.and("  ").join(mark))
-}
-
 /// What an item is in, after it.
 fn inside(plan: &Plan, item: &Item) -> Line {
     plan.parent(item)
@@ -780,7 +773,7 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
         c.out.line(
             line(&plan, item, "    ")
                 .join(yours(item))
-                .join(after(turn(ready)))
+                .join(render::after(turn(ready)))
                 .join(inside(&plan, item)),
         )?;
     }
@@ -791,14 +784,14 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
         for (item, holds) in lists.decisions.iter().take(cap) {
             c.out.line(
                 line(&plan, item, "    ")
-                    .join(holds_up(*holds))
+                    .join(render::holds_up(*holds))
                     .join(inside(&plan, item)),
             )?;
         }
         more(c, lists.decisions.len())?;
     }
     if let Some(teams) = &teams {
-        say_around(c, &plan.around(teams))?;
+        c.out.lines(render::around(&plan.around(teams)))?;
     }
     Ok(Outcome::Fine)
 }
@@ -820,11 +813,8 @@ pub(super) fn shown_teams<'p>(plan: &'p Plan, asked: &ShownTeams) -> Result<Opti
 
 /// That someone chose which teams are shown, and what of that can't be.
 pub(super) fn say_chosen(c: &mut Context, view: &View<'_>) -> Result<()> {
-    let chosen = &view.chosen;
-    if !chosen.is_empty() {
-        c.out.dim(format!("by `{NAME} teams show`: {chosen}"))?;
-    }
-    say_unknown(c, chosen)
+    c.out.lines(render::chosen(view))?;
+    say_unknown(c, &view.chosen)
 }
 
 pub(super) fn say_unknown(c: &mut Context, chosen: &Chosen) -> Result<()> {
@@ -837,30 +827,6 @@ pub(super) fn say_unknown(c: &mut Context, chosen: &Chosen) -> Result<()> {
     Ok(())
 }
 
-/// How much there is at the levels that aren't shown, and how to see it.
-pub(super) fn say_around(c: &mut Context, around: &Around) -> Result<()> {
-    if !around.below.is_empty() {
-        c.out.heading("Below", "")?;
-        for level in &around.below {
-            let untaken = match level.untaken {
-                0 => Line::default(),
-                n => Line::plain(", ").with(Style::WARNING, format!("{n} untaken")),
-            };
-            let row = Line::plain("    ").with(Style::BOLD, &level.team);
-            c.out.line(row.and(format!("  {} open", level.open)).join(untaken))?;
-        }
-    }
-    if !around.above.is_empty() {
-        c.out.heading("Above", "")?;
-        for level in &around.above {
-            let row = Line::plain("    ").with(Style::BOLD, &level.team).and("  ");
-            c.out
-                .line(row.with(Style::WARNING, format!("{} untaken", level.untaken)))?;
-        }
-    }
-    Ok(())
-}
-
 pub(super) fn waiting(c: &mut Context, args: &WaitingArgs) -> Result<Outcome> {
     let plan = c.valid_plan()?;
     let who = args.who.as_deref().map(|w| ops::person(&plan, w)).transpose()?;
@@ -869,10 +835,13 @@ pub(super) fn waiting(c: &mut Context, args: &WaitingArgs) -> Result<Outcome> {
     let mut all = waits::waited(&plan, &|i| wanted.contains(&i.row));
     all.retain(|w| who.as_ref().is_none_or(|who| waits::concerns(w, who)));
     let cap = args.cap.limit(NEXT_SHOWN, args.format);
-    if let Some(view) = shown_teams(&plan, &args.teams)? {
+    let view = shown_teams(&plan, &args.teams)?;
+    let between = view.as_ref().map(|view| {
         all.retain(|w| plan.is_of(w.on, &view.teams));
-        let between = between::between(&plan, &view, &|i| wanted.contains(&i.row));
-        if args.format == Format::Json {
+        (view, between::between(&plan, view, &|i| wanted.contains(&i.row)))
+    });
+    if args.format == Format::Json {
+        if let Some((view, between)) = &between {
             #[derive(Serialize)]
             struct Both<'p> {
                 teams: Vec<&'p str>,
@@ -890,65 +859,16 @@ pub(super) fn waiting(c: &mut Context, args: &WaitingArgs) -> Result<Outcome> {
             })?;
             return Ok(Outcome::Fine);
         }
-        let names = view.said();
-        say_chosen(c, &view)?;
-        say_owed(
-            c,
-            &plan,
-            &format!("{names} waits for"),
-            "from",
-            &between.from_others,
-            cap,
-        )?;
-        c.out.blank()?;
-        say_owed(c, &plan, &format!("Waits for {names}"), "for", &between.for_others, cap)?;
-        if all.is_empty() {
-            return Ok(Outcome::Fine);
-        }
-        c.out.heading("From outside the plan", "")?;
-    }
-    if args.format == Format::Json {
         let all: Vec<_> = all.iter().take(cap).map(|w| w.data(&plan)).collect();
         c.out.json(&all)?;
         return Ok(Outcome::Fine);
     }
-    if all.is_empty() {
-        c.out
-            .dim("nothing waits for an event or a link, and nothing is on hold")?;
-        return Ok(Outcome::Fine);
+    if let Some((view, _)) = &between {
+        say_unknown(c, &view.chosen)?;
     }
-    let age = |w: &Waited<'_>| match w.days(&plan) {
-        None => "new".to_owned(),
-        Some(0) => "today".to_owned(),
-        Some(days) => text::count(usize::try_from(days).unwrap_or_default(), "day"),
-    };
-    let widest = all.iter().take(cap).map(|w| text::width(&age(w))).max().unwrap_or(0);
-    for w in all.iter().take(cap) {
-        let age = age(w);
-        let indent = " ".repeat(widest - text::width(&age));
-        let mut row = Line::plain(indent).with(Style::DIM, age).and("  ");
-        row = row.join(render::waited(&plan, w.wait));
-        row = row
-            .join(holds_up(w.holds))
-            .and(format!("  {} {}", w.on.id, w.on.shown()));
-        let ask = text::join(w.ask.iter().map(|h| format!("@{h}")), " ");
-        row = if ask.is_empty() {
-            row.with(Style::DIM, "  nobody to ask")
-        } else {
-            row.and("  ask ").with(Style::PERSON, ask)
-        };
-        c.out.line(row)?;
-    }
-    if all.len() > cap {
-        c.out.dim(format!(
-            "and {} more: {NAME} waiting --all, -n N for more, or narrow it with --where",
-            all.len() - cap
-        ))?;
-    }
-    if plan.history.is_cut_short() {
-        c.out
-            .dim("this clone's history is cut short, so some may have waited for longer")?;
-    }
+    let between = between.as_ref().map(|(view, between)| (*view, between));
+    c.out
+        .lines(show::waiting::page(&plan, between, &all, cap).into_lines())?;
     Ok(Outcome::Fine)
 }
 
@@ -968,65 +888,6 @@ pub(super) fn workload(c: &mut Context, args: &WorkloadArgs) -> Result<Outcome> 
     }
     c.out.lines(show::workload::lines(&plan, &all))?;
     Ok(Outcome::Fine)
-}
-
-/// What's owed one way between teams. `way`: from or for the teams on the other side.
-fn say_owed(c: &mut Context, plan: &Plan, title: &str, way: &str, all: &[Owed<'_>], cap: usize) -> Result<()> {
-    c.out
-        .line(Line::styled(Style::BOLD, title).and(format!(" ({})", all.len())))?;
-    if all.is_empty() {
-        c.out.dim("    nothing")?;
-    }
-    for owed in all.iter().take(cap) {
-        let teams = if owed.teams.is_empty() {
-            "no team".to_owned()
-        } else {
-            owed.teams.join(", ")
-        };
-        let needed = match owed.needed_by {
-            Some(day) => format!("needed by {day}"),
-            None => "needed by no date".to_owned(),
-        };
-        let likely = match (owed.likely, owed.days_late()) {
-            (None, _) => ", no likely date".to_owned(),
-            (Some(day), None) => format!(", likely done {day}"),
-            (Some(day), Some(late)) => {
-                let late = text::count(usize::try_from(late).unwrap_or_default(), "day");
-                format!(", likely done {day}, {late} late")
-            }
-        };
-        let style = if owed.is_late() { Style::WRONG } else { Style::DIM };
-        let ids = id_ranges(
-            &plan.ids,
-            &owed.needed_for.iter().map(|i| i.id.clone()).collect::<Vec<_>>(),
-        );
-        c.out.line(
-            line_without(
-                plan,
-                owed.item,
-                "    ",
-                &[Badge::State, Badge::Due, Badge::Labels, Badge::Estimate],
-            )
-            .and(format!("  {way} "))
-            .with(Style::BOLD, teams)
-            .and("  ")
-            .with(style, format!("{needed}{likely}"))
-            .with(Style::DIM, format!("  for {ids}")),
-        )?;
-    }
-    if all.len() > cap {
-        let how = format!("{NAME} waiting --all, -n N for more, or narrow it with --where");
-        c.out.dim(format!("    and {} more: {how}", all.len() - cap))?;
-    }
-    Ok(())
-}
-
-pub(super) fn holds_up(n: usize) -> Line {
-    if n == 0 {
-        Line::default()
-    } else {
-        Line::plain("  ").with(Style::WARNING, format!("holds up {}", text::count(n, "item")))
-    }
 }
 
 pub(super) fn show(c: &mut Context, ids: &[String], format: Format, fields: &[String]) -> Result<Outcome> {
