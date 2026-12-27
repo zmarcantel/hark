@@ -2,9 +2,10 @@
 id: T000B7
 title: Say when a clone's hooks are out of date
 kind: task
-status: todo
+status: done
 parent: T0007F
 labels: [feature, cli]
+finished: 2026-12-26
 ---
 
 # T000B7: Say when a clone's hooks are out of date

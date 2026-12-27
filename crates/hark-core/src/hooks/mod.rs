@@ -34,6 +34,7 @@ use std::{
 
 use thiserror::Error;
 
+pub(crate) use self::install::is_outdated;
 pub use self::install::{How, Installed, install, uninstall};
 pub use crate::change::three_way::Marks;
 use crate::{
@@ -55,6 +56,13 @@ use crate::{
     storage::{self, Disk, LockError, Storage},
     text,
 };
+
+/// What's said of a clone whose hooks another version wrote.
+pub(crate) const OUTDATED: &str = concat!(
+    "this clone's hooks aren't the ones this version installs: run `",
+    crate::name!(),
+    " hooks install` again"
+);
 
 /// Set while a person's own hooks are run for a commit that was made again, so that hark's part isn't.
 const GUARD: &str = crate::variable!("HOOK_AMENDING");

@@ -14,6 +14,7 @@ use crate::{
     history::merged,
     history::waits,
     history::{Mention, Revert},
+    hooks,
     plan::report::{Part, Report},
     plan::{Item, Plan},
     text,
@@ -116,6 +117,9 @@ pub fn report(plan: &Plan) -> Report {
     }
     if let Some(why) = plan.history.leaves_out() {
         out.warn(Part::Extra, "git", why);
+    }
+    if hooks::is_outdated(&plan.root) {
+        out.warn(Part::Extra, "git hooks", hooks::OUTDATED);
     }
     questions(plan)
         .into_iter()

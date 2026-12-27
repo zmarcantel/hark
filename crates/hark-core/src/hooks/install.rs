@@ -23,6 +23,11 @@ const BLOCK_START: &str = concat!("# >>> ", crate::name!(), " >>>");
 const BLOCK_END: &str = concat!("# <<< ", crate::name!(), " <<<");
 const SHEBANG: &str = "#!/bin/sh";
 
+/// Which version wrote a part, so that an older one, as another copy on the same machine may be, doesn't take it for out
+/// of date.
+const BY: &str = concat!("# ", crate::name!(), " ");
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 /// A git hook hark has a part in, by its file's name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, IntoStaticStr, EnumString, VariantArray, VariantNames)]
 #[strum(serialize_all = "kebab-case")]
@@ -161,7 +166,7 @@ esac"#
         );
         let call = self.call();
         format!(
-            "{BLOCK_START}\n# Added by `{NAME} hooks install`; `{NAME} hooks uninstall` removes it.\nhark_theirs={theirs}\n{find}\n{call}\nPATH=$hark_path\n(exit \"$hark_theirs\")\n{BLOCK_END}\n"
+            "{BLOCK_START}\n# Added by `{NAME} hooks install`; `{NAME} hooks uninstall` removes it.\n{BY}{VERSION}\nhark_theirs={theirs}\n{find}\n{call}\nPATH=$hark_path\n(exit \"$hark_theirs\")\n{BLOCK_END}\n"
         )
     }
 }
@@ -254,16 +259,20 @@ fn install_driver(here: &Path, program: Option<&Path>) -> Result<Installed> {
     };
     let rest = without_block(&had);
     let rest = if rest.trim().is_empty() { String::new() } else { rest };
-    let each = [TASKS, ARCHIVE]
-        .map(|d| format!("/{}/{d}/**/*.md merge={NAME}\n", super::PLAN_DIR))
-        .concat();
-    let files = [PEOPLE_FILE, TEAMS_FILE].map(|f| format!("/{}/{f} merge={NAME}\n", super::PLAN_DIR));
-    let each = each + &files.concat();
-    write_text(&path, &format!("{rest}{BLOCK_START}\n{each}{BLOCK_END}\n"))?;
+    write_text(&path, &(rest.clone() + &merged_files()))?;
     Ok(Installed {
         path,
         how: if rest.is_empty() { How::Created } else { How::Added },
     })
+}
+
+/// The files that it's to merge, as git's attributes say it.
+fn merged_files() -> String {
+    let each = [TASKS, ARCHIVE]
+        .map(|d| format!("/{}/{d}/**/*.md merge={NAME}\n", super::PLAN_DIR))
+        .concat();
+    let files = [PEOPLE_FILE, TEAMS_FILE].map(|f| format!("/{}/{f} merge={NAME}\n", super::PLAN_DIR));
+    format!("{BLOCK_START}\n{each}{}{BLOCK_END}\n", files.concat())
 }
 
 fn uninstall_driver(here: &Path) -> Result<Option<String>> {
@@ -507,6 +516,79 @@ pub(super) fn is_after_theirs() -> Result<bool> {
     let text = read_text(&path)?;
     let is_old = text.contains(BLOCK_START) && !text.contains(super::FIRST);
     Ok(is_old && !matches!(without_block(&text).trim(), "" | SHEBANG))
+}
+
+/// Whether a clone has hooks of hark's that aren't those this version would install. Where there are none, that's how
+/// someone wants it, or they'd have to be told of it elsewhere. `root`: the plan's directory.
+pub(crate) fn is_outdated(root: &Path) -> bool {
+    let (Some(here), Some(common)) = (root.parent(), git::common_dir(root)) else {
+        return false;
+    };
+    let keys = format!("^(core\\.hookspath|{}\\.driver)$", DRIVER.replace('.', "\\."));
+    let settings = git::output(Some(here), &["config", "-z", "--get-regexp", &keys]).unwrap_or_default();
+    let set = |key: &str| {
+        settings
+            .split('\0')
+            .rev()
+            .find_map(|s| s.strip_prefix(key)?.strip_prefix('\n'))
+    };
+    let directory = match set("core.hookspath") {
+        Some(_) => hooks_dir(here).ok(),
+        None => Some(common.join("hooks")),
+    };
+    let Some(directory) = directory else {
+        return false;
+    };
+    let part_of = |path: &Path| part(&read_text(path).unwrap_or_default()).map(str::to_owned);
+    let hooks: Vec<(Kind, Option<String>)> = Kind::ALL
+        .iter()
+        .map(|hook| (*hook, part_of(&directory.join(hook.name()))))
+        .collect();
+    if hooks.iter().all(|(_, part)| part.is_none()) || hooks.iter().flat_map(|(_, part)| part).any(|p| is_newer(p)) {
+        return false;
+    }
+    let differs = hooks.iter().any(|(hook, there)| match there {
+        Some(there) => as_any(there) != as_any(&hook.block(None, false)),
+        // One that's new since, unless it's one that hark's part can't go in.
+        None => {
+            let path = directory.join(hook.name());
+            tracked(here, &path, *hook).or_else(|| unusable(&path, *hook)).is_none()
+        }
+    });
+    let attributes = common.join("info/attributes");
+    differs
+        || !is_link(&attributes)
+            && (set(&format!("{DRIVER}.driver")).map(as_any) != Some(as_any(&driver(None)))
+                || part_of(&attributes) != part(&merged_files()).map(str::to_owned))
+}
+
+/// Hark's part of a file, if it has one.
+fn part(text: &str) -> Option<&str> {
+    Some(text.split_once(BLOCK_START)?.1.split_once(BLOCK_END)?.0)
+}
+
+/// Whether a later version than this wrote a part. Those before 0.7.0 didn't say.
+fn is_newer(part: &str) -> bool {
+    let numbers = |version: &str| -> Vec<u32> {
+        let digits = version.split(['.', '-', '+']).map_while(|n| n.parse().ok());
+        digits.collect()
+    };
+    let by = part.lines().find_map(|l| l.strip_prefix(BY));
+    by.is_some_and(|by| numbers(by) > numbers(VERSION))
+}
+
+/// A part, without what depends on where it was put and by which copy of hark.
+fn as_any(part: &str) -> String {
+    let part = part.trim().strip_prefix(BLOCK_START).unwrap_or(part.trim());
+    let part = part.strip_suffix(BLOCK_END).unwrap_or(part);
+    // Of the lines that say where the program is, the first is what differs.
+    let mut place = false;
+    let is_shared = |line: &&str| {
+        let is_place = line.starts_with("hark_bin=") && !std::mem::replace(&mut place, true);
+        !is_place && !line.starts_with(BY) && !line.starts_with("hark_theirs=")
+    };
+    let lines: Vec<&str> = part.trim().lines().filter(is_shared).collect();
+    lines.join("\n")
 }
 
 /// Take hark's part out of every hook, and say what was done.
