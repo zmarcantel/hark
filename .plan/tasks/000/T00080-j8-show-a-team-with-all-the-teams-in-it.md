@@ -22,9 +22,8 @@ labels: [feature, cli, tui]
 
 ## Notes
 
-What it's called is open: `--deep`, `--recurse`, and `--tree` are some choices. `--below` was turned down.
+Settled: `--deep`. `--below` was turned down.
 
 ## Done when
 
-- The name has been chosen.
 - Tests have teams three deep, with work only at the bottom, and a wait between two of them.

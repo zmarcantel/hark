@@ -2,7 +2,7 @@
 id: T00083
 title: Keep a record of what was waited for
 kind: task
-status: todo
+status: dropped
 parent: T0007F
 labels: [feature, cli, core]
 requires:
@@ -29,6 +29,8 @@ requires:
 ## Notes
 
 What the command is called is open.
+
+Dropped on 2026-12-26: Handing off (T0007E) keeps this already: who has it, since when, and why. For other waits, git has when each began and ended.
 
 ## Done when
 

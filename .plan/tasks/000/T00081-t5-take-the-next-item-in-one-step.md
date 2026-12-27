@@ -2,12 +2,14 @@
 id: T00081
 title: Take the next item in one step
 kind: task
-status: todo
+status: in-progress
 parent: T0007F
 labels: [feature, cli, core]
+assignees: [zach]
 requires:
   - T0007B
   - T0007E
+started: 2026-12-26
 ---
 
 # T00081: Take the next item in one step

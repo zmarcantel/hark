@@ -2,7 +2,7 @@
 id: T0006E
 title: Upgrade hark, its hooks, and the skill with one command
 kind: task
-status: todo
+status: dropped
 parent: T00062
 labels: [feature, cli]
 ---
@@ -15,3 +15,7 @@ Upgrading is a command for hark, another for the hooks in each clone, and two fo
 
 - One command upgrades hark however it was installed, the hooks in this clone, and the skill, and says what it did.
 - It only does so when asked.
+
+## Notes
+
+Dropped on 2026-12-26: It can't be done well: hark knows only the copy that's running, and not the others that cargo, the skill, or a venv may have. Saying that a clone's hooks are out of date is a task of its own.
