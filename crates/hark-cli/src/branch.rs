@@ -5,7 +5,7 @@ use std::{path::Path, sync::Arc};
 use super::{CliError, Context, Outcome, Result, args::BranchArgs};
 use hark_core::{
     NAME,
-    change::ops,
+    change::ops::{self, EditError},
     change::request::{Assign, ItemChange, Items, Reply, Who},
     change::workspace::Workspace,
     config::Setting,
@@ -44,9 +44,7 @@ pub(super) fn branch(c: &mut Context, args: &BranchArgs) -> Result<Outcome> {
         ["link", id, branch] => link(c, &plan, id, Some(branch)),
         ["unlink", id] => unlink(c, &plan, id, None),
         ["unlink", id, branch] => unlink(c, &plan, id, Some(branch)),
-        [id] if !matches!(*id, "link" | "unlink") => {
-            start(c, &plan, ops::item(&plan, id)?, args.start.as_deref(), !args.no_claim)
-        }
+        [id] if !matches!(*id, "link" | "unlink") => start(c, &plan, ops::item(&plan, id)?, args),
         _ => said(format!("{NAME} branch [ID | link ID [BRANCH] | unlink ID [BRANCH]]")),
     }
 }
@@ -61,7 +59,8 @@ fn remote_has(plan: &Plan, name: &str) -> bool {
     git::output(Some(&plan.root), &["for-each-ref", "--format=x", &pattern]).is_ok_and(|s| s.lines().count() == 1)
 }
 
-fn start(c: &mut Context, plan: &Plan, item: &Item, from: Option<&str>, claims: bool) -> Result<Outcome> {
+fn start(c: &mut Context, plan: &Plan, item: &Item, args: &BranchArgs) -> Result<Outcome> {
+    let (from, claims, force) = (args.start.as_deref(), !args.no_claim, args.force);
     if !item.is_open() {
         return said(format!(
             "{} is {}; reopen it first if there's more to do: {NAME} status todo {}",
@@ -75,6 +74,15 @@ fn start(c: &mut Context, plan: &Plan, item: &Item, from: Option<&str>, claims: 
     );
     // Pushed from another clone: git makes one that follows it.
     let is_pushed = !exists && from.is_none() && remote_has(plan, &name);
+    // Before anything is changed. It's looked at again as it's claimed.
+    if claims && !force && !exists && !is_pushed {
+        ops::check_can_start(plan, item).map_err(|why| match why {
+            EditError::Taken { id, why } => CliError::Said(format!(
+                "{id} {why}; to start it all the same: {NAME} branch --force {id}"
+            )),
+            other => CliError::Said(other.to_string()),
+        })?;
+    }
     let others: Vec<String> = plan
         .branches()
         .into_iter()
@@ -129,14 +137,14 @@ fn start(c: &mut Context, plan: &Plan, item: &Item, from: Option<&str>, claims: 
     if exists || is_pushed || !claims {
         Ok(Outcome::Fine)
     } else {
-        claim(c, plan, item)
+        claim(c, plan, item, force)
     }
 }
 
 /// The new branch's first edits, staged for its first commit: you're assigned, and it's in progress.
 /// Anyone already assigned stays. To the plan as that branch has it, which needn't be the one it was
 /// started from.
-fn claim(c: &mut Context, started_from: &Plan, item: &Item) -> Result<Outcome> {
+fn claim(c: &mut Context, started_from: &Plan, item: &Item, force: bool) -> Result<Outcome> {
     let mut space = Workspace::open(&started_from.root, &c.env, WAIT);
     let plan = Arc::clone(space.plan());
     let Some(item) = plan.get(&item.id).filter(|i| i.name() == item.name()) else {
@@ -152,6 +160,24 @@ fn claim(c: &mut Context, started_from: &Plan, item: &Item) -> Result<Outcome> {
     let mut waits = None;
     let clean = git::output(Some(&plan.root), &["status", "--porcelain", "--", &path]).is_ok_and(|s| s.is_empty());
     let failed = |why: String| CliError::Said(format!("the branch is ready, but {id} couldn't be claimed: {why}"));
+    // First, as another worktree may have started it meanwhile, and then nothing here is changed.
+    if status == Status::Todo {
+        let status = Status::InProgress.word().to_owned();
+        let request = ItemChange::Status {
+            status: status.into(),
+            cascade: false,
+            answers: Vec::new(),
+            on: None,
+            // Who has it was seen to above.
+            assign: Assign::AsItIs,
+            force,
+        }
+        .to(Items::from(item));
+        let reply = space.apply(&request).map_err(|e| failed(e.to_string()))?;
+        if let Reply::Done(did) = reply {
+            waits = did.change.hint;
+        }
+    }
     if let Some(me) = me
         .as_ref()
         .ok()
@@ -176,20 +202,6 @@ fn claim(c: &mut Context, started_from: &Plan, item: &Item) -> Result<Outcome> {
         done.push(format!("assigned to {me}{with}"));
     }
     if status == Status::Todo {
-        let status = Status::InProgress.word().to_owned();
-        let request = ItemChange::Status {
-            status: status.into(),
-            cascade: false,
-            answers: Vec::new(),
-            on: None,
-            // Who has it was seen to above.
-            assign: Assign::AsItIs,
-        }
-        .to(Items::from(item));
-        let reply = space.apply(&request).map_err(|e| failed(e.to_string()))?;
-        if let Reply::Done(did) = reply {
-            waits = did.change.hint;
-        }
         done.push("in progress".to_owned());
     }
     if !done.is_empty() {

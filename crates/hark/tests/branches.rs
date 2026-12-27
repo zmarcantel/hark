@@ -617,6 +617,6 @@ fn whoever_has_the_item_already_is_named() {
     repo.write(".plan/people.yml", "ana:\n  emails: [ana@example.com]\nben:\n");
     repo.item("T00001", "title: Queue\nkind: task\nstatus: todo\nassignees: [ben]", "");
     repo.commit("Start");
-    let did = repo.run(&["branch", "T00001"]).fine();
+    let did = repo.run(&["branch", "T00001", "--force"]).fine();
     assert!(did.out.contains("assigned to ana with ben and in progress"), "{did:?}");
 }

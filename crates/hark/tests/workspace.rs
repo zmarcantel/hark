@@ -31,6 +31,7 @@ fn status(id: &str, status: Status) -> Request<'static> {
         answers: Vec::new(),
         on: None,
         assign: Assign::Starter,
+        force: false,
     }
     .to(named(id))
 }

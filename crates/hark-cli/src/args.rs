@@ -77,6 +77,9 @@ pub enum EachCommand {
         /// in-progress: don't assign it to you
         #[arg(long)]
         no_claim: bool,
+        /// in-progress: even if someone else has it, or another worktree does
+        #[arg(long)]
+        force: bool,
         /// handed-off: why, in a few words
         #[arg(long, value_name = "TEXT")]
         why: Option<String>,
@@ -551,6 +554,9 @@ pub struct ListArgs {
 pub struct NextArgs {
     #[command(flatten)]
     pub cap: Cap,
+    /// Start the first that's ready and that nobody has, and show it: no one else is given it, in any worktree of this clone; exit 3 if there's none
+    #[arg(long, conflicts_with_all = ["count", "all"])]
+    pub take: bool,
     /// Only items with this label
     #[arg(long)]
     pub label: Option<String>,
@@ -1132,6 +1138,9 @@ pub struct BranchArgs {
     /// A new branch only: don't assign you or mark it in progress
     #[arg(long)]
     pub no_claim: bool,
+    /// Even if someone else has the item, or another worktree does
+    #[arg(long)]
+    pub force: bool,
     /// List branches that aren't for any item too
     #[arg(long)]
     pub all: bool,

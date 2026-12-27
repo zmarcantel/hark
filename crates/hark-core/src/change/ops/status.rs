@@ -4,6 +4,7 @@ use super::*;
 use crate::{
     format::characters::one_line,
     format::handoffs::{HANDOFFS, Handoff},
+    history::worktrees::Elsewhere,
 };
 
 /// The outcomes of decisions.
@@ -35,6 +36,50 @@ impl Taken {
 pub(crate) fn is_free(plan: &Plan, item: &Item) -> bool {
     // One that's in progress and a team's may have someone at it who isn't said.
     item.status != Status::InProgress && plan.doing(item).is_empty() && !item.is_milestone()
+}
+
+/// Refuse to start what someone else has, or what was begun in another of the clone's worktrees: agents may all be the
+/// same person to git, so who it is doesn't tell them apart, and where they work does. Going on with what's in progress
+/// here already is neither. `me`: who would start it; None if nobody known, or it's not for themselves.
+///
+/// It holds until it's written only for whoever has the clone's `turn`.
+pub(crate) fn check_free(plan: &Plan, items: &[&Item], me: Option<&Handle>) -> Result<()> {
+    let mut elsewhere = None;
+    for item in items.iter().filter(|i| !i.is_milestone()) {
+        let taken = |why: String| EditError::Taken {
+            id: item.id.clone(),
+            why,
+        };
+        let doing = plan.doing(item);
+        if let Some(me) = me
+            && item.is_open()
+            && !doing.is_empty()
+            && !plan.is_for(item, me)
+        {
+            let who = text::join(doing, ", ");
+            return Err(taken(match item.status {
+                Status::InProgress => format!("is in progress already, by {who}"),
+                Status::HandedOff => format!("was handed to {who}"),
+                _ => format!("is assigned to {who}"),
+            }));
+        }
+        if item.status == Status::InProgress {
+            continue;
+        }
+        if elsewhere.is_none() {
+            elsewhere = Some(Elsewhere::read(&plan.root).map_err(EditError::Worktrees)?);
+        }
+        let begun = elsewhere.as_ref().map(|e| e.begun(&plan.root, item)).transpose();
+        if let Some(begun) = begun.map_err(EditError::Worktrees)?.flatten() {
+            return Err(taken(begun.to_string()));
+        }
+    }
+    Ok(())
+}
+
+/// Refuse to make a branch to work on an item where starting it would be refused.
+pub fn check_can_start(plan: &Plan, item: &Item) -> Result<()> {
+    check_free(plan, &[item], plan.me().ok().as_ref())
 }
 
 /// Mark items done; with `cascade`, everything unfinished under them too. Refused as `Unanswered` for

@@ -23,7 +23,7 @@ use crate::{
     format::item::{Handle, ItemId, Status},
     format::parse,
     git,
-    history::gitlog,
+    history::{gitlog, worktrees},
     plan::report::Problem,
     plan::{Item, PLAN_DIR, Plan},
     storage::{Disk, PlanLock, Storage, WAIT, files},
@@ -185,6 +185,7 @@ impl Hook<'_> {
             }
         }
         let wanted = changes(plan, &wants)?;
+        self.check_free(&now, &wanted, &ask(&["var", "GIT_AUTHOR_IDENT"])?)?;
         for want in &wants {
             if let Some(commit) = want
                 .as_of
@@ -301,7 +302,9 @@ impl Hook<'_> {
         // Held until it's in the commit, so that nobody's edit goes in with it.
         let held = Disk::at(&self.root).hold(WAIT)?;
         let plan = self.plan();
+        let _turn = worktrees::turn(&self.root)?; // until it's written
         let wanted = changes(&plan, &wants)?;
+        self.check_free(&plan, &wanted, &ask(&["log", "-1", "--format=<%ae>", &self.commit])?)?;
         let author = self.author(&plan)?;
         let by = author.clone().filter(|who| !plan.is_gone(who));
         let Some(amended) = self.put_in_commit(&plan, &wanted, by.clone(), &held)? else {
@@ -335,6 +338,20 @@ impl Hook<'_> {
     }
 
     /// Whoever wrote the last commit, if people.yml has them: it may be another's, committed for them.
+    /// Refuse to start what someone other than the commit's author has, or another worktree. `author`: with their email
+    /// between angle brackets. What's in progress in the files here was started already, whatever is staged.
+    fn check_free(&self, plan: &Plan, wanted: &[Wanted<'_>], author: &str) -> Result<()> {
+        let starting = wanted.iter().filter(|w| w.status == Status::InProgress);
+        let items: Vec<&Item> = starting
+            .filter_map(|w| plan.get(&w.item.id))
+            .filter(|i| i.status != Status::InProgress)
+            .collect();
+        let email = author.split_once('<').and_then(|(_, rest)| rest.split_once('>'));
+        let people = plan.people.as_ref();
+        let author = email.and_then(|(email, _)| people?.with_email(email.trim()));
+        Ok(ops::check_free(plan, &items, author.as_ref())?)
+    }
+
     fn author(&self, plan: &Plan) -> Result<Option<Handle>> {
         let email = ask(&["log", "-1", "--format=%ae", &self.commit])?;
         Ok(plan.people.as_ref().and_then(|p| p.with_email(email.trim())))

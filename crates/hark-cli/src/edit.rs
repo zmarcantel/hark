@@ -435,6 +435,7 @@ fn change<'c>(command: &'c EachCommand, given: &mut Given<'_>) -> Result<ItemCha
             on,
             assign,
             no_claim,
+            force,
             why,
             remaining,
             ..
@@ -447,6 +448,9 @@ fn change<'c>(command: &'c EachCommand, given: &mut Given<'_>) -> Result<ItemCha
             }
             if *no_claim && is_not(&[Status::InProgress]) {
                 return refuse(format!("--no-claim is for starting items: {NAME} status in-progress"));
+            }
+            if *force && is_not(&[Status::InProgress]) {
+                return refuse(format!("--force is for starting items: {NAME} status in-progress"));
             }
             if !assign.is_empty() && is_not(&[Status::InProgress, Status::HandedOff]) {
                 return refuse(format!(
@@ -488,6 +492,7 @@ fn change<'c>(command: &'c EachCommand, given: &mut Given<'_>) -> Result<ItemCha
                 } else {
                     Assign::Only(assign.join(" ").into())
                 },
+                force: *force,
             }
         }
         EachCommand::Require {

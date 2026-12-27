@@ -22,6 +22,7 @@ pub mod shown;
 pub mod since;
 pub mod standup;
 pub mod waits;
+pub(crate) mod worktrees;
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},

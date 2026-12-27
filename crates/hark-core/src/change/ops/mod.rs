@@ -254,6 +254,11 @@ pub enum EditError {
     TeamHasItems { name: String, items: Vec<String> },
     #[error("{0}")]
     TeamsFile(String),
+    /// Someone else's, or being worked on in another worktree.
+    #[error("{id} {why}; to start it all the same: {NAME} status in-progress --force {id}")]
+    Taken { id: ItemId, why: String },
+    #[error("can't tell what's under way in this clone's other worktrees: {0}")]
+    Worktrees(#[source] crate::git::GitError),
     #[error(transparent)]
     Doc(#[from] DocError),
     #[error(transparent)]

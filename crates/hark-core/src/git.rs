@@ -275,7 +275,7 @@ pub(crate) fn config_files(root: &Path, home: Option<&Path>, xdg: Option<&Path>)
 }
 
 /// The directory that git keeps a clone in, which its worktrees share, found without running git.
-fn common_dir(root: &Path) -> Option<PathBuf> {
+pub(crate) fn common_dir(root: &Path) -> Option<PathBuf> {
     let dot_git = root.ancestors().map(|a| a.join(".git")).find(|g| g.exists())?;
     if dot_git.is_dir() {
         return Some(dot_git);

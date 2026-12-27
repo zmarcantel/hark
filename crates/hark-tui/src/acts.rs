@@ -232,6 +232,7 @@ fn status(state: &mut State, item: &Item) {
                 answers: Vec::new(),
                 on: None,
                 assign,
+                force: false,
             }
             .to(items.clone()),
         )

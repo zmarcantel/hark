@@ -88,6 +88,7 @@ fn finish(repo: &Repo, id: &str) -> Result<(), String> {
         answers: vec![],
         on: None,
         assign: hark_core::change::request::Assign::AsItIs,
+        force: false,
     };
     let request: Request = done.to(space.plan().get(id).unwrap().into());
     match space.preview(&request) {

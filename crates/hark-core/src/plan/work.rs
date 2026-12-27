@@ -8,7 +8,10 @@ use std::{
 use jiff::civil::Date;
 
 use super::{Item, Plan, Row, schedule::At};
-use crate::format::item::{Handle, Impact, ItemId, Role, Status};
+use crate::{
+    format::item::{Handle, Impact, ItemId, Role, Status},
+    history::worktrees,
+};
 
 /// Items that are todo in the plan here, and have been begun on branches that aren't merged, with those branches.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -158,6 +161,14 @@ impl Plan {
                     let (branch, to) = (branch.name.clone(), to.clone());
                     out.handed.insert(id.clone(), HandedOn { branch, to });
                 }
+            }
+        }
+        // Nor of what isn't committed, in the clone's other worktrees.
+        for (item, begun) in worktrees::all_begun(self) {
+            let name = begun.branch.unwrap_or_else(|| begun.path.display().to_string());
+            let on = out.on.entry(item.id.clone()).or_default();
+            if !on.contains(&name) {
+                on.push(name);
             }
         }
         out
@@ -389,6 +400,11 @@ impl Plan {
     pub fn doing<'p>(&self, item: &'p Item) -> Vec<&'p Handle> {
         let is_someone = |h: &&Handle| !self.is_gone(h) && self.team_called(h).is_none();
         item.assignees.iter().filter(is_someone).collect()
+    }
+
+    /// Whether whoever asks for something to do can be given this: it's for them, or it's for nobody, and no team's.
+    pub(crate) fn is_anyones(&self, item: &Item, me: Option<&Handle>) -> bool {
+        me.is_some_and(|me| self.is_for(item, me)) || item.assignees.iter().all(|h| self.is_gone(h))
     }
 
     /// Who answers for it, unless they've left.

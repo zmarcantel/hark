@@ -37,7 +37,7 @@ fn has(repo: &Repo, n: u32) -> String {
 fn whoever_starts_an_item_has_it() {
     let repo = plan();
     let start = |args: &[&str]| repo.run(&[&["status", "in-progress"], args].concat()).fine();
-    let did = start(&["T1", "T4", "T5"]);
+    let did = start(&["T1", "T4", "T5", "--force"]);
     // And then a warning that the milestone has nothing under it.
     assert!(
         did.out.starts_with(
@@ -73,7 +73,7 @@ fn who_had_it_is_said() {
     // Ben's, and begun by him.
     let did = start(&["T4", "--assign", "ben"]);
     assert!(did.starts_with("T00004: status todo → in-progress\n"), "{did}");
-    let did = start(&["T4"]);
+    let did = start(&["T4", "--force"]);
     assert!(
         did.contains("no change") && did.contains("T00004 is in progress already: ben has it"),
         "{did}"
@@ -138,7 +138,7 @@ fn a_commit_that_starts_an_item_gives_it_to_its_author() {
     let did = commit("ben", "x\n\nStarts: T00001").fine();
     assert!(did.err.contains("T00001 in-progress and assigned to ben"), "{did:?}");
     assert_eq!(has(&repo, 1), "[ben]");
-    let did = commit("ana", "x\n\nStarts: T00004").fine();
+    let did = commit("ben", "x\n\nStarts: T00004").fine();
     assert!(did.err.contains("T00004 in-progress; added"), "{did:?}");
     assert_eq!(has(&repo, 4), "[ben]");
     let did = commit("cat", "x\n\nStarts: T00002").fine();

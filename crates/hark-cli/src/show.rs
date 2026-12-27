@@ -514,7 +514,57 @@ fn inside(plan: &Plan, item: &Item) -> Line {
         .unwrap_or_default()
 }
 
+/// What `take` ends with where there's nothing to take, so that a script can tell that from a mistake.
+const NOTHING_TO_TAKE: u8 = 3;
+
+/// Start the first item that's ready, and show it.
+fn take(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
+    let plan = c.valid_plan()?;
+    say_unread(c, &plan)?;
+    let mut failed = None;
+    let taken = super::edit::open(c, false)?.take(|plan| {
+        ready_for(plan, args).unwrap_or_else(|why| {
+            failed = Some(why);
+            Vec::new()
+        })
+    })?;
+    if let Some(why) = failed {
+        return Err(why);
+    }
+    let format = json_if_fields(args.format, &args.fields);
+    let Some((id, done)) = taken else {
+        if format == Format::Json {
+            c.out.json(&[(); 0])?;
+        }
+        c.err.note("nothing is ready that nobody has")?;
+        return Ok(Outcome::Code(NOTHING_TO_TAKE));
+    };
+    if format == Format::Text {
+        super::edit::tell(c, &done.change, &done.warnings, false)?;
+        c.out.blank()?;
+    }
+    show(c, &[id.to_string()], format, &args.fields)
+}
+
+/// What's ready of what was asked for, in the order to take it in.
+fn ready_for(plan: &Plan, args: &NextArgs) -> Result<Vec<ItemId>> {
+    let who = args.who.as_deref().map(|w| ops::person(plan, w)).transpose()?;
+    let teams = shown_teams(plan, &args.teams)?;
+    let me = plan.people.as_ref().and_then(|_| plan.me().ok());
+    let query = read_query(plan, args.query.as_deref())?;
+    let wanted = matching(plan, &query, args.label.as_deref(), |i| {
+        who.as_ref().is_none_or(|w| plan.involves(i, w)) && teams.as_ref().is_none_or(|v| plan.is_of(i, &v.teams))
+    })?;
+    let first = who.as_ref().or(me.as_ref()).map(Handle::as_str);
+    let ready = plan.work_lists(first, plan.begun_on_branches()).ready;
+    let ready = ready.into_iter().filter(|r| wanted.contains(&r.item.row));
+    Ok(ready.map(|r| r.item.id.clone()).collect())
+}
+
 pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
+    if args.take {
+        return take(c, args);
+    }
     let plan = c.valid_plan()?;
     let format = json_if_fields(args.format, &args.fields);
     let who = args.who.as_deref().map(|w| ops::person(&plan, w)).transpose()?;

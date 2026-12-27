@@ -61,6 +61,34 @@ Neither changes an item: the file keeps the old name, and items that have it mea
 `T` does it in the terminal UI, and `team:ux.mobile` in a [search](search.md). You can also
 [choose which teams you're shown](settings.md#which-teams-youre-shown).
 
+## Taking work
+
+`hark next` lists what's ready. To start the first of those, in one step:
+
+```sh
+hark next --take                      # or narrowed: --label api, --team ads, --where 'impact:>=L'
+```
+
+It's for several agents, or several of your own worktrees, that each look for something to do: an item is given out
+once, however many ask at the same moment. When there's nothing left that's ready and that nobody has, it changes
+nothing and exits with 3.
+
+However you start an item, with `hark status in-progress`, `hark branch`, or a `Starts:` trailer, it's refused when
+someone else has it, or when another worktree of the clone has begun it:
+
+```text
+error: T00012 is in progress in another worktree, /work/two (branch ana/queue), since 2027-02-01; to start it all the
+same: hark status in-progress --force T00012
+```
+
+- **It goes by the plan's files in each worktree,** committed or not. Set an item back to `todo`, merge it, or remove the
+  worktree, and it's free again. Nothing else is kept.
+- **It's for one clone.** Two clones can start the same item until one has pushed and the other has pulled.
+- **In one worktree, whoever is the same person isn't stopped.** Two agents there can both start an item by its id, but
+  `--take` never gives it to both.
+- In the terminal UI, the status dialog shows who has the item, so you can start someone else's. What another worktree
+  has begun is refused there too.
+
 ## Handing work off
 
 When you've finished your part and someone else has the next, such as a review or a test, hand it to them:

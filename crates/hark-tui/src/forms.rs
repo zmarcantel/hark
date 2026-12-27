@@ -1054,6 +1054,8 @@ pub struct StatusForm {
     who: Option<Typed>,
     /// Who had it when it opened.
     had: String,
+    /// Whether that's someone who's at it: they're shown, so starting it for them is meant.
+    is_someones: bool,
     /// Said where nobody is typed: who it goes to.
     otherwise: &'static str,
     in_who: bool,
@@ -1098,6 +1100,7 @@ impl StatusForm {
                 Err(_) => "nobody: hark can't tell who you are",
             },
             had,
+            is_someones: !plan.doing(item).is_empty(),
             in_who: false,
             leaving: Leaving::default(),
             accept: Box::new(accept),
@@ -1110,6 +1113,7 @@ impl StatusForm {
         };
         let assign = match self.who.as_ref().map(Typed::text) {
             Some(typed) if typed.trim() != self.had => Assign::Only(typed.into()),
+            _ if self.is_someones => Assign::AsItIs,
             _ => Assign::Starter,
         };
         closes((self.accept)(state, (to, assign)))

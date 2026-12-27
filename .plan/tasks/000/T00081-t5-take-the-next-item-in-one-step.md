@@ -2,7 +2,7 @@
 id: T00081
 title: Take the next item in one step
 kind: task
-status: in-progress
+status: done
 parent: T0007F
 labels: [feature, cli, core]
 assignees: [zach]
@@ -10,6 +10,7 @@ requires:
   - T0007B
   - T0007E
 started: 2026-12-26
+finished: 2026-12-26
 ---
 
 # T00081: Take the next item in one step
@@ -36,6 +37,10 @@ Agents ask `hark next`, and then start what it says. Between the two, another ca
 ## Notes
 
 git makes a ref only if it isn't there yet, for all worktrees at once. Eight worktrees went for the same one 200 times, and each time one got it. That was git alone, and not hark.
+
+**How it came out.** No claims are kept. Each worktree's own files say what's begun there, so hark reads those: what's changed there since the two parted, committed or not. One lock for the clone, held until the file is written, has worktrees take turns. So a claim ends by itself with its worktree, and none can be stale or left by a program that died. What's finished in another worktree and isn't merged isn't given out again.
+
+It goes by worktree and by person, as agents may all be the same person to git. `--force` starts an item all the same. The terminal UI's status dialog shows who has an item, so someone else's can be started there.
 
 ## Done when
 

@@ -113,6 +113,7 @@ fn every_change_is_the_same_in_each() {
             answers: Vec::new(),
             on: None,
             assign: Assign::Starter,
+            force: false,
         }
         .to(item(id))
     };
@@ -339,6 +340,7 @@ fn changes_are_told() {
             answers: Vec::new(),
             on: None,
             assign: Assign::Starter,
+            force: false,
         }
         .to(item("T00003"));
         workspace(&storage).apply(&start).unwrap();

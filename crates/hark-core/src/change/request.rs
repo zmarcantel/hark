@@ -20,6 +20,7 @@ use crate::{
     format::characters::is_line_end,
     format::item::{ItemId, Role, Status},
     format::wait::WaitKind,
+    history::worktrees,
     people::{Days, Person},
     plan::query::{Query, QueryError},
     plan::report::Problem,
@@ -72,6 +73,8 @@ pub enum ItemChange<'a> {
         answers: Vec<(String, String)>,
         on: Option<Input<'a>>,
         assign: Assign<'a>,
+        /// Start them even if someone else has them, or another worktree does.
+        force: bool,
     },
     /// Hand them to whoever has the next part.
     HandOff {
@@ -517,7 +520,15 @@ fn each(plan: &Plan, items: &[&Item], change: &ItemChange<'_>) -> Worked<Change>
             answers,
             on,
             assign,
-        } => status(plan, items, word, *cascade, answers, on.as_deref(), assign),
+            force,
+        } => {
+            if !force && Status::parse(word.trim()) == Some(Status::InProgress) {
+                // Who's named is meant to have it, whoever did.
+                let me = plan.me().ok().filter(|_| matches!(assign, Assign::Starter));
+                ops::check_free(plan, items, me.as_ref())?;
+            }
+            status(plan, items, word, *cascade, answers, on.as_deref(), assign)
+        }
         ItemChange::HandOff { to, why, remaining, on } => {
             hand_off(plan, items, to, why.as_deref(), remaining.as_deref(), on.as_deref())
         }
@@ -662,6 +673,12 @@ impl<'a> Request<'a> {
         self
     }
 
+    /// Whether it puts anything in progress.
+    fn starts(&self) -> bool {
+        matches!(self, Request::Each { change: ItemChange::Status { status, .. }, .. }
+            if Status::parse(status.trim()) == Some(Status::InProgress))
+    }
+
     /// The same, with what was decided.
     pub fn answered(mut self, said: impl IntoIterator<Item = (String, String)>) -> Request<'a> {
         if let Request::Each {
@@ -679,8 +696,44 @@ impl Workspace {
     /// Do what's asked, or say what has to be known first.
     pub fn apply(&mut self, request: &Request) -> Result<Reply, Refused> {
         let mut done = Done::default();
-        let made = self.change(|plan| work_out(plan, request, &mut done));
+        let mut turn = None; // kept until it's written
+        let made = self.change(|plan| {
+            if request.starts() {
+                turn = worktrees::turn(&plan.root)?;
+            }
+            work_out(plan, request, &mut done)
+        });
+        drop(turn);
         replied(made, done)
+    }
+
+    /// Start the first of these that nobody has, here or in another worktree: which, and what was done. None if there's
+    /// none. `choose` is given the plan as it is while it's held, so whoever else asks is given another.
+    pub fn take(&mut self, choose: impl FnOnce(&Plan) -> Vec<ItemId>) -> Result<Option<(ItemId, Done)>, Refused> {
+        let mut turn = None;
+        let mut taken = None;
+        let made = self.change(|plan| {
+            turn = worktrees::turn(&plan.root)?;
+            let me = plan.me().ok();
+            for id in choose(plan) {
+                let Some(item) = plan.get(&id).filter(|i| plan.is_anyones(i, me.as_ref())) else {
+                    continue;
+                };
+                match ops::check_free(plan, &[item], me.as_ref()) {
+                    Err(EditError::Taken { .. }) => continue,
+                    other => other?,
+                }
+                taken = Some(id);
+                let word = Status::InProgress.word();
+                return status(plan, &[item], word, false, &[], None, &Assign::Starter);
+            }
+            Ok(Change::default())
+        });
+        drop(turn);
+        match (replied(made, Done::default())?, taken) {
+            (Reply::Done(done), Some(id)) => Ok(Some((id, done))),
+            _ => Ok(None),
+        }
     }
 
     /// What `apply` would do, with nothing written.
