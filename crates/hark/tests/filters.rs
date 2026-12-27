@@ -253,15 +253,18 @@ fn within_reach(s: &mut Screen, lists: usize) -> BTreeSet<String> {
     all
 }
 
-const VIEWS: [&str; 8] = [
-    "For me",
-    "Now",
-    "Outline",
-    "Browse",
-    "Stack",
-    "Gantt",
-    "Decisions",
-    "Coverage",
+/// Each tab and page, by the keys that lead to it.
+const VIEWS: [(&str, &str); 10] = [
+    ("For me", "1"),
+    ("Now", "2"),
+    ("Outline", "3"),
+    ("Browse", "4"),
+    ("Waiting", "5"),
+    ("Gantt", "6"),
+    ("Decisions", "7"),
+    ("Stack", "g k"),
+    ("Standup", "g s"),
+    ("Coverage", "g v"),
 ];
 
 /// What's wrong in each view, where only these are to be shown: each that's in the wrong place, or that's missing.
@@ -269,7 +272,7 @@ fn wrong(
     s: &mut Screen,
     (asked, root): (&str, Option<&str>),
     wanted: &BTreeSet<String>,
-    reached: &mut [BTreeSet<String>; 8],
+    reached: &mut [BTreeSet<String>; 10],
 ) -> Vec<String> {
     let mut out = Vec::new();
     let around = with_what_theyre_in(wanted);
@@ -283,11 +286,14 @@ fn wrong(
             .collect();
         tree.retain(|id| below.contains(id));
     }
-    for (n, view) in VIEWS.iter().enumerate() {
-        s.press(&(n + 1).to_string());
+    for (n, (view, keys)) in VIEWS.iter().enumerate() {
+        s.press(keys);
         // The tree and the chart have what each is in too.
         let may = if ["Outline", "Gantt"].contains(view) {
             &tree
+        } else if *view == "Standup" {
+            // How the milestones that they're in are getting on.
+            &around
         } else {
             wanted
         };
@@ -345,7 +351,7 @@ fn every_view_keeps_to_every_filter() {
         }
         (out, reached)
     };
-    let all: Vec<(Vec<String>, [BTreeSet<String>; 8])> = std::thread::scope(|scope| {
+    let all: Vec<(Vec<String>, [BTreeSet<String>; 10])> = std::thread::scope(|scope| {
         let parts: Vec<_> = queries
             .chunks(queries.len().div_ceil(6))
             .map(|q| scope.spawn(move || some(q)))
@@ -355,7 +361,7 @@ fn every_view_keeps_to_every_filter() {
     let out: Vec<&str> = all.iter().flat_map(|(out, _)| out).map(String::as_str).collect();
     assert!(out.is_empty(), "{} are wrong:\n{}", out.len(), out.join("\n"));
     // It would all be right of a view that's never on anything.
-    for (n, view) in VIEWS.iter().enumerate().take(7) {
+    for (n, (view, _)) in VIEWS.iter().enumerate().take(9) {
         assert!(
             all.iter().any(|(_, reached)| reached[n].len() > 1),
             "{view} never had anything"

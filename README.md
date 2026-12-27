@@ -31,7 +31,8 @@ same commands and the rules that keep a plan trustworthy. There's no server, no 
 - **Checked like code.** `hark check` catches dangling references, cycles, and impossible statuses or dates. A change
   that would make the plan worse is refused and writes nothing, and the git hooks refuse commits that would break it.
 - **Your commits move the plan.** A `Fixes: T00012` trailer marks an item done as you commit. `hark standup` and
-  `hark since` turn the history into status reports, and `hark catchup` says what happened while you were away.
+  `hark since` turn the history into status reports, and `hark catchup` says what happened while you were away. The
+  terminal UI has the standup and catch-up as pages, under `g`.
 - **A page for everyone else.** `hark report -o status.html` says where the plan stands, for clients and managers who
   won't install anything: what's done, what's late and why, and which dates moved. Names and notes stay out of it.
 - **Merges put themselves right.** Two people can change one item, or both make "the next" one, on two branches. With

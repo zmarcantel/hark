@@ -2,7 +2,7 @@
 id: T00084
 title: Open catch-up, standup, and waiting in the terminal UI
 kind: task
-status: in-progress
+status: done
 parent: T0007F
 labels: [feature, tui]
 assignees: [zach]
@@ -10,6 +10,7 @@ requires:
   - T0007E
   - T00077
 started: 2026-12-26
+finished: 2026-12-26
 ---
 
 # T00084: Open catch-up, standup, and waiting in the terminal UI

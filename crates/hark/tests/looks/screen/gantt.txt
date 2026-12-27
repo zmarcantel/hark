@@ -1,7 +1,7 @@
  hark                                        Whole plan
- Whole plan   1-8 views, / search, ctrl+p commands, ? keys
- 1 For me   2 Now   3 Outline   4 Browse   5 Stack   6 Gantt   7 Decisions   8 Coverage
-─────────────────────────────────────────────────────━━━━━━━────────────────────────────────────────
+ Whole plan   1-7 views, g pages, / search, ctrl+p commands, ? keys
+ 1 For me   2 Now   3 Outline   4 Browse   5 Waiting   6 Gantt   7 Decisions
+───────────────────────────────────────────────────────━━━━━━━──────────────────────────────────────
  2 workers: finishes 2026-12-24*, 1w2d from now, for 1w4d4h of work  W workers, +/- zoom, ←→ scroll
  * on work nobody has  █ estimated  ░ not estimated (1 day)  ━ group  ◆ due  red: over or at risk
                                                   today Dec 21    Dec 28
@@ -23,12 +23,12 @@
 
 
 
- ? Keys  z Root here  . Hide done  / Search  s Status  n New  e/E Edit  : Go to  u Undo  q Quit
+ ? Keys  g Pages  z Root here  . Hide done  / Search  s Status  n New  e/E Edit  : Go to  u Undo
 
 ......aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-cddddddddddccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecccccccccccccccccccccccccccccccccccccccccc
-fggfffffffffggffffffggffffffffffggfffffffffggffffffffgghhhhhfffggffffffffffffggfffffffffffffffffffff
-iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiihhhhhhhiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
+cddddddddddccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeccccccccccccccccccccccccccccccccc
+fggfffffffffggffffffggffffffffffggfffffffffggffffffffffgghhhhhfffggfffffffffffffffffffffffffffffffff
+iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiihhhhhhhiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
 cccccccccccccccccccccdddddddddddccccccccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeec
 ceeeeeeeeeeeeeeeeeeeeeeccccccccccccceeeeeeeeeeeeeeeeeeeeeeecccccccccccjcccccckkkkkkkkkkkkkkkkkkkkccc
 fffffffffffffffffffffffffffffffffffffffffffffffffflllllfllllllffffllllllffffffffffffffffffffffffffff
@@ -50,7 +50,7 @@ ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-a.aaaaaaa.aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaa.aaaaaaaaa.aaaaaa...aaaaaaa.aaaaaaaa.aaaaaaa.aaaaaaaaaa
+a.aaaaaaa.aaaaaaaa.aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaa.aaaaaaaaa.aaaaaa...aaaaaaa.aaaaaaaa.aaaaaaaaa
 . Rgb(255, 166, 43) on Rgb(36, 47, 56) BOLD
 a Rgb(224, 224, 224) on Rgb(36, 47, 56) NONE
 b Rgb(224, 224, 224) on Rgb(36, 47, 56) BOLD

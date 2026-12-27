@@ -1,21 +1,22 @@
  hark  ╭─ Keys ─────────────────────────────────────────────────────────────────────────────╮
  Whole │  Views                                                                          ▐  │
- 1 For │  1 – 8           For me, Now, Outline, Browse, Stack, Gantt, Decisions,         ▐  │
-─━━━━━━│                  Coverage                                                       ▐  │───────
- You ar│  enter           open the selected item                                         ▐  │
-       │  :               go to an item by its id, like :5A23                            ▐  │
- Assign│  /               search: every view shows only what matches                     ▐  │
- ◐ T000│  ctrl+p          commands: people, teams, git hooks, archive, renumber, stale   ▐  │
- ○ T000│                  work                                                           ▐  │
-       │  z / Z           show only what's under the selected item / the whole plan      ▐  │
- You ow│  T               show only what a team has: yours, or any there is              ▐  │
- ◐ T000│  .               hide or show finished items                                    ▐  │
-       │  ,               Outline: fold or open every finished branch                    ▐  │
- Mentio│  space ← →       Outline: fold or open a branch; shift with space: all that's   ▐  │
- none  │                  under it                                                       ▐  │
-       │  W               Gantt: how many people there are, for the schedule             ▐  │
- You wa│  + / -           Gantt: zoom in or out                                          ▐  │
- none  │  tab             the next list on the screen                                    ▐  │
+ 1 For │  1 – 7           For me, Now, Outline, Browse, Waiting, Gantt, Decisions        ▐  │
+─━━━━━━│  g               choose a page by its letter                                    ▐  │───────
+ You ar│  g then c s k v  Catch-up, Standup, Stack, Coverage; escape goes back           ▐  │
+       │  enter           open the selected item                                         ▐  │
+ Assign│  :               go to an item by its id, like :5A23                            ▐  │
+ ◐ T000│  /               search: every view shows only what matches                     ▐  │
+ ○ T000│  ctrl+p          commands: people, teams, git hooks, archive, renumber, stale   ▐  │
+       │                  work                                                           ▐  │
+ You ow│  z / Z           show only what's under the selected item / the whole plan      ▐  │
+ ◐ T000│  T               show only what a team has: yours, or any there is              ▐  │
+       │  .               hide or show finished items                                    ▐  │
+ Mentio│  ,               Outline: fold or open every finished branch                    ▐  │
+ none  │  space ← →       Outline: fold or open a branch; shift with space: all that's   ▐  │
+       │                  under it                                                       ▐  │
+ You wa│  W               Gantt: how many people there are, for the schedule             ▐  │
+ none  │  + / -           Gantt: zoom in or out                                          ▐  │
+       │  tab             the next list on the screen                                    ▐  │
        │                                                                                 ▐  │
        │  Changes                                                                        ▐  │
        │  s               status                                                         ▐  │
@@ -28,29 +29,29 @@
        │  x               drop, saying why                                               ▐  │
        │  X               drop, as a duplicate of another item                           ▐  │
        │  m               move under another item                                        ▐  │
-       │  r / R           add / remove a requirement                                     ▐  │
        │                                                                                    │
        │  ? or escape closes                                                                │
- ? Keys╰────────────────────────────────────────────────────────────────────────────────────╯o
+ ? Keys╰────────────────────────────────────────────────────────────────────────────────────╯t
 
 ......abbccccccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaa
 deeeeeebffgggggffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbddddddd
 ijjkkkkbffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-lkkkkkkbfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffblllllll
-ijjjjjjbffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-immmmmmbffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-noooooobffccccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbnnnnnnn
-iiiiiiibfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+lkkkkkkbffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffblllllll
+ijjjjjjbffccccccccccccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
 iiiiiiibffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-ippppppbffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+immmmmmbffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+noooooobffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbnnnnnnn
+iiiiiiibffccccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iiiiiiibfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+ippppppbffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
 iqqqqqqbffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-ippppppbffcccccccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-ijjjjiibfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-ippppppbffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
-ijjjjiibffcccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+ippppppbffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+ijjjjiibffcccccccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+iiiiiiibfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+ippppppbffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffbiiiiiii
+ijjjjiibffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
+iiiiiiibffcccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffgggggggffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
@@ -63,7 +64,6 @@ iiiiiiibffcfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
-iiiiiiibffcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbiiiiiii
 iiiiiiibffhhhhhhhhhhhhhhhhhhffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbiiiiiii
 a.aaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaa

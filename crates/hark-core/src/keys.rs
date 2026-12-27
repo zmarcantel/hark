@@ -41,7 +41,7 @@ macro_rules! actions {
                 match self { $($(Action::$group($group::$variant) => $id),+),+ }
             }
 
-            /// Its keys, unless you say otherwise: several are separated by spaces.
+            /// Its keys, unless you say otherwise: several are separated by spaces, and none is empty.
             fn default(self) -> &'static str {
                 match self { $($(Action::$group($group::$variant) => $key),+),+ }
             }
@@ -68,10 +68,14 @@ actions! {
         Now: "tab-now", "2", "Now";
         Outline: "tab-outline", "3", "Outline";
         Browse: "tab-browse", "4", "Browse";
-        Stack: "tab-stack", "5", "Stack";
+        Waiting: "tab-waiting", "5", "Waiting";
         Gantt: "tab-gantt", "6", "Gantt";
         Decisions: "tab-decisions", "7", "Decisions";
-        Coverage: "tab-coverage", "8", "Coverage";
+        Pages: "pages", "g", "Pages";
+        CatchUp: "page-catchup", "", "Catch-up";
+        Standup: "page-standup", "", "Standup";
+        Stack: "tab-stack", "", "Stack";
+        Coverage: "tab-coverage", "", "Coverage";
         RootHere: "root-here", "z", "Root here";
         WholePlan: "whole-plan", "Z", "Whole plan";
         Team: "team", "T", "Team";
@@ -374,7 +378,7 @@ impl Keymap {
             let names: Vec<&str> = match said {
                 Some(said) if said.trim() == "," => vec![","],
                 Some(said) => said.split(',').filter(|k| !k.trim().is_empty()).collect(),
-                None => action.default().split(' ').collect(),
+                None => action.default().split_whitespace().collect(),
             };
             let mut read = Vec::new();
             for name in names {
@@ -504,7 +508,7 @@ mod tests {
         assert!(
             Action::ALL
                 .iter()
-                .flat_map(|a| a.default().split(' '))
+                .flat_map(|a| a.default().split_whitespace())
                 .all(|k| normal(k).as_deref() == Some(k))
         );
     }
@@ -513,7 +517,7 @@ mod tests {
     fn nothing_clashes_to_begin_with() {
         let keys: Vec<Key> = Action::ALL
             .iter()
-            .flat_map(|a| a.default().split(' '))
+            .flat_map(|a| a.default().split_whitespace())
             .filter_map(Key::parse)
             .collect();
         let mut once = keys.clone();

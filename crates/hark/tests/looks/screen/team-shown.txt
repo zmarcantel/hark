@@ -1,6 +1,6 @@
  hark                                        Whole plan
- Whole plan   team scribes and below   1-8 views, / search, ctrl+p commands, ? keys
- 1 For me   2 Now   3 Outline   4 Browse   5 Stack   6 Gantt   7 Decisions   8 Coverage
+ Whole plan   team scribes and below   1-7 views, g pages, / search, ctrl+p commands, ? keys
+ 1 For me   2 Now   3 Outline   4 Browse   5 Waiting   6 Gantt   7 Decisions
 ────────────────────━━━━━━━━━───────────────────────────────────────────────────────────────────────
  ▾ ◐ T00001  Record  1/3 done · 1/2 decided  2d4h/1w1d · 1 decision  due 2026-12-18  @ana
  ├─   ◐ T00003  Write it down  1d4h/3d  overdue 2026-12-15  @ana  ink paper
@@ -27,11 +27,11 @@
                                                                 ▌ Showing team scribes and below.
                                                                 ▌
 
- ? Keys  z Root here  . Hide done  / Search  s Status  n New  e/E Edit  : Go to  u Undo  q Quit
+ ? Keys  g Pages  z Root here  . Hide done  / Search  s Status  n New  e/E Edit  : Go to  u Undo
 
 ......aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-cddddddddddcccccccceeeeeeeeeeeeeeeeecccffffffffffffffffffffffffffffffffffffffffffffccccccccccccccccc
-ghhggggggggghhgggggghhiiiiiiiggghhggggggggghhgggggggghhgggggggghhgggggggggggghhggggggggggggggggggggg
+cddddddddddcccccccceeeeeeeeeeeeeeeeecccfffffffffffffffffffffffffffffffffffffffffffffffffffffcccccccc
+ghhggggggggghhgggggghhiiiiiiiggghhggggggggghhgggggggggghhgggggggghhggggggggggggggggggggggggggggggggg
 jjjjjjjjjjjjjjjjjjjjiiiiiiiiijjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
 kllmmmmmmmmmmmmmmmmllkkkkkkkkkkkkkkkkkkkkkkllkkkkkkkkkkkkkkkkkkkkkkllkkkkkkkkkkkkkkllnnnnlllllllllll
 hhhhggooooooooooooooooooooooogghhhhhhhggppppppppppppppppppggqqqqgghhhhhhhhhggggggggggggggggggggggggg
@@ -58,7 +58,7 @@ ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggsaaaaaaaaaaaaaaa
 ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggsaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaag
 ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggsaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaag
 gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
-a.aaaaaaa.aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaa.aaaaaaaaa.aaaaaa...aaaaaaa.aaaaaaaa.aaaaaaa.aaaaaaaaaa
+a.aaaaaaa.aaaaaaaa.aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaa.aaaaaaaaa.aaaaaa...aaaaaaa.aaaaaaaa.aaaaaaaaa
 . Rgb(255, 166, 43) on Rgb(36, 47, 56) BOLD
 a Rgb(224, 224, 224) on Rgb(36, 47, 56) NONE
 b Rgb(224, 224, 224) on Rgb(36, 47, 56) BOLD

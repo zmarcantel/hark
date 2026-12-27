@@ -6,10 +6,11 @@ use super::{
     canvas::{Canvas, Hit},
     dialogs::{Ask, Pick, Search},
     frame::{EDITS, NEXT_LIST, Tell, frame},
-    jobs::{Found, Work},
+    jobs::{Found, Subject, Work},
     keys::Key,
+    pages::{PageScreen, Pages},
     state::{State, TeamAsked, Wheel},
-    views::{Browse, Coverage, Decisions, Gantt, Mine, Now, Outline, Stack, View},
+    views::{Browse, Decisions, Gantt, Mine, Now, Outline, Told, View},
 };
 use hark_core::{
     config::{Setting, Tab, Workers},
@@ -24,16 +25,16 @@ use hark_core::{
 
 /// Finding things, then order and time, then reference. Problems aren't a view but a status, so they're
 /// in a dialog.
+///
 /// Each tab, the action that shows it, and how its view is made: the one list of them.
-const TABS: [(Tab, Look, Made); 8] = [
+const TABS: [(Tab, Look, Made); 7] = [
     (Tab::ForMe, Look::ForMe, new::<Mine>),
     (Tab::Now, Look::Now, new::<Now>),
     (Tab::Outline, Look::Outline, new::<Outline>),
     (Tab::Browse, Look::Browse, new::<Browse>),
-    (Tab::Stack, Look::Stack, new::<Stack>),
+    (Tab::Waiting, Look::Waiting, || Box::new(Told::new(Subject::Waiting))),
     (Tab::Gantt, Look::Gantt, new::<Gantt>),
     (Tab::Decisions, Look::Decisions, new::<Decisions>),
-    (Tab::Coverage, Look::Coverage, new::<Coverage>),
 ];
 
 type Made = fn() -> Box<dyn View>;
@@ -55,7 +56,6 @@ struct Pane {
     made: u64,
 }
 
-/// Whether this screen deals with an action itself.
 /// What leads here from any other screen.
 pub fn leads_here(look: Look) -> bool {
     look == Look::Search || TABS.iter().any(|(_, l, _)| *l == look)
@@ -78,6 +78,11 @@ impl MainScreen {
         let chosen = match chosen {
             Tab::Auto if involved() => Tab::ForMe,
             Tab::Auto => Tab::Now,
+            chosen => chosen,
+        };
+        // One that's a page is in front of what it would be otherwise.
+        let chosen = match chosen {
+            Tab::Stack | Tab::Coverage if involved() => Tab::ForMe,
             chosen => chosen,
         };
         let views = TABS.iter().map(|(_, _, new)| Pane { view: new(), made: 0 }).collect();
@@ -111,59 +116,6 @@ impl MainScreen {
         for tab in self.views.iter_mut().filter(|t| t.made == now) {
             tab.view.arrived(state, found);
         }
-    }
-
-    fn status(state: &State) -> Line {
-        let mut parts = vec![Line::styled(Style::BOLD, state.root_label())];
-        if let Some(turning) = state.spinner(Work::Reading) {
-            parts.push(Line::busy(turning, "reloading"));
-        }
-        if let Some(team) = state.team_label() {
-            parts.push(Line::plain("team ").with(Style::CHOSEN, team));
-        }
-        if !state.query.is_empty() {
-            parts.push(Line::plain("search ").with(Style::CHOSEN, &state.query));
-        }
-        if state.hide_done {
-            parts.push(Line::plain("open items only"));
-        }
-        let (errors, warnings) = (
-            state.plan().count(Severity::Error),
-            state.plan().count(Severity::Warning) + state.questions.count(Severity::Warning),
-        );
-        let problems = state.key_for(Global::Problems);
-        if errors > 0 {
-            parts.push(Line::styled(
-                Style::WRONG,
-                format!("{}: {problems}", text::count(errors, "error")),
-            ));
-        } else if warnings > 0 {
-            parts.push(Line::styled(
-                Style::WARNING,
-                format!("{}: {problems}", text::count(warnings, "warning")),
-            ));
-        }
-        if state.messages.unread > 0 {
-            let many = text::count(state.messages.unread, "unread message");
-            parts.push(Line::styled(
-                Style::CHOSEN,
-                format!("{many}: {}", state.key_for(Global::Messages)),
-            ));
-        }
-        let [first, last, search, keys] = [
-            Action::Look(Look::ForMe),
-            Action::Look(Look::Coverage),
-            Action::Look(Look::Search),
-            Action::Global(Global::Keys),
-        ]
-        .map(|a| state.key_for(a));
-        parts.push(Line::dim(format!(
-            "{first}-{last} views, {search} search, ctrl+p commands, {keys} keys"
-        )));
-        parts
-            .into_iter()
-            .reduce(|one, two| one.and("   ").join(two))
-            .unwrap_or_default()
     }
 
     fn draw_tabs(&self, state: &State, canvas: &mut Canvas<'_>, area: Rect) {
@@ -224,6 +176,7 @@ impl MainScreen {
     pub fn draw(&mut self, state: &State, canvas: &mut Canvas<'_>) {
         let lists = self.views.get(self.tab).is_some_and(|t| t.view.has_lists());
         let keys = [
+            Action::Look(Look::Pages),
             Action::Look(Look::RootHere),
             Action::Look(Look::HideDone),
             Action::Look(Look::Search),
@@ -237,7 +190,7 @@ impl MainScreen {
             .chain([Tell::Do(Action::Global(Global::Quit))])
             .collect();
         let area = frame(state, canvas, &state.root_label(), "", &keys);
-        let under = canvas.band(area, [Self::status(state)], 3);
+        let under = canvas.band(area, [status(state, Some(Look::Decisions))], 3);
         let tabs = Rect { height: 2, ..under };
         self.draw_tabs(state, canvas, tabs);
         let rest = Rect {
@@ -261,36 +214,20 @@ impl MainScreen {
 
     pub fn act(&mut self, state: &mut State, look: Look) {
         match look {
-            Look::ForMe
-            | Look::Now
-            | Look::Outline
-            | Look::Browse
-            | Look::Stack
-            | Look::Gantt
-            | Look::Decisions
-            | Look::Coverage => {
+            Look::ForMe | Look::Now | Look::Outline | Look::Browse | Look::Waiting | Look::Gantt | Look::Decisions => {
                 if let Some(tab) = TABS.iter().position(|(_, l, _)| *l == look) {
                     self.tab = tab;
                 }
             }
-            Look::RootHere => {
-                if let Some(id) = self.current(state) {
-                    state.set_root(Some(id));
-                }
-            }
-            Look::WholePlan => state.set_root(None),
-            Look::Team => ask_team(state),
-            Look::HideDone => {
-                state.hide_done = !state.hide_done;
-                state.reshow();
+            Look::Pages => state.open(Pages::default()),
+            Look::CatchUp | Look::Standup | Look::Stack | Look::Coverage => state.open(PageScreen::new(look)),
+            Look::RootHere | Look::WholePlan | Look::Team | Look::HideDone | Look::Search => {
+                let current = self.current(state);
+                filter(state, look, current);
             }
             Look::FoldDone => {
                 state.fold_done = !state.fold_done;
                 state.reshow();
-            }
-            Look::Search => {
-                let search = Search::new(state);
-                state.open(search);
             }
             Look::Workers => ask_workers(state),
             // Only the chart depends on these, and it looks at them when it's drawn.
@@ -305,6 +242,81 @@ impl MainScreen {
 
     pub fn wheel(&mut self, state: &mut State, down: bool, at: Wheel) {
         self.view().into_iter().for_each(|v| v.wheel(state, down, at));
+    }
+}
+
+/// What's shown, and what's wrong. `tabs_to`: the last tab, where they're told of.
+pub fn status(state: &State, tabs_to: Option<Look>) -> Line {
+    let mut parts = vec![Line::styled(Style::BOLD, state.root_label())];
+    if let Some(turning) = state.spinner(Work::Reading) {
+        parts.push(Line::busy(turning, "reloading"));
+    }
+    if let Some(team) = state.team_label() {
+        parts.push(Line::plain("team ").with(Style::CHOSEN, team));
+    }
+    if !state.query.is_empty() {
+        parts.push(Line::plain("search ").with(Style::CHOSEN, &state.query));
+    }
+    if state.hide_done {
+        parts.push(Line::plain("open items only"));
+    }
+    let (errors, warnings) = (
+        state.plan().count(Severity::Error),
+        state.plan().count(Severity::Warning) + state.questions.count(Severity::Warning),
+    );
+    let problems = state.key_for(Global::Problems);
+    if errors > 0 {
+        parts.push(Line::styled(
+            Style::WRONG,
+            format!("{}: {problems}", text::count(errors, "error")),
+        ));
+    } else if warnings > 0 {
+        parts.push(Line::styled(
+            Style::WARNING,
+            format!("{}: {problems}", text::count(warnings, "warning")),
+        ));
+    }
+    if state.messages.unread > 0 {
+        let many = text::count(state.messages.unread, "unread message");
+        parts.push(Line::styled(
+            Style::CHOSEN,
+            format!("{many}: {}", state.key_for(Global::Messages)),
+        ));
+    }
+    if let Some(last) = tabs_to {
+        let [first, last, pages, search, keys] = [
+            Action::Look(Look::ForMe),
+            Action::Look(last),
+            Action::Look(Look::Pages),
+            Action::Look(Look::Search),
+            Action::Global(Global::Keys),
+        ]
+        .map(|a| state.key_for(a));
+        parts.push(Line::dim(format!(
+            "{first}-{last} views, {pages} pages, {search} search, ctrl+p commands, {keys} keys"
+        )));
+    }
+    parts
+        .into_iter()
+        .reduce(|one, two| one.and("   ").join(two))
+        .unwrap_or_default()
+}
+
+/// What narrows what every view shows. `current`: the item that the cursor is on.
+pub fn filter(state: &mut State, look: Look, current: Option<ItemId>) {
+    match look {
+        Look::RootHere => current.into_iter().for_each(|id| state.set_root(Some(id))),
+        Look::WholePlan => state.set_root(None),
+        Look::Team => ask_team(state),
+        Look::HideDone => {
+            state.hide_done = !state.hide_done;
+            state.reshow();
+        }
+        Look::Search => {
+            let search = Search::new(state);
+            state.open(search);
+        }
+        _ => {}
     }
 }
 

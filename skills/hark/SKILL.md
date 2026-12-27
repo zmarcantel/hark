@@ -275,8 +275,9 @@ a pull or checkout when the hooks are installed. After a fresh clone, `hark inde
 at once. The files are the truth: never edit the store; deleting `.git/hark/` is safe.
 
 **The TUI** (`hark tui [T00004] [--root T00001]`, or `hark`) is for the user: views of their work, the tree,
-search, order, a Gantt chart, decisions, and coverage of the design documents. Suggest it when they want to look over or
-rearrange the plan. It reloads by itself as you change files.
+search, what the plan waits for, a Gantt chart, and decisions; and under `g`, pages for catch-up, the standup, order, and
+coverage of the design documents. Suggest it when they want to look over or rearrange the plan. It reloads by itself as
+you change files.
 
 ## Git hooks
 

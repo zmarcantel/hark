@@ -186,3 +186,6 @@ more; `--since 2w` says otherwise. `hark catchup T00001` is about one milestone 
 commits, or with none in progress, the last one you finished; and the first three of what's next. That's by the plan
 that's checked out, where you were working. In a plan with nobody else in it, `hark catchup` does so by itself. So the
 last thing to write in an item's notes, before you stop, is what you'd want to read when you're back.
+
+In the terminal UI, `gc` is this, with where you were first, and `gs` is the standup: each item in them opens with enter.
+To have it show your teams' work from the start, put `opening_team: mine` under `tui` in [your settings](settings.md).

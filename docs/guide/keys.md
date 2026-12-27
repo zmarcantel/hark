@@ -12,7 +12,9 @@ A key with a name in the last column can be [changed](#changing-them), and that'
 
 | Key | What it does | Name |
 | --- | --- | --- |
-| `1` – `8` | For me, Now, Outline, Browse, Stack, Gantt, Decisions, Coverage | `tab-forme`, `tab-now`, `tab-outline`, `tab-browse`, `tab-stack`, `tab-gantt`, `tab-decisions`, `tab-coverage` |
+| `1` – `7` | For me, Now, Outline, Browse, Waiting, Gantt, Decisions | `tab-forme`, `tab-now`, `tab-outline`, `tab-browse`, `tab-waiting`, `tab-gantt`, `tab-decisions` |
+| `g` | choose a page by its letter | `pages` |
+| `g` then c s k v | Catch-up, Standup, Stack, Coverage; escape goes back | `page-catchup`, `page-standup`, `tab-stack`, `tab-coverage` |
 | enter | open the selected item |  |
 | `:` | go to an item by its id, like :5A23 | `go` |
 | `/` | search: every view shows only what matches | `search` |
@@ -78,6 +80,8 @@ These are always the same.
 | --- | --- |
 | Any list | ↑ and ↓, page up and page down, home and end; enter opens |
 | Outline | → opens a branch, and ← folds it, or goes to its parent; space does either. With shift, ↑ and ↓ go to the item before and after at the same depth, and space folds or opens everything under it |
+| Waiting, Catch-up, and Standup | ↑ and ↓ go from item to item, and tab to the next part; enter opens |
+| Any page | escape goes back to where you were; `T`, `z`, and `/` narrow it as they do the tabs |
 | Stack | the arrows go between columns and rows |
 | Gantt | ← and → move through time |
 | Browse and Coverage | ← and → go between the two sides, as tab does |

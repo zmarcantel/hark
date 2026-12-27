@@ -7,6 +7,7 @@ use super::{
     dialogs::{Ask, Choose, Confirm, Reading},
     forms::{TeamTyped, person_form, team_form},
     jobs::{Found, Work},
+    pages::PageScreen,
     state::{MessageLevel, State, Want},
 };
 use hark_core::{
@@ -16,6 +17,7 @@ use hark_core::{
     format::item::{Handle, ItemId},
     history::questions,
     hooks,
+    keys::Look,
     people::{self, Person},
     show::render::id_ranges,
     teams::{Team, Teams},
@@ -37,7 +39,21 @@ pub fn commands(state: &State) -> Vec<Command> {
         state.plan().config.stale_days()
     );
     let theme = format!("Switch to the {} colours", state.theme.other().name);
-    let all: [Entry<'_>; 19] = [
+    let all: [Entry<'_>; 23] = [
+        ("Catch-up", "Where you were, and what happened since", |state| {
+            state.open(PageScreen::new(Look::CatchUp))
+        }),
+        (
+            "Standup",
+            "What changed since the last working day, and where things stand",
+            |state| state.open(PageScreen::new(Look::Standup)),
+        ),
+        ("Stack", "Open work in steps, by what has to come before it", |state| {
+            state.open(PageScreen::new(Look::Stack))
+        }),
+        ("Coverage", "Which parts of the design documents have items", |state| {
+            state.open(PageScreen::new(Look::Coverage))
+        }),
         (
             "Install git hooks",
             "Commit trailers like Fixes: T00012 update the plan, and ids that collide after a pull are fixed",

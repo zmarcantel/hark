@@ -39,10 +39,12 @@ pub enum CatchupError {
     #[error(transparent)]
     Review(#[from] ReviewError),
     #[error(
-        "no break of three working days or more in {0} commits or days away: say from when, like --since 2026-12-11"
+        "no break of three working days or more in {0} commits or days away: say from when, as in `hark catchup --since 2026-12-11`"
     )]
     NoBreak(String),
-    #[error("can't tell who you are, so not when you left: {0}. Say from when, like --since 2026-12-11")]
+    #[error(
+        "can't tell who you are, so not when you left: {0}. Say from when, as in `hark catchup --since 2026-12-11`"
+    )]
     Nobody(String),
     #[error(
         "there's no main branch to read yet. It's named in .plan/config.yml, as main in branches, if hark can't tell"

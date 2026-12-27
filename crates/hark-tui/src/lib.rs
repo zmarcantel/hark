@@ -20,6 +20,7 @@ mod links;
 mod list;
 mod main_screen;
 mod markdown;
+mod pages;
 mod palette;
 mod parts;
 mod state;
@@ -63,6 +64,7 @@ use self::{
     item::ItemScreen,
     jobs::{Found, Work},
     main_screen::{MainScreen, leads_here},
+    pages::{PageScreen, Pages, is_page},
     state::{Layer, Outside, State, Step, Want, Wheel},
     theme::Depth,
     watch::Watch,
@@ -76,8 +78,9 @@ pub use self::{
 use hark_core::{
     NAME,
     change::workspace::Loaded,
+    config::{Setting, Tab},
     format::item::ItemId,
-    keys::{Action, Global},
+    keys::{Action, Global, Look},
     plan::Plan,
     show::style::{Line, Style},
     text,
@@ -110,6 +113,13 @@ impl App {
         state.reshow();
         if let Some(id) = item.filter(|i| state.plan().get(i).is_some()) {
             state.open(ItemScreen::new(&id));
+        } else {
+            // They were tabs, and a config may have one from then.
+            match state.plan().config.text(Setting::TuiOpeningTab).and_then(Tab::parse) {
+                Some(Tab::Stack) => state.open(PageScreen::new(Look::Stack)),
+                Some(Tab::Coverage) => state.open(PageScreen::new(Look::Coverage)),
+                _ => {}
+            }
         }
         let mut app = App {
             main: MainScreen::new(&state),
@@ -282,7 +292,7 @@ impl App {
         let action = self.state.keymap.action(key, |a| match a {
             Action::Global(_) => true,
             Action::Edit(_) => edits,
-            Action::Look(view) => leads_here(view),
+            Action::Look(view) => leads_here(view) || view == Look::Pages || is_page(view),
             Action::Detail(_) => false,
         });
         action.into_iter().for_each(|a| self.act(a));
@@ -307,6 +317,8 @@ impl App {
                 let just_made = self.over.last().is_some_and(|o| o.layer.just_made());
                 acts::act(&mut self.state, edit, current, just_made);
             }
+            Action::Look(Look::Pages) => self.state.open(Pages::default()),
+            Action::Look(view) if is_page(view) => self.state.open(PageScreen::new(view)),
             Action::Look(view) if leads_here(view) => {
                 self.over.clear();
                 self.main.act(&mut self.state, view);
@@ -404,8 +416,18 @@ impl App {
         loop {
             for want in std::mem::take(&mut self.state.wants) {
                 match want {
-                    Want::Open(layer) => self.over.push(Over { layer, made: 0 }),
+                    Want::Open(layer) => {
+                        // From one page to another, and escape is back to what was before both.
+                        if layer.is_page() && self.over.last().is_some_and(|o| o.layer.is_page()) {
+                            self.over.pop();
+                        }
+                        self.over.push(Over { layer, made: 0 });
+                    }
                     Want::Home => self.over.clear(),
+                    Want::Behind => {
+                        let page = self.over.iter().rposition(|o| o.layer.is_page());
+                        self.over.truncate(page.map_or(0, |n| n + 1));
+                    }
                     Want::Screenshot => self.screenshot = true,
                     Want::Edit(what) => self.outside(&what),
                 }

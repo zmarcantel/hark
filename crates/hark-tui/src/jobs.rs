@@ -21,7 +21,16 @@ use hark_core::{
     plan::report::Report,
     plan::schedule::Schedule,
     plan::{Begun, Plan, Row},
+    show::page::Page,
 };
+
+/// What a page of text is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Subject {
+    Waiting,
+    CatchUp,
+    Standup,
+}
 
 /// What's on its way. One of each is worked on at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -37,6 +46,7 @@ pub enum Work {
     Reading,
     Archivable,
     Count,
+    Page(Subject),
 }
 
 impl Work {
@@ -54,6 +64,9 @@ impl Work {
             Work::Reading => "what changed",
             Work::Archivable => "what can be archived",
             Work::Count => "how many items match",
+            Work::Page(Subject::Waiting) => "what the plan waits for",
+            Work::Page(Subject::CatchUp) => "what happened",
+            Work::Page(Subject::Standup) => "the standup",
         }
     }
 }
@@ -100,6 +113,7 @@ pub enum Found {
         query: String,
         many: usize,
     },
+    Page(Subject, Page),
     Failed(String),
 }
 

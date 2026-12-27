@@ -349,7 +349,7 @@ fn the_terminal_is_as_it_was_after_an_editor_and_after_quitting() {
         .rsplit_once("\x1b[?1049h")
         .unwrap()
         .1
-        .contains("Coverage")
+        .contains("Decisions")
     {
         assert!(start.elapsed() < Duration::from_secs(60), "it wasn't drawn again");
         screen.answer();

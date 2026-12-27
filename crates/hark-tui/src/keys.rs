@@ -4,6 +4,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 use hark_core::keys::{Action, Detail, Edit, Global, Look};
 pub use hark_core::keys::{Code, Key, Modifiers};
+use hark_core::text;
 
 /// The key pressed; None for one let go, or one that's nothing by itself.
 pub fn pressed(event: &KeyEvent) -> Option<Key> {
@@ -64,6 +65,8 @@ pub fn shown(key: Option<Key>) -> String {
 pub enum Pressed {
     /// A key for each of these, which a config can change.
     For(&'static [Action]),
+    /// A letter for each of these, after this one's key; and a config can give each a key of its own.
+    After(Look, &'static [(char, Action)]),
     /// Always this.
     Always(&'static str),
 }
@@ -73,15 +76,20 @@ impl Pressed {
     pub fn said(self, key: impl Fn(Action) -> String) -> String {
         match self {
             Pressed::Always(said) => said.to_owned(),
+            Pressed::After(first, letters) => {
+                let letters = letters.iter().map(|(letter, _)| letter.to_string());
+                format!("{} then {}", key(first.into()), text::join(letters, " "))
+            }
             Pressed::For([first, .., last]) if self.actions().len() > 2 => format!("{} – {}", key(*first), key(*last)),
             Pressed::For(actions) => actions.iter().map(|a| key(*a)).collect::<Vec<_>>().join(" / "),
         }
     }
 
-    pub fn actions(self) -> &'static [Action] {
+    pub fn actions(self) -> Vec<Action> {
         match self {
-            Pressed::For(actions) => actions,
-            Pressed::Always(_) => &[],
+            Pressed::For(actions) => actions.to_vec(),
+            Pressed::After(_, letters) => letters.iter().map(|(_, action)| *action).collect(),
+            Pressed::Always(_) => Vec::new(),
         }
     }
 }
@@ -97,12 +105,27 @@ pub const EVERY_KEY: &[(&str, &[(Pressed, &str)])] = &[
                     Action::Look(Look::Now),
                     Action::Look(Look::Outline),
                     Action::Look(Look::Browse),
-                    Action::Look(Look::Stack),
+                    Action::Look(Look::Waiting),
                     Action::Look(Look::Gantt),
                     Action::Look(Look::Decisions),
-                    Action::Look(Look::Coverage),
                 ]),
-                "For me, Now, Outline, Browse, Stack, Gantt, Decisions, Coverage",
+                "For me, Now, Outline, Browse, Waiting, Gantt, Decisions",
+            ),
+            (
+                Pressed::For(&[Action::Look(Look::Pages)]),
+                "choose a page by its letter",
+            ),
+            (
+                Pressed::After(
+                    Look::Pages,
+                    &[
+                        ('c', Action::Look(Look::CatchUp)),
+                        ('s', Action::Look(Look::Standup)),
+                        ('k', Action::Look(Look::Stack)),
+                        ('v', Action::Look(Look::Coverage)),
+                    ],
+                ),
+                "Catch-up, Standup, Stack, Coverage; escape goes back",
             ),
             (Pressed::Always("enter"), "open the selected item"),
             (

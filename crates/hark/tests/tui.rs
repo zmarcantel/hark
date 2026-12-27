@@ -103,10 +103,10 @@ fn sound(repo: &Repo) {
 fn every_view_shows_and_opens_an_item() {
     let repo = plan();
     let mut s = main(&repo);
-    for key in ["1", "2", "3", "4", "5", "6", "7", "8"] {
-        s.press(key).sees("1 For me").sees("8 Coverage");
+    for key in ["1", "2", "3", "4", "5", "6", "7"] {
+        s.press(key).sees("1 For me").sees("7 Decisions");
     }
-    for key in ["2", "3", "5", "6", "7"] {
+    for key in ["2", "3", "6", "7"] {
         s.press(key);
         let at = s.current();
         assert!(!at.is_empty(), "{key} is on nothing");
@@ -385,14 +385,14 @@ fn every_view_keeps_to_what_is_under_the_item() {
         ("2", "Apart"),
         ("3", "Apart"),
         ("4", "Apart"),
-        ("5", "Apart"),
+        ("g k", "Apart"),
         ("6", "Apart"),
         ("7", "Elsewhere?"),
     ] {
         all.press(key).sees(title);
         under.press(key).misses(title);
     }
-    all.press("8 end").sees("Part 1");
+    all.press("g v end").sees("Part 1");
 }
 
 // -- the outline ------------------------------------------------------------------------------------
@@ -822,7 +822,7 @@ fn the_steps_cursor_is_always_on_an_item() {
     let repo = plan();
     repo.run(&["require", "--on", "T2", "T4"]).fine(); // a second step
     let mut s = main(&repo);
-    s.press("5").sees("Step 1").sees("Step 2");
+    s.press("g k").sees("Step 1").sees("Step 2");
     for key in [
         "down", "down", "down", "right", "down", "end", "right", "left", "pagedown", "right", "home", "up",
     ] {
@@ -845,7 +845,7 @@ fn coverage_counts_items_and_reads_the_archive() {
         "---\nid: T00050\ntitle: Old\nkind: task\nstatus: done\n---\n\n# T00050: Old\n\n[d](../../../docs/design.md#part-3)\n",
     );
     let mut s = main(&repo);
-    s.press("8").sees("docs/design.md");
+    s.press("g v").sees("docs/design.md");
     let count = |s: &Screen, part: &str| {
         let line = s.lines()[usize::from(s.find(part).unwrap().1)].clone();
         line.split('│')
@@ -2298,7 +2298,7 @@ fn problems_are_counted_and_listed() {
         &format!("---\nid: T00006\n{long}\n---\n\n# T00006: Bad\n"),
     );
     let mut s = main(&repo);
-    for key in ["1", "2", "3", "4", "5", "6", "7", "8"] {
+    for key in ["1", "2", "3", "4", "5", "6", "7", "g c", "g s", "g k", "g v"] {
         s.press(key).sees("error");
     }
     s.press("!")
@@ -2708,6 +2708,10 @@ fn the_palette_lists_every_command() {
     let mut s = main(&repo);
     s.press("ctrl+p");
     for name in [
+        "Catch-up",
+        "Standup",
+        "Stack",
+        "Coverage",
         "Install git hooks",
         "Uninstall git hooks",
         "Archive finished work",
@@ -2726,7 +2730,8 @@ fn the_palette_lists_every_command() {
         "Keys",
         "Save a screenshot",
     ] {
-        s.sees(name);
+        // By its name, as there are more than there's room for.
+        s.press("ctrl+u").say(name).sees(name).misses("No command");
     }
     s.press("escape").sees("You are");
 }
@@ -2976,7 +2981,7 @@ fn whats_chosen_is_one_color() {
         s.text()
     );
     s.press("?");
-    assert_eq!(color(&s, "1 – 8"), DARK.chosen().fg, "a key:\n{}", s.text());
+    assert_eq!(color(&s, "1 – 7"), DARK.chosen().fg, "a key:\n{}", s.text());
 }
 
 #[test]
@@ -3259,7 +3264,7 @@ fn a_cycle_of_parents_still_shows() {
     repo.item("T00101", "title: Y\nkind: task\nstatus: todo\nparent: T00100", "");
     repo.item("T00102", "title: Z\nkind: task\nstatus: todo\nparent: T00100", "");
     let mut s = main(&repo);
-    for key in ["1", "2", "3", "4", "5", "6", "7", "8"] {
+    for key in ["1", "2", "3", "4", "5", "6", "7", "g c", "g s", "g k", "g v"] {
         s.press(key).sees("error");
     }
     open(&repo, "T00102").sees("T00102 — task");
@@ -3278,7 +3283,25 @@ fn files_can_never_send_the_terminal_anything_but_text() {
     repo.write("docs/design.md", &format!("# Design {bad}\n\n{bad}\n"));
     let mut s = open(&repo, "T00006");
     for keys in [
-        "e", "escape", "t", "escape", "escape", "1", "2", "3", "4", "5", "6", "7", "8", "8 enter", "!",
+        "e",
+        "escape",
+        "t",
+        "escape",
+        "escape",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "g c",
+        "g s",
+        "g k",
+        "g v",
+        "g v enter",
+        "escape",
+        "!",
     ] {
         s.press(keys);
         for cell in &s.buffer.content {
@@ -3298,7 +3321,9 @@ fn files_can_never_send_the_terminal_anything_but_text() {
 fn an_empty_or_unreadable_plan_still_opens() {
     let repo = Repo::new();
     let mut s = main(&repo);
-    for key in ["1", "2", "3", "4", "5", "6", "7", "8", "enter", "s", "z", "e", "u", "!"] {
+    for key in [
+        "1", "2", "3", "4", "5", "6", "7", "g c", "g s", "g k", "g v", "enter", "s", "z", "e", "u", "!",
+    ] {
         s.press(key);
     }
     s.press("escape n")
@@ -3807,7 +3832,7 @@ fn a_heading_says_where_the_keyboard_is() {
     let repo = plan();
     let mut s = main(&repo);
     let (there, elsewhere) = (DARK.heading(true).fg, DARK.heading(false).fg);
-    s.press("8 down down down").sees("Linked from");
+    s.press("g v down down down").sees("Linked from");
     assert_eq!(style_of(&s, "Linked from").fg, elsewhere);
     assert!(is_link(&s, "T00002"), "{}", s.text());
     s.press("tab");
@@ -3881,13 +3906,13 @@ fn every_dialog_says_its_keys() {
 fn tab_has_one_name() {
     let repo = plan();
     let mut s = main(&repo);
-    for view in ["1", "2", "4", "8"] {
+    for view in ["1", "2", "4", "5", "g v"] {
         s.press(view).sees("tab Next list");
     }
-    for view in ["3", "5", "6", "7"] {
+    for view in ["3", "6", "7", "g k"] {
         s.press(view).misses("tab Next list");
     }
-    s.press("8 enter").sees("docs/design.md").sees("tab Next list");
+    s.press("g v enter").sees("docs/design.md").sees("tab Next list");
     open(&repo, "T00002").sees("tab Next list");
 }
 
@@ -3897,7 +3922,7 @@ fn an_empty_list_says_so_in_one_place() {
     let repo = plan();
     let mut s = main(&repo);
     s.press("/").say("nosuchword").press("enter");
-    for (view, below) in [("3", 0), ("7", 0), ("5", 1), ("6", 3), ("4", 1)] {
+    for (view, below) in [("3", 0), ("7", 0), ("6", 3), ("4", 1)] {
         s.press(view).sees("Nothing matches nosuchword.");
         let (_, y) = s.find("Nothing matches").unwrap();
         let line = s.lines().iter().position(|l| l.contains("━━")).unwrap();
@@ -3923,7 +3948,7 @@ fn whats_longer_than_its_room_says_so() {
         repo.item(&format!("T{n:05X}"), "title: Many\nkind: task\nstatus: todo", "");
     }
     let mut s = main(&repo);
-    s.press("5").sees("←→ 1–").sees("▐");
+    s.press("g k").sees("←→ 1–").sees("▐");
     s.press("right right right right right right right right")
         .sees("steps")
         .misses("←→ 1–");
@@ -4149,7 +4174,7 @@ fn stack_and_now_keep_to_the_item_chosen() {
 
     let repo = big(600);
     let mut s = main(&repo);
-    s.press("5");
+    s.press("g k");
     until(&mut s, "the steps", |s| !s.current().is_empty());
     s.press("down down");
     let at = s.current();
@@ -4163,7 +4188,7 @@ fn stack_and_now_keep_to_the_item_chosen() {
 fn coverage_of_one_item_speaks_only_of_it() {
     let repo = plan();
     let mut s = Screen::at(&repo.plan(), Some("T00003"), None);
-    s.press("8")
+    s.press("g v")
         .sees("Nothing in T00003 Second links to a design document.");
 }
 
@@ -4240,7 +4265,7 @@ fn stack_counts_the_steps_at_any_width() {
     let repo = plan();
     for wide in [36, 73, 74, 110] {
         let mut s = Screen::with(&repo.plan(), &env(None), (wide, 30));
-        s.press("5");
+        s.press("g k");
         let all = !s.shows(" steps");
         s.press("right right right right");
         assert_eq!(all, !s.shows(" steps"), "{wide}:\n{}", s.text());

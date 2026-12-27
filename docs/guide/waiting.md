@@ -1,7 +1,8 @@
 # Waiting, pausing, and the backlog
 
 An item can wait for more than other items: something that has to happen elsewhere, or your own choice not to do it yet.
-Each goes in `requires`, and `hark waiting` lists them all, with for how long and who to ask.
+Each goes in `requires`, and `hark waiting` lists them all, with for how long and who to ask,
+as the Waiting tab of the terminal UI does.
 
 | | What it's for | Until |
 | --- | --- | --- |

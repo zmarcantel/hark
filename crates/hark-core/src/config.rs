@@ -222,7 +222,8 @@ settings! {
     ReportSortMilestones: "report.sort.milestones", Plan, "what order a report has milestones in: newest, for the latest worked on first; late, for the latest by its due date first; or plan, for the plan's own";
     ReportSortItems: "report.sort.items", Plan, "what order a report has a milestone's finished items in: impact, for what matters the most first; newest; or plan";
     Me: "me", Personal, "your handle in people.yml, when git's user.email doesn't say";
-    TuiOpeningTab: "tui.opening_tab", Personal, "the tab the TUI opens on: auto (For me when it has something, else Now), forme, now, outline, browse, stack, gantt, decisions, or coverage";
+    TuiOpeningTab: "tui.opening_tab", Personal, "the tab the TUI opens on: auto (For me when it has something, else Now), forme, now, outline, browse, waiting, gantt, or decisions; or the page stack or coverage";
+    TuiOpeningTeam: "tui.opening_team", Personal, "whose work the TUI shows at first: mine for your teams', or a team; unset, everyone's";
     TuiHideDone: "tui.hide_done", Personal, "start with finished items hidden";
     TuiFoldDone: "tui.fold_done", Personal, "start with finished branches folded in the outline";
     TuiEditor: "tui.editor", Personal, "what edits an item's body: default, vim for the same with vim's keys, or external for $VISUAL or $EDITOR";
@@ -244,9 +245,11 @@ pub enum Tab {
     Now,
     Outline,
     Browse,
-    Stack,
+    Waiting,
     Gantt,
     Decisions,
+    /// These two are pages, and were tabs.
+    Stack,
     Coverage,
 }
 words!(Tab);
@@ -305,6 +308,7 @@ impl Setting {
             | Setting::GraphRenderer
             | Setting::ReportTitle
             | Setting::ReportLogo
+            | Setting::TuiOpeningTeam
             | Setting::Me
             | Setting::Timezone => Value::Null,
         }
@@ -366,7 +370,11 @@ impl Setting {
                 count || matches!(value.as_str(), Some("all" | "assigned")),
                 "must be a whole number above 0, assigned, or all",
             ),
-            Setting::Releases | Setting::DefaultSite | Setting::BranchesMain | Setting::Me => said(
+            Setting::Releases
+            | Setting::DefaultSite
+            | Setting::BranchesMain
+            | Setting::TuiOpeningTeam
+            | Setting::Me => said(
                 value.as_str().is_some_and(|t| !t.trim().is_empty()),
                 "must be some text",
             ),

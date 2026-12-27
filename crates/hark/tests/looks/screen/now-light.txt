@@ -1,6 +1,6 @@
  hark                                        Whole plan
- Whole plan   1-8 views, / search, ctrl+p commands, ? keys
- 1 For me   2 Now   3 Outline   4 Browse   5 Stack   6 Gantt   7 Decisions   8 Coverage
+ Whole plan   1-7 views, g pages, / search, ctrl+p commands, ? keys
+ 1 For me   2 Now   3 Outline   4 Browse   5 Waiting   6 Gantt   7 Decisions
 ────────────━━━━━───────────────────────────────────────────────────────────────────────────────────
  In progress (1)
  ◐ T00003  Write it down  1d4h/3d  overdue 2026-12-15  @ana  ink paper
@@ -23,11 +23,11 @@
 
 
 
- ? Keys  tab Next list  z Root here  . Hide done  / Search  s Status  n New  e/E Edit  : Go to
+ ? Keys  tab Next list  g Pages  z Root here  . Hide done  / Search  s Status  n New  e/E Edit
 
 ......aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-cddddddddddccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecccccccccccccccccccccccccccccccccccccccccc
-fggfffffffffgghhhfffggffffffffffggfffffffffggffffffffggffffffffggffffffffffffggfffffffffffffffffffff
+cddddddddddccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeccccccccccccccccccccccccccccccccc
+fggfffffffffgghhhfffggffffffffffggfffffffffggffffffffffggffffffffggfffffffffffffffffffffffffffffffff
 iiiiiiiiiiiihhhhhiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
 fjjjjjjjjjjjjjjjffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 klllllllllllllllllllllllkkmmmmmmmkknnnnnnnnnnnnnnnnnnkkooookkmmmmmmmmmkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk
@@ -50,7 +50,7 @@ ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-a.aaaaaaa...aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaa.aaaaaaaaa.aaaaaa...aaaaaaa.aaaaaaaaaaaa
+a.aaaaaaa...aaaaaaaaaaaa.aaaaaaaa.aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaa.aaaaaaaaa.aaaaaa...aaaaaaaaaaa
 . Rgb(150, 80, 0) on Rgb(216, 226, 234) BOLD
 a Rgb(31, 35, 40) on Rgb(216, 226, 234) NONE
 b Rgb(31, 35, 40) on Rgb(216, 226, 234) BOLD

@@ -45,7 +45,8 @@ A name with a dot in it is one inside another: `tui.editor` is `editor` under `t
 | `report.sort.milestones` | what order a report has milestones in: newest, for the latest worked on first; late, for the latest by its due date first; or plan, for the plan's own | `newest` | the project's |
 | `report.sort.items` | what order a report has a milestone's finished items in: impact, for what matters the most first; newest; or plan | `impact` | the project's |
 | `me` | your handle in people.yml, when git's user.email doesn't say | none | yours |
-| `tui.opening_tab` | the tab the TUI opens on: auto (For me when it has something, else Now), forme, now, outline, browse, stack, gantt, decisions, or coverage | `auto` | yours |
+| `tui.opening_tab` | the tab the TUI opens on: auto (For me when it has something, else Now), forme, now, outline, browse, waiting, gantt, or decisions; or the page stack or coverage | `auto` | yours |
+| `tui.opening_team` | whose work the TUI shows at first: mine for your teams', or a team; unset, everyone's | none | yours |
 | `tui.hide_done` | start with finished items hidden | `false` | yours |
 | `tui.fold_done` | start with finished branches folded in the outline | `true` | yours |
 | `tui.editor` | what edits an item's body: default, vim for the same with vim's keys, or external for \$VISUAL or \$EDITOR | `default` | yours |
@@ -115,6 +116,7 @@ me: ana
 timezone: Europe/Berlin
 tui:
   opening_tab: outline
+  opening_team: mine
   hide_done: true
   fold_done: false
   editor: vim

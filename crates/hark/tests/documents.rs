@@ -248,7 +248,7 @@ fn the_guide_has_every_key() {
         .unwrap();
         for (pressed, what) in *rows {
             named.extend(pressed.actions().iter().map(|a| a.id()));
-            let name = match pressed.actions() {
+            let name = match &pressed.actions()[..] {
                 [] => String::new(),
                 actions => actions
                     .iter()

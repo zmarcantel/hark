@@ -7,6 +7,7 @@ mod gantt;
 mod now;
 mod outline;
 mod stack;
+mod told;
 
 pub use browse::Browse;
 pub use coverage::Coverage;
@@ -16,6 +17,7 @@ pub use now::{Mine, Now};
 pub use outline::Outline;
 use ratatui::layout::Rect;
 pub use stack::Stack;
+pub use told::Told;
 
 use super::{
     canvas::{Canvas, Hit},

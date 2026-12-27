@@ -275,13 +275,16 @@ fn screens(plan: &Path) -> Done {
         ("now", "2"),
         ("outline", "3"),
         ("browse", "4"),
-        ("stack", "5"),
+        ("waiting", "5"),
+        ("stack", "g k"),
+        ("catchup", "g c"),
+        ("standup", "g s"),
         ("gantt", "6"),
         ("decisions", "7"),
-        ("coverage", "8 down down down"),
+        ("coverage", "g v down down down"),
         ("item", "2 enter"),
         ("needs", ": 8 enter ["),
-        ("document", "8 down down enter c"),
+        ("document", "g v down down enter c"),
         ("editor", ": 6 enter e"),
         ("new-item", "3 n"),
         ("search", "/ i s :"),
@@ -320,8 +323,8 @@ fn times(plan: &Path) -> Done {
     took("first screen", &mut || s.draw());
     took("  and all that arrives after it", &mut || s.settle());
     for key in [
-        "1", "2", "3", "4", "5", "6", "7", "8", "3", "space", "down", "end", "up", "pageup", ".", ".", "home", "enter",
-        "escape", "/", "i", "escape",
+        "1", "2", "3", "4", "5", "6", "7", "g", "c", "g", "s", "g", "k", "g", "v", "escape", "3", "space", "down",
+        "end", "up", "pageup", ".", ".", "home", "enter", "escape", "/", "i", "escape",
     ] {
         let pressed = Key::parse(key).ok_or("no such key")?;
         took(&format!("{key}: shown"), &mut || {

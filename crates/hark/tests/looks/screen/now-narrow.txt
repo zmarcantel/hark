@@ -1,7 +1,7 @@
  hark             Whole plan
- Whole plan   1-8 views, / search, ctrl+p
- commands, ? keys
- For me   Now   Outline   Browse   Stack   Gan
+ Whole plan   1-7 views, g pages, / search,
+ ctrl+p commands, ? keys
+ For me   Now   Outline   Browse   Waiting   G
 ──────────━━━─────────────────────────────────
  In progress (1)
  ◐ T00003  Write it down  overdue 2026-12-15
@@ -17,11 +17,11 @@
  ◐ T00003  Write it down  overdue 2026-12-15
 
 
- ? Keys  tab Next list  z Root here
+ ? Keys  tab Next list  g Pages  z Root here
 
 ......aaaaaaaaaaaabbbbbbbbbbaaaaaaaaaaaaaaaaaa
-cddddddddddccceeeeeeeeeeeeeeeeeeeeeeeeeeeecccc
-ceeeeeeeeeeeeeeeeccccccccccccccccccccccccccccc
+cddddddddddccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeecc
+ceeeeeeeeeeeeeeeeeeeeeeecccccccccccccccccccccc
 ffffffffffgggfffffffffffffffffffffffffffffffff
 hhhhhhhhhhggghhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
 fiiiiiiiiiiiiiiiffffffffffffffffffffffffffffff
@@ -38,7 +38,7 @@ fmmmmmmmmmmmmmmmmmmmmmmffoooooooooooooffffffff
 frrrrrrrrrrrrrrrrrrrrrrrffssssssssssssssssssff
 ffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffff
-a.aaaaaaa...aaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaa
+a.aaaaaaa...aaaaaaaaaaaa.aaaaaaaa.aaaaaaaaaaaa
 . Rgb(255, 166, 43) on Rgb(36, 47, 56) BOLD
 a Rgb(224, 224, 224) on Rgb(36, 47, 56) NONE
 b Rgb(224, 224, 224) on Rgb(36, 47, 56) BOLD

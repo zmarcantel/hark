@@ -1,0 +1,66 @@
+ hark        Standup — Whole plan
+ Whole plan
+ Standup for ana (Ana Ortiz), since          ▐
+     yesterday                               ▐
+                                             ▐
+ Changed                                     ▐
+     this isn't in a git repository          ▐
+                                             ▐
+ In progress                                 ▐
+     ◐ T00003  Write it down  1d4h/3d        ▐
+         overdue 2026-12-15  @ana  ink       ▐
+         paper                               ▐
+                                             ▐
+ Blocked                                     ▐
+     ○ T00004  Check what was written        ▐
+         blocked by T00003, T00005  1d/1d    ▐
+         @ana @ben  ink                      ▐
+                                             ▐
+ Decisions owed                              ▐
+     nothing                                 ▐
+                                             ▐
+ Due (likely dates are for 2 workers)        ▐
+     ◐ T00003  Write it down  1d4h/3d        ▐
+ esc Back  ? Keys  tab Next list  g Pages
+
+......aaaaaaabbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaa
+cddddddddddccccccccccccccccccccccccccccccccccc
+efffffffffffffffffffffffffffeeeeeeeeeeeeeeeeeg
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeg
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeg
+efffffffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeg
+eggggggggggggggggggggggggggggggggggeeeeeeeeeeg
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeg
+efffffffffffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeg
+ehhhhiiiiiiiiiiiiiiiiiiiiiiihhjjjjjjjhhhhhhheg
+ehhhhhhhhkkkkkkkkkkkkkkkkkkhhllllhhjjjjhhhhheg
+ehhhhhhhhjjjjjhhhhhhhhhhhhhhhhhhhhhhhhhhhhhheg
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeg
+efffffffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeg
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeem
+eeeeeeeeennnnnnnnnnnnnnnnnnnnnnnnneegggggeeeem
+eeeeeeeeeoooooooooeegggeeeeeeeeeeeeeeeeeeeeeem
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeem
+effffffffffffffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeem
+egggggggggggeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeem
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeem
+efffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeem
+eeeeepppppppppppppppppppppppeegggggggeeeeeeeem
+a...aaaaaaa.aaaaaaa...aaaaaaaaaaaa.aaaaaaaaaaa
+. Rgb(150, 80, 0) on Rgb(216, 226, 234) BOLD
+a Rgb(31, 35, 40) on Rgb(216, 226, 234) NONE
+b Rgb(31, 35, 40) on Rgb(216, 226, 234) BOLD
+c Rgb(31, 35, 40) on Rgb(238, 240, 242) NONE
+d Rgb(31, 35, 40) on Rgb(238, 240, 242) BOLD
+e Rgb(31, 35, 40) on Rgb(251, 251, 250) NONE
+f Rgb(31, 35, 40) on Rgb(251, 251, 250) BOLD
+g Rgb(86, 94, 102) on Rgb(251, 251, 250) NONE
+h Rgb(31, 35, 40) on Rgb(255, 226, 181) NONE
+i Rgb(34, 106, 22) on Rgb(255, 226, 181) NONE
+j Rgb(86, 94, 102) on Rgb(255, 226, 181) NONE
+k Rgb(173, 15, 59) on Rgb(255, 226, 181) BOLD
+l Rgb(106, 63, 208) on Rgb(255, 226, 181) NONE
+m Rgb(200, 210, 218) on Rgb(251, 251, 250) NONE
+n Rgb(173, 15, 59) on Rgb(251, 251, 250) NONE
+o Rgb(106, 63, 208) on Rgb(251, 251, 250) NONE
+p Rgb(34, 106, 22) on Rgb(251, 251, 250) NONE

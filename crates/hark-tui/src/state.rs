@@ -1,7 +1,7 @@
 //! What every screen shares: the plan, what's shown of it, messages, changes and what's being worked out.
 
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeSet, HashMap, HashSet},
     io,
     sync::Arc,
     time::{Duration, Instant},
@@ -103,6 +103,11 @@ pub trait Layer {
         false
     }
 
+    /// Whether it's one of the pages, of which only one is open at a time.
+    fn is_page(&self) -> bool {
+        false
+    }
+
     /// Whether it has text that isn't saved, which quitting would lose.
     fn unsaved(&self) -> bool {
         false
@@ -131,6 +136,8 @@ pub enum Want {
     Open(Box<dyn Layer>),
     /// Back to the views.
     Home,
+    /// Back to the page there is behind this, or else to the views.
+    Behind,
     Edit(Outside),
     Screenshot,
 }
@@ -319,13 +326,23 @@ pub enum TeamAsked {
 
 /// The teams that are shown, by the names they have.
 #[derive(Debug, Clone)]
-struct TeamsShown {
+pub struct TeamsShown {
     names: Vec<String>,
     below: bool,
     said: String,
 }
 
 impl TeamsShown {
+    /// The teams that these are in a plan.
+    pub fn view<'p>(&self, plan: &'p Plan) -> Option<View<'p>> {
+        let teams = plan.teams.as_ref()?;
+        let view = View {
+            teams: self.names.iter().filter_map(|name| teams.get(name)).collect(),
+            ..View::default()
+        };
+        Some(if self.below { view.with_all_in(plan) } else { view })
+    }
+
     fn has(&self, plan: &Plan, item: &Item) -> bool {
         plan.teams_of(item)
             .teams
@@ -424,8 +441,29 @@ impl State {
             state.say(MessageLevel::Warning, format!("Your config's {problem}."));
         }
         state.say_tidied(tidied);
+        state.team = state.opening_team();
         state.look_back();
         state
+    }
+
+    /// The team in your config, if it can be shown in this plan. One setting is for every plan you have, so what isn't
+    /// here at all is no mistake, but another name among this plan's teams may be.
+    fn opening_team(&mut self) -> Option<TeamAsked> {
+        let plan = Arc::clone(self.plan());
+        let asked = plan.config.text(Setting::TuiOpeningTeam)?;
+        let teams = plan.teams.as_ref().filter(|t| !t.is_empty())?;
+        if asked == "mine" {
+            let is_in_one = !plan.view_of(plan.me().ok().as_deref()).teams.is_empty();
+            return is_in_one.then_some(TeamAsked::Yours);
+        }
+        let team = teams.named(asked);
+        if team.is_none() {
+            let name = Setting::TuiOpeningTeam.name();
+            self.warn(format!(
+                "{asked}, your {name}, isn't a team in this plan: showing everyone's."
+            ));
+        }
+        Some(TeamAsked::Own(team?.name.clone()))
     }
 
     /// Files changed that nobody asked to change: they show in `git status`.
@@ -487,6 +525,17 @@ impl State {
             .0
             .as_ref()
             .is_none_or(|rows| rows.get(item.row.index()).copied().unwrap_or(false))
+    }
+
+    /// The rows that pass the root and the search, whichever teams are shown.
+    pub fn found_in_any_team(&self) -> HashSet<hark_core::plan::Row> {
+        let query = self.query.parse().ok();
+        let passing = query.and_then(|query| found(self.plan(), self.root_item(), None, &query));
+        let is_found = |i: &&Item| {
+            let there = passing.as_ref().map(|rows| rows.get(i.row.index()).copied());
+            there.is_none_or(|is| is.unwrap_or(false))
+        };
+        self.plan().items().filter(is_found).map(|i| i.row).collect()
     }
 
     /// Whether an item is to be shown.
@@ -562,18 +611,11 @@ impl State {
 
     /// The teams that are shown; None for everyone.
     pub fn view(&self) -> Option<View<'_>> {
-        let showing = self.showing.as_ref()?;
-        let teams = self.plan().teams.as_ref()?;
-        let named = showing.names.iter().filter_map(|name| teams.get(name)).collect();
-        let view = View {
-            teams: named,
-            ..View::default()
-        };
-        Some(if showing.below {
-            view.with_all_in(self.plan())
-        } else {
-            view
-        })
+        self.showing.as_ref()?.view(self.plan())
+    }
+
+    pub fn teams_shown(&self) -> Option<&TeamsShown> {
+        self.showing.as_ref()
     }
 
     /// The team that's shown, in words.
@@ -583,7 +625,7 @@ impl State {
 
     pub fn show_team(&mut self, team: Option<TeamAsked>) {
         self.team = team;
-        self.wants.push(Want::Home);
+        self.wants.push(Want::Behind);
         self.reshow();
         let said = self.team_label().map(|said| format!("Showing team {said}."));
         if let Some(said) = said {
@@ -649,7 +691,7 @@ impl State {
             return;
         }
         self.root = id;
-        self.wants.push(Want::Home);
+        self.wants.push(Want::Behind);
         self.reshow();
         self.tell(format!("Showing {}.", self.root_label()));
     }

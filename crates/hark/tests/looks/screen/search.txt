@@ -1,5 +1,5 @@
  hark                                        Whole plan
- Whole plan   1-8 views, / search, ctrl+p commands, ? keys
+ Whole plan   1-7 views, g pages, / search, ctrl+p commands, ? keys
  1 For me ╭─ Search ─────────────────────────────────────────────────────────────────────╮
 ─━━━━━━━━─│                                                                              │──────────
  You are a│   is:                                                                        │
@@ -23,10 +23,10 @@
           ╰──────────────────────────────────────────────────────────────────────────────╯
 
 
- ? Keys  tab Next list  z Root here  . Hide done  / Search  s Status  n New  e/E Edit  : Go to
+ ? Keys  tab Next list  g Pages  z Root here  . Hide done  / Search  s Status  n New  e/E Edit
 
 ......aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-cddddddddddccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecccccccccccccccccccccccccccccccccccccccccc
+cddddddddddccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeccccccccccccccccccccccccccccccccc
 fgghhhhhhfiijjjjjjjjiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiffffffffff
 khhhhhhhhkillllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllikkkkkkkkkk
 fggggggggfillmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmlliffffffffff
@@ -50,7 +50,7 @@ ffffffffffilllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll
 ffffffffffiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-a.aaaaaaa...aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaa.aaaaaaaaa.aaaaaa...aaaaaaa.aaaaaaaaaaaa
+a.aaaaaaa...aaaaaaaaaaaa.aaaaaaaa.aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaa.aaaaaaaaa.aaaaaa...aaaaaaaaaaa
 . Rgb(112, 78, 30) on Rgb(25, 30, 35) BOLD
 a Rgb(100, 101, 102) on Rgb(25, 30, 35) NONE
 b Rgb(100, 101, 102) on Rgb(25, 30, 35) BOLD

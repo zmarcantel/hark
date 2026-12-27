@@ -1,0 +1,79 @@
+ hark                                        Whole plan
+ Whole plan   1-7 views, g pages, / search, ctrl+p commands, ? keys
+ 1 For me   2 Now   3 Outline   4 Browse   5 Waiting   6 Gantt   7 Decisions
+────────────━━━━━───────────────────────────────────────────────────────────────────────────────────
+ In progress (1)
+ ◐ T00003  Write it down  1d4h/3d  overdue 2026-12-15  @ana  ink paper
+
+ Ready to start (2)
+ ○ T00009  Tidy╭─ Pages ────────────────────────────────────────────────────────────╮…  ready  paper
+ ○ T00007  Read│                                                                    │
+               │   c  Catch-up  where you were, and what happened since             │
+ Waiting on a d│   s  Standup   what changed, and where things stand                │
+ ○ T00005  Whic│   k  Stack     open work by what has to come before it             │
+               │   v  Coverage  which parts of the design documents have items      │
+ Overdue or at │                                                                    │
+ ◐ T00003  Writ│  its letter, or ↑↓ and enter, goes there · escape cancels          │
+               │                                                                    │
+               ╰────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+ ? Keys  tab Next list  g Pages  z Root here  . Hide done  / Search  s Status  n New  e/E Edit
+
+......aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+cddddddddddccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeccccccccccccccccccccccccccccccccc
+fggfffffffffgghhhfffggffffffffffggfffffffffggffffffffffggffffffffggfffffffffffffffffffffffffffffffff
+iiiiiiiiiiiihhhhhiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
+fjjjjjjjjjjjjjjjffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+klllllllllllllllllllllllkkmmmmmmmkknnnnnnnnnnnnnnnnnnkkooookkmmmmmmmmmkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+fppppppppppppppppppfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+fffffffffffffffqqrrrrrrrqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqfffsssssffggggg
+fffffffffffffffqttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttqfffffffffffffff
+fffffffffffffffqtttrttttttttttttuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuutttttttttttttqfffffffffffffff
+fppppppppppppppqttvwvvvvvvvvvvvvxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxvvvvvvvvvvvvvvttqfffffffffffffff
+fffffffffffffffqtttrttttttttttttuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuutttttttttttttqfffffffffffffff
+fffffffffffffffqtttrttttttttttttuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuttttttqfffffffffffffff
+fppppppppppppppqttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttqfffffffffffffff
+fyyyyyyyyyyyyyyqttuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuttttttttttqfffffffffffffff
+fffffffffffffffqttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttqfffffffffffffff
+fffffffffffffffqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqfffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+a.aaaaaaa...aaaaaaaaaaaa.aaaaaaaa.aaaaaaaaaaaa.aaaaaaaaaaaa.aaaaaaaaa.aaaaaaaaa.aaaaaa...aaaaaaaaaaa
+. Rgb(112, 78, 30) on Rgb(25, 30, 35) BOLD
+a Rgb(100, 101, 102) on Rgb(25, 30, 35) NONE
+b Rgb(100, 101, 102) on Rgb(25, 30, 35) BOLD
+c Rgb(100, 101, 102) on Rgb(22, 24, 27) NONE
+d Rgb(100, 101, 102) on Rgb(22, 24, 27) BOLD
+e Rgb(74, 78, 82) on Rgb(22, 24, 27) NONE
+f Rgb(100, 101, 102) on Rgb(18, 20, 22) NONE
+g Rgb(74, 78, 82) on Rgb(18, 20, 22) NONE
+h Rgb(112, 78, 30) on Rgb(18, 20, 22) BOLD
+i Rgb(29, 35, 40) on Rgb(18, 20, 22) NONE
+j Rgb(48, 83, 110) on Rgb(18, 20, 22) BOLD
+k Rgb(100, 101, 102) on Rgb(38, 32, 19) NONE
+l Rgb(61, 93, 51) on Rgb(38, 32, 19) NONE
+m Rgb(74, 78, 82) on Rgb(38, 32, 19) NONE
+n Rgb(112, 63, 73) on Rgb(38, 32, 19) BOLD
+o Rgb(82, 73, 115) on Rgb(38, 32, 19) NONE
+p Rgb(100, 101, 102) on Rgb(18, 20, 22) BOLD
+q Rgb(255, 166, 43) on Rgb(28, 31, 35) NONE
+r Rgb(255, 166, 43) on Rgb(28, 31, 35) BOLD
+s Rgb(46, 95, 107) on Rgb(18, 20, 22) NONE
+t Rgb(224, 224, 224) on Rgb(28, 31, 35) NONE
+u Rgb(160, 167, 174) on Rgb(28, 31, 35) NONE
+v Rgb(224, 224, 224) on Rgb(70, 51, 15) NONE
+w Rgb(255, 166, 43) on Rgb(70, 51, 15) BOLD
+x Rgb(160, 167, 174) on Rgb(70, 51, 15) NONE
+y Rgb(61, 93, 51) on Rgb(18, 20, 22) NONE

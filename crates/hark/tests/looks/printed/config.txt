@@ -60,7 +60,9 @@ exit 0
   me               unset  ‹2›(default; personal)‹0›
                    ‹2›your handle in people.yml, when git's user.email doesn't say‹0›
   tui.opening_tab  auto  ‹2›(default; personal)‹0›
-                   ‹2›the tab the TUI opens on: auto (For me when it has something, else Now), forme, now, outline, browse, stack, gantt, decisions, or coverage‹0›
+                   ‹2›the tab the TUI opens on: auto (For me when it has something, else Now), forme, now, outline, browse, waiting, gantt, or decisions; or the page stack or coverage‹0›
+  tui.opening_team unset  ‹2›(default; personal)‹0›
+                   ‹2›whose work the TUI shows at first: mine for your teams', or a team; unset, everyone's‹0›
   tui.hide_done    false  ‹2›(default; personal)‹0›
                    ‹2›start with finished items hidden‹0›
   tui.fold_done    true  ‹2›(default; personal)‹0›

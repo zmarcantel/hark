@@ -266,7 +266,7 @@ fn no_view_leaves_out_ready_work() {
     let mut s = Screen::at(&repo.plan(), None, None);
     for id in ["T00005", "T00008"] {
         assert!(next.contains(id), "{next}");
-        for view in ["2", "3", "5", "6"] {
+        for view in ["2", "3", "6", "g k"] {
             s.press(view).sees(id);
         }
     }
