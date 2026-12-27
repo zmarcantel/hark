@@ -5,9 +5,11 @@ use std::{
     ffi::OsStr,
     fs,
     io::{self, Write},
+    panic,
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
     sync::OnceLock,
+    thread,
 };
 
 use thiserror::Error;
@@ -111,6 +113,36 @@ pub fn found_too_old() -> Option<&'static str> {
 /// Run a git command, with `input` on its stdin, and give back everything it said, however it ended.
 pub fn run(top: Option<&Path>, args: &[&str], input: Option<&[u8]>) -> Result<Output, GitError> {
     run_with_env(top, args, input, &[])
+}
+
+/// How many questions are put to git at a time, by `each_at_once`.
+const AT_ONCE: usize = 16;
+
+/// Ask two things of git at once.
+///
+/// On threads of their own, and not the pool's. What a plan works out once is behind a lock, and a thread of the pool
+/// that waits for a piece of that takes up another meanwhile: if that one needs the same lock, it waits for itself.
+pub(crate) fn at_once<A: Send, B>(a: impl FnOnce() -> A + Send, b: impl FnOnce() -> B) -> (A, B) {
+    thread::scope(|scope| {
+        let a = scope.spawn(a);
+        let b = b();
+        (a.join().unwrap_or_else(|why| panic::resume_unwind(why)), b)
+    })
+}
+
+/// `at_once` for each of these. In their order.
+pub(crate) fn each_at_once<T: Sync, A: Send>(all: &[T], ask: impl Fn(&T) -> A + Sync) -> Vec<A> {
+    let some = all.len().div_ceil(AT_ONCE).max(1);
+    let ask = &ask;
+    thread::scope(|scope| {
+        let asked: Vec<_> = all
+            .chunks(some)
+            .map(|some| scope.spawn(move || some.iter().map(ask).collect::<Vec<A>>()))
+            .collect();
+        let each = asked.into_iter();
+        each.flat_map(|a| a.join().unwrap_or_else(|why| panic::resume_unwind(why)))
+            .collect()
+    })
 }
 
 /// `run`, with these variables in git's environment.

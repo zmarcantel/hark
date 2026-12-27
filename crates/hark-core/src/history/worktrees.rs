@@ -10,8 +10,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use rayon::prelude::*;
-
 use crate::{
     format::docs::resolved,
     format::front::Field,
@@ -206,7 +204,7 @@ pub(crate) fn all_begun(plan: &Plan) -> Vec<(&Item, Begun)> {
         return Vec::new();
     };
     // Each is a few questions to git, and there may be many.
-    let each = others.par_iter().map(|other| {
+    let each = git::each_at_once(&others, |other| {
         let parted = parted(&plan.root, other)?;
         let under = place.to_string_lossy();
         let args = ["diff", "--name-only", "--no-renames", "-z", &parted, "--", &under];
@@ -218,6 +216,5 @@ pub(crate) fn all_begun(plan: &Plan) -> Vec<(&Item, Begun)> {
             .collect();
         begun_in(&plan.root, &place, other, &items).ok()
     });
-    let each: Vec<_> = each.flatten().collect();
-    each.into_iter().flatten().collect()
+    each.into_iter().flatten().flatten().collect()
 }

@@ -429,7 +429,7 @@ impl Scanner<'_> {
         }
         let unread = moved.len().saturating_sub(AT_ONCE);
         moved.truncate(AT_ONCE);
-        let (commits, changes) = rayon::join(
+        let (commits, changes) = git::at_once(
             || self.own_commits(main_tip, &moved),
             // Not known, and so not said, where git can't read that far.
             || self.status_changes(main_tip, &moved).unwrap_or_default(),

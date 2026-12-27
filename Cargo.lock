@@ -544,6 +544,7 @@ dependencies = [
  "hark-tasks-tui",
  "jiff",
  "ratatui",
+ "rayon",
  "serde_json",
  "tempfile",
 ]
