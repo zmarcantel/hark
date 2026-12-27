@@ -2,9 +2,10 @@
 id: T0007F
 title: "Release: v0.7"
 kind: milestone
-status: todo
+status: done
 requires:
   - T00073
+finished: 2026-12-27
 ---
 
 # T0007F: Release: v0.7
