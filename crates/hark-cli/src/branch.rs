@@ -1,20 +1,17 @@
 //! `branch`: start a branch for an item, link one to it, or list branches and their items.
 
-use std::{path::Path, sync::Arc};
+use std::path::Path;
 
 use super::{CliError, Context, Outcome, Result, args::BranchArgs};
 use hark_core::{
     NAME,
+    change::branch::{ItemBranch, There, current},
     change::ops::{self, EditError},
-    change::request::{Assign, ItemChange, Items, Reply, Who},
     change::workspace::Workspace,
-    config::Setting,
-    format::item::{Role, Status},
     git,
     history::How,
     history::branches,
     history::questions,
-    people::{Person, me_from},
     plan::{Item, Plan},
     show::style::{Line, Style},
     storage::WAIT,
@@ -53,213 +50,49 @@ fn succeeds(root: &Path, args: &[&str]) -> bool {
     git::succeeds(Some(root), args)
 }
 
-/// Whether just one remote has a branch of this name, as of the last fetch: of several, git can't tell which is meant.
-fn remote_has(plan: &Plan, name: &str) -> bool {
-    let pattern = format!("refs/remotes/*/{name}");
-    git::output(Some(&plan.root), &["for-each-ref", "--format=x", &pattern]).is_ok_and(|s| s.lines().count() == 1)
-}
-
 fn start(c: &mut Context, plan: &Plan, item: &Item, args: &BranchArgs) -> Result<Outcome> {
-    let (from, claims, force) = (args.start.as_deref(), !args.no_claim, args.force);
-    if !item.is_open() {
-        return said(format!(
-            "{} is {}; reopen it first if there's more to do: {NAME} status todo {}",
-            item.id, item.status, item.id
-        ));
-    }
-    let name = name_for(plan, item)?;
-    let exists = succeeds(
-        &plan.root,
-        &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{name}")],
-    );
-    // Pushed from another clone: git makes one that follows it.
-    let is_pushed = !exists && from.is_none() && remote_has(plan, &name);
+    let (claims, force) = (!args.no_claim, args.force);
+    let branch = ItemBranch::of(plan, item, args.start.as_deref())?;
     // Before anything is changed. It's looked at again as it's claimed.
-    if claims && !force && !exists && !is_pushed {
-        ops::check_can_start(plan, item).map_err(|why| match why {
+    if claims && !force {
+        branch.check_can_start(plan, item).map_err(|why| match why {
             EditError::Taken { id, why } => CliError::Said(format!(
                 "{id} {why}; to start it all the same: {NAME} branch --force {id}"
             )),
             other => CliError::Said(other.to_string()),
         })?;
     }
-    let others: Vec<String> = plan
-        .branches()
-        .into_iter()
-        .flat_map(|b| b.for_item(&item.id))
-        .filter(|b| b.begun().any(|i| *i == item.id))
-        .filter(|b| b.name != name && !(is_pushed && b.name.ends_with(&format!("/{name}"))))
-        .map(|b| {
-            let local = if b.remote {
-                b.name.split_once('/').map_or(b.name.as_str(), |(_, rest)| rest)
-            } else {
-                &b.name
-            };
-            let state = b.state(&plan.zone);
-            format!(
-                "{} is for {} too ({state}); to go on with it: git switch {}",
-                b.name,
-                item.id,
-                text::quoted(local)
-            )
-        })
-        .collect();
-    let mut args = vec!["switch"];
-    match (exists, from) {
-        (true, Some(_)) => {
-            return said(format!(
-                "{name} exists already, so --from can't apply; switch to it with: git switch {}",
-                text::quoted(&name)
-            ));
-        }
-        (true, None) => args.push(&name),
-        (false, None) if is_pushed => args.extend(["--guess", &name]),
-        (false, from) => {
-            args.extend(["--create", &name]);
-            args.extend(from);
-        }
-    }
-    let done = git::run(Some(&plan.root), &args, None)?;
-    if !done.status.success() {
-        return said(format!(
-            "git couldn't switch to {name}: {}",
-            String::from_utf8_lossy(&done.stderr).trim()
-        ));
-    }
-    let how = if exists {
+    branch.switch(&plan.root)?;
+    let how = if branch.there == There::Here {
         "switched to "
     } else {
         "created and switched to "
     };
-    c.out.line(Line::plain(how).with(Style::BOLD, &name))?;
-    others.iter().try_for_each(|o| c.out.note(o))?;
+    c.out.line(Line::plain(how).with(Style::BOLD, &branch.name))?;
+    branch.others.iter().try_for_each(|o| c.out.note(o))?;
     // An existing branch was claimed when it was made.
-    if exists || is_pushed || !claims {
-        Ok(Outcome::Fine)
-    } else {
-        claim(c, plan, item, force)
+    if branch.there != There::No || !claims {
+        return Ok(Outcome::Fine);
     }
-}
-
-/// The new branch's first edits, staged for its first commit: you're assigned, and it's in progress.
-/// Anyone already assigned stays. To the plan as that branch has it, which needn't be the one it was
-/// started from.
-fn claim(c: &mut Context, started_from: &Plan, item: &Item, force: bool) -> Result<Outcome> {
-    let mut space = Workspace::open(&started_from.root, &c.env, WAIT);
-    let plan = Arc::clone(space.plan());
-    let Some(item) = plan.get(&item.id).filter(|i| i.name() == item.name()) else {
-        return said(format!(
-            "the branch is ready, but {} isn't in the plan on it, so it wasn't claimed",
-            item.id
-        ));
-    };
-    let (id, path) = (item.id.clone(), plan.path(item).to_string_lossy().into_owned());
-    let (assignees, status) = (item.assignees.clone(), item.status);
-    let me = plan.me();
-    let mut done = Vec::new();
-    let mut waits = None;
-    let clean = git::output(Some(&plan.root), &["status", "--porcelain", "--", &path]).is_ok_and(|s| s.is_empty());
-    let failed = |why: String| CliError::Said(format!("the branch is ready, but {id} couldn't be claimed: {why}"));
-    // First, as another worktree may have started it meanwhile, and then nothing here is changed.
-    if status == Status::Todo {
-        let status = Status::InProgress.word().to_owned();
-        let request = ItemChange::Status {
-            status: status.into(),
-            cascade: false,
-            answers: Vec::new(),
-            on: None,
-            // Who has it was seen to above.
-            assign: Assign::AsItIs,
-            force,
-        }
-        .to(Items::from(item));
-        let reply = space.apply(&request).map_err(|e| failed(e.to_string()))?;
-        if let Reply::Done(did) = reply {
-            waits = did.change.hint;
-        }
-    }
-    if let Some(me) = me
-        .as_ref()
-        .ok()
-        .filter(|me| !assignees.contains(me) && !plan.is_gone(me))
-    {
-        let who = Who::Change {
-            add: me.to_string().into(),
-            remove: String::new().into(),
-        };
-        let request = ItemChange::People {
-            role: Role::Assignee,
-            who,
-        }
-        .to(Items::from(item));
-        space.apply(&request).map_err(|e| failed(e.to_string()))?;
-        let others = text::join(&assignees, ", ");
-        let with = if others.is_empty() {
-            others
-        } else {
-            format!(" with {others}")
-        };
-        done.push(format!("assigned to {me}{with}"));
-    }
-    if status == Status::Todo {
-        done.push("in progress".to_owned());
-    }
-    if !done.is_empty() {
-        // Staged, so the first commit takes it along: left unstaged, a commit that says `Fixes:` this
-        // item would be refused for it. Only when the claim is all that's changed in the file.
-        let staged = clean && succeeds(&plan.root, &["add", "--", &path]);
-        let then = if staged {
-            "staged, for your first commit"
-        } else {
-            "commit it with your first change"
-        };
-        c.out.text(format!("{id} is {}; {then}", done.join(" and ")))?;
-    }
-    if let Some(waits) = waits {
-        c.out.dim(waits)?;
-    }
-    if let Err(why) = me {
-        c.out.dim(format!("not assigned to anyone: {why}"))?;
-    }
+    let claimed = branch.claim(&mut Workspace::open(&plan.root, &c.env, WAIT), force)?;
+    claimed.said.into_iter().try_for_each(|said| c.out.text(said))?;
+    let rest = claimed.waits.into_iter().chain(claimed.unassigned);
+    rest.into_iter().try_for_each(|said| c.out.dim(said))?;
     Ok(Outcome::Fine)
-}
-
-fn name_for(plan: &Plan, item: &Item) -> Result<String> {
-    let pattern = plan.config.text(Setting::BranchesPattern).unwrap_or_default();
-    let me = if pattern.contains("{me}") {
-        plan.me().map_or_else(
-            |_| me_from(&*plan.history, Person::default()).handle,
-            |me| me.to_string(),
-        )
-    } else {
-        String::new()
-    };
-    let name = pattern
-        .replace("{id}", &item.id)
-        .replace("{slug}", item.slug())
-        .replace("{me}", &me);
-    // Without a handle, `{me}/` leaves an empty part; drop it rather than make a name git refuses.
-    let name = text::join(name.split('/').filter(|p| !p.is_empty()), "/")
-        .trim_matches('-')
-        .to_owned();
-    if !succeeds(&plan.root, &["check-ref-format", "--branch", &name]) {
-        return said(format!(
-            "'{name}' isn't a name git allows for a branch; check branches.pattern in the config"
-        ));
-    }
-    Ok(name)
 }
 
 fn or_current(plan: &Plan, branch: Option<&str>) -> Result<String> {
     if let Some(branch) = branch {
         return Ok(branch.to_owned());
     }
-    match git::output(Some(&plan.root), &["symbolic-ref", "--quiet", "--short", "HEAD"]) {
-        Ok(name) if !name.trim().is_empty() => Ok(name.trim().to_owned()),
-        _ => said(format!(
-            "you're not on a branch; name the branch: {NAME} branch link ID BRANCH"
-        )),
-    }
+    current(plan).map_or_else(
+        || {
+            said(format!(
+                "you're not on a branch; name the branch: {NAME} branch link ID BRANCH"
+            ))
+        },
+        Ok,
+    )
 }
 
 fn link(c: &mut Context, plan: &Plan, id: &str, branch: Option<&str>) -> Result<Outcome> {

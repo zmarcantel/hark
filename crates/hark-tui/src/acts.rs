@@ -12,11 +12,13 @@ use super::{
 };
 use hark_core::{
     change::Change,
+    change::branch::{self, ItemBranch, There},
     change::ops::{self, NewWait, Part, words},
     change::request::{Done, ItemChange, Items, Question, Reply, Request, Who},
     config::Editor,
     format::item::{Impact, ItemId, Role, Status},
     format::wait::WaitKind,
+    git,
     keys::{Edit, Global},
     people::PEOPLE_FILE,
     plan::{Item, Plan},
@@ -168,6 +170,7 @@ fn on_item(state: &mut State, edit: Edit, plan: &Plan, item: &Item) {
         Edit::Assign => choose(state, item, Role::Assignee),
         Edit::People => people(state, item),
         Edit::Watch => watch(state, item),
+        Edit::Branch => branch(state, plan, item),
         // Done without an item, before this.
         Edit::Undo | Edit::Redo | Edit::Go | Edit::New | Edit::NewTop => {}
     }
@@ -213,6 +216,46 @@ fn ask_to(
         })
         .enter(enter),
     );
+}
+
+// -- branches --------------------------------------------------------------------------------------
+
+/// Make a branch for an item and go to it, or go to the one it has: files change with that, so it's asked first.
+fn branch(state: &mut State, plan: &Plan, item: &Item) {
+    if let Err(why) = git::output(Some(&plan.root), &["rev-parse", "--git-dir"]) {
+        return state.error(format!("{}.", text::capitalized(&why.to_string())));
+    }
+    let branch = match ItemBranch::of(plan, item, None) {
+        Ok(branch) => branch,
+        Err(why) => return state.error(format!("{}.", text::capitalized(&why.to_string()))),
+    };
+    let here = branch::current(plan);
+    if here.as_ref() == Some(&branch.name) {
+        return state.tell(format!("You're on {} already.", branch.name));
+    }
+    let taken = branch.check_can_start(plan, item).err();
+    let id = &item.id;
+    let (question, detail) = match branch.there {
+        There::Here => (format!("Go to {}?", branch.name), "It's there already.".to_owned()),
+        There::Pushed => (
+            format!("Go to {}?", branch.name),
+            "It's on a remote already: this makes one here that follows it.".to_owned(),
+        ),
+        There::No => {
+            let from = here.unwrap_or_else(|| "the commit that's checked out".to_owned());
+            let claims = format!("It starts from {from}, and {id} is then yours, and in progress.");
+            (format!("Make {}, and go to it?", branch.name), claims)
+        }
+    };
+    let taken_by = taken.as_ref().map(|why| format!("{why}."));
+    let detail = text::join(taken_by.into_iter().chain([detail]).chain(branch.others.clone()), "\n");
+    let is_taken = taken.is_some();
+    let ask = Confirm::new(question, detail, move |state, yes| {
+        if yes {
+            state.go_to(&branch, is_taken);
+        }
+    });
+    state.open(if is_taken { ask.danger() } else { ask });
 }
 
 // -- status ----------------------------------------------------------------------------------------

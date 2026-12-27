@@ -2708,6 +2708,7 @@ fn the_palette_lists_every_command() {
     let mut s = main(&repo);
     s.press("ctrl+p");
     for name in [
+        "Start a branch",
         "Catch-up",
         "Standup",
         "Stack",

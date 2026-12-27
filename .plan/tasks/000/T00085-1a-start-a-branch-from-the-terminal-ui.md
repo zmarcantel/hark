@@ -2,9 +2,12 @@
 id: T00085
 title: Start a branch from the terminal UI
 kind: task
-status: todo
+status: done
 parent: T0007F
 labels: [feature, tui]
+assignees: [zach]
+started: 2026-12-27
+finished: 2026-12-27
 ---
 
 # T00085: Start a branch from the terminal UI

@@ -111,6 +111,10 @@ A branch has started an item if:
 - or, if they didn't touch the status, the branch is **named** for the item, as `hark branch` names one, or **linked**
   to it with `hark branch link`, or a commit on it has a **trailer** such as `Starts:`. `Refs:` only mentions an item.
 
+In the terminal UI, `b` makes a branch for the selected item and goes to it, or goes to the one it has, as
+`hark branch T00012` does: it says which branch first, and asks. What you've typed and not saved stays, but undo doesn't
+reach back to before it.
+
 Only a branch's own commits count: those that main doesn't have. `hark branch` lists the branches, and what each is
 for.
 

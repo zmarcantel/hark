@@ -225,6 +225,10 @@ pub const EVERY_KEY: &[(&str, &[(Pressed, &str)])] = &[
                 Pressed::For(&[Action::Edit(Edit::Watch)]),
                 "watch or stop watching it yourself",
             ),
+            (
+                Pressed::For(&[Action::Edit(Edit::Branch)]),
+                "make a branch for it, or go to the one it has",
+            ),
         ],
     ),
     (

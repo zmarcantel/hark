@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use super::{
+    acts,
     acts::difference,
     dialogs::{Ask, Choose, Confirm, Reading},
     forms::{TeamTyped, person_form, team_form},
@@ -17,7 +18,7 @@ use hark_core::{
     format::item::{Handle, ItemId},
     history::questions,
     hooks,
-    keys::Look,
+    keys::{Edit, Look},
     people::{self, Person},
     show::render::id_ranges,
     teams::{Team, Teams},
@@ -39,7 +40,15 @@ pub fn commands(state: &State) -> Vec<Command> {
         state.plan().config.stale_days()
     );
     let theme = format!("Switch to the {} colours", state.theme.other().name);
-    let all: [Entry<'_>; 23] = [
+    let all: [Entry<'_>; 24] = [
+        (
+            "Start a branch",
+            "Make a branch for the selected item and claim it, or go to the one it has",
+            |state| {
+                let item = state.about();
+                acts::act(state, Edit::Branch, item, false);
+            },
+        ),
         ("Catch-up", "Where you were, and what happened since", |state| {
             state.open(PageScreen::new(Look::CatchUp))
         }),

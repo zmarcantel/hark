@@ -6,6 +6,7 @@
 //! rules live in one place, the plan's own checks, so no interface can skip them.
 
 pub mod archive;
+pub mod branch;
 pub(crate) mod bulk;
 pub mod edit;
 pub mod entries;

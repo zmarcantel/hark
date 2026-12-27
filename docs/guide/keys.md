@@ -50,6 +50,7 @@ A key with a name in the last column can be [changed](#changing-them), and that'
 | `a` | assignees, with completion | `assign` |
 | `o` | people: owner, assignees, or watchers; and teams | `people` |
 | `w` | watch or stop watching it yourself | `watch` |
+| `b` | make a branch for it, or go to the one it has | `branch` |
 
 ### On an item
 

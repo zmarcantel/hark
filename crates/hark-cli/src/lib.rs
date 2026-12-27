@@ -116,6 +116,7 @@ said!(
     HookError,
     InitError,
     BranchError,
+    hark_core::change::branch::StartError,
     GitError,
     PersonError,
 );

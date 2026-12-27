@@ -3,22 +3,22 @@
  1 Fo│                                                                                        │
 ─━━━━│   Search for commands…                                                                 │─────
  You │                                                                                        │
-     │   Catch-up                                                                          ▐  │
- Assi│   Where you were, and what happened since                                           ▐  │
- ◐ T0│   Standup                                                                           ▐  │
- ○ T0│   What changed since the last working day, and where things stand                   ▐  │
-     │   Stack                                                                             ▐  │
- You │   Open work in steps, by what has to come before it                                 ▐  │
- ◐ T0│   Coverage                                                                          ▐  │
-     │   Which parts of the design documents have items                                    ▐  │
- Ment│   Install git hooks                                                                 ▐  │
- none│   Commit trailers like Fixes: T00012 update the plan, and ids that collide after …  ▐  │
-     │   Uninstall git hooks                                                               ▐  │
- You │   Take hark out of this repository's git hooks                                      ▐  │
- none│   Archive finished work                                                             ▐  │
+     │   Start a branch                                                                    ▐  │
+ Assi│   Make a branch for the selected item and claim it, or go to the one it has         ▐  │
+ ◐ T0│   Catch-up                                                                          ▐  │
+ ○ T0│   Where you were, and what happened since                                           ▐  │
+     │   Standup                                                                           ▐  │
+ You │   What changed since the last working day, and where things stand                   ▐  │
+ ◐ T0│   Stack                                                                             ▐  │
+     │   Open work in steps, by what has to come before it                                 ▐  │
+ Ment│   Coverage                                                                          ▐  │
+ none│   Which parts of the design documents have items                                    ▐  │
+     │   Install git hooks                                                                 ▐  │
+ You │   Commit trailers like Fixes: T00012 update the plan, and ids that collide after …  ▐  │
+ none│   Uninstall git hooks                                                               ▐  │
+     │   Take hark out of this repository's git hooks                                      ▐  │
+     │   Archive finished work                                                             ▐  │
      │   Move finished trees nothing open needs into .plan/archive/, out of every view     ▐  │
-     │   Unarchive an item                                                                 ▐  │
-     │   Bring an archived item back, with its whole tree                                  ▐  │
      │                                                                                        │
      │  ↑↓ choose · enter runs it · escape closes                                             │
      │                                                                                        │
@@ -30,22 +30,22 @@ cddddeeffffffffffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
 ghhiiejjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
 kiiiiejjlmmmmmmmmmmmmmmmmmmmmllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllljjekkkkk
 ghhhhejjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
-gggggejjnoooooooonnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnjpjjeggggg
-gqqqqejjnrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnjpjjeggggg
-sttttejjjuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjpjjesssss
-gggggejjjpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppjjjjjjjjjjjjjjjjjjjpjjeggggg
-gggggejjjuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjpjjeggggg
-gvvvvejjjpppppppppppppppppppppppppppppppppppppppppppppppppjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjwjjeggggg
-gxxxxejjjuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjwjjeggggg
-gggggejjjppppppppppppppppppppppppppppppppppppppppppppppjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjwjjeggggg
-gvvvvejjjuuuuuuuuuuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjwjjeggggg
-ghhhhejjjppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppjjwjjeggggg
-gggggejjjuuuuuuuuuuuuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjwjjeggggg
-gvvvvejjjppppppppppppppppppppppppppppppppppppppppppppjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjwjjeggggg
-ghhhhejjjuuuuuuuuuuuuuuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjwjjeggggg
-gggggejjjpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppjjjjjwjjeggggg
+gggggejjnoooooooooooooonnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnjpjjeggggg
+gqqqqejjnrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrnnnnnnnnjpjjeggggg
+sttttejjjuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjpjjesssss
+gggggejjjpppppppppppppppppppppppppppppppppppppppjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjpjjeggggg
+gggggejjjuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjpjjeggggg
+gvvvvejjjpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppjjjjjjjjjjjjjjjjjjjwjjeggggg
+gxxxxejjjuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjwjjeggggg
+gggggejjjpppppppppppppppppppppppppppppppppppppppppppppppppjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjwjjeggggg
+gvvvvejjjuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjwjjeggggg
+ghhhhejjjppppppppppppppppppppppppppppppppppppppppppppppjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjwjjeggggg
 gggggejjjuuuuuuuuuuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjwjjeggggg
-gggggejjjppppppppppppppppppppppppppppppppppppppppppppppppjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjwjjeggggg
+gvvvvejjjppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppjjwjjeggggg
+ghhhhejjjuuuuuuuuuuuuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjwjjeggggg
+gggggejjjppppppppppppppppppppppppppppppppppppppppppppjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjwjjeggggg
+gggggejjjuuuuuuuuuuuuuuuuuuuuujjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjwjjeggggg
+gggggejjjpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppjjjjjwjjeggggg
 gggggejjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
 gggggejjpppppppppppppppppppppppppppppppppppppppppjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg
 gggggejjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjeggggg

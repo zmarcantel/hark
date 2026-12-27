@@ -283,7 +283,11 @@ impl App {
     /// What a key does on any screen that isn't a dialog.
     fn anywhere(&mut self, key: Key, edits: bool) {
         match key {
-            Key(Modifiers::CTRL, Code::Char('p')) => return self.state.open(Palette::new(&self.state)),
+            Key(Modifiers::CTRL, Code::Char('p')) => {
+                let current = self.current();
+                self.state.on_item(current);
+                return self.state.open(Palette::new(&self.state));
+            }
             Key(Modifiers::CTRL, Code::Char('c')) => {
                 return self.state.tell(format!("{} quits.", self.state.key_for(Global::Quit)));
             }

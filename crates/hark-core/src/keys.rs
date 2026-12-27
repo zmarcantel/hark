@@ -109,6 +109,7 @@ actions! {
         Assign: "assign", "a", "Assign";
         People: "people", "o", "People";
         Watch: "watch", "w", "Watch";
+        Branch: "branch", "b", "Branch";
     }
     /// On an item's page, or a document's.
     Detail {

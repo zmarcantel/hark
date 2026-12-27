@@ -18,6 +18,7 @@ use super::{
 };
 use hark_core::{
     change::Change,
+    change::branch::{ItemBranch, There},
     change::request::{Items, Refused, Reply, Request},
     change::tidy::{self, tidy},
     change::workspace::{Loaded, Workspace},
@@ -304,6 +305,8 @@ pub struct State {
     frame: usize,
     passing: Passing,
     undoable: Vec<Did>,
+    /// Which item the cursor was on when the commands were opened.
+    on: Option<ItemId>,
     redoable: Vec<Did>,
     /// The item whose page the last edit was asked for on, if it was on one.
     page: Option<ItemId>,
@@ -434,6 +437,7 @@ impl State {
             frame: 0,
             passing: Passing::default(),
             undoable: Vec::new(),
+            on: None,
             redoable: Vec::new(),
             page: None,
         };
@@ -889,9 +893,47 @@ impl State {
         self.step(false);
     }
 
+    /// The item that a command is about, if it's about one.
+    pub fn on_item(&mut self, item: Option<ItemId>) {
+        self.on = item;
+    }
+
+    pub fn about(&self) -> Option<ItemId> {
+        self.on.clone()
+    }
+
     /// Edits are asked for on this item's page now, or on none.
     pub fn on_page(&mut self, page: Option<ItemId>) {
         self.page = page;
+    }
+
+    /// Go to an item's branch, and claim the item if that's a new one. The files change under what's shown, so an edit
+    /// from before can't be undone after.
+    pub fn go_to(&mut self, branch: &ItemBranch, force: bool) {
+        if let Err(why) = branch.switch(&self.plan().root) {
+            return self.error(format!(
+                "{}.",
+                text::capitalized(&why.to_string()).trim_end_matches('.')
+            ));
+        }
+        self.undoable.clear();
+        self.redoable.clear();
+        self.space.reload();
+        let mut said = vec![format!("You're on {}.", branch.name)];
+        let claimed = match branch.there {
+            There::No => Some(branch.claim(&mut self.space, force)),
+            There::Here | There::Pushed => None,
+        };
+        self.show_plan();
+        match claimed {
+            None => {}
+            Some(Err(why)) => return self.error(format!("{}.", text::capitalized(&why.to_string()))),
+            Some(Ok(claimed)) => {
+                let all = claimed.said.into_iter().chain(claimed.waits).chain(claimed.unassigned);
+                said.extend(all.map(|line| format!("{}.", text::capitalized(line.trim_end_matches('.')))));
+            }
+        }
+        self.tell(text::join(said, "\n"));
     }
 
     /// Take the last edit back, or make it again: only those made here.
