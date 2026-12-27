@@ -3,6 +3,7 @@
 use jiff::civil::Date;
 
 use crate::{
+    NAME,
     plan::{
         Plan,
         workload::{Load, OfPerson, Part, Work, Workload},
@@ -13,6 +14,9 @@ use crate::{
 
 /// What each team has, then each person; who has nothing is told of at the end.
 pub fn lines(plan: &Plan, all: &Workload) -> Vec<Line> {
+    if let Some(deep) = &all.deep {
+        return by_team(plan, all, deep);
+    }
     let mut out = Vec::new();
     let mut block = |head: Line, work: &Work| {
         if !out.is_empty() {
@@ -67,6 +71,34 @@ pub fn lines(plan: &Plan, all: &Workload) -> Vec<Line> {
     if out.is_empty() {
         out.push(Line::dim("nothing open"));
     }
+    out
+}
+
+/// Many teams: a line for each, and under it, the milestones that are likely late.
+fn by_team(plan: &Plan, all: &Workload, deep: &[String]) -> Vec<Line> {
+    let (busy, idle): (Vec<_>, Vec<_>) = all.teams.iter().partition(|t| t.work.load.items > 0);
+    let widest = busy.iter().map(|t| text::width(&t.team)).max().unwrap_or(0);
+    let mut out = Vec::new();
+    for team in busy {
+        let space = " ".repeat(widest - text::width(&team.team));
+        let row = Line::styled(Style::BOLD, &team.team).and(format!("{space}  {}", said(plan, &team.work.load)));
+        out.push(row.join(untaken(plan, &team.untaken)));
+        let late = team.work.by_milestone.iter().filter(|part| part.is_late());
+        out.extend(late.map(|part| under(plan, part)));
+    }
+    let idle = text::join(idle.iter().map(|t| &t.team), ", ");
+    if !idle.is_empty() {
+        out.push(Line::plain("Nothing open: ").with(Style::DIM, idle));
+    }
+    let total = Line::styled(Style::BOLD, "In all").and(format!("  {}", said(plan, &all.total)));
+    let who = text::join(deep, ",");
+    out.extend([
+        Line::default(),
+        total,
+        Line::dim(format!(
+            "Who has it: {NAME} workload --team TEAM, for {who} or any in it"
+        )),
+    ]);
     out
 }
 

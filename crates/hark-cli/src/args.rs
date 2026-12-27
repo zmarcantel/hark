@@ -814,6 +814,9 @@ pub struct ShownTeams {
     /// Your teams', or those named: what they have themselves, and how much there is a level down and up. In a plan with no teams, everyone's
     #[arg(long, value_name = "TEAM", num_args = 0..=1, default_missing_value = "", conflicts_with = "everyone")]
     pub team: Option<String>,
+    /// With --team: all the teams in those too, however deep, each with its own
+    #[arg(long, requires = "team", conflicts_with = "everyone")]
+    pub deep: bool,
     /// Everyone's, in any team or none
     #[arg(long)]
     pub everyone: bool,
@@ -821,6 +824,8 @@ pub struct ShownTeams {
 
 /// How many of each in a standup: a person reads it aloud.
 pub const STANDUP_SHOWN: usize = 10;
+/// Of each team, in a standup for many: who leads them wants the worst of each, and has `--team` for the rest.
+pub const EACH_TEAM_SHOWN: usize = 3;
 /// Of decisions that nobody has, in one person's standup.
 pub const UNOWNED_SHOWN: usize = 5;
 

@@ -646,6 +646,8 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
             who: Option<&'p Handle>,
             /// Null for everyone's.
             teams: Option<Vec<&'p str>>,
+            /// Those that were asked for, with --deep.
+            deep: Option<Vec<&'p str>>,
             /// What `hark teams show` has, if that's why it's those.
             teams_chosen: Option<String>,
             /// The levels below those teams, and above them.
@@ -662,6 +664,7 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
             &Next {
                 who: who.as_ref(),
                 teams: teams.as_ref().map(View::names),
+                deep: teams.as_ref().and_then(View::deep_names),
                 teams_chosen: chosen_in(teams.as_ref()),
                 around: teams.as_ref().map(|t| plan.around(t)),
                 handed_to_you: lists
@@ -724,7 +727,7 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
         c.out.blank()?;
     }
     if let Some(teams) = &teams {
-        c.out.dim(format!("What {} has", teams.names().join(" and ")))?;
+        c.out.dim(format!("What {} has", teams.said()))?;
         say_chosen(c, teams)?;
         c.out.blank()?;
     }
@@ -803,7 +806,14 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
 /// The teams asked for; None for everyone.
 pub(super) fn shown_teams<'p>(plan: &'p Plan, asked: &ShownTeams) -> Result<Option<View<'p>>> {
     match &asked.team {
-        Some(typed) => Ok(ops::teams_shown(plan, typed)?),
+        Some(typed) => {
+            let view = ops::teams_shown(plan, typed)?;
+            Ok(if asked.deep {
+                view.map(|v| v.with_all_in(plan))
+            } else {
+                view
+            })
+        }
         None => Ok(None),
     }
 }
@@ -866,19 +876,21 @@ pub(super) fn waiting(c: &mut Context, args: &WaitingArgs) -> Result<Outcome> {
             #[derive(Serialize)]
             struct Both<'p> {
                 teams: Vec<&'p str>,
+                deep: Option<Vec<&'p str>>,
                 from_others: Vec<between::OwedData<'p>>,
                 for_others: Vec<between::OwedData<'p>>,
                 outside: Vec<waits::WaitedData<'p>>,
             }
             c.out.json(&Both {
                 teams: view.names(),
+                deep: view.deep_names(),
                 from_others: between.from_others.iter().take(cap).map(Owed::data).collect(),
                 for_others: between.for_others.iter().take(cap).map(Owed::data).collect(),
                 outside: all.iter().take(cap).map(|w| w.data(&plan)).collect(),
             })?;
             return Ok(Outcome::Fine);
         }
-        let names = view.names().join(" and ");
+        let names = view.said();
         say_chosen(c, &view)?;
         say_owed(
             c,

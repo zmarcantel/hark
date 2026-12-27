@@ -10,8 +10,8 @@ use serde::Serialize;
 use super::{
     CliError, Context, Outcome, Result,
     args::{
-        CatchupArgs, ForecastArgs, Format, GraphArgs, GraphFormat, HookAction, LIST_SHOWN, ReviewArgs, STANDUP_SHOWN,
-        SinceArgs, StandupArgs, UNOWNED_SHOWN,
+        CatchupArgs, EACH_TEAM_SHOWN, ForecastArgs, Format, GraphArgs, GraphFormat, HookAction, LIST_SHOWN, ReviewArgs,
+        STANDUP_SHOWN, SinceArgs, StandupArgs, UNOWNED_SHOWN,
     },
     item_named,
     show::{after, holds_up, matching, read_query, say_around, say_chosen, shown_teams},
@@ -29,7 +29,7 @@ use hark_core::{
     history::resume::{self, Resume},
     history::review,
     history::since::{self, Amount},
-    history::standup::{Promise, Standup},
+    history::standup::{OfTeam, Promise, Standup},
     hooks::{self, Event, Marks, Tone, Verdict},
     plan::teamwork::Untaken,
     plan::{Item, Plan, schedule, schedule::ON_UNTAKEN},
@@ -579,7 +579,7 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
     let has_teams = plan.teams.as_ref().is_some_and(|t| !t.is_empty());
     let whose = match (person, &s.teams) {
         (Some(p), _) => p.label(),
-        (None, Some(of)) => of.view.names().join(" and "),
+        (None, Some(of)) => of.view.said(),
         (None, None) if has_teams => "everyone".to_owned(),
         (None, None) => "the team".to_owned(),
     };
@@ -656,16 +656,15 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
         let row = |(i, how): &(&Item, Handed)| line(&plan, i, "    ").join(how.line());
         sections.push(("Handed to you", s.handed.iter().map(row).collect::<Vec<_>>()));
     }
+    let is_deep = s.teams.as_ref().is_some_and(|of| of.view.is_deep());
+    let under_way = |i: &Item| {
+        // One that only a branch has started is ready by the plan here, which isn't to be said of it.
+        let skip: &[Badge] = if i.status == Status::Todo { &[Badge::State] } else { &[] };
+        line_without(&plan, i, "    ", skip).join(progress(i))
+    };
     sections.push((
         "In progress",
-        s.in_progress
-            .iter()
-            // One that only a branch has started is ready by the plan here, which isn't to be said of it.
-            .map(|i| {
-                let skip: &[Badge] = if i.status == Status::Todo { &[Badge::State] } else { &[] };
-                line_without(&plan, i, "    ", skip).join(progress(i))
-            })
-            .collect::<Vec<_>>(),
+        s.in_progress.iter().map(|i| under_way(i)).collect::<Vec<_>>(),
     ));
     if !s.merged.is_empty() {
         sections.push((
@@ -725,14 +724,60 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
             Line::plain("  ").with(style, format!("no likely date{}", why.unwrap_or_default()))
         }
     };
-    if !s.due.is_empty() {
-        sections.push((
-            "Due",
-            s.due
-                .iter()
-                .map(|p| line_without(&plan, p.item, "    ", &[Badge::State]).join(met(p)))
-                .collect(),
-        ));
+    let dated = |p: &Promise<'_>| line_without(&plan, p.item, "    ", &[Badge::State]).join(met(p));
+    if let Some(of) = s.teams.as_ref().filter(|_| is_deep) {
+        // Each team has its own of these. What holds their work and is none of theirs is told of besides.
+        sections.retain(|(heading, _)| !["In progress", "Blocked", "Untaken"].contains(heading));
+        let also = s.late().filter(|p| !plan.is_of(p.item, &of.view.teams));
+        let also: Vec<Line> = also.map(dated).collect();
+        if !also.is_empty() {
+            sections.push(("Also late", also));
+        }
+        let cap = args.cap.limit(EACH_TEAM_SHOWN, args.format);
+        let rows = |team: &OfTeam<'_>| -> Vec<Line> {
+            let late = s.late().filter(|p| team.late.iter().any(|i| i.id == p.item.id));
+            let is_late = |i: &&&Item| team.late.iter().any(|l| l.id == i.id);
+            let begun = team.in_progress.iter().filter(|i| !is_late(i)).map(|i| under_way(i));
+            let blocked = team.blocked.iter().filter(|i| !is_late(i));
+            late.map(dated)
+                .chain(blocked.map(|i| line(&plan, i, "    ")))
+                .chain(begun)
+                .collect()
+        };
+        let (quiet, busy): (Vec<_>, Vec<_>) = of.each.iter().partition(|t| t.is_quiet());
+        c.out.heading(
+            "By team",
+            format!(" (likely dates are for {})", schedule::workers(&plan)),
+        )?;
+        for team in busy {
+            let count =
+                |n: usize, what: &str, style: Style| (n > 0).then(|| Line::styled(style, format!("{n} {what}")));
+            let counts = [
+                count(team.late.len(), "late", Style::WRONG),
+                count(team.blocked.len(), "blocked", Style::WARNING),
+                count(team.in_progress.len(), "in progress", Style::PLAIN),
+                count(team.untaken, "untaken", Style::DIM),
+            ];
+            let counts = counts.into_iter().flatten().enumerate();
+            let counts = counts.fold(Line::default(), |row, (n, one)| {
+                row.and(if n == 0 { "  " } else { ", " }).join(one)
+            });
+            c.out
+                .line(Line::plain("  ").with(Style::BOLD, &team.team.name).join(counts))?;
+            let rows = rows(team);
+            let all = rows.len();
+            rows.into_iter().take(cap).try_for_each(|r| c.out.line(r))?;
+            if all > cap {
+                let how = format!("    and {} more: {NAME} standup --team {}", all - cap, team.team.name);
+                c.out.dim(how)?;
+            }
+        }
+        if !quiet.is_empty() {
+            let names = text::join(quiet.iter().map(|t| &t.team.name), ", ");
+            c.out.dim(format!("  Nothing under way: {names}"))?;
+        }
+    } else if !s.due.is_empty() {
+        sections.push(("Due", s.due.iter().map(dated).collect()));
     }
     if !s.look_again.is_empty() {
         sections.push(("To look at again", plain(&s.look_again)));

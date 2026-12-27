@@ -2,9 +2,12 @@
 id: T00080
 title: Show a team with all the teams in it
 kind: task
-status: todo
+status: done
 parent: T0007F
 labels: [feature, cli, tui]
+assignees: [zach]
+started: 2026-12-26
+finished: 2026-12-26
 ---
 
 # T00080: Show a team with all the teams in it

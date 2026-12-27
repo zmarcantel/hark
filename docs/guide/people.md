@@ -56,7 +56,12 @@ Neither changes an item: the file keeps the old name, and items that have it mea
 | --- | --- |
 | `--team` | what your teams have themselves, and how much there is a level down and up |
 | `--team ads` | the same, for a team you name |
+| `--team ads --deep` | that team and all the teams in it, however far down |
 | `--everyone` | everyone's, in any team or none |
+
+`--deep` is for whoever leads teams of teams. `standup` then has a few lines for each team: what's late by a date of its
+own, what's blocked, and what's in progress. `waiting` leaves out what those teams wait for from each other. `workload`
+has a line for each team, and under it the milestones that its part of is likely late.
 
 `T` does it in the terminal UI, and `team:ux.mobile` in a [search](search.md). You can also
 [choose which teams you're shown](settings.md#which-teams-youre-shown).

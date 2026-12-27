@@ -70,6 +70,15 @@ pub struct Part {
     pub at_risk: bool,
 }
 
+impl Part {
+    /// Whether their part of a milestone is likely done only after that's due: not only something in it, by a date of its
+    /// own.
+    pub fn is_late(&self) -> bool {
+        let is_past = |due| self.likely.is_none_or(|likely| likely > due);
+        self.milestone.is_some() && self.at_risk && self.due.is_some_and(is_past)
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Work {
     #[serde(flatten)]
@@ -100,6 +109,8 @@ pub struct OfTeam {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Workload {
+    /// Those that were asked for, if it's for all that are in them too.
+    pub deep: Option<Vec<String>>,
     /// Those it's for, or empty for everyone.
     pub teams: Vec<OfTeam>,
     /// The teams right below those, each with all below it, without its milestones.
@@ -234,7 +245,9 @@ pub fn workload(plan: &Plan, view: Option<&View<'_>>, who: Option<&str>, wanted:
             None => view.is_none() || has(item, &is_theirs),
         }
     };
+    let deep = view.and_then(View::deep_names);
     Workload {
+        deep: deep.map(|names| names.into_iter().map(str::to_owned).collect()),
         teams: shown.iter().map(of_team).collect(),
         below: below.filter(|t| t.work.load.items > 0).collect(),
         people,

@@ -75,7 +75,11 @@ pub fn teams_shown<'p>(plan: &'p Plan, typed: &str) -> Result<Option<View<'p>>> 
             }
         }
         let chosen = Chosen::default(); // which is for when none is named
-        return Ok(Some(View { teams: out, chosen }));
+        return Ok(Some(View {
+            teams: out,
+            chosen,
+            deep: Vec::new(),
+        }));
     }
     if plan.teams.as_ref().is_none_or(Teams::is_empty) {
         return Ok(None);

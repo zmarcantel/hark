@@ -36,6 +36,7 @@ use crate::{
     plan::work::Ready,
     plan::{Item, Plan, schedule},
     show::export,
+    teams::Team,
 };
 
 const UP_NEXT: usize = 5;
@@ -84,6 +85,25 @@ pub struct OfTeams<'p> {
     /// What they have that nobody has taken, the longest there first, but for what a branch has started.
     pub untaken: Vec<Untaken<'p>>,
     pub around: Around,
+    /// With all the teams in some, what each has of its own; or else empty.
+    pub each: Vec<OfTeam<'p>>,
+}
+
+/// What one of many teams has.
+#[derive(Debug)]
+pub struct OfTeam<'p> {
+    pub team: &'p Team,
+    pub in_progress: Vec<&'p Item>,
+    pub blocked: Vec<&'p Item>,
+    /// What has a date of its own that has passed, or won't be met.
+    pub late: Vec<&'p Item>,
+    pub untaken: usize,
+}
+
+impl OfTeam<'_> {
+    pub fn is_quiet(&self) -> bool {
+        self.in_progress.is_empty() && self.blocked.is_empty() && self.late.is_empty() && self.untaken == 0
+    }
 }
 
 /// An item with a due date of its own, and whether it will be met.
@@ -240,7 +260,20 @@ impl<'p> Standup<'p> {
     pub fn of(self, view: View<'p>, wanted: &dyn Fn(&Item) -> bool) -> Standup<'p> {
         let mut untaken = self.plan.untaken(wanted);
         untaken.retain(|u| !self.branches.contains_key(&u.item.id));
+        let one = |team: &'p Team| {
+            let is_its = |i: &&Item| self.plan.is_of(i, &[team]);
+            let blocked = self.blocked.iter().map(|(i, _)| *i);
+            OfTeam {
+                team,
+                in_progress: self.in_progress.iter().copied().filter(is_its).collect(),
+                blocked: blocked.filter(is_its).collect(),
+                late: self.late().map(|p| p.item).filter(is_its).collect(),
+                untaken: untaken.iter().filter(|u| is_its(&u.item)).count(),
+            }
+        };
+        let each: &[&'p Team] = if view.is_deep() { &view.teams } else { &[] };
         let teams = OfTeams {
+            each: each.iter().copied().map(one).collect(),
             around: self.plan.around(&view),
             view,
             untaken,
@@ -249,6 +282,11 @@ impl<'p> Standup<'p> {
             teams: Some(teams),
             ..self
         }
+    }
+
+    /// What has a date of its own that has passed, or that won't be met.
+    pub fn late(&self) -> impl Iterator<Item = &Promise<'p>> {
+        self.due.iter().filter(|p| p.at_risk || self.plan.is_overdue(p.item))
     }
 
     /// The start as a person says it: "yesterday", "3 days ago", or as given.
@@ -279,7 +317,14 @@ impl<'p> Standup<'p> {
         self.due.truncate(most);
         self.look_again.truncate(most);
         self.up_next.truncate(most);
-        self.teams.iter_mut().for_each(|of| of.untaken.truncate(most));
+        if let Some(of) = &mut self.teams {
+            of.untaken.truncate(most);
+            for team in &mut of.each {
+                team.in_progress.truncate(most);
+                team.blocked.truncate(most);
+                team.late.truncate(most);
+            }
+        }
     }
 
     pub fn data(&self) -> StandupData<'_> {
@@ -356,6 +401,18 @@ impl<'p> Standup<'p> {
                 .collect(),
             up_next: self.up_next.iter().map(|r| brief(r.item)).collect(),
             teams: self.teams.as_ref().map(|of| of.view.names()),
+            deep: self.teams.as_ref().and_then(|of| of.view.deep_names()),
+            by_team: self.teams.as_ref().filter(|of| of.view.is_deep()).map(|of| {
+                let ids = |items: &[&'p Item]| items.iter().map(|i| &i.id).collect();
+                let each = of.each.iter().map(|t| TeamHas {
+                    team: &t.team.name,
+                    in_progress: ids(&t.in_progress),
+                    blocked: ids(&t.blocked),
+                    late: ids(&t.late),
+                    untaken: t.untaken,
+                });
+                each.collect()
+            }),
             teams_chosen: chosen_in(self.teams.as_ref().map(|of| &of.view)),
             untaken: self.teams.as_ref().map(|of| {
                 let each = of.untaken.iter().map(|u| Left {
@@ -392,10 +449,23 @@ pub struct StandupData<'s> {
     up_next: Vec<Brief<'s>>,
     /// Null, as are those that follow, unless it's for some teams.
     teams: Option<Vec<&'s str>>,
+    /// Those that were asked for, with --deep, and what each team has: only then.
+    deep: Option<Vec<&'s str>>,
+    by_team: Option<Vec<TeamHas<'s>>>,
     /// What `hark teams show` has, if that's why it's those.
     teams_chosen: Option<String>,
     untaken: Option<Vec<Left<'s>>>,
     around: Option<&'s Around>,
+}
+
+/// What one of many teams has, by the ids of what the other lists hold.
+#[derive(Debug, Serialize)]
+struct TeamHas<'s> {
+    team: &'s str,
+    in_progress: Vec<&'s ItemId>,
+    blocked: Vec<&'s ItemId>,
+    late: Vec<&'s ItemId>,
+    untaken: usize,
 }
 
 /// What nobody has taken.

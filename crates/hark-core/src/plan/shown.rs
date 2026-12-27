@@ -78,9 +78,45 @@ pub struct View<'p> {
     pub teams: Vec<&'p Team>,
     /// What was chosen, if that's why it's these.
     pub chosen: Chosen,
+    /// Those it was asked for, if it has all the teams in them too, however deep.
+    pub deep: Vec<&'p Team>,
 }
 
-impl View<'_> {
+impl<'p> View<'p> {
+    /// With all the teams that these are over, but for those left out.
+    #[must_use]
+    pub fn with_all_in(self, plan: &'p Plan) -> View<'p> {
+        let is_in = |t: &&Team| self.teams.iter().any(|top| is_within(&t.name, &top.name));
+        let is_asked = |t: &&Team| self.teams.iter().any(|top| top.name == t.name);
+        let all = plan.teams.iter().flat_map(|t| t.in_order()).filter(is_in);
+        let teams = all.filter(|t| is_asked(t) || !self.leaves_out(&t.name)).collect();
+        View {
+            teams,
+            chosen: self.chosen,
+            deep: self.teams,
+        }
+    }
+
+    pub fn is_deep(&self) -> bool {
+        !self.deep.is_empty()
+    }
+
+    /// Whom it's for, in words: `ux and ads`, or `ux with all in it`.
+    pub fn said(&self) -> String {
+        let named = |teams: &[&Team]| text::join(teams.iter().map(|t| &t.name), " and ");
+        match self.deep.as_slice() {
+            [] => named(&self.teams),
+            [one] => format!("{} with all in it", one.name),
+            several => format!("{} with all in them", named(several)),
+        }
+    }
+
+    /// For scripts: the names of those it was asked for, if it's deep.
+    pub fn deep_names(&self) -> Option<Vec<&str>> {
+        let names = self.deep.iter().map(|t| t.name.as_str());
+        self.is_deep().then(|| names.collect())
+    }
+
     pub fn names(&self) -> Vec<&str> {
         self.teams.iter().map(|t| t.name.as_str()).collect()
     }
@@ -110,7 +146,11 @@ impl Plan {
             (who.is_some_and(|who| team.has(who)) || chosen.adds(&team.name)) && !chosen.leaves_out(&team.name)
         };
         let teams = self.teams.iter().flat_map(|t| t.in_order()).filter(is_shown).collect();
-        View { teams, chosen }
+        View {
+            teams,
+            chosen,
+            deep: Vec::new(),
+        }
     }
 
     /// Whether this clone has a choice of its own, and it isn't one that's shared.

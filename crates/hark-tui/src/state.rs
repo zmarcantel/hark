@@ -565,9 +565,14 @@ impl State {
         let showing = self.showing.as_ref()?;
         let teams = self.plan().teams.as_ref()?;
         let named = showing.names.iter().filter_map(|name| teams.get(name)).collect();
-        Some(View {
+        let view = View {
             teams: named,
             ..View::default()
+        };
+        Some(if showing.below {
+            view.with_all_in(self.plan())
+        } else {
+            view
         })
     }
 
