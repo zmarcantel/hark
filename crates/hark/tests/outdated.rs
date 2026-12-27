@@ -144,3 +144,28 @@ fn they_are_found_from_a_worktree_and_where_git_is_told_they_are() {
     change(&repo, "mine/post-merge", "hooks post-merge", "hooks post-merge --old");
     assert!(is_told(&repo));
 }
+
+#[test]
+fn a_commit_that_changes_the_plan_says_so_too() {
+    let repo = plan();
+    repo.item("T00002", "title: Two\nkind: task\nstatus: todo", "");
+    repo.commit("Another");
+    repo.run(&["hooks", "install"]).fine();
+    let commit = |message: &str| {
+        let did = repo.git(&["commit", "-q", "--allow-empty", "-m", message]);
+        did.err.matches("hark hooks install").count()
+    };
+    assert_eq!(commit("x\n\nStarts: T00001"), 0);
+    change(&repo, "hooks/pre-push", "hooks pre-push", "hooks pre-push --old");
+    assert_eq!(commit("x\n\nFixes: T00001"), 1);
+    assert_eq!(commit("x\n\nRefs: T00001"), 0, "nothing of the plan changed");
+    // As before 0.6.1: after one's own, which then runs twice, and that's said instead.
+    repo.run(&["hooks", "install"]).fine();
+    let path = repo.path(".git/hooks/post-commit");
+    let hook = fs::read_to_string(&path).unwrap();
+    let old = hook.replace("#!/bin/sh\n", "#!/bin/sh\necho mine >&2\n");
+    let old = old.replace("HARK_HOOK_FIRST=${hark_said%% *} ", "");
+    assert_ne!(hook, old);
+    fs::write(&path, old).unwrap();
+    assert_eq!(commit("x\n\nFixes: T00002"), 1);
+}

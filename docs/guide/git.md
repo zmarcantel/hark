@@ -39,7 +39,8 @@ Everything install writes is inside `.git/`, never in the repository's files: th
 with hark's part marked so it can be taken out; `core.hooksPath` is honoured, but never one the repository tracks),
 `merge.hark` in `.git/config`, and which files it merges in `.git/info/attributes`. Run `hark hooks install` again
 after upgrading hark, since new versions can add hooks, or change what they do. `hark check` warns when this clone's
-aren't the ones your version would install. In a clone without any, it says nothing.
+aren't the ones your version would install, and so do the hooks when a trailer changes the plan. In a clone without any,
+nothing is said.
 
 To put the plan's change in the commit you just made, hark makes that commit again. Your message, the author, and the
 dates stay as they were. Your own hooks run once: your `post-commit` runs after hark's part, so it sees the commit that

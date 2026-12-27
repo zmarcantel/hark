@@ -7,7 +7,7 @@ use std::{
 };
 
 use super::{
-    Hook, HookError, Result, Tone, Verdict, Wanted, ask, ask_if, changes, git_path, in_full, install, names,
+    Hook, HookError, OUTDATED, Result, Tone, Verdict, Wanted, ask, ask_if, changes, git_path, in_full, install, names,
     passed_over, read_text, reconcile,
     remake::{put_in, signer},
     replaying, trailers, work_out, write_text,
@@ -334,10 +334,14 @@ impl Hook<'_> {
                 format!("{summary}; the files are changed, but amending the commit failed"),
             );
         }
+        // Old hooks run whichever hark there is now, so it can tell. Where theirs ran twice, that was said of it.
+        let is_said = self.theirs_saw && install::is_after_theirs()?;
+        if !is_said && install::is_outdated(&self.root) {
+            self.say(Tone::Hint, OUTDATED);
+        }
         Ok(())
     }
 
-    /// Whoever wrote the last commit, if people.yml has them: it may be another's, committed for them.
     /// Refuse to start what someone other than the commit's author has, or another worktree. `author`: with their email
     /// between angle brackets. What's in progress in the files here was started already, whatever is staged.
     fn check_free(&self, plan: &Plan, wanted: &[Wanted<'_>], author: &str) -> Result<()> {
@@ -352,6 +356,7 @@ impl Hook<'_> {
         Ok(ops::check_free(plan, &items, author.as_ref())?)
     }
 
+    /// Whoever wrote the last commit, if people.yml has them: it may be another's, committed for them.
     fn author(&self, plan: &Plan) -> Result<Option<Handle>> {
         let email = ask(&["log", "-1", "--format=%ae", &self.commit])?;
         Ok(plan.people.as_ref().and_then(|p| p.with_email(email.trim())))
