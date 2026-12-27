@@ -67,8 +67,10 @@ is better changed on its own than in a hurry before a release.
 **[v0.7](tasks/000/T0007F-3z-release-v0-7.md)** starts with taking the next item in one step
 ([T00081](tasks/000/T00081-t5-take-the-next-item-in-one-step.md)): it's worth the most to agents, and is dropped if it
 can't be relied on, which is best known early. Then the terminal UI's pages, starting a branch there, `--deep`, and
-saying when a clone's hooks are out of date. A command that upgrades hark was dropped, as hark knows only the copy that's
-running; so was a record of what was waited for, as handing off keeps one.
+saying when a clone's hooks are out of date. A command that upgrades hark was dropped, as hark knows only the copy
+that's running; so was a record of what was waited for, as handing off keeps one. Late in it a fault turned up that
+could stop hark for good ([T000B8](tasks/000/T000B8-h3-never-stop-for-good-while-reading-branches.md)), there since
+v0.6: it goes out with this version, which was all but done, and not by itself.
 
 **[The backlog](tasks/000/T00062-23-backlog.md) is what's wanted and in no version.** Something goes under a release
 when it's chosen for it, so that it isn't moved from each release to the next. It's on hold, so that `hark next` offers

@@ -9,8 +9,8 @@
 <rect x="92.4" y="18" width="25.2" height="18" fill="#1c1f23"/>
 <rect x="117.6" y="18" width="100.8" height="18" fill="#1c1f23"/>
 <rect x="218.4" y="18" width="25.2" height="18" fill="#1c1f23"/>
-<rect x="243.6" y="18" width="369.6" height="18" fill="#1c1f23"/>
-<rect x="613.2" y="18" width="394.8" height="18" fill="#1c1f23"/>
+<rect x="243.6" y="18" width="445.2" height="18" fill="#1c1f23"/>
+<rect x="688.8" y="18" width="319.2" height="18" fill="#1c1f23"/>
 <rect x="0.0" y="72" width="8.4" height="18" fill="#46330f"/>
 <rect x="8.4" y="72" width="16.8" height="18" fill="#46330f"/>
 <rect x="25.2" y="72" width="243.6" height="18" fill="#46330f"/>
@@ -25,30 +25,32 @@
 <rect x="8.4" y="558" width="8.4" height="18" fill="#242f38"/>
 <rect x="16.8" y="558" width="58.8" height="18" fill="#242f38"/>
 <rect x="75.6" y="558" width="8.4" height="18" fill="#242f38"/>
-<rect x="84.0" y="558" width="100.8" height="18" fill="#242f38"/>
-<rect x="184.8" y="558" width="8.4" height="18" fill="#242f38"/>
-<rect x="193.2" y="558" width="100.8" height="18" fill="#242f38"/>
-<rect x="294.0" y="558" width="8.4" height="18" fill="#242f38"/>
-<rect x="302.4" y="558" width="75.6" height="18" fill="#242f38"/>
-<rect x="378.0" y="558" width="8.4" height="18" fill="#242f38"/>
-<rect x="386.4" y="558" width="75.6" height="18" fill="#242f38"/>
-<rect x="462.0" y="558" width="8.4" height="18" fill="#242f38"/>
-<rect x="470.4" y="558" width="50.4" height="18" fill="#242f38"/>
-<rect x="520.8" y="558" width="25.2" height="18" fill="#242f38"/>
-<rect x="546.0" y="558" width="58.8" height="18" fill="#242f38"/>
-<rect x="604.8" y="558" width="8.4" height="18" fill="#242f38"/>
-<rect x="613.2" y="558" width="67.2" height="18" fill="#242f38"/>
+<rect x="84.0" y="558" width="67.2" height="18" fill="#242f38"/>
+<rect x="151.2" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="159.6" y="558" width="100.8" height="18" fill="#242f38"/>
+<rect x="260.4" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="268.8" y="558" width="100.8" height="18" fill="#242f38"/>
+<rect x="369.6" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="378.0" y="558" width="75.6" height="18" fill="#242f38"/>
+<rect x="453.6" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="462.0" y="558" width="75.6" height="18" fill="#242f38"/>
+<rect x="537.6" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="546.0" y="558" width="50.4" height="18" fill="#242f38"/>
+<rect x="596.4" y="558" width="25.2" height="18" fill="#242f38"/>
+<rect x="621.6" y="558" width="58.8" height="18" fill="#242f38"/>
 <rect x="680.4" y="558" width="8.4" height="18" fill="#242f38"/>
-<rect x="688.8" y="558" width="58.8" height="18" fill="#242f38"/>
-<rect x="747.6" y="558" width="8.4" height="18" fill="#242f38"/>
-<rect x="756.0" y="558" width="151.2" height="18" fill="#242f38"/>
+<rect x="688.8" y="558" width="67.2" height="18" fill="#242f38"/>
+<rect x="756.0" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="764.4" y="558" width="58.8" height="18" fill="#242f38"/>
+<rect x="823.2" y="558" width="8.4" height="18" fill="#242f38"/>
+<rect x="831.6" y="558" width="75.6" height="18" fill="#242f38"/>
 <rect x="907.2" y="558" width="16.8" height="18" fill="#242f38"/>
 <rect x="924.0" y="558" width="84.0" height="18" fill="#242f38"/>
 <text x="0.0" y="14" fill="#ffa62b" font-weight="bold" textLength="50.4" xml:space="preserve"> hark </text>
 <text x="462.0" y="14" fill="#e0e0e0" font-weight="bold" textLength="84.0" xml:space="preserve">Whole plan</text>
 <text x="8.4" y="32" fill="#e0e0e0" font-weight="bold" textLength="84.0" xml:space="preserve">Whole plan</text>
 <text x="117.6" y="32" fill="#f2dc4e" textLength="100.8" xml:space="preserve">1 warning: !</text>
-<text x="243.6" y="32" fill="#a0a7ae" textLength="369.6" xml:space="preserve">1-8 views, / search, ctrl+p commands, ? keys</text>
+<text x="243.6" y="32" fill="#a0a7ae" textLength="445.2" xml:space="preserve">1-7 views, g pages, / search, ctrl+p commands, ? keys</text>
 <text x="8.4" y="50" fill="#a0a7ae" textLength="16.8" xml:space="preserve">1 </text>
 <text x="25.2" y="50" fill="#e0e0e0" textLength="75.6" xml:space="preserve">For me   </text>
 <text x="100.8" y="50" fill="#a0a7ae" textLength="16.8" xml:space="preserve">2 </text>
@@ -58,13 +60,11 @@
 <text x="268.8" y="50" fill="#a0a7ae" textLength="16.8" xml:space="preserve">4 </text>
 <text x="285.6" y="50" fill="#e0e0e0" textLength="75.6" xml:space="preserve">Browse   </text>
 <text x="361.2" y="50" fill="#a0a7ae" textLength="16.8" xml:space="preserve">5 </text>
-<text x="378.0" y="50" fill="#e0e0e0" textLength="67.2" xml:space="preserve">Stack   </text>
-<text x="445.2" y="50" fill="#a0a7ae" textLength="16.8" xml:space="preserve">6 </text>
-<text x="462.0" y="50" fill="#e0e0e0" textLength="67.2" xml:space="preserve">Gantt   </text>
-<text x="529.2" y="50" fill="#a0a7ae" textLength="16.8" xml:space="preserve">7 </text>
-<text x="546.0" y="50" fill="#e0e0e0" textLength="100.8" xml:space="preserve">Decisions   </text>
-<text x="646.8" y="50" fill="#a0a7ae" textLength="16.8" xml:space="preserve">8 </text>
-<text x="663.6" y="50" fill="#e0e0e0" textLength="344.4" xml:space="preserve">Coverage                                 </text>
+<text x="378.0" y="50" fill="#e0e0e0" textLength="84.0" xml:space="preserve">Waiting   </text>
+<text x="462.0" y="50" fill="#a0a7ae" textLength="16.8" xml:space="preserve">6 </text>
+<text x="478.8" y="50" fill="#e0e0e0" textLength="67.2" xml:space="preserve">Gantt   </text>
+<text x="546.0" y="50" fill="#a0a7ae" textLength="16.8" xml:space="preserve">7 </text>
+<text x="562.8" y="50" fill="#e0e0e0" textLength="445.2" xml:space="preserve">Decisions                                            </text>
 <text x="0.0" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
 <text x="16.8" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
 <text x="33.6" y="68" fill="#2e3b45" textLength="16.8" xml:space="preserve">──</text>
@@ -137,7 +137,7 @@
 <text x="327.6" y="104" fill="#a0a7ae" textLength="100.8" xml:space="preserve"> 0/1 decided</text>
 <text x="445.2" y="104" fill="#a0a7ae" textLength="92.4" xml:space="preserve">1w3d/2w1d ·</text>
 <text x="537.6" y="104" fill="#a0a7ae" textLength="92.4" xml:space="preserve"> 1 decision</text>
-<text x="646.8" y="104" fill="#a0a7ae" textLength="117.6" xml:space="preserve">due 2027-01-13</text>
+<text x="646.8" y="104" fill="#a0a7ae" textLength="117.6" xml:space="preserve">due 2027-01-14</text>
 <text x="781.2" y="104" fill="#b49aff" textLength="33.6" xml:space="preserve">@ana</text>
 <text x="831.6" y="104" fill="#a0a7ae" textLength="58.8" xml:space="preserve">offline</text>
 <text x="0.0" y="122" fill="#a0a7ae" textLength="16.8" xml:space="preserve"> ├</text>
@@ -181,7 +181,7 @@
 <text x="58.8" y="212" fill="#e0e0e0" textLength="386.4" xml:space="preserve"> T0000B  Feed fetches time out on slow hosts  </text>
 <text x="445.2" y="212" fill="#58d1eb" textLength="42.0" xml:space="preserve">ready</text>
 <text x="504.0" y="212" fill="#a0a7ae" textLength="42.0" xml:space="preserve">4h/4h</text>
-<text x="562.8" y="212" fill="#ff8096" font-weight="bold" textLength="151.2" xml:space="preserve">overdue 2026-12-24</text>
+<text x="562.8" y="212" fill="#ff8096" font-weight="bold" textLength="151.2" xml:space="preserve">overdue 2026-12-25</text>
 <text x="730.8" y="212" fill="#b49aff" textLength="33.6" xml:space="preserve">@ben</text>
 <text x="781.2" y="212" fill="#a0a7ae" textLength="75.6" xml:space="preserve">feeds bug</text>
 <text x="8.4" y="230" fill="#e0e0e0" textLength="25.2" xml:space="preserve">▾ ○</text>
@@ -190,7 +190,7 @@
 <text x="285.6" y="230" fill="#a0a7ae" textLength="100.8" xml:space="preserve"> 1/2 decided</text>
 <text x="403.2" y="230" fill="#a0a7ae" textLength="92.4" xml:space="preserve">2w1d/2w1d ·</text>
 <text x="495.6" y="230" fill="#a0a7ae" textLength="92.4" xml:space="preserve"> 1 decision</text>
-<text x="604.8" y="230" fill="#a0a7ae" textLength="117.6" xml:space="preserve">due 2027-02-19</text>
+<text x="604.8" y="230" fill="#a0a7ae" textLength="117.6" xml:space="preserve">due 2027-02-20</text>
 <text x="739.2" y="230" fill="#b49aff" textLength="33.6" xml:space="preserve">@chi</text>
 <text x="789.6" y="230" fill="#a0a7ae" textLength="50.4" xml:space="preserve">mobile</text>
 <text x="0.0" y="248" fill="#a0a7ae" textLength="16.8" xml:space="preserve"> ├</text>
@@ -288,24 +288,26 @@
 <text x="310.8" y="464" fill="#a0a7ae" textLength="50.4" xml:space="preserve">search</text>
 <text x="8.4" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">?</text>
 <text x="16.8" y="572" fill="#e0e0e0" textLength="58.8" xml:space="preserve"> Keys  </text>
-<text x="75.6" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">z</text>
-<text x="84.0" y="572" fill="#e0e0e0" textLength="100.8" xml:space="preserve"> Root here  </text>
-<text x="184.8" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">.</text>
-<text x="193.2" y="572" fill="#e0e0e0" textLength="100.8" xml:space="preserve"> Hide done  </text>
-<text x="294.0" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">/</text>
-<text x="302.4" y="572" fill="#e0e0e0" textLength="75.6" xml:space="preserve"> Search  </text>
-<text x="378.0" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">s</text>
-<text x="386.4" y="572" fill="#e0e0e0" textLength="75.6" xml:space="preserve"> Status  </text>
-<text x="462.0" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">n</text>
-<text x="470.4" y="572" fill="#e0e0e0" textLength="50.4" xml:space="preserve"> New  </text>
-<text x="520.8" y="572" fill="#ffa62b" font-weight="bold" textLength="25.2" xml:space="preserve">e/E</text>
-<text x="546.0" y="572" fill="#e0e0e0" textLength="58.8" xml:space="preserve"> Edit  </text>
-<text x="604.8" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">:</text>
-<text x="613.2" y="572" fill="#e0e0e0" textLength="67.2" xml:space="preserve"> Go to  </text>
-<text x="680.4" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">u</text>
-<text x="688.8" y="572" fill="#e0e0e0" textLength="58.8" xml:space="preserve"> Undo  </text>
-<text x="747.6" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">q</text>
-<text x="756.0" y="572" fill="#e0e0e0" textLength="151.2" xml:space="preserve"> Quit             </text>
+<text x="75.6" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">g</text>
+<text x="84.0" y="572" fill="#e0e0e0" textLength="67.2" xml:space="preserve"> Pages  </text>
+<text x="151.2" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">z</text>
+<text x="159.6" y="572" fill="#e0e0e0" textLength="100.8" xml:space="preserve"> Root here  </text>
+<text x="260.4" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">.</text>
+<text x="268.8" y="572" fill="#e0e0e0" textLength="100.8" xml:space="preserve"> Hide done  </text>
+<text x="369.6" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">/</text>
+<text x="378.0" y="572" fill="#e0e0e0" textLength="75.6" xml:space="preserve"> Search  </text>
+<text x="453.6" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">s</text>
+<text x="462.0" y="572" fill="#e0e0e0" textLength="75.6" xml:space="preserve"> Status  </text>
+<text x="537.6" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">n</text>
+<text x="546.0" y="572" fill="#e0e0e0" textLength="50.4" xml:space="preserve"> New  </text>
+<text x="596.4" y="572" fill="#ffa62b" font-weight="bold" textLength="25.2" xml:space="preserve">e/E</text>
+<text x="621.6" y="572" fill="#e0e0e0" textLength="58.8" xml:space="preserve"> Edit  </text>
+<text x="680.4" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">:</text>
+<text x="688.8" y="572" fill="#e0e0e0" textLength="67.2" xml:space="preserve"> Go to  </text>
+<text x="756.0" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">u</text>
+<text x="764.4" y="572" fill="#e0e0e0" textLength="58.8" xml:space="preserve"> Undo  </text>
+<text x="823.2" y="572" fill="#ffa62b" font-weight="bold" textLength="8.4" xml:space="preserve">q</text>
+<text x="831.6" y="572" fill="#e0e0e0" textLength="75.6" xml:space="preserve"> Quit    </text>
 <text x="907.2" y="572" fill="#ffa62b" font-weight="bold" textLength="16.8" xml:space="preserve">^p</text>
 <text x="924.0" y="572" fill="#e0e0e0" textLength="84.0" xml:space="preserve"> commands </text>
 </svg>

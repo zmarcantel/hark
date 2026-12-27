@@ -166,6 +166,8 @@ fn media() -> Done {
     shot("gantt", "6")?;
     shot("browse", "4")?;
     shot("item", ": 7 enter")?;
+    shot("catchup", "g c")?;
+    shot("standup", "g s")?;
     tour::tour(&hark, &project, &images, scratch.path())?;
     println!("pictures in {}", images.display());
     Ok(())

@@ -31,8 +31,8 @@ same commands and the rules that keep a plan trustworthy. There's no server, no 
 - **Checked like code.** `hark check` catches dangling references, cycles, and impossible statuses or dates. A change
   that would make the plan worse is refused and writes nothing, and the git hooks refuse commits that would break it.
 - **Your commits move the plan.** A `Fixes: T00012` trailer marks an item done as you commit. `hark standup` and
-  `hark since` turn the history into status reports, and `hark catchup` says what happened while you were away. The
-  terminal UI has the standup and catch-up as pages, under `g`.
+  `hark since` turn the history into status reports, and `hark catchup` says what happened while you were away. Both
+  the standup and catch-up are pages in the terminal UI too.
 - **A page for everyone else.** `hark report -o status.html` says where the plan stands, for clients and managers who
   won't install anything: what's done, what's late and why, and which dates moved. Names and notes stay out of it.
 - **Merges put themselves right.** Two people can change one item, or both make "the next" one, on two branches. With
@@ -40,7 +40,7 @@ same commands and the rules that keep a plan trustworthy. There's no server, no 
 - **Dates that know who's here.** Likely dates come from estimates, what waits for what, and when each person works or
   is away. When one moves, `hark forecast --since` says why: whose leave, which new work, or whose late delivery.
 - **From one person to many teams.** Leave out everything you don't need: people, estimates, dates. When you need them,
-  teams can hold other teams, and `hark workload` shows who has too much.
+  teams can hold other teams, `--deep` shows a team with all that are in it, and `hark workload` shows who has too much.
 - **Agents are first-class users.** The skill tells an agent when to look at the plan and how to change it: which
   questions are decisions for a person, why a preference isn't a requirement, and never to mark your decisions done
   for you.
@@ -58,7 +58,11 @@ files as you or an agent change them:
 `?` lists every key, and `ctrl+p` every command. A few to start with: `/` searches every view, `:` and an id goes to an
 item, `n` makes a new one, `s` sets its status, `u` undoes your last change (on an item's page, the last one to that
 item), `e` edits its body, with vim's keys [if you like](docs/guide/settings.md), and `E` opens the file in your own
-editor.
+editor. `b` makes a branch for an item and goes to it.
+
+The tabs, `1` to `7`, are for what's looked at all day. What's looked at now and then is a page, by a letter after `g`:
+`gc` says where you were and what happened since, `gs` is the standup, `gk` puts open work in steps by what has to come
+first, and `gv` shows which parts of your design documents have items.
 
 Up close:
 
@@ -66,6 +70,7 @@ Up close:
 |---|---|
 | ![Outline](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tui-outline.svg) **Outline**: the whole tree, with roll-ups, and finished branches folded (`,` opens them) | ![Gantt](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tui-gantt.svg) **Gantt**: a schedule from estimates and requirements |
 | ![Browse](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tui-browse.svg) **Browse**: search with facets | ![An item](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tui-item.svg) **An item**: its body, what it unblocks, and its commits |
+| ![Catch-up](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tui-catchup.svg) **Catch-up**: where you were, and what happened while you were away | ![Standup](https://raw.githubusercontent.com/zmarcantel/hark/main/docs/images/tui-standup.svg) **Standup**: what changed, and where things stand |
 
 Give work an estimate, and hark works out when it's likely to be done, around people's days away and whatever you're
 waiting on outside the plan, such as someone else's pull request:
@@ -283,7 +288,9 @@ can't be finished without another piece. Any agent that can run shell commands c
 
 Several agents, terminals, and the TUI can change one plan at once. Each change waits its turn, behind a lock the
 operating system keeps, and starts from what the last one left; it's made whole or not at all. A text editor or `sed`
-doesn't wait for that lock, so while others are changing the plan, change it with `hark` only.
+doesn't wait for that lock, so while others are changing the plan, change it with `hark` only. `hark next --take` gives
+each that asks the next item and claims it in one step, so no two begin the same one, in one folder or in several
+worktrees. What someone else has already isn't started again unless you say `--force`.
 
 ## Big plans
 
