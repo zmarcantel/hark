@@ -16,7 +16,7 @@ mod screen;
 use std::{fs, sync::Arc};
 
 use common::Repo;
-use hark_core::{change::workspace::Loaded, config::Env};
+use hark_core::{change::workspace::Loaded, config::Env, history::catchup::Last};
 use hark_tui::{App, Behind, DARK};
 use screen::{Screen, env};
 
@@ -147,7 +147,10 @@ fn a_page_says_what_its_command_prints() {
     s.press("g s");
     shows_all(&s, &printed(&repo, &["standup", "--all"]));
     s.press("escape g c");
-    shows_all(&s, &printed(&repo, &["catchup", "--mine", "--all"]));
+    shows_all(
+        &s,
+        &printed(&repo, &["catchup", "--mine", "--all", "--since", "2020-01-01"]),
+    );
     s.press("escape 5");
     shows_all(&s, &printed(&repo, &["waiting", "--all"]));
     s.press("T").sees("Whose work?").press(ADS);
@@ -212,6 +215,29 @@ fn a_page_says_why_theres_nothing_on_it() {
         .press("g s")
         .sees("Everyone's, because");
     s.press("escape 5").sees("nothing waits");
+}
+
+/// In use every day, there's no break to start from, and it's from so far back as the settings say.
+#[test]
+fn catch_up_goes_back_with_no_break_to_start_from() {
+    let repo = plan();
+    let mut s = as_ana(&repo);
+    s.press("g c")
+        .sees("What happened since")
+        .sees("no break of three working days");
+    s.misses("Nothing more to tell");
+    let mut own = configured(&repo, "ana", "tui: {catchup_days: 3, catchup_commits: 40}");
+    own.press("g c").sees("What happened since");
+    assert_eq!(
+        (
+            own.app.plan().config.catchup_goes_back(),
+            s.app.plan().config.catchup_goes_back()
+        ),
+        (Last { days: 3, commits: 40 }, Last { days: 14, commits: 20 })
+    );
+    // A mistake in it is said.
+    let mut wrong = configured(&repo, "ana", "tui: {catchup_days: 0}");
+    wrong.press("!").sees("must be a whole number above 0");
 }
 
 /// Every width and height, with the cursor at either end.

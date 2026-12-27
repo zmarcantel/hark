@@ -34,6 +34,9 @@ const BREAK: usize = 3;
 /// How many days after a fetch it's said how old that is.
 const OLD_FETCH: i64 = 1;
 
+/// No plan goes back further than this many days.
+const FAR: i64 = 36_500;
+
 #[derive(Debug, Error)]
 pub enum CatchupError {
     #[error(transparent)]
@@ -68,10 +71,20 @@ impl From<super::HistoryError> for CatchupError {
 
 type Result<T> = std::result::Result<T, CatchupError>;
 
+/// So many days, or so many commits of whoever was away: whichever goes back further, as someone who shelved a project
+/// may have done nothing for months.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Last {
+    pub days: usize,
+    pub commits: usize,
+}
+
 /// What to tell of.
 #[derive(Debug, Default)]
 pub struct Asked<'a> {
     pub since: Option<&'a str>,
+    /// How far back to go when there's no break to start from, or nothing has changed since it. None to say so instead.
+    pub or_last: Option<Last>,
     /// Whoever was away; or why that can't be told.
     pub who: Option<&'a str>,
     pub unknown: Option<String>,
@@ -169,6 +182,67 @@ pub struct Until {
     pub days_old: Option<i64>,
 }
 
+/// Whoever was away, and when they made each commit, the newest first.
+struct Away<'p> {
+    person: Option<&'p Person>,
+    commits: Vec<Timestamp>,
+    /// Their handle, if it isn't who asks.
+    other: Option<String>,
+}
+
+impl Away<'_> {
+    fn whose(&self) -> String {
+        self.other
+            .as_ref()
+            .map_or_else(|| "your".to_owned(), |who| format!("{who}'s"))
+    }
+}
+
+fn who_was_away<'p>(plan: &'p Plan, asked: &Asked<'_>) -> Result<Away<'p>> {
+    let mine = plan.history.me().email.filter(|_| asked.alone);
+    let (who, emails) = match (asked.who, mine) {
+        (Some(who), _) => (who, Vec::new()),
+        (None, Some(mine)) => ("you", vec![mine]),
+        (None, None) => return Err(CatchupError::Nobody(asked.unknown.clone().unwrap_or_default())),
+    };
+    let person = plan.people.as_ref().and_then(|p| p.get(who));
+    let is_me = asked.who.is_none() || plan.me().is_ok_and(|me| me.as_str() == who);
+    Ok(Away {
+        person,
+        commits: plan
+            .history
+            .times_of(&person.map(|p| p.emails.clone()).unwrap_or(emails)),
+        other: (!is_me).then(|| who.to_owned()),
+    })
+}
+
+/// `last commit`, `last 20 commits`
+fn counted(many: usize, noun: &str) -> String {
+    match many {
+        1 => format!("last {noun}"),
+        _ => format!("last {many} {noun}s"),
+    }
+}
+
+/// So far back, and `why` it's from there.
+fn lately(plan: &Plan, main: &super::MainLine, last: Last, away: &Away<'_>, why: &str) -> Result<Start> {
+    let days = i64::try_from(last.days).unwrap_or(i64::MAX).min(FAR);
+    let by_days = gitlog::start_of(days_after(plan.today, -days), &plan.zone);
+    let commits: Vec<Timestamp> = away.commits.iter().take(last.commits).copied().collect();
+    let (from, how) = match commits.last() {
+        Some(first) if *first < by_days => {
+            // From before it, so that what it did is told of too.
+            let before = Timestamp::from_second(first.as_second() - 1).unwrap_or(*first);
+            (before, format!("{} {}", away.whose(), counted(commits.len(), "commit")))
+        }
+        _ => (by_days, format!("the {}", counted(last.days, "day"))),
+    };
+    let words = format!("{}, {how}", long(gitlog::date_of(from, &plan.zone), plan.today));
+    let mut start = started(plan, main, from, words)?;
+    start.words = format!("{}: {why}", start.words);
+    Ok(start)
+}
+
 fn began(plan: &Plan, asked: &Asked<'_>, main: &super::MainLine) -> Result<Start> {
     let (from, words) = if let Some(given) = asked.since {
         match since::time_named(given, &plan.zone) {
@@ -188,25 +262,12 @@ fn began(plan: &Plan, asked: &Asked<'_>, main: &super::MainLine) -> Result<Start
             }
         }
     } else {
-        let mine = plan.history.me().email.filter(|_| asked.alone);
-        let (who, emails) = match (asked.who, mine) {
-            (Some(who), _) => (who, Vec::new()),
-            (None, Some(mine)) => ("you", vec![mine]),
-            (None, None) => return Err(CatchupError::Nobody(asked.unknown.clone().unwrap_or_default())),
-        };
-        let person = plan.people.as_ref().and_then(|p| p.get(who));
-        let commits = plan
-            .history
-            .times_of(&person.map(|p| p.emails.clone()).unwrap_or(emails));
-        let away = person.map(|p| p.away.as_slice()).unwrap_or_default();
-        let is_worked = |day| works_on(person, &plan.week, day);
-        let found = latest_break(&commits, away, &is_worked, &plan.zone, plan.today);
-        let found = found.ok_or_else(|| {
-            let is_me = asked.who.is_none() || plan.me().is_ok_and(|me| me.as_str() == who);
-            CatchupError::NoBreak(if is_me { "your".to_owned() } else { format!("{who}'s") })
-        })?;
-        let is_me = asked.who.is_none() || plan.me().is_ok_and(|me| me.as_str() == who);
-        let whose = if is_me { "your".to_owned() } else { format!("{who}'s") };
+        let away = who_was_away(plan, asked)?;
+        let days = away.person.map(|p| p.away.as_slice()).unwrap_or_default();
+        let is_worked = |day| works_on(away.person, &plan.week, day);
+        let found = latest_break(&away.commits, days, &is_worked, &plan.zone, plan.today);
+        let whose = away.whose();
+        let found = found.ok_or_else(|| CatchupError::NoBreak(whose.clone()))?;
         let day = gitlog::date_of(found.from, &plan.zone);
         let words = if found.is_given {
             let days = days_between(day, found.back);
@@ -220,6 +281,11 @@ fn began(plan: &Plan, asked: &Asked<'_>, main: &super::MainLine) -> Result<Start
         };
         (found.from, words)
     };
+    started(plan, main, from, words)
+}
+
+/// What main had at a time, or else its first commit.
+fn started(plan: &Plan, main: &super::MainLine, from: Timestamp, words: String) -> Result<Start> {
     let day = gitlog::date_of(from, &plan.zone);
     if let Some(commit) = plan.history.held_before(&main.name, &main.last, from)? {
         return Ok(Start { day, words, commit });
@@ -457,7 +523,25 @@ fn paragraph(body: &str, heading: &str) -> String {
 pub fn catchup(plan: &Plan, asked: &Asked<'_>) -> Result<Catchup> {
     plan.history.resolve("HEAD")?; // with no history, that's what to say
     let main = plan.history.main_line(plan.known()).ok_or(CatchupError::NoMain)?;
-    let since = began(plan, asked, &main)?;
+    let found = began(plan, asked, &main).and_then(|since| since_then(plan, asked, &main, since));
+    let Some(last) = asked.or_last.filter(|_| asked.since.is_none()) else {
+        return found;
+    };
+    let why = match &found {
+        Err(CatchupError::NoBreak(_)) => "no break of three working days or more to start from".to_owned(),
+        Ok(told) if told.is_empty() => format!("nothing has changed since {}", told.since.words),
+        _ => return found,
+    };
+    let away = who_was_away(plan, asked)?;
+    let lately = since_then(plan, asked, &main, lately(plan, &main, last, &away, &why)?)?;
+    match found {
+        // Nor lately: then it's their break that's worth telling of.
+        Ok(told) if lately.is_empty() => Ok(told),
+        _ => Ok(lately),
+    }
+}
+
+fn since_then(plan: &Plan, asked: &Asked<'_>, main: &super::MainLine, since: Start) -> Result<Catchup> {
     let fetched = plan.history.fetched(&main.name);
     let fetched = fetched.map(|time| gitlog::date_of(time, &plan.zone));
     let days_old = fetched.map(|day| days_between(day, plan.today));

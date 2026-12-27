@@ -189,3 +189,7 @@ last thing to write in an item's notes, before you stop, is what you'd want to r
 
 In the terminal UI, `gc` is this, with where you were first, and `gs` is the standup: each item in them opens with enter.
 To have it show your teams' work from the start, put `opening_team: mine` under `tui` in [your settings](settings.md).
+
+With no break to start from, or nothing new since it, as when you come back to a project you'd shelved, the page goes
+back two weeks or 20 of your commits, whichever is further, and says so. `catchup_days` and `catchup_commits`, under
+`tui` in [your settings](settings.md), change that.

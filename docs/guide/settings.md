@@ -49,6 +49,8 @@ A name with a dot in it is one inside another: `tui.editor` is `editor` under `t
 | `tui.opening_team` | whose work the TUI shows at first: mine for your teams', or a team; unset, everyone's | none | yours |
 | `tui.hide_done` | start with finished items hidden | `false` | yours |
 | `tui.fold_done` | start with finished branches folded in the outline | `true` | yours |
+| `tui.catchup_days` | how many days the Catch-up page goes back when you've had no break, or nothing has changed since it; or as far as tui.catchup_commits, if that's further | `14` | yours |
+| `tui.catchup_commits` | how many of your own commits it goes back then, if that's further than tui.catchup_days | `20` | yours |
 | `tui.editor` | what edits an item's body: default, vim for the same with vim's keys, or external for \$VISUAL or \$EDITOR | `default` | yours |
 | `timezone` | the time zone to show dates and times in, like Europe/Berlin or UTC; unset, this computer's | none | yours |
 | `keys` | TUI key bindings, action: key; `hark config --keys` lists the actions | none | yours |
@@ -117,6 +119,8 @@ timezone: Europe/Berlin
 tui:
   opening_tab: outline
   opening_team: mine
+  catchup_days: 7
+  catchup_commits: 50
   hide_done: true
   fold_done: false
   editor: vim

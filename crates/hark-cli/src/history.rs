@@ -289,6 +289,7 @@ pub(super) fn catchup(c: &mut Context, args: &CatchupArgs) -> Result<Outcome> {
         &plan,
         &Asked {
             since: args.start.as_deref(),
+            or_last: None,
             who: who.as_deref(),
             unknown,
             alone,

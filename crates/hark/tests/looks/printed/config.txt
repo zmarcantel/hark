@@ -67,6 +67,10 @@ exit 0
                    ‹2›start with finished items hidden‹0›
   tui.fold_done    true  ‹2›(default; personal)‹0›
                    ‹2›start with finished branches folded in the outline‹0›
+  tui.catchup_days 14  ‹2›(default; personal)‹0›
+                   ‹2›how many days the Catch-up page goes back when you've had no break, or nothing has changed since it; or as far as tui.catchup_commits, if that's further‹0›
+  tui.catchup_commits 20  ‹2›(default; personal)‹0›
+                   ‹2›how many of your own commits it goes back then, if that's further than tui.catchup_days‹0›
   tui.editor       default  ‹2›(default; personal)‹0›
                    ‹2›what edits an item's body: default, vim for the same with vim's keys, or external for $VISUAL or $EDITOR‹0›
   timezone         unset  ‹2›(default; personal)‹0›

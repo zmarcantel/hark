@@ -334,6 +334,7 @@ fn catch_up(plan: &Plan, teams: Option<&TeamsShown>, root: Option<&ItemId>) -> P
     let mine = resume::resume(plan, who.as_deref(), MINE);
     let asked = Asked {
         since: None,
+        or_last: Some(plan.config.catchup_goes_back()),
         who: who.as_deref(),
         unknown,
         alone,

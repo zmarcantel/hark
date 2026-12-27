@@ -14,7 +14,7 @@ use common::Repo;
 use hark_core::{
     config::Env,
     format::item::ItemId,
-    history::catchup::{Asked, Catchup, CatchupError, catchup, change_words},
+    history::catchup::{Asked, Catchup, CatchupError, Last, catchup, change_words},
 };
 use jiff::civil::{Date, date};
 
@@ -307,6 +307,79 @@ fn with_no_break_it_asks_and_a_start_can_be_given() {
     );
     let told = asked(&repo, &ana(None)).unwrap();
     assert_eq!(told.since.words, "December 14, the first of ana's 5 days away");
+}
+
+/// So many days or so many commits, whichever is further: for a page, where nobody can say from when.
+#[test]
+fn with_no_break_it_goes_back_so_far() {
+    let repo = plan();
+    for day in ["2026-12-16", "2026-12-17", "2026-12-18"] {
+        commit(&repo, "ana", day, "Hers");
+    }
+    let last = |days, commits| Asked {
+        or_last: Some(Last { days, commits }),
+        ..for_ana()
+    };
+    assert!(matches!(asked(&repo, &for_ana()), Err(CatchupError::NoBreak(_))));
+    let words = |days, commits| asked(&repo, &last(days, commits)).unwrap().since.words;
+    let why = "no break of three working days or more to start from";
+    assert_eq!(words(4, 1), format!("December 17, the last 4 days: {why}"));
+    assert_eq!(words(4, 3), format!("December 16, ana's last 3 commits: {why}"));
+    assert_eq!(words(1, 1), format!("December 18, ana's last commit: {why}"));
+    // What the first of so many commits did is told of too.
+    let told = asked(&repo, &last(1, 3)).unwrap();
+    let first = repo.git(&["log", "--format=%H", "--author=ana", "-n3"]);
+    let before = repo.git(&["rev-parse", &format!("{}~1", first.out.lines().last().unwrap())]);
+    assert_eq!(told.since.commit, before.out.trim());
+    // More than there are is all of them, and more days than there have been, the beginning.
+    assert!(words(1, 1000).contains("ana's last"), "{}", words(1, 1000));
+    assert!(words(usize::MAX, 1).starts_with("the first commit"));
+    // From when somebody says is from then.
+    let since = Asked {
+        since: Some("2026-12-18"),
+        ..last(4, 1)
+    };
+    assert_eq!(asked(&repo, &since).unwrap().since.words, "2026-12-18");
+}
+
+/// Someone who shelved a project comes back to nothing new: what they did before is what there is to tell.
+#[test]
+fn with_nothing_since_a_break_it_goes_back_further() {
+    let repo = Repo::with_git();
+    repo.write(".plan/people.yml", "ana:\n  name: Ana\n  emails: [ana@example.com]\n");
+    put(&repo, "T00001", "assignees: [ana]\n", "");
+    commit(&repo, "ana", "2026-09-01", "Plan");
+    put(&repo, "T00001", "assignees: [ana]\nstatus: done\n", "");
+    commit(&repo, "ana", "2026-09-02", "Done");
+    let of = |or_last| Asked {
+        who: Some("ana"),
+        alone: true,
+        or_last,
+        ..Asked::default()
+    };
+    let told = asked(&repo, &of(None)).unwrap();
+    assert!(told.is_empty(), "{told:?}");
+    let last = |commits| Some(Last { days: 14, commits });
+    let told = asked(&repo, &of(last(1))).unwrap();
+    assert_eq!(told.yours.len(), 1, "{told:?}");
+    let words = &told.since.words;
+    assert!(
+        words.starts_with("September 2, ana's last commit: nothing has changed since September 2, ana's last commit"),
+        "{words}"
+    );
+    // With nothing changed in all that time either, it's of the break.
+    commit(&repo, "ana", "2026-09-03", "Nothing in the plan");
+    let told = asked(&repo, &of(last(1))).unwrap();
+    assert!(
+        told.since.words.starts_with("September 3, ana's last commit before"),
+        "{told:?}"
+    );
+    // What did change since a break is told from there.
+    put(&repo, "T00002", "", "");
+    commit(&repo, "ben", "2026-12-20", "Another");
+    let told = asked(&repo, &of(last(20))).unwrap();
+    assert!(told.since.words.starts_with("September 3, "), "{told:?}");
+    assert_eq!(told.added.len(), 1);
 }
 
 #[test]

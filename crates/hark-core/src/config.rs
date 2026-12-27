@@ -29,6 +29,7 @@ use crate::{
     format::item::{Kind, Status},
     format::units::WorkWeek,
     format::yaml::{self, Map, Value},
+    history::catchup::Last,
     plan::Overlay,
     plan::query::Field,
     plan::report::{self, Severity},
@@ -226,6 +227,8 @@ settings! {
     TuiOpeningTeam: "tui.opening_team", Personal, "whose work the TUI shows at first: mine for your teams', or a team; unset, everyone's";
     TuiHideDone: "tui.hide_done", Personal, "start with finished items hidden";
     TuiFoldDone: "tui.fold_done", Personal, "start with finished branches folded in the outline";
+    TuiCatchupDays: "tui.catchup_days", Personal, "how many days the Catch-up page goes back when you've had no break, or nothing has changed since it; or as far as tui.catchup_commits, if that's further";
+    TuiCatchupCommits: "tui.catchup_commits", Personal, "how many of your own commits it goes back then, if that's further than tui.catchup_days";
     TuiEditor: "tui.editor", Personal, "what edits an item's body: default, vim for the same with vim's keys, or external for $VISUAL or $EDITOR";
     Timezone: "timezone", Personal, "the time zone to show dates and times in, like Europe/Berlin or UTC; unset, this computer's";
     Keys: "keys", Personal, concat!("TUI key bindings, action: key; `", crate::name!(), " config --keys` lists the actions");
@@ -283,6 +286,8 @@ impl Setting {
                     .unwrap_or(Value::Null)
             }
             Setting::BranchesWindowDays => Value::Int(90),
+            Setting::TuiCatchupDays => Value::Int(14),
+            Setting::TuiCatchupCommits => Value::Int(20),
             Setting::BranchesTrailer => Value::Bool(true),
             Setting::BranchesPattern => word("{me}/{id}-{slug}"),
             Setting::WorkHoursPerDay => Value::Int(8),
@@ -327,7 +332,11 @@ impl Setting {
         let found = match self {
             Setting::RandomLength if text == "0" => Some(Value::Int(0)),
             Setting::RandomLength => whole(),
-            Setting::StaleDays | Setting::BranchesWindowDays | Setting::GanttWorkers => whole(),
+            Setting::StaleDays
+            | Setting::BranchesWindowDays
+            | Setting::GanttWorkers
+            | Setting::TuiCatchupDays
+            | Setting::TuiCatchupCommits => whole(),
             Setting::WorkHoursPerDay => whole().or_else(|| {
                 text.split_once('.')
                     .filter(|(a, b)| digits(a) && digits(b))
@@ -363,7 +372,9 @@ impl Setting {
                 matches!(value, Value::Int(0..=8)),
                 "must be a whole number from 0, for none, to 8",
             ),
-            Setting::StaleDays | Setting::BranchesWindowDays => said(count, "must be a whole number above 0"),
+            Setting::StaleDays | Setting::BranchesWindowDays | Setting::TuiCatchupDays | Setting::TuiCatchupCommits => {
+                said(count, "must be a whole number above 0")
+            }
             Setting::WorkHoursPerDay => said(day_of(value).is_some(), DAY_PROBLEM),
             Setting::WorkDays => said(days_of(value).is_some(), DAYS_PROBLEM),
             Setting::GanttWorkers => said(
@@ -947,6 +958,15 @@ impl Config {
 
     pub fn window_days(&self) -> i64 {
         self.days(Setting::BranchesWindowDays)
+    }
+
+    /// How far back the Catch-up page goes with no break to start from.
+    pub fn catchup_goes_back(&self) -> Last {
+        let many = |setting| usize::try_from(self.days(setting)).unwrap_or(usize::MAX);
+        Last {
+            days: many(Setting::TuiCatchupDays),
+            commits: many(Setting::TuiCatchupCommits),
+        }
     }
 
     pub fn workers(&self) -> Workers {
