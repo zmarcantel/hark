@@ -2,14 +2,14 @@
 //! repository from having its own programs run is in one place.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     ffi::OsStr,
     fs,
     io::{self, Write},
     panic,
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
-    sync::OnceLock,
+    sync::{Mutex, OnceLock, PoisonError},
     thread,
 };
 
@@ -384,8 +384,16 @@ pub(crate) fn is_partway(directory: &Path) -> bool {
 
 /// `.git/hark/`, in the clone's common git directory, so its worktrees share it.
 pub(crate) fn cache_dir(top: &Path) -> Result<PathBuf, GitError> {
+    // It's asked for in many places, and doesn't move while a command runs.
+    static SAID: Mutex<BTreeMap<PathBuf, PathBuf>> = Mutex::new(BTreeMap::new());
+    let mut said = SAID.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(known) = said.get(top) {
+        return Ok(known.clone());
+    }
     let common = output(Some(top), &["rev-parse", "--git-common-dir"])?;
-    Ok(top.join(common.trim_end_matches('\n')).join(NAME)) // what git says alone, if absolute
+    let directory = top.join(common.trim_end_matches('\n')).join(NAME); // what git says alone, if absolute
+    said.insert(top.to_owned(), directory.clone());
+    Ok(directory)
 }
 
 /// Something else whenever a clone has more or less of its history than it had, by its directory for what's kept. What

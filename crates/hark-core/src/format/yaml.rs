@@ -198,27 +198,53 @@ pub(crate) fn entries(text: &str) -> Option<Vec<(Value, Range<usize>)>> {
 /// Each value stays as it was typed, in its quotes or without. None if none is, or it can't be read; an empty one has
 /// no other way to be written.
 pub(crate) fn spread(entry: &str, indent: &str) -> Option<Vec<String>> {
-    let bytes: Vec<usize> = entry.char_indices().map(|(at, _)| at).chain([entry.len()]).collect();
+    let (Written::List(entries), in_brackets) = written(entry)? else {
+        return None;
+    };
+    let mut out = Vec::new();
+    entries.iter().for_each(|e| e.under_dash(indent, &mut out));
+    in_brackets.then_some(out)
+}
+
+/// The fields of the one entry that a text has, `name: {a: 1.50, b: [c]}`, each with its value on one line as it was
+/// typed, or as well as can be. None if it isn't an entry with fields.
+pub(crate) fn fields_as_typed(entry: &str) -> Option<Vec<(String, String)>> {
+    let held = load(entry).ok()?.as_map()?.iter().next()?.1.to_map()?;
+    let typed = match written(entry) {
+        Some((Written::Map(all), _)) => all.into_iter().next().map(|(_, fields)| fields),
+        _ => None,
+    };
+    let typed = match typed {
+        Some(Written::Map(fields)) if fields.len() == held.0.len() => fields,
+        _ => Vec::new(),
+    };
+    let mut typed = typed.into_iter().map(|(_, value)| value.on_a_line());
+    let fields = held.iter().map(|(key, value)| {
+        let as_typed = typed.next().filter(|t| load(t).is_ok_and(|v| v == *value));
+        (key.to_string(), as_typed.unwrap_or_else(|| render(value)))
+    });
+    Some(fields.collect())
+}
+
+/// What a text holds, as it was typed, and whether any of it was in brackets or braces.
+fn written(text: &str) -> Option<(Written, bool)> {
+    let bytes: Vec<usize> = text.char_indices().map(|(at, _)| at).chain([text.len()]).collect();
     let mut found = Spread {
         loader: Loader {
-            parser: Parser::new_from_str(entry),
+            parser: Parser::new_from_str(text),
             nodes: 0,
             end: 0,
         },
-        text: entry,
+        text,
         bytes,
         any: false,
     };
-    let node = loop {
+    loop {
         match found.loader.next().ok()? {
             (Event::StreamStart | Event::DocumentStart(_), _) => {}
-            (event, span) => break found.node(event, &span, 0)?,
+            (event, span) => return Some((found.node(event, &span, 0)?, found.any)),
         }
-    };
-    let Written::List(entries) = node else { return None };
-    let mut out = Vec::new();
-    entries.iter().for_each(|e| e.under_dash(indent, &mut out));
-    found.any.then_some(out)
+    }
 }
 
 /// A value as it was typed.
@@ -229,6 +255,19 @@ enum Written {
 }
 
 impl Written {
+    fn on_a_line(&self) -> String {
+        match self {
+            Written::Text(text) => text.clone(),
+            Written::List(entries) => format!("[{}]", crate::text::join(entries.iter().map(Self::on_a_line), ", ")),
+            Written::Map(fields) => {
+                let each = fields
+                    .iter()
+                    .map(|(key, value)| format!("{key}: {}", value.on_a_line()));
+                format!("{{{}}}", crate::text::join(each, ", "))
+            }
+        }
+    }
+
     fn under_dash(&self, indent: &str, out: &mut Vec<String>) {
         let inner = format!("{indent}  ");
         let from = out.len();

@@ -501,6 +501,40 @@ fn a_squash_isnt_work_going_on() {
     assert!(!asked());
 }
 
+/// Squashed and never deleted, it still has commits that main hasn't. Once main sets the item back, it says nothing of it
+/// until someone goes on there.
+#[test]
+fn a_squashed_branch_doesnt_begin_what_main_reopened() {
+    let repo = repo();
+    let is_begun = |item: &str| {
+        let said = repo.run(&["next"]).fine().out;
+        said.lines().any(|l| l.contains(item) && l.contains("started on"))
+    };
+    let set = |status: &str, days: i64| {
+        repo.run(&["status", status, "T00001"]).fine();
+        repo.git(&["add", "-A", ".plan"]);
+        commit(&repo, days, &format!("It's {status}"));
+    };
+    repo.git(&["switch", "-q", "-c", "T00001-x"]);
+    set("in-progress", 9);
+    repo.git(&["switch", "-q", "main"]);
+    on(&repo, "T00002-x", 9, "Work\n\nStarts: T00002");
+    assert!(is_begun("T00001") && is_begun("T00002"));
+    repo.git(&["merge", "-q", "--squash", "T00001-x"]);
+    commit(&repo, 8, "Squashed");
+    set("done", 7);
+    assert!(!is_begun("T00001"));
+    set("todo", 6);
+    assert!(!is_begun("T00001") && is_begun("T00002"));
+    // The same when it's all read at once.
+    std::fs::remove_file(repo.path(".git/hark/set-back.json")).unwrap();
+    assert!(!is_begun("T00001") && is_begun("T00002"));
+    repo.git(&["switch", "-q", "T00001-x"]);
+    commit(&repo, 5, "Go on");
+    repo.git(&["switch", "-q", "main"]);
+    assert!(is_begun("T00001"));
+}
+
 #[test]
 fn a_mention_isnt_work_on_it() {
     let repo = repo();

@@ -742,6 +742,11 @@ pub fn trees(top: &Path, names: &[String]) -> Result<Vec<Option<String>>, GitErr
     trees_with_env(top, names, &[])
 }
 
+/// The same, with None also for one that a clone with only part of its objects would have to fetch.
+fn trees_here(top: &Path, names: &[String]) -> Result<Vec<Option<String>>, GitError> {
+    trees_with_env(top, names, &git::FETCHING_NOTHING)
+}
+
 fn trees_with_env(top: &Path, names: &[String], env: &[(&str, &str)]) -> Result<Vec<Option<String>>, GitError> {
     if names.is_empty() {
         return Ok(Vec::new());
@@ -807,14 +812,14 @@ pub(crate) fn highest(top: &Path, plan_dir: &str, ids: &Ids, here: u64) -> u64 {
             .max()
     };
     let committed = || -> Result<Option<u64>, GitError> {
-        let found: BTreeSet<String> = trees(top, &directories)?.into_iter().flatten().collect();
+        let found: BTreeSet<String> = trees_here(top, &directories)?.into_iter().flatten().collect();
         let found: Vec<&str> = found.iter().map(String::as_str).collect();
         let buckets: Vec<String> = found
             .iter()
             .zip(listed(top, &found)?)
             .filter_map(|(tree, names)| Some(format!("{tree}:{}", last(&names)?)))
             .collect();
-        let buckets: BTreeSet<String> = trees(top, &buckets)?.into_iter().flatten().collect();
+        let buckets: BTreeSet<String> = trees_here(top, &buckets)?.into_iter().flatten().collect();
         let names = listed(top, &buckets.iter().map(String::as_str).collect::<Vec<_>>())?;
         Ok(names.iter().filter_map(|n| of_names(n)).max())
     };

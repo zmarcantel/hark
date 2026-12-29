@@ -87,6 +87,30 @@ fn a_new_item_takes_no_id_that_any_branch_has() {
     assert!(next("D").contains("T00022-d.md"));
 }
 
+/// A clone may have been made without what other branches hold, and a new item is no reason to fetch it.
+#[test]
+fn a_new_item_fetches_nothing() {
+    let repo = plain();
+    repo.git(&["branch", "other"]);
+    repo.made("T00004", "Later", "");
+    repo.commit("Later");
+    repo.git(&["config", "uploadpack.allowFilter", "true"]);
+    let from = format!("file://{}", repo.path(".").display());
+    let place = repo.path("less");
+    repo.git(&["clone", "-q", "--filter=tree:0", &from, place.to_str().unwrap()]);
+    let trace = repo.path("trace");
+    let mut hark = repo.hark(&["new", "Mine"]);
+    let did: Did = hark
+        .current_dir(&place)
+        .env("GIT_TRACE", &trace)
+        .output()
+        .unwrap()
+        .into();
+    assert!(did.fine().out.contains("T00005-mine.md"));
+    let asked = std::fs::read_to_string(trace).unwrap();
+    assert!(asked.contains("cat-file") && !asked.contains("fetch"), "{asked}");
+}
+
 // -- merging --------------------------------------------------------------------------------------
 
 /// No commit is left with two items of one id, so a push straight after is fine, and so is a bisect.

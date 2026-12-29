@@ -2,9 +2,12 @@
 id: T000C2
 title: Put right small faults in reading a repository
 kind: task
-status: todo
+status: done
 parent: T000B9
 labels: [bug, core]
+assignees: [zach]
+started: 2026-12-29
+finished: 2026-12-29
 ---
 
 # T000C2: Put right small faults in reading a repository

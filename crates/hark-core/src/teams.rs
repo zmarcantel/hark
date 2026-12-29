@@ -480,7 +480,8 @@ impl Lines {
         let mut lines = vec![format!("{}:{}", yaml::render_str(team, false), comment_of(first))];
         let others = self.0.get(entry.start + 1..entry.end).unwrap_or_default();
         lines.extend(comments_in(others).iter().map(|c| format!("  {c}")));
-        for (key, value) in fields.iter() {
+        let typed = yaml::fields_as_typed(&said).unwrap_or_default();
+        for ((key, value), (_, typed)) in fields.iter().zip(typed) {
             let key = key.to_string();
             match value.as_strings().filter(|_| FIELDS.contains(&key.as_str())) {
                 Some(all) if all.is_empty() => {}
@@ -488,7 +489,7 @@ impl Lines {
                     lines.push(format!("  {key}:"));
                     lines.extend(all.iter().map(|one| format!("    - {}", yaml::render_str(one, true))));
                 }
-                None => lines.push(format!("  {}: {}", yaml::render_str(&key, true), yaml::render(value))),
+                None => lines.push(format!("  {}: {}", yaml::render_str(&key, true), typed)),
             }
         }
         self.0.splice(entry, lines);

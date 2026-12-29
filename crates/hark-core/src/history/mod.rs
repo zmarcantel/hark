@@ -325,6 +325,8 @@ pub struct Branch {
     pub made: BTreeMap<String, Made>,
     /// Those of its items that only someone says it's for who may be anyone: see `trust`.
     pub doubted: BTreeSet<ItemId>,
+    /// Those that main has set back to do since its last commit: it's done with them, as one that was squashed is.
+    pub set_back: BTreeSet<ItemId>,
     pub current: bool,
     /// Merged, as far as git can tell: it had commits of its own and main has them all now, or the
     /// branch it tracked was deleted, as a host does when a pull request merges, squashed or not. A new
@@ -359,7 +361,9 @@ impl Branch {
             Some(status) => status.is_begun(),
             None => !self.mentioned.contains(id),
         };
-        self.items.keys().filter(move |id| self.is_under_way() && is_begun(id))
+        self.items
+            .keys()
+            .filter(move |id| self.is_under_way() && is_begun(id) && !self.set_back.contains(*id))
     }
 
     /// What's to be known of its word on an item, if it holds up nothing: it may be anyone's.

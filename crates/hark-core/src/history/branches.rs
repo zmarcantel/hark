@@ -212,6 +212,17 @@ struct News {
     made: BTreeMap<Meant, Made>,
 }
 
+/// When main set items back to do, up to a tip of its.
+#[derive(Debug, Serialize, Deserialize)]
+struct SetBack {
+    /// Which plan of the repository it's for, and where the clone's history ends.
+    of: String,
+    /// From when on, in seconds.
+    since: i64,
+    main_tip: String,
+    at: BTreeMap<Meant, i64>,
+}
+
 /// How a branch leaves an item: its status, and who it's assigned to.
 pub(crate) type Left = (Status, Vec<String>);
 
@@ -355,6 +366,7 @@ impl Scanner<'_> {
                 Some(self.branch(r, scan, &links, when(r), is_gone(r.upstream), is_projects))
             })
             .collect();
+        self.put_back(main.tip, &mut all);
         all.sort_by(|a, b| {
             (b.current, b.when)
                 .cmp(&(a.current, a.when))
@@ -501,10 +513,7 @@ impl Scanner<'_> {
     fn branch(&self, r: &Ref<'_>, scan: &Scan, links: &Links, when: i64, is_gone: bool, is_projects: bool) -> Branch {
         let name = short(r.name);
         // By how plainly it says so, when it says so more than once: its name, a link, a trailer.
-        let now = |named: &Meant| match self.ids.split_name(named) {
-            Some((id, _)) => self.names.meant(&id.into(), std::slice::from_ref(named)),
-            None => Some(named.as_str().into()),
-        };
+        let now = |named: &Meant| self.now(named);
         let mut items: BTreeMap<ItemId, How> = scan.named.iter().filter_map(now).map(|i| (i, How::Name)).collect();
         let mut trusted: BTreeSet<ItemId> = scan.trusted.iter().filter_map(|c| now(&c.item)).collect();
         if scan.is_trusted("") {
@@ -545,6 +554,7 @@ impl Scanner<'_> {
         Branch {
             name: name.to_owned(),
             doubted: doubted.cloned().collect(),
+            set_back: BTreeSet::new(),
             when: Timestamp::from_second(when).unwrap_or_default(),
             ahead: scan.ahead,
             remote: r.name.starts_with("refs/remotes/"),
@@ -557,6 +567,92 @@ impl Scanner<'_> {
             current: r.head,
             merged: (scan.ahead == 0 && scan.had_own) || is_gone,
         }
+    }
+
+    /// The item that was meant by this, by the id it has now.
+    fn now(&self, named: &Meant) -> Option<ItemId> {
+        match self.ids.split_name(named) {
+            Some((id, _)) => self.names.meant(&id.into(), std::slice::from_ref(named)),
+            None => Some(named.as_str().into()),
+        }
+    }
+
+    /// Say of each branch which of its items main has set back since. If that can't be told, none.
+    fn put_back(&self, main_tip: &str, all: &mut [Branch]) {
+        let begun = all.iter().filter(|b| b.begun().chain(b.maybe_begun()).next().is_some());
+        let Some(since) = begun.map(|b| b.when.as_second()).min() else {
+            return;
+        };
+        let at = self.set_back(main_tip, since).unwrap_or_default();
+        let at: Vec<(ItemId, i64)> = at.iter().filter_map(|(was, at)| Some((self.now(was)?, *at))).collect();
+        for branch in all {
+            let since = at.iter().filter(|(_, at)| *at > branch.when.as_second());
+            branch.set_back = since.map(|(id, _)| id.clone()).collect();
+        }
+    }
+
+    /// When main last set items back to do, in seconds, by their files, from some time on. Only what's new on it is read.
+    fn set_back(&self, main_tip: &str, since: i64) -> Option<BTreeMap<Meant, i64>> {
+        let directory = git::cache_dir(self.top).ok()?;
+        let path = directory.join("set-back.json");
+        // Worktrees share it, and a repository may hold several plans.
+        let within = self.top.ancestors().find(|a| a.join(".git").exists());
+        let plan = within.and_then(|w| self.top.strip_prefix(w).ok()).unwrap_or(self.top);
+        let of = format!("{} {}", plan.display(), git::shallow(&directory));
+        let kept: Option<SetBack> = fs::read(&path).ok().and_then(|data| serde_json::from_slice(&data).ok());
+        let kept = kept.filter(|k| k.of == of && k.since <= since);
+        if let Some(kept) = kept.as_ref().filter(|k| k.main_tip == main_tip) {
+            return Some(kept.at.clone());
+        }
+        let grew = |k: &SetBack| git::succeeds(Some(self.top), &["merge-base", "--is-ancestor", &k.main_tip, main_tip]);
+        let kept = kept.filter(grew);
+        let from = match &kept {
+            Some(kept) => format!("^{}", kept.main_tip),
+            None => format!("--since=@{since}"),
+        };
+        let args = [
+            "log",
+            "--full-history",
+            "--raw",
+            "--no-abbrev",
+            "--no-renames",
+            "--diff-filter=M",
+            "--format=%x00%ct",
+            main_tip,
+            &from,
+            "--",
+            TASKS,
+        ];
+        let log = git::output_with_env(Some(self.top), &args, None, &git::FETCHING_NOTHING).ok()?;
+        let changes = changes_in(&log);
+        let said = self.statuses(changes.iter().flat_map(|(_, blobs, _)| *blobs)).ok()?;
+        let mut news = kept.unwrap_or_else(|| SetBack {
+            of,
+            since,
+            main_tip: String::new(),
+            at: BTreeMap::new(),
+        });
+        main_tip.clone_into(&mut news.main_tip);
+        for (when, [was, now], path) in changes {
+            let is_back = said.get(now) == Some(&Status::Todo) && said.get(was).is_some_and(|s| *s != Status::Todo);
+            if let (true, Ok(when), Some(file)) = (is_back, when.parse(), path.rsplit('/').next()) {
+                let at = news.at.entry(file.to_owned()).or_insert(when);
+                *at = when.max(*at);
+            }
+        }
+        let _ = save(&path, &news);
+        Some(news.at)
+    }
+
+    /// The status that an item has in each of these contents of its file.
+    fn statuses<'b>(&self, blobs: impl Iterator<Item = &'b str>) -> Result<HashMap<&'b str, Status>, GitError> {
+        let blobs: BTreeSet<&str> = blobs.filter(|b| !is_none(b)).collect();
+        let blobs: Vec<&str> = blobs.into_iter().collect();
+        let held = gitlog::read_objects_here(&blobs, self.top)?;
+        let said = blobs.into_iter().zip(held);
+        Ok(said
+            .filter_map(|(blob, data)| Some((blob, status_in(&data?)?)))
+            .collect())
     }
 
     /// What's new on main since it was here; None if it was rewritten, or that can't be told.
@@ -868,24 +964,8 @@ impl Scanner<'_> {
             TASKS,
         ];
         let log = git::output_with_env(Some(self.top), &args, Some(input.as_bytes()), &git::FETCHING_NOTHING)?;
-        let mut changes: Vec<(&str, [&str; 2], &str)> = Vec::new();
-        for record in log.split(RECORD) {
-            let mut lines = record.lines();
-            let sha = lines.next().unwrap_or_default();
-            changes.extend(lines.filter_map(change_in).map(|(blobs, path)| (sha, blobs, path)));
-        }
-        let blobs: BTreeSet<&str> = changes
-            .iter()
-            .flat_map(|(_, blobs, _)| *blobs)
-            .filter(|b| !is_none(b))
-            .collect();
-        let blobs: Vec<&str> = blobs.into_iter().collect();
-        let held = gitlog::read_objects_here(&blobs, self.top)?;
-        let said: HashMap<&str, Status> = blobs
-            .into_iter()
-            .zip(held)
-            .filter_map(|(blob, data)| Some((blob, status_in(&data?)?)))
-            .collect();
+        let changes = changes_in(&log);
+        let said = self.statuses(changes.iter().flat_map(|(_, blobs, _)| *blobs))?;
         // One that came with its item is a change if it isn't what they all begin with.
         let status = |blob: &str| {
             if is_none(blob) {
@@ -991,6 +1071,18 @@ struct Commit {
 fn merge(into: &mut BTreeMap<Meant, bool>, from: &BTreeMap<Meant, bool>) {
     from.iter()
         .for_each(|(item, acts)| *into.entry(item.clone()).or_default() |= acts);
+}
+
+/// Each file that changed in a log of git's `--raw`: what its commit's own line says, what it held before and after, by
+/// name, and where it is.
+fn changes_in(log: &str) -> Vec<(&str, [&str; 2], &str)> {
+    let mut out = Vec::new();
+    for record in log.split(RECORD) {
+        let mut lines = record.lines();
+        let said = lines.next().unwrap_or_default();
+        out.extend(lines.filter_map(change_in).map(|(blobs, path)| (said, blobs, path)));
+    }
+    out
 }
 
 /// What a file held before and after, by name, and where it is, in a line of git's `--raw`.

@@ -636,3 +636,34 @@ fn a_git_thats_too_old_is_told_of() {
     let did = run(&["check"]).fine();
     assert!(!(did.out.clone() + &did.err).contains("needs git"), "{did:?}");
 }
+
+#[test]
+fn git_is_asked_once_where_its_directory_is() {
+    let repo = Repo::with_git();
+    repo.task("T00001");
+    repo.commit("Plan");
+    let trace = repo.path("trace");
+    let mut hark = repo.hark(&["check"]);
+    assert!(hark.env("GIT_TRACE", &trace).status().unwrap().success());
+    let asked = fs::read_to_string(trace).unwrap();
+    let times = asked
+        .lines()
+        .filter(|l| l.contains("built-in: git rev-parse --git-common-dir"))
+        .count();
+    assert_eq!(times, 1, "{asked}");
+}
+
+/// What a newer hark, or another program, keeps there may tell `1.50` from "1.50".
+#[test]
+fn what_isnt_known_of_a_team_in_braces_stays_as_typed() {
+    let repo = Repo::with_git();
+    repo.task("T00001");
+    repo.write(".plan/people.yml", "ana:\n");
+    repo.write(
+        ".plan/teams.yml",
+        "ux: {members: [ana], room: 012, v: [1.50, '7'], w: {a: ~}}\n",
+    );
+    repo.run(&["teams", "edit", "ux", "--rename", "web"]).fine();
+    let text = repo.read(".plan/teams.yml");
+    assert!(text.contains("  room: 012\n  v: [1.50, '7']\n  w: {a: ~}\n"), "{text}");
+}

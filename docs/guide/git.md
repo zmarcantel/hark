@@ -108,6 +108,9 @@ main, so hark reads the branches in your clone too, and says of it `started on a
 for anyone else to start: `hark next` has it with what's in progress, `is:ready` leaves it out, and `ready` is `false`
 in JSON, with the branches in `started_on`, and in `started_by` who has it there.
 
+Once main sets an item back to `todo`, a branch whose last commit is older no longer counts as having started it, as one
+that was squashed and never deleted. A new commit there makes it count again.
+
 The same goes for `origin/main`, if you've fetched it and not merged it yet: what it has started or finished since you
 parted isn't there to be started here. `hark next` says how far ahead it is, and the terminal UI does in its top line,
 as `main: 3 ahead, 2 items`.

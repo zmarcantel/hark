@@ -1191,11 +1191,11 @@ fn others_in(entry: &[&str], but: &[&str]) -> String {
     if unknown.iter().all(same) {
         return out;
     }
-    let one = |key: &String| {
-        let value = all.get(key).map(yaml::render).unwrap_or_default();
-        format!("  {}: {value}\n", yaml::render_str(key, true))
-    };
-    unknown.iter().map(one).collect()
+    let mut typed = yaml::fields_as_typed(&entry.concat()).unwrap_or_default();
+    typed.retain(|(key, _)| unknown.contains(key));
+    typed.sort();
+    let one = |(key, value): &(String, String)| format!("  {}: {value}\n", yaml::render_str(key, true));
+    typed.iter().map(one).collect()
 }
 
 /// An item file with a handle renamed: in owner, assignees and watchers, and @mentions outside code.
@@ -1352,12 +1352,12 @@ mod tests {
         }
         assert_eq!(
             replace_entry(
-                "ana: {name: Ana, teams: [ux, 'a: b'], away: {to: ~}}\nbo:\n",
+                "ana: {name: Ana, teams: [ux, 'a: b'], away: {to: ~}, v: 1.50, n: [007, \"0x1F\"]}\nbo:\n",
                 "ana",
                 new,
                 &FIELDS[..3]
             ),
-            "ana:\n  name: Di\n  away: {to: null}\n  teams: [ux, \"a: b\"]\nbo:\n"
+            "ana:\n  name: Di\n  away: {to: ~}\n  \"n\": [007, \"0x1F\"]\n  teams: [ux, 'a: b']\n  v: 1.50\nbo:\n"
         );
         assert_eq!(
             replace_entry("ana:\n  teams: [ux]\nbo:\n", "ana", None, &FIELDS[..3]),
