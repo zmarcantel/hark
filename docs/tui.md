@@ -93,8 +93,8 @@ nothing.
 
 ## Around every screen
 
-- **The top bar** says what you're looking at. At the right, if there's room, it says how far the fetched main is ahead of what's
-  checked out: `main: 3 ahead, 2 items`.
+- **The top bar** says what you're looking at. At the right, if there's room, it says how far the fetched main is ahead
+  of what's checked out: `main: 3 ahead, 2 items`.
 - **The bottom bar** has the keys that work here, most useful first, and `^p commands` at the right if there's
   room for them all: it's the first to go. The same thing has the same name on every screen, and two keys that do
   nearly the same share one, as `e/E Edit`.

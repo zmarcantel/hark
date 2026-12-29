@@ -14,9 +14,9 @@ estimate (`beside-100000`). On an Apple M5 Pro with 15 cores, macOS, and git 2.5
 
 | | 0.7.0, first | then | 0.8, first | then | prints the same |
 | --- | ---: | ---: | ---: | ---: | --- |
-| `hark review` | 17.25 s | 16.97 s | 0.33 s | 0.28 s | yes |
-| `hark check --new` | 5.18 s | 5.11 s | 0.19 s | 0.16 s | yes |
-| `git commit`, with `Fixes: T00015` in its message | 5.64 s | 5.31 s | 0.52 s | 0.40 s | yes |
+| `hark review` | 17.03 s | 16.63 s | 0.30 s | 0.23 s | yes |
+| `hark check --new` | 4.95 s | 4.95 s | 0.16 s | 0.12 s | yes |
+| `git commit`, with `Fixes: T00015` in its message | 5.42 s | 5.18 s | 0.59 s | 0.39 s | yes |
 
 - **What was slow** was one question to git: `git diff <commit> -- .plan`, for the plan's files that differ from a
   commit. With that many files elsewhere it takes 5 seconds, though it's asked about `.plan` alone. `check --new` and a
@@ -25,7 +25,11 @@ estimate (`beside-100000`). On an Apple M5 Pro with 15 cores, macOS, and git 2.5
   .plan` what isn't, in 0.01 s each. Together they name every file that the one did. `review` also reads each end of the
   branch once now, not twice.
 - **What it costs** is that second question, which can't be seen in the times: beside only 10 files (`beside-10`),
-  `review` went from 0.31 s to 0.28 s, and the other two from 0.16 s to 0.15 s and from 0.22 s to 0.21 s.
+  `review` went from 0.32 s to 0.23 s, `check --new` from 0.16 s to 0.12 s, and the commit took 0.21 s in both.
+
+Smaller, and for every plan: hark asked git again and again for the directory that it keeps its own files in, and now
+asks once. On a made-up plan of 1,000 items (`plan-1000`), `hark next` takes 26 ms where it took 41, `hark check` 49 ms
+where it took 67, and what they print is the same. Changing an item and committing take as long as they did.
 
 ## Reading history, in 0.6.1
 

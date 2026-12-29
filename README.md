@@ -35,6 +35,9 @@ same commands and the rules that keep a plan trustworthy. There's no server, no 
   the standup and catch-up are pages in the terminal UI too.
 - **A page for everyone else.** `hark report -o status.html` says where the plan stands, for clients and managers who
   won't install anything: what's done, what's late and why, and which dates moved. Names and notes stay out of it.
+- **It sees what others have begun.** Work that's started on a branch, or on a main you've fetched and not merged, isn't
+  offered to anyone else, and `hark next` lists the questions that only a branch asks. A stranger's branch is a hint, and
+  holds nothing up.
 - **Merges put themselves right.** Two people can change one item, or both make "the next" one, on two branches. With
   the git hooks, items merge field by field, one of two that share an id gets another, and every link follows it.
 - **Dates that know who's here.** Likely dates come from estimates, what waits for what, and when each person works or
