@@ -59,6 +59,10 @@ nothing in it changed, so its hash is another. Git itself makes only one commit 
 A plan has to be in git for any of this. Some repositories have git ignore every file that starts with a dot, as Linux's
 does, and `.plan/` with them. `hark init` and `hark check` say so, and how to put it right.
 
+If your own git settings have every repository on the machine use one folder of hooks (`core.hooksPath` with `--global`),
+hark leaves that folder alone and says how to give this clone hooks of its own: each repository would run hark's part,
+and taking it out of one would take it out of all.
+
 ## Trailers
 
 A trailer is a line at the end of a commit's message that names items:

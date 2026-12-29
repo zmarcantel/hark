@@ -127,6 +127,8 @@ pub enum HookError {
     Breaks(String),
     #[error("it's already pushed")]
     Pushed,
+    #[error("it was made elsewhere")]
+    MadeElsewhere,
     #[error("other commits were made on top of it, and it can't be changed under them")]
     Overtaken,
     #[error("ids still collide after renumbering")]

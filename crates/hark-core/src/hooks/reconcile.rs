@@ -225,7 +225,12 @@ impl Hook<'_> {
         if by != "rebase" {
             return self.amended(before);
         }
-        let onto = ask(&["rev-parse", &format!("{first}^")])?;
+        // From the root on, there's nothing that they're on now, and so nothing that they could be at odds with.
+        let Some(onto) = git::output(None, &["rev-parse", "--verify", "--quiet", &format!("{first}^")]).ok() else {
+            self.say_unfinished(&olds, &news)?;
+            return self.say_broken("rebase", Settled::InCommit, std::slice::from_ref(before));
+        };
+        let onto = onto.trim().to_owned();
         let at = self.rebased(first, before, &olds, &news)?;
         self.say_unfinished(&olds, &news)?;
         self.say_broken("rebase", at, &[onto.clone(), before.clone()])?;
@@ -350,8 +355,7 @@ impl Hook<'_> {
             return Ok(());
         }
         // One that came as it is, as by a pull, is someone's already: made again, the two would part.
-        let is_ours = !ask_if(&["reflog", "-1", "--format=%gs"]).ends_with("Fast-forward")
-            && !pushed(&[&ask(&["rev-parse", "HEAD"])?])?;
+        let is_ours = !came_as_it_is() && !pushed(&[&ask(&["rev-parse", "HEAD"])?])?;
         let why = match at {
             Settled::Staged => Some("the new ids are staged, and not in the merge".to_owned()),
             Settled::InCommit if !is_ours => Some("the merge was made elsewhere".to_owned()),
@@ -519,6 +523,9 @@ impl Hook<'_> {
         if pushed(&[&before])? {
             return Err(HookError::Pushed);
         }
+        if came_as_it_is() {
+            return Err(HookError::MadeElsewhere);
+        }
         let scratch = Scratch::new()?;
         let mut blobs = Blobs {
             scratch: &scratch,
@@ -533,6 +540,7 @@ impl Hook<'_> {
             &after,
             &before,
         ])?;
+        carry_notes("amend", [(before.as_str(), after.as_str())]);
         self.say_signer(signer(&before), &after);
         Ok(())
     }
@@ -563,12 +571,14 @@ impl Hook<'_> {
         renumbering: &Renumbering<'_>,
     ) -> Result<Option<String>> {
         let before = ask(&["rev-parse", "HEAD"])?;
-        let tip = rewrite(onto, commits, from, renumbering, &self.top)?;
+        let made = rewrite(onto, commits, from, renumbering, &self.top)?;
+        let tip = made.last().cloned().unwrap_or_else(|| before.clone());
         if tip == before {
             return Ok(None);
         }
         self.check_tip(&tip, &before)?;
         ask(&["reset", "--quiet", "--keep", &tip])?;
+        carry_notes("rebase", commits.iter().copied().zip(made.iter().map(String::as_str)));
         self.say_signer(signer(&before), &tip);
         Ok(Some(before))
     }
@@ -714,20 +724,20 @@ fn other_branches(first: &str) -> Result<String> {
 }
 
 /// The commits again, on `onto`, with the moves made in each tree and message. `from`: which point of the
-/// branch each is from. The last one as it is if that changes nothing.
+/// branch each is from. Those before the first that this changes are as they are.
 fn rewrite(
     onto: &str,
     commits: &[&str],
     from: &HashMap<&str, usize>,
     renumbering: &Renumbering<'_>,
     top: &Path,
-) -> Result<String> {
+) -> Result<Vec<String>> {
     let scratch = Scratch::new()?;
     let mut blobs = Blobs {
         scratch: &scratch,
         sha: HashMap::new(),
     };
-    let mut parent = onto.to_owned();
+    let mut made: Vec<String> = Vec::new();
     let mut is_same = true;
     for commit in commits {
         let files = read_tree(commit, top)?;
@@ -736,19 +746,40 @@ fn rewrite(
         let message = said(&["log", "-1", "--format=%B", commit])?;
         let point = from.get(commit).copied().unwrap_or(usize::MAX);
         if is_same && change.is_empty() && renumbering.message(&message, point) == message {
-            parent = (*commit).to_owned();
+            made.push((*commit).to_owned());
             continue;
         }
         is_same = false;
-        parent = commit_again(
+        let parent = made.last().map_or(onto, String::as_str).to_owned();
+        let again = commit_again(
             commit,
             &change,
             &[&parent],
             |message| renumbering.message(message, point),
             &mut blobs,
         )?;
+        made.push(again);
     }
-    Ok(parent)
+    Ok(made)
+}
+
+/// Whether the last commit was only moved to, and so is someone's already: made again, the two would part.
+fn came_as_it_is() -> bool {
+    ask_if(&["reflog", "-1", "--format=%gs"]).ends_with("Fast-forward")
+}
+
+/// Have the notes of commits on those made in their place, if git's settings have it keep them (`notes.rewriteRef`).
+fn carry_notes<'c>(by: &str, pairs: impl IntoIterator<Item = (&'c str, &'c str)>) {
+    let moved = pairs.into_iter().filter(|(old, new)| old != new);
+    let pairs: String = moved.map(|(old, new)| format!("{old} {new}\n")).collect();
+    if !pairs.is_empty() {
+        // The commits are made by now, and stand without them.
+        let _ = git::output_with_input(
+            None,
+            &["notes", "copy", &format!("--for-rewrite={by}")],
+            Some(pairs.as_bytes()),
+        );
+    }
 }
 
 /// What happened to the ids.

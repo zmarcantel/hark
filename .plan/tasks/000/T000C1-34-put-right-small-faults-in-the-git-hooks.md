@@ -2,9 +2,12 @@
 id: T000C1
 title: Put right small faults in the git hooks
 kind: task
-status: todo
+status: done
 parent: T000B9
 labels: [bug, hooks]
+assignees: [zach]
+started: 2026-12-29
+finished: 2026-12-29
 ---
 
 # T000C1: Put right small faults in the git hooks
@@ -22,3 +25,7 @@ What came up while v0.7 was made. None of it loses work in the plan.
 ## Done when
 
 - Each has a test that fails without its fix, or a line under Notes that says why it stays.
+
+## Notes
+
+A merge of a signed tag that's signed itself still loses its `mergetag` when it's made again: git has no way to sign a commit with one in it but by making the merge.

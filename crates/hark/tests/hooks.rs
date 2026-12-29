@@ -802,8 +802,9 @@ fn hooks_go_in_beside_what_was_there() {
         let text = fs::read_to_string(hooks.join("post-commit")).unwrap();
         assert!(round == 0 || text == once, "twice is once:\n{once}\n{text}");
         once = text;
+        let again = |first: &'static str| if round == 0 { first } else { "updated" };
         for (name, how) in [
-            ("post-commit", "added to what was there"),
+            ("post-commit", again("added to what was there")),
             (
                 "post-checkout",
                 "NOT installed: there's a hook there that's turned off (not executable)",
@@ -817,14 +818,7 @@ fn hooks_go_in_beside_what_was_there() {
                 "pre-push",
                 "NOT installed: the repository tracks it, so it's everyone's; to share it, have it run: hark hooks pre-push",
             ),
-            (
-                "post-rewrite",
-                if round == 0 {
-                    "created"
-                } else {
-                    "added to what was there"
-                },
-            ),
+            ("post-rewrite", again("created")),
         ] {
             assert!(said.contains(&format!("own-hooks/{name}: {how}")), "{name}: {said}");
         }
@@ -2276,4 +2270,67 @@ fn commits_made_at_once_each_have_their_own_change() {
     }
     assert_eq!(repo.git(&["status", "--porcelain"]).out, "");
     repo.run(&["check"]).fine();
+}
+
+/// Every repository would run hark's part, and taking it out in one would take it out for all.
+#[test]
+fn the_hooks_of_every_repository_are_left_alone() {
+    let repo = Repo::with_git();
+    repo.task("T00001");
+    repo.commit("Plan");
+    let shared = repo.path("shared");
+    fs::create_dir(&shared).unwrap();
+    let global = |on: bool| {
+        let args = ["config", "--file", "gitconfig"];
+        let path = shared.to_str().unwrap();
+        let set = if on {
+            ["core.hooksPath", path]
+        } else {
+            ["--unset", "core.hooksPath"]
+        };
+        repo.git(&[&args[..], &set].concat());
+    };
+    global(true);
+    let did = repo.run(&["hooks", "install"]).refused();
+    assert!(
+        did.out
+            .contains("shared: NOT installed: your git settings have every repository use the hooks there"),
+        "{did:?}"
+    );
+    assert_eq!(fs::read_dir(&shared).unwrap().count(), 0);
+    // What it says to do works, in a worktree too.
+    let (_, rest) = did.out.split_once("instead: git ").unwrap();
+    let (args, _) = rest.split_once(", then").unwrap();
+    repo.git(&args.split(' ').collect::<Vec<_>>());
+    repo.run(&["hooks", "install"]).fine();
+    repo.git(&["worktree", "add", "-q", "two"]);
+    repo.git(&[
+        "-C",
+        "two",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "Do it\n\nFixes: T00001",
+    ]);
+    assert!(repo.read("two/.plan/tasks/000/T00001-x.md").contains("status: done"));
+    // Those that an earlier version put there are kept up to date.
+    global(false);
+    fs::remove_dir(&shared).unwrap();
+    fs::rename(repo.path(".git/hooks"), &shared).unwrap();
+    repo.git(&["config", "--local", "--unset", "core.hooksPath"]);
+    global(true);
+    assert!(
+        repo.run(&["hooks", "install"])
+            .fine()
+            .out
+            .contains("shared/commit-msg: updated")
+    );
+}
+
+#[test]
+fn a_rebase_from_the_root_ends_well() {
+    let repo = colliding();
+    let did = repo.git(&["rebase", "-q", "--root", "--force-rebase"]);
+    assert!(!did.err.contains("fatal") && !did.err.contains("git failed"), "{did:?}");
 }

@@ -252,18 +252,12 @@ fn install_driver(here: &Path, program: Option<&Path>) -> Result<Installed> {
         |key: &str, value: &str| git::output(Some(here), &["config", "--local", &format!("{DRIVER}.{key}"), value]);
     set("name", "items, people and teams of the plan, field by field")?;
     set("driver", &driver(program))?;
-    let had = if path.exists() {
-        read_text(&path)?
-    } else {
-        String::new()
-    };
-    let rest = without_block(&had);
+    let had = path.exists().then(|| read_text(&path)).transpose()?;
+    let how = How::of(had.as_deref().filter(|had| !had.trim().is_empty()));
+    let rest = without_block(&had.unwrap_or_default());
     let rest = if rest.trim().is_empty() { String::new() } else { rest };
     write_text(&path, &(rest.clone() + &merged_files()))?;
-    Ok(Installed {
-        path,
-        how: if rest.is_empty() { How::Created } else { How::Added },
-    })
+    Ok(Installed { path, how })
 }
 
 /// The files that it's to merge, as git's attributes say it.
@@ -327,6 +321,28 @@ fn hooks_dir(here: &Path) -> Result<PathBuf> {
     } else {
         here.join(found)
     })
+}
+
+/// Why hark's part can't go in the hooks of a directory, if they're those of every repository on this machine or of this
+/// person: each of them would run it, and taking it out of one would take it out of all.
+fn everyones(here: &Path) -> Result<Option<String>> {
+    let said = git::output(Some(here), &["config", "--show-scope", "--get", "core.hooksPath"]).unwrap_or_default();
+    if !said.starts_with("global\t") && !said.starts_with("system\t") {
+        return Ok(None);
+    }
+    let own = git::output(Some(here), &["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
+    let own = Path::new(own.trim()).join("hooks");
+    Ok(Some(format!(
+        "your git settings have every repository use the hooks there (core.hooksPath). To give this clone its own instead: \
+         git config --local core.hooksPath {}, then {NAME} hooks install",
+        quoted(&own.to_string_lossy())
+    )))
+}
+
+/// Whether hark's part is in any of the hooks of a directory.
+fn has_ours(directory: &Path) -> bool {
+    let holds = |hook: &Kind| read_text(&directory.join(hook.name())).is_ok_and(|text| text.contains(BLOCK_START));
+    Kind::ALL.iter().any(holds)
 }
 
 /// Whether a script's first line says that a shell runs it.
@@ -396,7 +412,20 @@ pub struct Installed {
 pub enum How {
     Created,
     Added,
+    /// It had hark's part already.
+    Updated,
     LeftOut(String),
+}
+
+impl How {
+    /// By what the file held before.
+    fn of(had: Option<&str>) -> How {
+        match had {
+            None => How::Created,
+            Some(had) if had.contains(BLOCK_START) => How::Updated,
+            Some(_) => How::Added,
+        }
+    }
 }
 
 impl Installed {
@@ -411,6 +440,7 @@ impl std::fmt::Display for Installed {
         match &self.how {
             How::Created => f.write_str("created"),
             How::Added => f.write_str("added to what was there"),
+            How::Updated => f.write_str("updated"),
             How::LeftOut(why) => write!(f, "NOT installed: {why}"),
         }
     }
@@ -424,11 +454,19 @@ impl std::fmt::Display for Installed {
 pub fn install(here: &Path) -> Result<Vec<Installed>> {
     check_place(here)?;
     let directory = hooks_dir(here)?;
+    let program = lasting_path();
+    // What's there already, from before this was asked, is kept up to date.
+    if let Some(why) = everyones(here)?.filter(|_| !has_ours(&directory)) {
+        let left_out = Installed {
+            path: directory,
+            how: How::LeftOut(why),
+        };
+        return Ok(vec![left_out, install_driver(here, program.as_deref())?]);
+    }
     files::create_dir_all(&directory).map_err(|source| HookError::File {
         path: directory.clone(),
         source,
     })?;
-    let program = lasting_path();
     let mut report = Vec::new();
     for &hook in Kind::ALL {
         let path = directory.join(hook.name());
@@ -439,12 +477,9 @@ pub fn install(here: &Path) -> Result<Vec<Installed>> {
             });
             continue;
         }
-        let existed = path.exists();
-        let text = without_block(&if existed {
-            read_text(&path)?
-        } else {
-            format!("{SHEBANG}\n")
-        });
+        let had = path.exists().then(|| read_text(&path)).transpose()?;
+        let how = How::of(had.as_deref());
+        let text = without_block(&had.unwrap_or_else(|| format!("{SHEBANG}\n")));
         let is_first = matches!(
             hook,
             Kind::PostCommit | Kind::PostMerge | Kind::PostRewrite | Kind::PrePush
@@ -465,10 +500,7 @@ pub fn install(here: &Path) -> Result<Vec<Installed>> {
             path: path.clone(),
             source,
         })?;
-        report.push(Installed {
-            path,
-            how: if existed { How::Added } else { How::Created },
-        });
+        report.push(Installed { path, how });
     }
     report.push(install_driver(here, program.as_deref())?);
     Ok(report)

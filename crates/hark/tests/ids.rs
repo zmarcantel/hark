@@ -846,3 +846,58 @@ fn an_archived_tree_with_open_work_under_it_comes_back() {
     );
     repo.run(&["check"]).fine();
 }
+
+/// Git's settings say whether it keeps them.
+#[test]
+fn notes_stay_with_a_commit_that_gets_another_id_in_it() {
+    let repo = repo();
+    both(&repo);
+    repo.git(&["config", "notes.rewriteRef", "refs/notes/*"]);
+    repo.git(&["switch", "-q", "mine"]);
+    repo.git(&["notes", "add", "-m", "Looked at"]);
+    let did = repo.git(&["rebase", "-q", "main"]);
+    assert!(did.err.contains("rewrote 1 rebased commit"), "{did:?}");
+    assert_eq!(repo.git(&["notes", "show"]).out, "Looked at\n");
+}
+
+#[test]
+fn the_tag_that_was_merged_stays_in_the_merge() {
+    let repo = repo();
+    both(&repo);
+    // Git keeps the whole of a tag that's signed. This isn't a real signature, and git doesn't mind.
+    let tip = repo.git(&["rev-parse", "mine"]).out;
+    let tag = format!(
+        "object {}\ntype commit\ntag v1\ntagger Ana <ana@example.com> 1700000000 +0000\n\nOne\n-----BEGIN PGP SIGNATURE-----\n\nabc\n-----END PGP SIGNATURE-----\n",
+        tip.trim()
+    );
+    repo.write(".git/tag", &tag);
+    let sha = repo.git(&["hash-object", "-t", "tag", "-w", ".git/tag"]).out;
+    repo.git(&["update-ref", "refs/tags/v1", sha.trim()]);
+    let did = merge(&repo, "v1");
+    assert!(did.err.contains("in the merge commit"), "{did:?}");
+    let held = repo.git(&["cat-file", "commit", "HEAD"]).out;
+    assert!(
+        held.contains("\nmergetag object ") && held.contains("\n -----END PGP SIGNATURE-----\n"),
+        "{held}"
+    );
+    repo.git(&["fsck", "--strict"]);
+    repo.run(&["check"]).fine();
+}
+
+/// Made again here, it would be another than the one on the branch that has it.
+#[test]
+fn a_merge_that_was_made_elsewhere_stays_as_it_is() {
+    let repo = repo();
+    both(&repo);
+    repo.git(&["switch", "-q", "-c", "joined"]);
+    repo.git(&["-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-edit", "mine"]);
+    let made = repo.git(&["rev-parse", "HEAD"]).out;
+    repo.git(&["switch", "-q", "main"]);
+    let did = merge(&repo, "joined");
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]).out, made);
+    assert!(
+        did.err.contains("still has the old ids (it was made elsewhere)"),
+        "{did:?}"
+    );
+    repo.run(&["check"]).fine();
+}

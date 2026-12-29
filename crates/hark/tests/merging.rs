@@ -921,12 +921,12 @@ fn it_comes_and_goes_with_the_hooks() {
     let theirs = "*.lock merge=union\n";
     repo.write(".git/info/attributes", theirs);
     let before = repo.read(".git/config");
-    for _ in 0..2 {
+    for how in ["added to what was there", "updated"] {
         assert!(
             repo.run(&["hooks", "install"])
                 .fine()
                 .out
-                .contains(".git/info/attributes: added to what was there")
+                .contains(&format!(".git/info/attributes: {how}"))
         );
     }
     let text = repo.read(".git/info/attributes");

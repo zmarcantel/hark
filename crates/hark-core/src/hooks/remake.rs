@@ -280,10 +280,8 @@ fn commit_with(commit: &str, tree: &str, parents: &[&str], message: impl Fn(&str
     // `git log` ends what it shows with a line break of its own.
     let was = said(&["log", "-1", "--format=%B", commit])?;
     let message = message(was.strip_suffix('\n').unwrap_or(&was));
-    let is_signed = said(&["cat-file", "commit", commit])?
-        .lines()
-        .take_while(|l| !l.is_empty())
-        .any(|l| l.starts_with("gpgsig"));
+    let raw = git::run(None, &["cat-file", "commit", commit], None)?.stdout;
+    let is_signed = headers(&raw).any(|l| l.starts_with(b"gpgsig"));
     // GPG can be asked for the very key. SSH takes a file, and which it was isn't said.
     let sign = is_signed.then(|| match signer(commit) {
         Some(key) if key.bytes().all(|b| b.is_ascii_hexdigit()) => format!("-S{key}!"),
@@ -295,9 +293,36 @@ fn commit_with(commit: &str, tree: &str, parents: &[&str], message: impl Fn(&str
     args.push(tree);
     args.extend(parents.iter().flat_map(|p| ["-p", p]));
     args.extend(["-F", "-"]);
-    Ok(git::output_with_env(None, &args, Some(message.as_bytes()), &people)?
-        .trim()
-        .to_owned())
+    let made = git::output_with_env(None, &args, Some(message.as_bytes()), &people)?;
+    let made = made.trim().to_owned();
+    // A signature is of all that a commit holds, so nothing can be put in one that's signed.
+    if is_signed { Ok(made) } else { with_tags(&raw, made) }
+}
+
+/// The lines before a commit's message.
+fn headers(raw: &[u8]) -> impl Iterator<Item = &[u8]> {
+    raw.split(|b| *b == b'\n').take_while(|line| !line.is_empty())
+}
+
+/// A commit with the signed tags that another was a merge of, which git keeps in it and `commit-tree` can't.
+fn with_tags(was: &[u8], made: String) -> Result<String> {
+    let mut is_tag = false;
+    let tags: Vec<&[u8]> = headers(was)
+        .filter(|line| {
+            is_tag = line.starts_with(b"mergetag ") || is_tag && line.starts_with(b" ");
+            is_tag
+        })
+        .collect();
+    if tags.is_empty() {
+        return Ok(made);
+    }
+    let raw = git::run(None, &["cat-file", "commit", &made], None)?.stdout;
+    let end = headers(&raw).map(|line| line.len() + 1).sum::<usize>();
+    let (head, message) = raw.split_at_checked(end).unwrap_or((&raw, &[]));
+    let tags: Vec<u8> = tags.into_iter().flat_map(|line| [line, b"\n"].concat()).collect();
+    let whole = [head, &tags, message].concat();
+    let sha = git::output_with_input(None, &["hash-object", "-t", "commit", "-w", "--stdin"], Some(&whole))?;
+    Ok(sha.trim().to_owned())
 }
 
 /// The key that a commit is signed with, if it is and that can be told.
