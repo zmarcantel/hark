@@ -2,10 +2,11 @@
 id: T000B9
 title: "Release: v0.8"
 kind: milestone
-status: todo
+status: done
 labels: [planning]
 requires:
   - T0007F
+finished: 2026-12-29
 ---
 
 # T000B9: Release: v0.8
