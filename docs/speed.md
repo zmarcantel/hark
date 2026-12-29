@@ -24,8 +24,8 @@ estimate (`beside-100000`). On an Apple M5 Pro with 15 cores, macOS, and git 2.5
 - **What was changed** is how that's asked. `git diff --cached <commit> -- .plan` tells what's staged and `git diff --
   .plan` what isn't, in 0.01 s each. Together they name every file that the one did. `review` also reads each end of the
   branch once now, not twice.
-- **What it costs** is that second question, which can't be seen in the times: beside only 10 files (`beside-10`), `review`
-  went from 0.31 s to 0.28 s, and the other two from 0.16 s to 0.15 s and from 0.22 s to 0.21 s.
+- **What it costs** is that second question, which can't be seen in the times: beside only 10 files (`beside-10`),
+  `review` went from 0.31 s to 0.28 s, and the other two from 0.16 s to 0.15 s and from 0.22 s to 0.21 s.
 
 ## Reading history, in 0.6.1
 

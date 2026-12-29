@@ -207,7 +207,7 @@ struct News {
 }
 
 /// How a branch leaves an item: its status, and who it's assigned to.
-type Left = (Status, Vec<String>);
+pub(crate) type Left = (Status, Vec<String>);
 
 /// What a commit named: the name of the file that had that id there, or the id alone if none did.
 type Meant = String;
@@ -976,7 +976,8 @@ fn is_none(blob: &str) -> bool {
     blob.bytes().all(|b| b == b'0')
 }
 
-fn left_in(file: &[u8]) -> Option<Left> {
+/// The status that an item's file gives it, and who has it.
+pub(crate) fn left_in(file: &[u8]) -> Option<Left> {
     let front = parse::loosely(file).0;
     let status = front.get(Field::Status)?.as_str()?.parse().ok()?;
     let who = match front.get(Field::Assignees) {

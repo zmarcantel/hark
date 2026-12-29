@@ -41,8 +41,8 @@ fn hark(repo: &Repo, who: &str, args: &[&str]) -> Did {
     repo.hark(args).current_dir(repo.path(who)).output().unwrap().into()
 }
 
-fn git(repo: &Repo, who: &str, args: &[&str]) {
-    repo.git(&[&["-C", who], args].concat());
+fn git(repo: &Repo, who: &str, args: &[&str]) -> Did {
+    repo.git(&[&["-C", who], args].concat())
 }
 
 /// Set an item's status, and commit it.
@@ -195,4 +195,58 @@ fn the_screen_asks_before_starting_it() {
     assert!(status().contains("status: todo"), "{}", s.text());
     s.press("s").press("down").press("enter").press("y");
     assert!(status().contains("status: in-progress"), "{}", s.text());
+}
+
+const BOTH: &str = "T00001 was started by both @ben and @ana";
+
+/// Ben's start of T00001 is pushed, and Ana has made her own meanwhile, with the hooks in.
+fn started_by_both() -> Repo {
+    let repo = place();
+    set(&repo, "ben", "in-progress", "T1");
+    git(&repo, "ben", &["push", "-q"]);
+    hark(&repo, "ana", &["hooks", "install"]).fine();
+    set(&repo, "ana", "in-progress", "T1");
+    repo
+}
+
+#[test]
+fn a_merge_that_joins_two_starts_says_so() {
+    let repo = started_by_both();
+    let did = git(&repo, "ana", &["pull", "-q", "--no-rebase", "--no-edit"]);
+    assert!(did.err.contains("T00001 was started by both @ana and @ben"), "{did:?}");
+    assert!(repo.read("ana/.plan/tasks/000/T00001-x.md").contains("ana"));
+    // It stops nothing, and whoever pulls that merge is told too.
+    git(&repo, "ana", &["push", "-q"]);
+    hark(&repo, "ben", &["hooks", "install"]).fine();
+    let did = git(&repo, "ben", &["pull", "-q"]);
+    assert!(did.err.contains("T00001 was started by both"), "{did:?}");
+}
+
+#[test]
+fn a_rebase_that_joins_two_starts_says_so() {
+    let repo = started_by_both();
+    let did = git(&repo, "ana", &["pull", "-q", "--rebase"]);
+    assert!(did.err.contains(BOTH), "{did:?}");
+    // Moved again, it isn't news.
+    set(&repo, "ben", "in-progress", "T2");
+    git(&repo, "ben", &["push", "-q"]);
+    let did = git(&repo, "ana", &["pull", "-q", "--rebase"]);
+    assert!(!did.err.contains("was started by both"), "{did:?}");
+}
+
+#[test]
+fn a_merge_of_what_two_were_to_do_together_says_nothing() {
+    let repo = place();
+    hark(&repo, "ben", &["assign", "ana,ben", "T1"]).fine();
+    git(&repo, "ben", &["commit", "-qam", "The two of them"]);
+    git(&repo, "ben", &["push", "-q"]);
+    git(&repo, "ana", &["pull", "-q"]);
+    set(&repo, "ben", "in-progress", "T1");
+    // One that only she starts, too.
+    set(&repo, "ana", "in-progress", "T1");
+    set(&repo, "ana", "in-progress", "T2");
+    git(&repo, "ben", &["push", "-q"]);
+    hark(&repo, "ana", &["hooks", "install"]).fine();
+    let did = git(&repo, "ana", &["pull", "-q", "--no-rebase", "--no-edit"]);
+    assert!(!did.err.contains("was started by"), "{did:?}");
 }

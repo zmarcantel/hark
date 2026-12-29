@@ -34,6 +34,9 @@ What they do:
 - **Say when a merge or a rebase breaks the plan.** One branch finishes an item while another has it wait for open work:
   each is fine alone, and git joins them without asking. The hooks say what's wrong, and it can't be pushed until it's
   right.
+- **Say when two people started one item.** Neither could see the other's start before it was pushed, and git joins the
+  two without a word. After the merge or rebase that brings them together, the hooks say `T00012 was started by both
+  @ana and @ben`. Nothing is refused: it's for the two of them to settle.
 
 Everything install writes is inside `.git/`, never in the repository's files: the hooks themselves (yours are kept,
 with hark's part marked so it can be taken out; `core.hooksPath` is honoured, but never one the repository tracks),

@@ -26,11 +26,12 @@ use crate::{
     change::Change,
     change::renumber::{self, Filed, Move, RenumberError, Renumbering, Sides},
     config::Setting,
-    format::ids::Ids,
+    format::ids::{Ids, id_in_path},
+    format::item::Status,
     format::place::Place,
     format::place::{ARCHIVE, TASKS},
     git,
-    history::branches,
+    history::branches::{self, Left, left_in},
     history::gitlog,
     plan::report::new_errors,
     plan::{Overlay, PLAN_DIR, Plan},
@@ -227,7 +228,8 @@ impl Hook<'_> {
         let onto = ask(&["rev-parse", &format!("{first}^")])?;
         let at = self.rebased(first, before, &olds, &news)?;
         self.say_unfinished(&olds, &news)?;
-        self.say_broken("rebase", at, &[onto, before.clone()])
+        self.say_broken("rebase", at, &[onto.clone(), before.clone()])?;
+        self.say_both_started(&onto, before)
     }
 
     /// The points of a branch before a rebase that tell what its commits meant: its end, and before that the
@@ -335,6 +337,7 @@ impl Hook<'_> {
             return Ok(());
         }
         self.say_broken("merge", at, &["HEAD^1".to_owned()])?;
+        self.say_both_started("HEAD^1", "HEAD^2")?;
         self.act_on_merge(at)
     }
 
@@ -360,6 +363,49 @@ impl Hook<'_> {
         {
             let what = "the merge stands, without what its own message asks for";
             self.say(Tone::Warn, format!("{what}: {why}\n{}", idle.join("\n")));
+        }
+        Ok(())
+    }
+
+    /// Tell of an item that one person started on one side and someone else on the other: git joins the two without a
+    /// word, and the item has both.
+    fn say_both_started(&mut self, ours: &str, theirs: &str) -> Result<()> {
+        let base = ask_if(&["merge-base", ours, theirs]);
+        let Some(base) = base.lines().next() else {
+            return Ok(());
+        };
+        let under = format!(":(top){PLAN_DIR}/{TASKS}");
+        let changed = |side: &str| -> Result<BTreeSet<String>> {
+            let listed = ask(&["diff", "--name-only", "--no-renames", "-z", base, side, "--", &under])?;
+            Ok(paths(&listed).map(str::to_owned).collect())
+        };
+        let both: Vec<String> = changed(ours)?.intersection(&changed(theirs)?).cloned().collect();
+        let names: Vec<String> = both
+            .iter()
+            .flat_map(|path| [base, ours, theirs, "HEAD"].map(|rev| format!("{rev}:{path}")))
+            .collect();
+        let held = gitlog::read_objects(&names.iter().map(String::as_str).collect::<Vec<_>>(), &self.top)?;
+        let left: Vec<Option<Left>> = held.iter().map(|data| left_in(data.as_ref()?)).collect();
+        for (path, left) in both.iter().zip(left.chunks(4)) {
+            let (Some(id), [Some((was, _)), Some(ours), Some(theirs), Some((_, now))]) = (id_in_path(path), left)
+            else {
+                continue;
+            };
+            // Whoever it was handed to hasn't started it.
+            let is_started = |(status, _): &Left| matches!(status, Status::InProgress | Status::Done);
+            if was.is_begun() || !is_started(ours) || !is_started(theirs) {
+                continue;
+            }
+            // Those that only one side has, and that are still on it: someone may have settled it in the merge.
+            let only = |(_, who): &Left, (_, others): &Left| -> Vec<String> {
+                let only = who.iter().filter(|w| !others.contains(w) && now.contains(w));
+                only.map(|w| format!("@{w}")).collect()
+            };
+            let (ours, theirs) = (only(ours, theirs), only(theirs, ours));
+            if !ours.is_empty() && !theirs.is_empty() {
+                let (ours, theirs) = (text::join(ours, ", "), text::join(theirs, ", "));
+                self.say(Tone::Note, format!("{id} was started by both {ours} and {theirs}"));
+            }
         }
         Ok(())
     }
