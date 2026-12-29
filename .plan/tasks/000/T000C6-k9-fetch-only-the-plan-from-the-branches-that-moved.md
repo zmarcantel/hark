@@ -3,7 +3,7 @@ id: T000C6
 title: Fetch only the plan, from the branches that moved
 kind: task
 status: todo
-parent: T000B9
+parent: T000C9
 labels: [feature, core]
 requires:
   - T000C3

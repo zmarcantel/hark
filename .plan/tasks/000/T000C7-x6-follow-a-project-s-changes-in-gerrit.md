@@ -3,7 +3,7 @@ id: T000C7
 title: Follow a project's changes in Gerrit
 kind: task
 status: todo
-parent: T000B9
+parent: T000C9
 labels: [feature, core]
 requires:
   - T00052

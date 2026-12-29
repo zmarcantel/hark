@@ -3,7 +3,7 @@ id: T000C4
 title: Name the review server in the project's settings
 kind: task
 status: todo
-parent: T000B9
+parent: T000C9
 labels: [feature, core]
 requires:
   - T000BB
@@ -21,9 +21,18 @@ Which kind of server a project uses, and where it is, is the same for everyone, 
 - **A file that someone committed can't make hark contact a server.** Following is off until you turn it on, and hark
   shows the address and asks before a login is first sent there. It asks again if the address changes.
 
-## To settle
+## The settings
 
-- The names of the settings. `format` stays `v0`, and the change to the file is shown before it's made.
+In `.plan/config.yml`:
+
+```yaml
+review:
+  service: gerrit        # or github
+  url: ssh://review.example.com:29418
+  repo: acme/parser      # its name there
+```
+
+`service` and `repo` mean what they do under `sites`. `format` stays `v0`.
 
 ## Done when
 

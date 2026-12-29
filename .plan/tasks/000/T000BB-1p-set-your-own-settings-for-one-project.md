@@ -3,7 +3,7 @@ id: T000BB
 title: Set your own settings for one project
 kind: task
 status: todo
-parent: T000B9
+parent: T000C9
 labels: [feature, core]
 ---
 
@@ -33,11 +33,12 @@ projects:
 - Following the remote live, which is [T00052](T00052-8z-follow-the-main-branch-live-in-the-terminal-ui.md): it would
   be turned on here.
 
-## To settle
+## Settled
 
-- Which remotes count. Proposed: any of them, so that a fork whose `upstream` is the project matches; where two entries
-  match, `origin`'s comes first.
-- A repository with no remote. Proposed: nothing matches it.
+- **Any remote counts,** so a fork whose `upstream` is the project matches. Where two entries match, `origin`'s comes
+  first.
+- **A repository with no remote matches nothing.**
+- **The name is host and path only,** as in the example above.
 
 ## Done when
 

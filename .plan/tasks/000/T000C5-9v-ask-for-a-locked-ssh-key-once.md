@@ -3,7 +3,7 @@ id: T000C5
 title: Ask for a locked SSH key once
 kind: task
 status: todo
-parent: T000B9
+parent: T000C9
 labels: [feature, core, tui]
 ---
 

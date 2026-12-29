@@ -3,7 +3,7 @@ id: T000C3
 title: Ask the clone and the server through separate traits
 kind: task
 status: todo
-parent: T000B9
+parent: T000C9
 labels: [feature, core]
 ---
 
