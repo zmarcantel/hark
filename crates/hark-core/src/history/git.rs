@@ -246,13 +246,15 @@ impl History for Git {
         ask(&self.root, &["config", "--get", name]).ok()
     }
 
-    /// Of git's config files, found without running git.
+    /// Of git's config files, and what a fetch leaves, found without running git.
     fn mark(&self, env: &Env) -> Mark {
         let time = |path: PathBuf| -> Option<(PathBuf, SystemTime)> {
             let time = fs::metadata(&path).and_then(|m| m.modified()).ok()?;
             Some((path, time))
         };
         let files = git::config_files(&self.root, env.home.as_deref(), env.xdg_config.as_deref());
+        let fetched = git::common_dir(&self.root).map(|g| g.join("FETCH_HEAD"));
+        let files = files.into_iter().chain(fetched);
         Mark::of(files.into_iter().filter_map(time).collect::<Vec<_>>())
     }
 
@@ -306,21 +308,14 @@ impl History for Git {
         let name = format!("refs/remotes/{branch}");
         ask(&self.root, &["rev-parse", "--verify", "--quiet", &name]).ok()?;
         // A worktree has one of its own.
-        let places = ["--git-common-dir", "--git-dir"].iter().filter_map(|which| {
-            let dir = ask(&self.root, &["rev-parse", which]).ok()?;
-            let at = self
-                .root
-                .join(dir)
-                .join("FETCH_HEAD")
-                .metadata()
-                .ok()?
-                .modified()
-                .ok()?;
+        let places = git::dirs(&self.root).map(<[PathBuf; 2]>::from).into_iter().flatten();
+        let places = places.filter_map(|dir| {
+            let at = dir.join("FETCH_HEAD").metadata().ok()?.modified().ok()?;
             Timestamp::try_from(at).ok()
         });
         // A clone fetches without saying so there.
-        let logged = self.held_here(branch).into_iter().map(|(_, at)| at).next();
-        places.chain(logged).max()
+        let logged = || self.held_here(branch).first().map(|(_, at)| *at);
+        places.max().or_else(logged)
     }
 
     fn active_since(&self, time: Timestamp, known: Known<'_>) -> Option<HashSet<ItemId>> {

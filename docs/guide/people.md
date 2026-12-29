@@ -79,20 +79,26 @@ once, however many ask at the same moment. When there's nothing left that's read
 nothing and exits with 3.
 
 However you start an item, with `hark status in-progress`, `hark branch`, or a `Starts:` trailer, it's refused when
-someone else has it, or when another worktree of the clone has begun it:
+someone else has it, or when another worktree of the clone has begun it. The first two are refused as well when your
+clone can see that someone else has started it: on `origin/main`, or on [a branch that
+counts](git.md#whose-branches-count).
 
 ```text
 error: T00012 is in progress in another worktree, /work/two (branch ana/queue), since 2027-02-01; to start it all the
 same: hark status in-progress --force T00012
+error: T00014 was started on origin/main by ben, last fetched 2027-02-01; to start it all the same: hark status
+in-progress --force T00014
 ```
 
 - **It goes by the plan's files in each worktree,** committed or not. Set an item back to `todo`, merge it, or remove the
   worktree, and it's free again. Nothing else is kept.
-- **It's for one clone.** Two clones can start the same item until one has pushed and the other has pulled.
+- **Between clones, it goes by your last fetch.** Two people can start the same item until one has pushed and the other
+  has fetched. `hark next` begins with how far `origin/main` is ahead of you, on how many items, and when you last
+  fetched.
 - **In one worktree, whoever is the same person isn't stopped.** Two agents there can both start an item by its id, but
   `--take` never gives it to both.
-- In the terminal UI, the status dialog shows who has the item, so you can start someone else's. What another worktree
-  has begun is refused there too.
+- In the terminal UI, the status dialog shows who has the item, so you can start someone else's. For what's begun
+  where your plan doesn't say so yet, it asks whether to start it all the same.
 
 ## Handing work off
 

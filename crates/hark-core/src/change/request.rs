@@ -526,6 +526,11 @@ fn each(plan: &Plan, items: &[&Item], change: &ItemChange<'_>) -> Worked<Change>
                 // Who's named is meant to have it, whoever did.
                 let me = plan.me().ok().filter(|_| matches!(assign, Assign::Starter));
                 ops::check_free(plan, items, me.as_ref())?;
+                let who = match assign {
+                    Assign::Only(who) => ops::workers_named(plan, &words(who))?,
+                    _ => plan.me().ok().into_iter().collect(),
+                };
+                ops::check_not_begun(plan, items, &who)?;
             }
             status(plan, items, word, *cascade, answers, on.as_deref(), assign)
         }
@@ -719,7 +724,8 @@ impl Workspace {
                 let Some(item) = plan.get(&id).filter(|i| plan.is_anyones(i, me.as_ref())) else {
                     continue;
                 };
-                match ops::check_free(plan, &[item], me.as_ref()) {
+                let free = ops::check_free(plan, &[item], me.as_ref());
+                match free.and_then(|()| ops::check_not_begun(plan, &[item], me.as_slice())) {
                     Err(EditError::Taken { .. }) => continue,
                     other => other?,
                 }

@@ -13,8 +13,8 @@ use super::{
 use hark_core::{
     change::Change,
     change::branch::{self, ItemBranch, There},
-    change::ops::{self, NewWait, Part, words},
-    change::request::{Done, ItemChange, Items, Question, Reply, Request, Who},
+    change::ops::{self, EditError, NewWait, Part, words},
+    change::request::{Done, ItemChange, Items, Question, Refused, Reply, Request, Who},
     config::Editor,
     format::item::{Impact, ItemId, Role, Status},
     format::wait::WaitKind,
@@ -267,18 +267,35 @@ fn status(state: &mut State, item: &Item) {
             To::Status(status) => (status, false),
             To::All => (Status::Done, true),
         };
-        set_status(
-            state,
+        let request = |force| {
             ItemChange::Status {
                 status: (status.word().to_owned()).into(),
                 cascade,
                 answers: Vec::new(),
                 on: None,
-                assign,
-                force: false,
+                assign: assign.clone(),
+                force,
             }
-            .to(items.clone()),
-        )
+            .to(items.clone())
+        };
+        // Someone else's isn't started by accident, and may be on purpose.
+        if status == Status::InProgress
+            && let Err(Refused::Edit(EditError::Taken { id, why })) = state.preview(&request(false))
+        {
+            let forced = request(true);
+            let ask = Confirm::new(
+                format!("Start {id} all the same?"),
+                format!("It {why}."),
+                move |state, yes| {
+                    if yes {
+                        set_status(state, forced.clone());
+                    }
+                },
+            );
+            state.open(ask.danger());
+            return true;
+        }
+        set_status(state, request(false))
     });
     state.open(form);
 }

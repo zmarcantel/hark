@@ -308,15 +308,21 @@ pub(crate) fn config_files(root: &Path, home: Option<&Path>, xdg: Option<&Path>)
 
 /// The directory that git keeps a clone in, which its worktrees share, found without running git.
 pub(crate) fn common_dir(root: &Path) -> Option<PathBuf> {
+    Some(dirs(root)?.1)
+}
+
+/// What git keeps of this worktree alone, and what of all of them: the same where there's only one.
+pub(crate) fn dirs(root: &Path) -> Option<(PathBuf, PathBuf)> {
     let dot_git = root.ancestors().map(|a| a.join(".git")).find(|g| g.exists())?;
     if dot_git.is_dir() {
-        return Some(dot_git);
+        return Some((dot_git.clone(), dot_git));
     }
     // In a worktree it's a file that names this worktree's directory, which names the shared one.
     let said = std::fs::read_to_string(&dot_git).ok()?;
     let directory = dot_git.parent()?.join(said.strip_prefix("gitdir: ")?.trim_end());
     let common = std::fs::read_to_string(directory.join("commondir")).ok()?;
-    Some(directory.join(common.trim_end()))
+    let common = directory.join(common.trim_end());
+    Some((directory, common))
 }
 
 /// Have git pass over what's only there while a change is made, in this clone: else `git add -A` at the wrong

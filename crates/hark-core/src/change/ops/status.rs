@@ -77,9 +77,38 @@ pub(crate) fn check_free(plan: &Plan, items: &[&Item], me: Option<&Handle>) -> R
     Ok(())
 }
 
+/// Refuse to start what someone else has begun where this clone can see it, and the plan here doesn't say so yet. `who`:
+/// those who are to have it. The hooks don't ask this: a commit is late to be told.
+pub(crate) fn check_not_begun(plan: &Plan, items: &[&Item], who: &[Handle]) -> Result<()> {
+    for item in items.iter().filter(|i| !i.is_milestone()) {
+        if let Some(begun) = plan.begun_by_others(item, who) {
+            let by = text::join(&begun.by, ", ");
+            let how = match begun.status {
+                Status::Done => "was finished",
+                Status::HandedOff => "was handed off",
+                _ => "was started",
+            };
+            let by = match begun.status {
+                _ if by.is_empty() => by,
+                Status::HandedOff => format!(", to {by}"),
+                _ => format!(" by {by}"),
+            };
+            let fetched = plan.fetched_on(&begun.on).filter(|_| begun.is_fetched);
+            let as_of = fetched.map(|day| format!(", last fetched {day}"));
+            return Err(EditError::Taken {
+                id: item.id.clone(),
+                why: format!("{how} on {}{by}{}", begun.on, as_of.unwrap_or_default()),
+            });
+        }
+    }
+    Ok(())
+}
+
 /// Refuse to make a branch to work on an item where starting it would be refused.
 pub fn check_can_start(plan: &Plan, item: &Item) -> Result<()> {
-    check_free(plan, &[item], plan.me().ok().as_ref())
+    let me = plan.me().ok();
+    check_free(plan, &[item], me.as_ref())?;
+    check_not_begun(plan, &[item], me.as_slice())
 }
 
 /// Mark items done; with `cascade`, everything unfinished under them too. Refused as `Unanswered` for

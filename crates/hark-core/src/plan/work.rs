@@ -10,7 +10,7 @@ use jiff::civil::Date;
 use super::{Item, Plan, Row, schedule::At};
 use crate::{
     format::item::{Handle, Impact, ItemId, Role, Status},
-    history::worktrees,
+    history::{gitlog::date_of, worktrees},
 };
 
 /// Items that are todo in the plan here, and have been begun on branches that aren't merged, with those branches.
@@ -22,6 +22,19 @@ pub struct Begun {
     handed: BTreeMap<ItemId, HandedOn>,
     /// The branches that say they began it, by the word of nobody the project trusts. They hold up nothing.
     maybe: BTreeMap<ItemId, Vec<String>>,
+    /// Who has it there, by the first of its branches that says, where the plan here doesn't.
+    by: BTreeMap<ItemId, Vec<Handle>>,
+}
+
+/// A start that others can see, and that the plan here doesn't have.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Started {
+    /// `origin/main`, or another branch.
+    pub on: String,
+    pub status: Status,
+    pub by: Vec<Handle>,
+    /// Whether it's on a remote only, and so as old as the last fetch.
+    pub is_fetched: bool,
 }
 
 /// A hand-off that's on a branch only.
@@ -131,6 +144,50 @@ impl Plan {
         on.map(Vec::as_slice).unwrap_or_default()
     }
 
+    /// Who has an item where it was begun, if the plan here doesn't say.
+    pub fn started_by(&self, item: &Item) -> &[Handle] {
+        let known = self.begun.get().or_else(|| self.begun_before.get());
+        let by = known.filter(|_| !self.started_on(item).is_empty());
+        by.and_then(|b| b.by.get(&item.id))
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+    }
+
+    /// The day that a remote's branch was last asked for, as far as this clone knows.
+    pub fn fetched_on(&self, branch: &str) -> Option<Date> {
+        Some(date_of(self.history.fetched(branch)?, &self.zone))
+    }
+
+    /// Where someone else has begun an item that's still to do here, as far as this clone has it: on a remote's main, or
+    /// on a branch. `who`: those whose own start it may be. A branch that's only here and names nobody is taken for
+    /// theirs too. Reads git, once.
+    pub fn begun_by_others(&self, item: &Item, who: &[Handle]) -> Option<Started> {
+        let branches = self.branches().filter(|_| item.status == Status::Todo)?;
+        let is_theirs = |by: &[Handle]| by.iter().any(|b| who.contains(b));
+        let on_main = branches.ahead.iter().filter_map(|ahead| {
+            let (status, by) = ahead.left.get(&item.id).filter(|(status, _)| status.is_begun())?;
+            Some(Started {
+                on: ahead.name.clone(),
+                status: *status,
+                by: by.clone(),
+                is_fetched: true,
+            })
+        });
+        let on_branches = branches
+            .all
+            .iter()
+            .filter(|b| !b.current && b.begun().any(|id| *id == item.id));
+        let on_branches = on_branches.map(|b| Started {
+            on: b.name.clone(),
+            status: b.set.get(&item.id).copied().unwrap_or(Status::InProgress),
+            by: b.who.get(&item.id).cloned().unwrap_or_default(),
+            is_fetched: b.remote,
+        });
+        on_main
+            .chain(on_branches)
+            .find(|s| !is_theirs(&s.by) && (s.is_fetched || !s.by.is_empty()))
+    }
+
     /// The branches that say an item was begun, though not by anyone the project trusts, as far as that's been read.
     pub fn maybe_started_on(&self, item: &Item) -> &[String] {
         let known = self.begun.get().or_else(|| self.begun_before.get());
@@ -157,6 +214,21 @@ impl Plan {
     fn read_begun(&self) -> Begun {
         let mut out = Begun::new();
         let mut seen: HashSet<&ItemId> = HashSet::new();
+        // What main has by now goes before any branch.
+        let ahead = self.branches().and_then(|b| b.ahead.as_ref());
+        for (id, (status, by)) in ahead.into_iter().flat_map(|a| &a.left) {
+            let is_todo = |i: &&Item| !i.is_milestone() && i.status == Status::Todo;
+            if let (Some(ahead), Some(_)) = (ahead, self.get(id).filter(is_todo).filter(|_| status.is_begun())) {
+                out.on.entry(id.clone()).or_default().push(ahead.name.clone());
+                if !by.is_empty() {
+                    out.by.insert(id.clone(), by.clone());
+                }
+                if *status == Status::HandedOff && seen.insert(id) && !by.is_empty() {
+                    let (branch, to) = (ahead.name.clone(), by.clone());
+                    out.handed.insert(id.clone(), HandedOn { branch, to });
+                }
+            }
+        }
         for branch in self.branches().into_iter().flat_map(|b| &b.all) {
             for id in branch.begun() {
                 let Some(item) = self.get(id).filter(|i| !i.is_milestone()) else {
@@ -164,6 +236,9 @@ impl Plan {
                 };
                 if item.status == Status::Todo {
                     out.on.entry(id.clone()).or_default().push(branch.name.clone());
+                    if let Some(by) = branch.who.get(id) {
+                        out.by.entry(id.clone()).or_insert_with(|| by.clone());
+                    }
                 }
                 // The newest comes first, and says how it stands.
                 if seen.insert(id)

@@ -99,7 +99,11 @@ stay out, and a commit with no such trailer isn't held up. A shallow clone has e
 Main is the plan, and a branch is a proposal until it's merged. An item that's in progress on a branch is still todo on
 main, so hark reads the branches in your clone too, and says of it `started on ana/T00012-retry`. It's then not ready
 for anyone else to start: `hark next` has it with what's in progress, `is:ready` leaves it out, and `ready` is `false`
-in JSON, with the branches in `started_on`.
+in JSON, with the branches in `started_on`, and in `started_by` who has it there.
+
+The same goes for `origin/main`, if you've fetched it and not merged it yet: what it has started or finished since you
+parted isn't there to be started here. `hark next` says how far ahead it is, and the terminal UI does in its top line,
+as `main: 3 ahead, 2 items`.
 
 If the newest branch for an item hands it to someone, main says that too: `started on ana/T00012-retry, handed to uma`.
 Uma has it in `hark next` before anything is merged, which is when a review is.

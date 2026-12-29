@@ -256,8 +256,12 @@ pub fn started_on(plan: &Plan, item: &Item, branches: &[String]) -> Line {
         [_] => format!(", handed to {}", text::join(&on.to, ", ")),
         _ => format!(", {}", handed_on(on)),
     });
+    let by = match plan.started_by(item) {
+        by if by.is_empty() || handed.is_some() || by == item.assignees => String::new(),
+        by => format!(" by {}", text::join(by, ", ")),
+    };
     Line::dim(format!(
-        "started on {}{}",
+        "started on {}{by}{}",
         text::join(branches, ", "),
         handed.unwrap_or_default()
     ))

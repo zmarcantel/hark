@@ -62,7 +62,7 @@ pub trait History: fmt::Debug + Send + Sync {
     /// What's kept beside history for this copy of the plan, or for several, under a name such as `hark.teams`.
     fn setting(&self, name: &str) -> Option<String>;
 
-    /// Another when something that `me` goes by has changed.
+    /// Another when something that `me` goes by has changed, or something was fetched.
     fn mark(&self, env: &Env) -> Mark;
 
     /// Another after anything has been added to history, or to work under way.
@@ -319,6 +319,8 @@ pub struct Branch {
     pub set: BTreeMap<ItemId, Status>,
     /// Of those that it leaves handed off, to whom.
     pub handed: BTreeMap<ItemId, Vec<Handle>>,
+    /// Who has each item there, of those whose status it set.
+    pub who: BTreeMap<ItemId, Vec<Handle>>,
     /// Those of its items that only someone says it's for who may be anyone: see `trust`.
     pub doubted: BTreeSet<ItemId>,
     pub current: bool,
@@ -385,6 +387,8 @@ impl Branch {
 #[derive(Debug)]
 pub struct Branches {
     pub main: String,
+    /// What a remote's main has that isn't here, if anything.
+    pub ahead: Option<Ahead>,
     pub all: Vec<Branch>,
     /// What's wrong with the links someone made, if they can't be read.
     pub links_problem: Option<String>,
@@ -400,6 +404,18 @@ impl Branches {
     pub fn current(&self) -> Option<&Branch> {
         self.all.iter().find(|b| b.current)
     }
+}
+
+/// What a remote's main has, as of the last fetch, that isn't in what's checked out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ahead {
+    /// `origin/main`
+    pub name: String,
+    pub commits: usize,
+    /// How many items those changed.
+    pub items: usize,
+    /// The items whose status they changed: what it is there, and who has it.
+    pub left: BTreeMap<ItemId, (Status, Vec<Handle>)>,
 }
 
 /// For a plan with no history.

@@ -2,11 +2,14 @@
 id: T000BD
 title: Say who has started what, as of the last fetch
 kind: task
-status: todo
+status: done
 parent: T000B9
 labels: [feature, core, tui]
+assignees: [zach]
 requires:
   - T000BC
+started: 2026-12-29
+finished: 2026-12-29
 ---
 
 # T000BD: Say who has started what, as of the last fetch

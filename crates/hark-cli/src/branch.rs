@@ -56,9 +56,11 @@ fn start(c: &mut Context, plan: &Plan, item: &Item, args: &BranchArgs) -> Result
     // Before anything is changed. It's looked at again as it's claimed.
     if claims && !force {
         branch.check_can_start(plan, item).map_err(|why| match why {
-            EditError::Taken { id, why } => CliError::Said(format!(
-                "{id} {why}; to start it all the same: {NAME} branch --force {id}"
-            )),
+            EditError::Taken { id, why } => {
+                let first = format!("{id} {why}; to start it all the same: {NAME} branch --force {id}");
+                let said = std::iter::once(&first).chain(&branch.others);
+                CliError::Said(text::join(said, "\n"))
+            }
             other => CliError::Said(other.to_string()),
         })?;
     }

@@ -288,6 +288,8 @@ pub struct State {
     pub questions: Report,
     /// What branches had begun when that was, to say of items until it's looked at again.
     begun: Begun,
+    /// How far a remote's main was ahead then: in commits, and in items.
+    pub ahead: Option<(usize, usize)>,
     pub jobs: Jobs,
     pub commits: Commits,
     pub wants: Vec<Want>,
@@ -425,6 +427,7 @@ impl State {
             messages: Messages::default(),
             questions: Report::default(),
             begun: Begun::new(),
+            ahead: None,
             jobs: Jobs::default(),
             commits: Commits::default(),
             wants: Vec::new(),
@@ -798,6 +801,8 @@ impl State {
                 let begun = self.plan().begun_on_branches().clone();
                 let is_news = begun != self.begun;
                 self.begun = begun;
+                let ahead = self.plan().branches().and_then(|b| b.ahead.as_ref());
+                self.ahead = ahead.map(|a| (a.commits, a.items));
                 if is_news && self.query.parse::<Query>().is_ok_and(|q| q.asks_whats_ready()) {
                     self.reshow();
                 }

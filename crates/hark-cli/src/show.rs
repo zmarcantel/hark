@@ -566,6 +566,8 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
     let me = plan.people.as_ref().and_then(|_| plan.me().ok());
     let begun = plan.begun_on_branches();
     say_unread(c, &plan)?;
+    let ahead = plan.branches().and_then(|b| b.ahead.as_ref());
+    let fetched = ahead.and_then(|a| plan.fetched_on(&a.name));
     let mut lists = plan.work_lists(who.as_ref().or(me.as_ref()).map(Handle::as_str), begun);
     if who.is_some() || teams.is_some() || args.query.is_some() || args.label.is_some() {
         let query = read_query(&plan, args.query.as_deref())?;
@@ -627,6 +629,14 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
             handed: Handed,
         }
         #[derive(Serialize)]
+        struct AheadOf<'p> {
+            name: &'p str,
+            commits: usize,
+            /// How many items those changed.
+            items: usize,
+            fetched: Option<String>,
+        }
+        #[derive(Serialize)]
         struct Counts {
             handed_to_you: usize,
             in_progress: usize,
@@ -645,6 +655,8 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
             teams_chosen: Option<String>,
             /// The levels below those teams, and above them.
             around: Option<Around>,
+            /// What a remote's main has that isn't here, as of the last fetch.
+            ahead: Option<AheadOf<'p>>,
             handed_to_you: Vec<Given<'p>>,
             in_progress: Vec<Started<'p>>,
             ready: Vec<Startable<'p>>,
@@ -660,6 +672,12 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
                 deep: teams.as_ref().and_then(View::deep_names),
                 teams_chosen: chosen_in(teams.as_ref()),
                 around: teams.as_ref().map(|t| plan.around(t)),
+                ahead: ahead.map(|a| AheadOf {
+                    name: &a.name,
+                    commits: a.commits,
+                    items: a.items,
+                    fetched: fetched.map(|day| day.to_string()),
+                }),
                 handed_to_you: lists
                     .handed
                     .iter()
@@ -722,6 +740,16 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
     if let Some(teams) = &teams {
         c.out.dim(format!("What {} has", teams.said()))?;
         say_chosen(c, teams)?;
+        c.out.blank()?;
+    }
+    if let Some(ahead) = ahead {
+        let fetched = fetched.map(|day| format!(", last fetched {day}")).unwrap_or_default();
+        c.out.dim(format!(
+            "{} has {} that you don't, on {}{fetched}",
+            ahead.name,
+            text::count(ahead.commits, "commit"),
+            text::count(ahead.items, "item"),
+        ))?;
         c.out.blank()?;
     }
     let more = |c: &mut Context, all: usize| {
@@ -1044,6 +1072,20 @@ fn show_item(c: &mut Context, plan: &Plan, item: &Item) -> Result<()> {
     } else {
         Vec::new()
     };
+    let ahead = plan.branches().and_then(|b| b.ahead.as_ref());
+    if let Some((ahead, (status, who))) = ahead.and_then(|a| Some((a, a.left.get(&item.id)?)))
+        && *status != item.status
+    {
+        let by = if who.is_empty() {
+            String::new()
+        } else {
+            format!(", {}", text::join(who, ", "))
+        };
+        let fetched = plan.fetched_on(&ahead.name).map(|day| format!(", last fetched {day}"));
+        let row = Line::plain("    branch: ").with(Style::BOLD, &ahead.name);
+        let said = format!("  {status} there{by}{}", fetched.unwrap_or_default());
+        c.out.line(row.with(Style::DIM, said))?;
+    }
     for branch in branches {
         let how = branch
             .items

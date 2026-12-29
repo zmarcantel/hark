@@ -77,7 +77,14 @@ pub fn frame_in(
     );
     // In the middle, if there's room to the left of it for the name.
     let x = (top.x + top.width.saturating_sub(cells(width(&said))) / 2).max(top.x + used);
-    canvas.text(x, top.y, top.right().saturating_sub(x), &said, theme.heading(false));
+    let titled = x + canvas.text(x, top.y, top.right().saturating_sub(x), &said, theme.heading(false));
+    if let Some((commits, items)) = state.ahead {
+        let news = format!("main: {commits} ahead, {} ", hark_core::text::count(items, "item"));
+        let x = top.right().saturating_sub(cells(width(&news)));
+        if x > titled + 1 {
+            canvas.text(x, top.y, top.width, &news, theme.text());
+        }
+    }
 
     let bottom = Rect {
         y: all.bottom().saturating_sub(1),

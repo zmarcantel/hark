@@ -54,7 +54,7 @@ use crate::{
     history::followed::Names,
     history::gitlog::{self, RECORD, TRAILERS_FORMAT, field, ids_in, trailer_lines},
     history::trust::{self, Claim, Remotes},
-    history::{Branch, Branches, History, How, Known},
+    history::{Ahead, Branch, Branches, History, How, Known},
     storage::files,
     storage::lock,
 };
@@ -134,6 +134,7 @@ impl Remembered {
                 named: BTreeSet::new(),
                 set: BTreeMap::new(),
                 handed: BTreeMap::new(),
+                who: BTreeMap::new(),
                 roots: BTreeSet::new(),
                 claims: BTreeSet::new(),
                 trusted: BTreeSet::new(),
@@ -164,6 +165,9 @@ struct Scan {
     /// Of those that it leaves handed off, to whom.
     #[serde(default)]
     handed: BTreeMap<Meant, Vec<String>>,
+    /// Who has each of those whose status it set.
+    #[serde(default)]
+    who: BTreeMap<Meant, Vec<String>>,
     /// Those of its own commits whose parents are all on main.
     #[serde(default)]
     roots: BTreeSet<String>,
@@ -189,6 +193,17 @@ impl Scan {
         let claims = self.claims.iter().filter(|_| self.ahead > 0);
         claims.filter(|c| !self.trusted.contains(c) && !self.is_trusted(&c.item))
     }
+}
+
+/// What was new on a remote's main, while its tip and what's checked out were these.
+#[derive(Debug, Serialize, Deserialize)]
+struct News {
+    here: String,
+    there: String,
+    commits: usize,
+    items: usize,
+    /// How it leaves each item whose status it changed, by its file.
+    left: BTreeMap<Meant, Left>,
 }
 
 /// How a branch leaves an item: its status, and who it's assigned to.
@@ -341,10 +356,99 @@ impl Scanner<'_> {
         });
         Ok(Some(Branches {
             main: short(main.name).to_owned(),
+            ahead: self.ahead(main, &refs, &projects),
             all,
             links_problem,
             unread,
         }))
+    }
+
+    /// What the project's own remote has on main that isn't here. It's kept until either moves.
+    fn ahead(&self, main: &Ref<'_>, refs: &[Ref<'_>], projects: &HashSet<&str>) -> Option<Ahead> {
+        let is_it = |r: &&Ref<'_>| projects.contains(r.name) && (r.name == main.name || r.name == main.upstream);
+        let there = refs.iter().find(is_it)?;
+        let here = match refs.iter().find(|r| r.head) {
+            Some(current) => current.tip.to_owned(),
+            None => self
+                .git(&["rev-parse", "--verify", "--quiet", "HEAD"])
+                .ok()?
+                .trim()
+                .to_owned(),
+        };
+        if here == there.tip {
+            return None;
+        }
+        let path = git::cache_dir(self.top).ok()?.join("ahead.json");
+        let kept = fs::read(&path)
+            .ok()
+            .and_then(|data| serde_json::from_slice::<News>(&data).ok());
+        let news = match kept.filter(|n| n.here == here && n.there == there.tip) {
+            Some(kept) => kept,
+            None => {
+                let news = self.news(here, there.tip)?;
+                let _ = save(&path, &news);
+                news
+            }
+        };
+        let left = news.left.iter().filter_map(|(file, (status, who))| {
+            let (id, _) = self.ids.split_name(file)?;
+            let id = self.names.meant(&id.into(), std::slice::from_ref(file))?;
+            Some((id, (*status, who.iter().map(|w| w.as_str().into()).collect())))
+        });
+        (news.commits > 0).then(|| Ahead {
+            name: short(there.name).to_owned(),
+            commits: news.commits,
+            items: news.items,
+            left: left.collect(),
+        })
+    }
+
+    fn news(&self, here: String, there: &str) -> Option<News> {
+        let ask = |args: &[&str]| git::output_with_env(Some(self.top), args, None, &git::FETCHING_NOTHING).ok();
+        let count = ask(&["rev-list", "--count", there, &format!("^{here}")])?;
+        let parted = ask(&["merge-base", &here, there]);
+        let mut news = News {
+            commits: count.trim().parse().ok()?,
+            here,
+            there: there.to_owned(),
+            items: 0,
+            left: BTreeMap::new(),
+        };
+        // Where history is cut off, or was begun twice, there's nothing to tell what main did from.
+        let Some(parted) = parted.filter(|_| news.commits > 0) else {
+            return Some(news);
+        };
+        let changed = ask(&[
+            "diff",
+            "--raw",
+            "--no-abbrev",
+            "--no-renames",
+            parted.trim(),
+            there,
+            "--",
+            TASKS,
+        ])?;
+        let changed: Vec<([&str; 2], &str)> = changed.lines().filter_map(change_in).collect();
+        news.items = changed
+            .iter()
+            .map(|(_, path)| path)
+            .filter(|p| p.ends_with(".md"))
+            .count();
+        let blobs: Vec<&str> = changed.iter().flat_map(|(blobs, _)| *blobs).collect();
+        let asked: Vec<&str> = blobs.iter().copied().filter(|b| !is_none(b)).collect();
+        let held: HashMap<&str, Left> = asked
+            .iter()
+            .copied()
+            .zip(gitlog::read_objects_here(&asked, self.top).ok()?)
+            .filter_map(|(blob, data)| Some((blob, left_in(&data?)?)))
+            .collect();
+        for ([was, now], path) in changed {
+            let was = held.get(was).map_or(Status::Todo, |(status, _)| *status);
+            if let (Some(now), Some(file)) = (held.get(now).filter(|(now, _)| *now != was), path.rsplit('/').next()) {
+                news.left.insert(file.to_owned(), now.clone());
+            }
+        }
+        Some(news)
     }
 
     /// When each of these tips was committed, in seconds. A commit's never changes, so only new ones are asked about.
@@ -406,6 +510,10 @@ impl Scanner<'_> {
             Some((now(was)?, to))
         });
         let handed = handed.collect();
+        let who = scan.who.iter().filter_map(|(was, who)| {
+            let who = who.iter().map(|who| who.as_str().into()).collect();
+            Some((now(was)?, who))
+        });
         let does_more = |id: &ItemId| trailers.iter().any(|(i, acts)| i == id && *acts);
         let mentioned = items
             .iter()
@@ -423,6 +531,7 @@ impl Scanner<'_> {
             mentioned,
             set,
             handed,
+            who: who.collect(),
             current: r.head,
             merged: (scan.ahead == 0 && scan.had_own) || is_gone,
         }
@@ -455,7 +564,7 @@ impl Scanner<'_> {
             .parent()
             .and_then(|git| fs::read_to_string(git.join("shallow")).ok())
             .unwrap_or_default();
-        let salt = format!("7 {} {:?}", self.ids.prefix, self.trailers);
+        let salt = format!("8 {} {:?}", self.ids.prefix, self.trailers);
         let remembered = Remembered::read(&path);
         let mut known = remembered.scans(&salt);
         if remembered.shallow != shallow {
@@ -540,6 +649,8 @@ impl Scanner<'_> {
                 || was.is_some_and(|w| w.had_own && self.is_still(r, &w.tip))
                 || !was_asked && self.moved(r, main_tip);
             let left = set.remove(r.name).unwrap_or_default();
+            let who = left.iter().filter(|(_, (_, who))| !who.is_empty());
+            let who = who.map(|(item, (_, who))| (item.clone(), who.clone())).collect();
             let handed = left.iter().filter(|(_, (to, _))| *to == Status::HandedOff);
             known.insert(
                 r.name.to_owned(),
@@ -553,6 +664,7 @@ impl Scanner<'_> {
                     roots,
                     claims,
                     trusted: trusted.unwrap_or_default(),
+                    who,
                     is_no_branch: false,
                     handed: handed.map(|(item, (_, who))| (item.clone(), who.clone())).collect(),
                     set: left.into_iter().map(|(item, (status, _))| (item, status)).collect(),
@@ -737,11 +849,7 @@ impl Scanner<'_> {
         for record in log.split(RECORD) {
             let mut lines = record.lines();
             let sha = lines.next().unwrap_or_default();
-            changes.extend(lines.filter_map(|line| {
-                let (how, path) = line.strip_prefix(':')?.split_once('\t')?;
-                let mut how = how.split(' ').skip(2);
-                Some((sha, [how.next()?, how.next()?], path))
-            }));
+            changes.extend(lines.filter_map(change_in).map(|(blobs, path)| (sha, blobs, path)));
         }
         let blobs: BTreeSet<&str> = changes
             .iter()
@@ -854,6 +962,13 @@ struct Commit {
 fn merge(into: &mut BTreeMap<Meant, bool>, from: &BTreeMap<Meant, bool>) {
     from.iter()
         .for_each(|(item, acts)| *into.entry(item.clone()).or_default() |= acts);
+}
+
+/// What a file held before and after, by name, and where it is, in a line of git's `--raw`.
+fn change_in(line: &str) -> Option<([&str; 2], &str)> {
+    let (how, path) = line.strip_prefix(':')?.split_once('\t')?;
+    let mut how = how.split(' ').skip(2);
+    Some(([how.next()?, how.next()?], path))
 }
 
 /// Whether git means by this name that there was no file.

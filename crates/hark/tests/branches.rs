@@ -52,13 +52,17 @@ fn a_branch_someone_has_for_the_item_is_mentioned() {
     repo.git(&["push", "-q", "origin", "HEAD"]);
     repo.git(&["switch", "-q", "main"]);
     repo.git(&["branch", "-q", "-D", "ben/T00001-editor"]);
-    let did = repo.run(&["branch", "T1"]).fine();
-    let said = format!("{}{}", did.out, did.err);
-    assert!(
-        said.contains("origin/ben/T00001-editor is for T00001 too (1 ahead")
-            && said.contains("git switch ben/T00001-editor"),
-        "{said}"
-    );
+    for did in [
+        repo.run(&["branch", "T1"]).refused(),
+        repo.run(&["branch", "--force", "T1"]).fine(),
+    ] {
+        let said = format!("{}{}", did.out, did.err);
+        assert!(
+            said.contains("origin/ben/T00001-editor is for T00001 too (1 ahead")
+                && said.contains("git switch ben/T00001-editor"),
+            "{said}"
+        );
+    }
     let did = repo.run(&["branch", "T2"]).fine();
     assert!(!format!("{}{}", did.out, did.err).contains("too ("), "{did:?}");
 
