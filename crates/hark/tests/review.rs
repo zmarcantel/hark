@@ -263,3 +263,78 @@ fn mistakes_in_settings_are_told_once() {
     let did = repo.run(&["review", "more"]).fine();
     assert!(!did.out.contains("stale_days"), "{did:?}");
 }
+
+/// What's in the checkout has no part in it, whatever was done to it there.
+#[test]
+fn review_goes_by_the_commits_and_not_the_checkout() {
+    let repo = plan();
+    for n in 4..=9 {
+        repo.task(&format!("T0000{n}"));
+    }
+    repo.commit("More");
+    repo.git(&["switch", "-q", "-c", "work"]);
+    let started = |id: &str| {
+        repo.item(
+            id,
+            "title: Now\nkind: task\nstatus: in-progress\nstarted: 2026-12-01",
+            "",
+        )
+    };
+    started("T00003");
+    repo.git(&["rm", "-q", ".plan/tasks/000/T00004-x.md"]);
+    repo.commit("Work");
+    let args = ["review", "--format", "json"];
+    let clean = repo.run(&args).fine().out;
+    assert!(
+        clean.contains("T00003") && clean.contains("T00004") && !clean.contains("T00005"),
+        "{clean}"
+    );
+
+    // Staged, staged and then put back, deleted with and without saying so, not staged, and not known to git.
+    let file = |n: u32| format!(".plan/tasks/000/T0000{n}-x.md");
+    started("T00005");
+    let six = repo.read(&file(6));
+    started("T00006");
+    repo.git(&["add", "-A"]);
+    repo.write(&file(6), &six);
+    repo.git(&["rm", "-q", &file(7)]);
+    std::fs::remove_file(repo.path(&file(8))).unwrap();
+    started("T00009");
+    started("T00003");
+    repo.task("T00004");
+    repo.task("T0000A");
+    assert_eq!(repo.run(&args).fine().out, clean);
+}
+
+/// Beside 100,000 other files, git takes seconds to compare what's checked out at a path with a commit.
+#[test]
+fn git_is_never_asked_to_compare_the_checkout_with_a_commit() {
+    let repo = plan();
+    repo.run(&["hooks", "install"]).fine();
+    repo.git(&["switch", "-q", "-c", "work"]);
+    repo.item("T00003", "title: Three\nkind: task\nstatus: todo", "");
+    let trace = repo.path(".git/trace");
+    let traced = |mut git: std::process::Command| {
+        let _ = std::fs::remove_file(&trace);
+        let did = git.env("GIT_TRACE", &trace).output().unwrap();
+        assert!(did.status.success(), "{did:?}");
+        let said = std::fs::read_to_string(&trace).unwrap();
+        let asked = said
+            .lines()
+            .filter_map(|line| line.split_once("built-in: git diff "))
+            .map(|(_, args)| args.to_owned());
+        let asked: Vec<String> = asked.collect();
+        assert!(!asked.is_empty(), "{said}");
+        for args in asked {
+            let (of, _) = args.split_once(" -- ").unwrap_or((&args, ""));
+            let commits = of.split(' ').filter(|arg| !arg.starts_with('-')).count();
+            assert!(commits != 1 || of.contains("--cached"), "git diff {args}");
+        }
+    };
+    let mut commit = repo.command("git");
+    commit.args(["commit", "-qam", "Work\n\nFixes: T00003"]);
+    traced(commit);
+    assert!(repo.read(".plan/tasks/000/T00003-x.md").contains("status: done"));
+    traced(repo.hark(&["review"]));
+    traced(repo.hark(&["check", "--new"]));
+}

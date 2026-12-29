@@ -377,8 +377,8 @@ impl Hook<'_> {
         // An item whose file holds changes the last commit doesn't: amending it in would take them
         // along. commit-msg checks this too, but `--no-verify` skips that.
         let paths = self.files_of(wanted);
-        let changed = ask(&[&["diff", "--name-only", "HEAD", "--"], strs(&paths).as_slice()].concat())?;
-        let changed = self.not_just_status(&changed, "HEAD");
+        let changed = git::changed_since(None, "HEAD", &strs(&paths))?;
+        let changed = self.not_just_status(&text::join(&changed, "\n"), "HEAD");
         if !changed.is_empty() {
             return Err(HookError::Uncommitted(names(&changed)));
         }

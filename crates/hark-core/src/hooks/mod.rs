@@ -25,7 +25,7 @@ mod remake;
 mod upgrade;
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     env, fs, io,
     mem::ManuallyDrop,
     path::{Path, PathBuf},
@@ -705,22 +705,23 @@ impl Hook<'_> {
     /// and the few files that differ from it. None if none differ.
     fn plan_at(&self, now: &Plan, rev: &str) -> Result<Option<ManuallyDrop<Plan>>> {
         let root = self.root.to_string_lossy();
-        let mut differ = vec!["diff", "--name-only", "--no-renames", "-z"];
         // Any whole hash is one to `--verify`, unless it's asked for what it is.
         let tree = format!("{rev}^{{tree}}");
         let exists = rev.is_empty() || git::succeeds(None, &["rev-parse", "--verify", "--quiet", &tree]);
-        if !rev.is_empty() && exists {
-            differ.push(rev);
-        }
-        differ.extend(["--", &root]);
         // No such commit, as before the first one: nothing was there.
-        let listed = if exists {
-            ask_if(&differ)
+        let listed: BTreeSet<String> = if !exists {
+            let all = ask(&["ls-files", "--full-name", "-z", "--", &root])?;
+            paths(&all).map(str::to_owned).collect()
+        } else if rev.is_empty() {
+            let differ = ask_if(&["diff", "--name-only", "--no-renames", "-z", "--", &root]);
+            paths(&differ).map(str::to_owned).collect()
         } else {
-            ask(&["ls-files", "--full-name", "-z", "--", &root])?
+            git::changed_since(None, rev, &[&root]).unwrap_or_default()
         };
         let extra = ask(&["ls-files", "--others", "--full-name", "-z", "--", &root])?;
-        let places: Vec<(&str, &str)> = paths(&listed)
+        let places: Vec<(&str, &str)> = listed
+            .iter()
+            .map(String::as_str)
             .chain(paths(&extra))
             .filter_map(|path| Some((path, path.strip_prefix(PLAN_DIR)?.strip_prefix('/')?)))
             .filter(|(_, place)| !place.split('/').any(|part| part.starts_with('.')))

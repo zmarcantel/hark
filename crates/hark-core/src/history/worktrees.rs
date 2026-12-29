@@ -237,9 +237,8 @@ pub(crate) fn all_begun(plan: &Plan) -> Vec<(&Item, Begun)> {
     let each = git::each_at_once(&others, |other| {
         let parted = parted(&plan.root, other)?;
         let under = place.to_string_lossy();
-        let args = ["diff", "--name-only", "--no-renames", "-z", &parted, "--", &under];
-        let changed = git::output(Some(&other.path), &args).ok()?;
-        let changed: HashSet<&str> = changed.split('\0').filter_map(|p| p.rsplit('/').next()).collect();
+        let changed = git::changed_since(Some(&other.path), &parted, &[&under]).ok()?;
+        let changed: HashSet<&str> = changed.iter().filter_map(|p| p.rsplit('/').next()).collect();
         let items: Vec<&Item> = plan
             .items()
             .filter(|i| i.status == Status::Todo && !i.is_milestone() && changed.contains(i.place.name()))

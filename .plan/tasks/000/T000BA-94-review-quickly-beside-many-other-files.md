@@ -2,9 +2,12 @@
 id: T000BA
 title: Review quickly beside many other files
 kind: task
-status: todo
+status: done
 parent: T000B9
 labels: [bug, core]
+assignees: [zach]
+started: 2026-12-29
+finished: 2026-12-29
 ---
 
 # T000BA: Review quickly beside many other files

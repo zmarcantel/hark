@@ -618,14 +618,15 @@ impl History for Git {
     fn plan_at(&self, point: &str) -> Result<Overlay> {
         let Within { top, plan } = self.within()?;
         let inside = format!("{plan}/");
-        let differ = git::output(
-            Some(top),
-            &["diff", "--name-only", "--no-renames", "-z", point, "--", &inside],
-        )?;
-        let extra = git::output(Some(top), &["ls-files", "--others", "--full-name", "-z", "--", &inside])?;
+        let (differ, extra) = git::at_once(
+            || git::changed_since(Some(top), point, &[&inside]),
+            || git::output(Some(top), &["ls-files", "--others", "--full-name", "-z", "--", &inside]),
+        );
+        let (differ, extra) = (differ?, extra?);
         // Each path as git has it, then as the plan has it; nothing in a hidden directory, which the plan never reads.
         let paths: Vec<(&str, &str)> = differ
-            .split('\0')
+            .iter()
+            .map(String::as_str)
             .chain(extra.split('\0'))
             .filter_map(|path| Some((path, path.strip_prefix(&inside)?)))
             .filter(|(_, place)| !place.is_empty() && !place.split('/').any(|part| part.starts_with('.')))

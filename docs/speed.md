@@ -4,6 +4,29 @@ A claim that a program got faster is easy to make and hard to believe. So each o
 changed, what that costs, and how to measure it again yourself. Every time below was measured, for both versions, on the
 same machine: none is an estimate.
 
+## Beside many other files, in 0.8
+
+`hark review` shows what a branch changes in the plan. In a repository with 100,000 files beside the plan, 0.7.0 took 17
+seconds over it, and 5 seconds over each commit with a `Fixes:` line.
+
+Made up: a plan of 1,000 items, 100,000 small files under `src/`, and a branch that gives a fifth of the items another
+estimate (`beside-100000`). On an Apple M5 Pro with 15 cores, macOS, and git 2.54.0:
+
+| | 0.7.0, first | then | 0.8, first | then | prints the same |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `hark review` | 17.25 s | 16.97 s | 0.33 s | 0.28 s | yes |
+| `hark check --new` | 5.18 s | 5.11 s | 0.19 s | 0.16 s | yes |
+| `git commit`, with `Fixes: T00015` in its message | 5.64 s | 5.31 s | 0.52 s | 0.40 s | yes |
+
+- **What was slow** was one question to git: `git diff <commit> -- .plan`, for the plan's files that differ from a
+  commit. With that many files elsewhere it takes 5 seconds, though it's asked about `.plan` alone. `check --new` and a
+  commit's hooks asked it once, and `review` more often.
+- **What was changed** is how that's asked. `git diff --cached <commit> -- .plan` tells what's staged and `git diff --
+  .plan` what isn't, in 0.01 s each. Together they name every file that the one did. `review` also reads each end of the
+  branch once now, not twice.
+- **What it costs** is that second question, which can't be seen in the times: beside only 10 files (`beside-10`), `review`
+  went from 0.31 s to 0.28 s, and the other two from 0.16 s to 0.15 s and from 0.22 s to 0.21 s.
+
 ## Reading history, in 0.6.1
 
 `hark show` lists the commits that name an item. `hark check` says which finished items had their commits reverted. On a
@@ -138,13 +161,14 @@ This is the time to read the plan itself, with next to no history. The first run
 It takes git, Python 3.9 or later, and each version of hark to compare. For Linux it downloads about 2 GB.
 
 ```sh
-cargo install --locked --root old hark-tasks@0.6.0
+cargo install --locked --root old hark-tasks@0.6.0    # or @0.7.0, for what 0.8 made faster
 cargo build --release
 scripts/speed/measure linux old/bin/hark target/release/hark
 scripts/speed/measure vscode old/bin/hark target/release/hark
 scripts/speed/measure plan-30000 old/bin/hark target/release/hark
 scripts/speed/measure moved-10000 old/bin/hark target/release/hark
 scripts/speed/measure plan-100 old/bin/hark target/release/hark
+scripts/speed/measure beside-100000 old/bin/hark target/release/hark
 ```
 
 Each prints a table like those above, with a few rows more, and the machine it ran on. All that each version printed is

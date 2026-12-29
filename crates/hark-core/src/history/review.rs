@@ -80,7 +80,12 @@ pub(crate) fn day_of(plan: &Plan, commit: &str) -> Result<jiff::civil::Date> {
 
 /// The plan as it was at a point.
 pub fn plan_at(plan: &Plan, point: &str) -> Result<Plan> {
-    let there = plan.with_overlay(&plan.history.plan_at(point)?);
+    plan_with(plan, &plan.history.plan_at(point)?, point)
+}
+
+/// `plan_at`, with what's different there.
+fn plan_with(plan: &Plan, differs: &Overlay, point: &str) -> Result<Plan> {
+    let there = plan.with_overlay(differs);
     match there.config.other_format.clone().filter(OtherFormat::is_named) {
         Some(other) => Err(SinceError::Format {
             at: text::slice_to(point, 7).to_owned(),
@@ -166,9 +171,13 @@ pub fn review(plan: &Plan, branch: &str, against: Option<&str>) -> Result<Review
     };
     let left = left(plan, &commit, against)?;
     let changes = since::every_change(plan, &left.at, &commit)?;
-    let (before, after) = rayon::join(|| plan_at(plan, &left.at), || plan_at(plan, &commit));
+    let (at_left, at_tip) = git::at_once(|| plan.history.plan_at(&left.at), || plan.history.plan_at(&commit));
+    let ends = (at_left?, at_tip?);
+    let (before, after) = rayon::join(
+        || plan_with(plan, &ends.0, &left.at),
+        || plan_with(plan, &ends.1, &commit),
+    );
     let problems = added(&problems(&before?), &problems(&after?));
-    let ends = (plan.history.plan_at(&left.at)?, plan.history.plan_at(&commit)?);
     let text = |there: &Overlay, names: &[&str]| -> String {
         let held = names.iter().find_map(|name| match there.get(*name) {
             Some(held) => held.clone(),

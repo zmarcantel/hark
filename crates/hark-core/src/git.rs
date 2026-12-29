@@ -2,6 +2,7 @@
 //! repository from having its own programs run is in one place.
 
 use std::{
+    collections::BTreeSet,
     ffi::OsStr,
     fs,
     io::{self, Write},
@@ -128,6 +129,21 @@ pub(crate) fn at_once<A: Send, B>(a: impl FnOnce() -> A + Send, b: impl FnOnce()
         let b = b();
         (a.join().unwrap_or_else(|why| panic::resume_unwind(why)), b)
     })
+}
+
+/// The files at these paths that differ from a commit, staged or not. One that was put back after it was staged is among
+/// them too.
+///
+/// In two questions, as `git diff <commit> -- <path>` takes seconds where there are many files at other paths.
+pub(crate) fn changed_since(top: Option<&Path>, commit: &str, paths: &[&str]) -> Result<BTreeSet<String>, GitError> {
+    let ask = |of: &[&str]| {
+        let names = ["diff", "--name-only", "--no-renames", "-z"];
+        output(top, &[&names, of, &["--"], paths].concat())
+    };
+    let (staged, not_staged) = at_once(|| ask(&["--cached", commit]), || ask(&[]));
+    let (staged, not_staged) = (staged?, not_staged?);
+    let all = staged.split('\0').chain(not_staged.split('\0'));
+    Ok(all.filter(|path| !path.is_empty()).map(str::to_owned).collect())
 }
 
 /// `at_once` for each of these. In their order.

@@ -9,6 +9,9 @@ REPOSITORY is one of these, or a directory with a plan in it, which is only read
     vscode       the same of VS Code's, to 1.107.0
     plan-30000   a made-up plan of so many items, in one commit; or of any other number
     moved-10000  the same, all under one milestone, and a second commit that gives a fifth of them another estimate
+    beside-100000
+                 a made-up plan of 1,000 items, with so many other files beside it, and a branch that gives a fifth of the
+                 items another estimate
 
 Each HARK is a program: `cargo install --locked --root old hark-tasks@0.6.0` leaves one at old/bin/hark. Each gets a copy
 of its own. Each command is run with nothing kept from before, then again five times, or once if it took over a minute, or
@@ -88,13 +91,15 @@ def repository(name, harks):
         run("git", "-C", making, "sparse-checkout", "set", "--no-cone", "/.plan/")
     elif match := re.fullmatch(r"(plan|moved)-(\d+)", name):
         made_up(making, int(match[2]), harks[0], match[1] == "moved")
+    elif match := re.fullmatch(r"beside-(\d+)", name):
+        made_up(making, 1000, harks[0], False, int(match[1]))
     else:
         sys.exit(f"{name}: no such repository\n{__doc__}")
     making.rename(made)
     return made
 
 
-def made_up(where, many, hark, moves):
+def made_up(where, many, hark, moves, beside=0):
     """Items in tens: one with nine under it, each of which waits for the one before. If it `moves`, see above."""
     run("git", "init", "--quiet", "--initial-branch=main", where)
     run(hark, "init", "--yes", "--no-hooks", "--no-me", "--prefix", "T", cwd=where, stdout=subprocess.DEVNULL)
@@ -118,7 +123,15 @@ def made_up(where, many, hark, moves):
     commit = ["git", "-C", where, "-c", "user.name=A", "-c", "user.email=a@example.com", "commit", "--quiet", "-m"]
     run("git", "-C", where, "add", "-A")
     run(*commit, "A plan")
-    if moves:
+    if beside:
+        for n in range(beside):
+            path = where / "src" / f"{n // 1000:03}" / f"{n}.txt"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"{n}\n")
+        run("git", "-C", where, "add", "-A")
+        run(*commit, "Many files")
+        run("git", "-C", where, "switch", "--quiet", "--create", "work")
+    if moves or beside:
         for n in range(1, many, 5):
             path = where / ".plan/tasks" / f"{n >> 8:03X}" / f"{of(n)}-item.md"
             path.write_text(re.sub(r"total: (\d)d", lambda m: f"total: {int(m[1]) + 1}d", path.read_text()))
@@ -142,6 +155,8 @@ def commands(where):
     ids = [path.rsplit("/", 1)[1].split("-")[0] for path in tasks]
     middle, last = ids[len(ids) // 2], ids[-1]
     subject = said("git", "-C", where, "log", "-1", "--format=%s")
+    if (where / "src").is_dir() and subject == "Other estimates":
+        return [["review"], ["check", "--new"], [*COMMIT, "Work {n}\n\nFixes: {free}"]]
     if subject == "Other estimates":
         return [["forecast", last], ["forecast", last, "--since", "HEAD~1"]]
     # In a made-up plan, a commit too, which the hooks look at: one that names no item, and one that does.
@@ -163,8 +178,14 @@ def name_of(args):
     return re.sub(r"[^\w{}~.-]+", "-", "-".join(args))
 
 
+def filled(args, n, run):
+    """What's run: `n` is a number that isn't the last run's, and an item of a made-up plan that's free is each run's own."""
+    return [arg.replace("{n}", str(n)).replace("{free}", f"T{run * 10 + 1:05X}") for arg in args]
+
+
 def as_typed(args):
-    return " ".join(args).replace("{n}", "2").replace("\n\n", " / ") if args[0] == "git" else f"hark {' '.join(args).replace('{n}', '2')}"
+    typed = " ".join(filled(args, 2, 2)).replace("\n\n", " / ")
+    return typed if args[0] == "git" else f"hark {typed}"
 
 
 def timed(hark, args, where):
@@ -208,16 +229,18 @@ def main(name, harks):
         shutil.rmtree(copy, ignore_errors=True)
         # On a Mac this shares the space.
         run("cp", *(["-cR"] if sys.platform == "darwin" else ["-R", "--reflink=auto"]), source, copy)
+        # Else git would read every file again, each time, to see that it's the same.
+        run("git", "-C", copy, "update-index", "-q", "--refresh")
         sizes = {}
         for args in asked:
             shutil.rmtree(copy / ".git/hark", ignore_errors=True)
             if args[0] == "git":
                 run(hark, "hooks", "install", cwd=copy, stdout=subprocess.DEVNULL)
             changes = any("{n}" in arg for arg in args)
-            first, most, printed = timed(hark, [arg.replace("{n}", "1") for arg in args], copy)
+            first, most, printed = timed(hark, filled(args, 1, 1), copy)
             again = []
             while len(again) < (1 if first > SLOW else AGAIN) or sum(again) < 1:
-                took, memory, later = timed(hark, [arg.replace("{n}", str(len(again) % 2 + 2)) for arg in args], copy)
+                took, memory, later = timed(hark, filled(args, len(again) % 2 + 2, len(again) + 2), copy)
                 again.append(took)
                 most = max(most, memory)
                 if later != printed and not changes:
