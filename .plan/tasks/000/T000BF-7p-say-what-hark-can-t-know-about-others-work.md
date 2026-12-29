@@ -2,12 +2,15 @@
 id: T000BF
 title: Say what hark can't know about others' work
 kind: task
-status: todo
+status: done
 parent: T000B9
 labels: [docs]
+assignees: [zach]
 requires:
   - T000BD
   - T000BE
+started: 2026-12-29
+finished: 2026-12-29
 ---
 
 # T000BF: Say what hark can't know about others' work

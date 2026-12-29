@@ -94,7 +94,7 @@ in-progress --force T00014
   worktree, and it's free again. Nothing else is kept.
 - **Between clones, it goes by your last fetch.** Two people can start the same item until one has pushed and the other
   has fetched. `hark next` begins with how far `origin/main` is ahead of you, on how many items, and when you last
-  fetched.
+  fetched. See [what you can see of others' work](git.md#what-you-can-see-of-others-work).
 - **In one worktree, whoever is the same person isn't stopped.** Two agents there can both start an item by its id, but
   `--take` never gives it to both.
 - In the terminal UI, the status dialog shows who has the item, so you can start someone else's. For what's begun

@@ -139,6 +139,36 @@ longer has it: git keeps 90 days unless told otherwise, and some other programs 
 A stranger's branch may have changed the settings too. If you have one checked out, its `branches.main` counts only if
 it's a branch of `origin`, you set it yourself, or `origin`'s default branch says the same.
 
+### What you can see of others' work
+
+hark knows what your clone has. It reserves nothing between machines, and never asks a server who has what. So say Ana
+starts T00012. What hark tells Ben depends on how far that has come:
+
+| Ana's start is | Ben's hark |
+| --- | --- |
+| only in her clone, committed or not | knows nothing of it: `next` offers him T00012, and he can start it |
+| pushed, to a branch or to main | still knows nothing |
+| fetched by Ben | says `started on origin/main by ana`, passes over it in `next --take`, and refuses to start it without `--force` |
+| in the main that he has checked out | has it as in progress, with `@ana`, and refuses the same |
+
+If Ben starts it too in the first two, they find out when their work meets: git joins the two starts, and [the
+hooks](#the-hooks) say `T00012 was started by both @ana and @ben`.
+
+**Who does what is agreed by talking,** in whatever way your team does. hark keeps the record of it, and points out
+where two records don't agree. It can't stop two people from beginning the same thing, and doesn't promise to.
+
+**To take work from several machines,** as when each runs an agent, have each fetch first, and push what it took at
+once, before the work:
+
+```sh
+git pull --rebase
+hark next --take
+git commit -m "Take it" .plan && git push
+```
+
+That leaves only the moments in between. Two that take the same item in them both see it at the second one's next pull,
+which the refused push asks for. Within one clone, `next --take` gives an item out [only once](people.md#taking-work).
+
 ### What else to know
 
 In the terminal UI, `b` makes a branch for the selected item and goes to it, or goes to the one it has, as
@@ -148,11 +178,10 @@ reach back to before it.
 Only a branch's own commits count: those that main doesn't have. `hark branch` lists the branches, and what each is
 for.
 
-It's a hint. hark never fetches, so it knows a remote's branches as of your last `git fetch`, and only those with a
-commit in the last 90 days (`branches.window_days`). Nothing said of an item doesn't mean that nobody has started it:
-they may not have pushed. In a shallow or partial clone, a status that can't be read without fetching is left out, and
-names, links, and trailers say the rest. Every remote's main is left out, and so are the branches of GitHub's merge
-queue.
+hark never fetches, so it knows a remote's branches as of your last `git fetch`, and only those with a commit in the
+last 90 days (`branches.window_days`). In a shallow or partial clone, a status that can't be read without fetching is
+left out, and names, links, and trailers say the rest. Every remote's main is left out, and so are the branches of
+GitHub's merge queue.
 
 hark keeps what it read, and reads a branch again only when it moves or main takes in some of it. The first time, with
 thousands of them, it reads the newest 5,000, says how many are left, and goes on with those the next time.

@@ -226,6 +226,10 @@ answer `hark edit <id> --section Outcome` then `hark status done <id>`. Record o
 **Taking work.** When the user has said to go on with whatever's next, take it with `hark next --take` rather than
 starting what `hark next` lists: between the two, another agent may start the same. When they're to choose, show them
 `hark next`. Give up what you took and won't do with `hark status todo`, so that it can be had again.
+hark reserves nothing between machines: someone else's start is seen only once it's pushed and fetched here. So where
+others work from other clones, `git fetch` first, and offer to commit and push the claim at once, before the work. Two
+can still take the same item in between; the hooks say so when the two meet in a merge. Never tell the user that nobody
+else has an item, only that nothing fetched so far says so.
 
 **Progress.** `status in-progress` when work starts, so its start date is right, and `done` when its "done when" is
 met; a milestone only when its test passes. `estimate --remaining` for what's left. `--cascade` only when the user says
