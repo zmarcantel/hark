@@ -3,7 +3,7 @@ id: T0007D
 title: Show the questions that are asked on branches
 kind: task
 status: todo
-parent: T00062
+parent: T000B9
 labels: [feature, core]
 requires:
   - T0007B

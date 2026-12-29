@@ -3,7 +3,7 @@ id: T000BB
 title: Set your own settings for one project
 kind: task
 status: todo
-parent: T00062
+parent: T000B9
 labels: [feature, core]
 ---
 

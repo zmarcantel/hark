@@ -72,6 +72,15 @@ that's running; so was a record of what was waited for, as handing off keeps one
 could stop hark for good ([T000B8](tasks/000/T000B8-h3-never-stop-for-good-while-reading-branches.md)), there since
 v0.6: it goes out with this version, which was all but done, and not by itself.
 
+**[v0.8](tasks/000/T000B9-x3-release-v0-8.md) is about seeing what others are doing.** It first makes more of what a
+clone already has: who has started what as of the last fetch, and [whose word
+counts](tasks/000/T000BC-27-let-only-people-the-project-knows-hold-up-work.md), since today a stranger's branch can hold
+up every item. That comes before following the server, which would bring such branches to everyone. Then the terminal UI
+[follows the server live](tasks/000/T00052-8z-follow-the-main-branch-live-in-the-terminal-ui.md), by plain git at first,
+and last comes [Gerrit](tasks/000/T000C7-x6-follow-a-project-s-changes-in-gerrit.md) over SSH. Other ways to reach a
+server are planned for in [the traits](tasks/000/T000C3-8o-ask-the-clone-and-the-server-through-separate.md) and not
+built yet.
+
 **[The backlog](tasks/000/T00062-23-backlog.md) is what's wanted and in no version.** Something goes under a release
 when it's chosen for it, so that it isn't moved from each release to the next. It's on hold, so that `hark next` offers
 only what's in a release; what's chosen moves out from under the hold.
