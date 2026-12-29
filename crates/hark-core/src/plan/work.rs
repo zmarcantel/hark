@@ -20,6 +20,8 @@ pub struct Begun {
     on: BTreeMap<ItemId, Vec<String>>,
     /// Those that the last of their branches hands off, which the plan here doesn't say.
     handed: BTreeMap<ItemId, HandedOn>,
+    /// The branches that say they began it, by the word of nobody the project trusts. They hold up nothing.
+    maybe: BTreeMap<ItemId, Vec<String>>,
 }
 
 /// A hand-off that's on a branch only.
@@ -129,6 +131,15 @@ impl Plan {
         on.map(Vec::as_slice).unwrap_or_default()
     }
 
+    /// The branches that say an item was begun, though not by anyone the project trusts, as far as that's been read.
+    pub fn maybe_started_on(&self, item: &Item) -> &[String] {
+        let known = self.begun.get().or_else(|| self.begun_before.get());
+        let on = known
+            .filter(|_| item.status == Status::Todo && self.started_on(item).is_empty())
+            .and_then(|b| b.maybe.get(&item.id));
+        on.map(Vec::as_slice).unwrap_or_default()
+    }
+
     /// Who has an item next by a branch that isn't merged, as far as that's been read.
     pub fn handed_on_branch(&self, item: &Item) -> Option<&HandedOn> {
         let known = self.begun.get().or_else(|| self.begun_before.get())?;
@@ -162,11 +173,20 @@ impl Plan {
                     out.handed.insert(id.clone(), HandedOn { branch, to });
                 }
             }
+            for id in branch.maybe_begun() {
+                if self
+                    .get(id)
+                    .is_some_and(|i| !i.is_milestone() && i.status == Status::Todo)
+                {
+                    out.maybe.entry(id.clone()).or_default().push(branch.name.clone());
+                }
+            }
         }
         // Nor of what isn't committed, in the clone's other worktrees.
         for (item, begun) in worktrees::all_begun(self) {
             let name = begun.branch.unwrap_or_else(|| begun.path.display().to_string());
-            let on = out.on.entry(item.id.clone()).or_default();
+            let on = if begun.is_trusted { &mut out.on } else { &mut out.maybe };
+            let on = on.entry(item.id.clone()).or_default();
             if !on.contains(&name) {
                 on.push(name);
             }

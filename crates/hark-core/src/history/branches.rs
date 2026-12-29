@@ -15,6 +15,8 @@
 //! from main would blame it for what main has done since they parted. What this clone doesn't have, being shallow or
 //! partial, isn't fetched, and isn't taken for "no" either: then the other ways are all there is.
 //!
+//! Whether to go by any of this is another matter: a branch may be anyone's. See `trust`.
+//!
 //! Scanning every branch of a large repository on every command would be slow, so the result is kept
 //! per clone, under `.git/hark/`, by each branch's tip. While that stays, a branch is read again only once
 //! main has some of its commits. A branch's roots tell when: those of its commits that have all their parents on
@@ -28,7 +30,9 @@
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
-    fs, io,
+    fs,
+    hash::{DefaultHasher, Hash, Hasher},
+    io,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -49,6 +53,7 @@ use crate::{
     git::{self, GitError},
     history::followed::Names,
     history::gitlog::{self, RECORD, TRAILERS_FORMAT, field, ids_in, trailer_lines},
+    history::trust::{self, Claim, Remotes},
     history::{Branch, Branches, History, How, Known},
     storage::files,
     storage::lock,
@@ -56,6 +61,7 @@ use crate::{
 
 /// What GitHub calls its merge queue's branches: each is main with what's next in it.
 const QUEUED: &str = "/gh-readonly-queue/";
+const ORIGIN: &str = "origin";
 const MAIN_NAMES: [&str; 3] = ["main", "master", "trunk"];
 
 #[derive(Debug, Error)]
@@ -91,6 +97,9 @@ const SETTINGS: usize = 8;
 struct Remembered {
     /// Where history is cut off, in a shallow clone: it moves with no tip moving.
     shallow: String,
+    /// The refs as they were when what's not trusted was last looked for on the project's remote.
+    #[serde(default)]
+    looked_at: String,
     /// What each plan's settings made of them, the last used first.
     by: Vec<(String, HashMap<String, Scan>)>,
 }
@@ -126,6 +135,8 @@ impl Remembered {
                 set: BTreeMap::new(),
                 handed: BTreeMap::new(),
                 roots: BTreeSet::new(),
+                claims: BTreeSet::new(),
+                trusted: BTreeSet::new(),
                 ..scan.clone()
             };
             let ours = out.entry(name.clone()).or_insert_with(unread);
@@ -156,6 +167,28 @@ struct Scan {
     /// Those of its own commits whose parents are all on main.
     #[serde(default)]
     roots: BTreeSet<String>,
+    /// Which commits say that it's for an item: those that changed the item's status, or name it to do more than
+    /// mention it, and for what the branch's own name says, its roots with no item.
+    #[serde(default)]
+    claims: BTreeSet<Claim>,
+    /// Those that someone the project trusts made. It stays so once it's known: git's log forgets.
+    #[serde(default)]
+    trusted: BTreeSet<Claim>,
+    /// A remote's that was fetched from something other than a branch.
+    #[serde(default)]
+    is_no_branch: bool,
+}
+
+impl Scan {
+    /// Whether anyone who's trusted says that it's for an item, or with none, gave the branch its name.
+    fn is_trusted(&self, item: &str) -> bool {
+        self.trusted.iter().any(|c| c.item == item)
+    }
+
+    fn unsettled(&self) -> impl Iterator<Item = &Claim> {
+        let claims = self.claims.iter().filter(|_| self.ahead > 0);
+        claims.filter(|c| !self.trusted.contains(c) && !self.is_trusted(&c.item))
+    }
 }
 
 /// How a branch leaves an item: its status, and who it's assigned to.
@@ -202,7 +235,7 @@ pub fn read(root: &Path, history: &dyn History, plan: Known<'_>) -> Result<Optio
 pub(crate) fn main_elsewhere(top: &Path, main: Option<&str>) -> Option<String> {
     let listed = list(top).ok()?;
     let refs: Vec<Ref<'_>> = listed.lines().filter_map(read_ref).collect();
-    let main = main_ref(main, &refs).ok()??;
+    let main = main_ref(main, &refs, top, None).ok()??;
     let remote = refs
         .iter()
         .find(|r| !main.upstream.is_empty() && r.name == main.upstream);
@@ -214,13 +247,27 @@ pub(crate) fn main_elsewhere(top: &Path, main: Option<&str>) -> Option<String> {
 pub(crate) fn main_line(top: &Path, main: Option<&str>) -> Option<(String, String)> {
     let listed = list(top).ok()?;
     let refs: Vec<Ref<'_>> = listed.lines().filter_map(read_ref).collect();
-    let main = main_ref(main, &refs).ok()??;
+    let main = main_ref(main, &refs, top, None).ok()??;
     let remote = refs
         .iter()
         .find(|r| !main.upstream.is_empty() && r.name == main.upstream);
     remote
         .or(Some(main))
         .map(|r| (short(r.name).to_owned(), r.tip.to_owned()))
+}
+
+/// Whether a branch of the project's own remote has any of these commits.
+pub(crate) fn any_pushed(top: &Path, main: Option<&str>, commits: &BTreeSet<&str>) -> bool {
+    let Ok(listed) = list(top) else {
+        return false;
+    };
+    let refs: Vec<Ref<'_>> = listed.lines().filter_map(read_ref).collect();
+    let remotes = Remotes::read(top);
+    let Ok(Some(main)) = main_ref(main, &refs, top, Some(&remotes)) else {
+        return false;
+    };
+    let held: Vec<&str> = projects(main, &refs, &remotes).into_iter().collect();
+    trust::pushed(top, commits, &held).is_ok_and(|found| !found.is_empty())
 }
 
 /// Without their dates, or whether what they track is gone: git opens every commit for either.
@@ -246,11 +293,13 @@ impl Scanner<'_> {
     }
 
     fn read(&self, main: Option<&str>, window_days: i64) -> Result<Option<Branches>, BranchError> {
-        let listed = list(self.top)?;
+        let (listed, remotes) = git::at_once(|| list(self.top), || Remotes::read(self.top));
+        let listed = listed?;
         let refs: Vec<Ref<'_>> = listed.lines().filter_map(read_ref).collect();
-        let Some(main) = main_ref(main, &refs)? else {
+        let Some(main) = main_ref(main, &refs, self.top, Some(&remotes))? else {
             return Ok(None);
         };
+        let projects = projects(main, &refs, &remotes);
         let others = besides_main(main, &refs);
         let (links, links_problem) = match Links::load(self.top) {
             Ok(links) => (links, None),
@@ -267,7 +316,7 @@ impl Scanner<'_> {
             .filter(|r| when(r) >= cutoff || links.0.contains_key(short(r.name)))
             .collect();
         recent.sort_by_key(|r| (!r.head, Reverse(when(r)), r.name));
-        let (scans, unread) = self.scans(main.tip, &recent, &others)?;
+        let (scans, unread) = self.scans(main.tip, &recent, &others, &projects, &listed)?;
         let there: HashSet<&str> = refs.iter().map(|r| r.name).collect();
         let is_gone = |name: &str| match name {
             "" => false,
@@ -281,7 +330,8 @@ impl Scanner<'_> {
             .filter_map(|r| {
                 // What another branch of its name was says nothing of this one.
                 let scan = scans.get(r.name).filter(|s| s.tip == r.tip)?;
-                Some(self.branch(r, scan, &links, when(r), is_gone(r.upstream)))
+                let is_projects = projects.contains(r.name) && !scan.is_no_branch;
+                Some(self.branch(r, scan, &links, when(r), is_gone(r.upstream), is_projects))
             })
             .collect();
         all.sort_by(|a, b| {
@@ -323,7 +373,7 @@ impl Scanner<'_> {
         Ok(all)
     }
 
-    fn branch(&self, r: &Ref<'_>, scan: &Scan, links: &Links, when: i64, is_gone: bool) -> Branch {
+    fn branch(&self, r: &Ref<'_>, scan: &Scan, links: &Links, when: i64, is_gone: bool, is_projects: bool) -> Branch {
         let name = short(r.name);
         // By how plainly it says so, when it says so more than once: its name, a link, a trailer.
         let now = |named: &Meant| match self.ids.split_name(named) {
@@ -331,8 +381,13 @@ impl Scanner<'_> {
             None => Some(named.as_str().into()),
         };
         let mut items: BTreeMap<ItemId, How> = scan.named.iter().filter_map(now).map(|i| (i, How::Name)).collect();
+        let mut trusted: BTreeSet<ItemId> = scan.trusted.iter().filter_map(|c| now(&c.item)).collect();
+        if scan.is_trusted("") {
+            trusted.extend(items.keys().cloned());
+        }
         for id in links.0.get(name).into_iter().flatten() {
             items.entry(id.clone()).or_insert(How::Link);
+            trusted.insert(id.clone()); // links are yours alone
         }
         let trailers: Vec<(ItemId, bool)> = scan
             .items
@@ -357,8 +412,10 @@ impl Scanner<'_> {
             .filter(|(id, how)| **how == How::Trailer && !does_more(id))
             .map(|(id, _)| id.clone())
             .collect();
+        let doubted = items.keys().filter(|id| !is_projects && !trusted.contains(*id));
         Branch {
             name: name.to_owned(),
+            doubted: doubted.cloned().collect(),
             when: Timestamp::from_second(when).unwrap_or_default(),
             ahead: scan.ahead,
             remote: r.name.starts_with("refs/remotes/"),
@@ -389,6 +446,8 @@ impl Scanner<'_> {
         main_tip: &str,
         recent: &[&Ref<'_>],
         every: &[&Ref<'_>],
+        projects: &HashSet<&str>,
+        listed: &str,
     ) -> Result<(HashMap<String, Scan>, usize), BranchError> {
         let directory = git::cache_dir(self.top)?;
         let path = directory.join("branches.json");
@@ -396,7 +455,7 @@ impl Scanner<'_> {
             .parent()
             .and_then(|git| fs::read_to_string(git.join("shallow")).ok())
             .unwrap_or_default();
-        let salt = format!("6 {} {:?}", self.ids.prefix, self.trailers);
+        let salt = format!("7 {} {:?}", self.ids.prefix, self.trailers);
         let remembered = Remembered::read(&path);
         let mut known = remembered.scans(&salt);
         if remembered.shallow != shallow {
@@ -424,11 +483,18 @@ impl Scanner<'_> {
                 _ => moved.push(r),
             }
         }
-        if moved.is_empty() && !is_news {
+        // One that anyone could have made may be pushed by someone who's trusted, which moves a ref.
+        let mut refs = DefaultHasher::new();
+        listed.replace(field(), " ").hash(&mut refs); // which is another each time
+        let refs = format!("{:x}", refs.finish());
+        let is_doubted = |r: &&Ref<'_>| known.get(r.name).is_some_and(|s| s.unsettled().next().is_some());
+        let looks = remembered.looked_at != refs && recent.iter().any(|r| !projects.contains(r.name) && is_doubted(r));
+        if moved.is_empty() && !is_news && !looks {
             return Ok((known, 0));
         }
         let unread = moved.len().saturating_sub(AT_ONCE);
         moved.truncate(AT_ONCE);
+        let fresh: HashSet<&str> = moved.iter().map(|r| r.name).collect();
         let (commits, changes) = git::at_once(
             || self.own_commits(main_tip, &moved),
             // Not known, and so not said, where git can't read that far.
@@ -448,17 +514,26 @@ impl Scanner<'_> {
                 ahead,
                 mut items,
                 roots,
+                mut claims,
                 ..
             },
         ) in moved.into_iter().zip(reached)
         {
-            let named = ids_in(self.ids, short(r.name))
+            let named: BTreeSet<Meant> = ids_in(self.ids, short(r.name))
                 .into_iter()
                 .map(|id| meant(id, files.next().unwrap_or_default()))
                 .collect();
+            if !named.is_empty() {
+                claims.extend(roots.iter().map(|root| Claim {
+                    commit: root.clone(),
+                    item: String::new(),
+                }));
+            }
             let was = known.get(r.name);
+            let trusted = was.map(|w| w.trusted.intersection(&claims).cloned().collect());
             if let Some(was) = was.filter(|w| w.tip == r.tip) {
-                merge(&mut items, &was.items); // main moved, the branch didn't: what its commits said still holds
+                // Main moved, the branch didn't: what its commits said still holds.
+                merge(&mut items, &was.items);
             }
             let was_asked = was.is_some_and(|w| w.tip == r.tip && w.ahead == 0 && !w.main_tip.is_empty());
             let had_own = ahead > 0
@@ -476,11 +551,15 @@ impl Scanner<'_> {
                     items,
                     named,
                     roots,
+                    claims,
+                    trusted: trusted.unwrap_or_default(),
+                    is_no_branch: false,
                     handed: handed.map(|(item, (_, who))| (item.clone(), who.clone())).collect(),
                     set: left.into_iter().map(|(item, (status, _))| (item, status)).collect(),
                 },
             );
         }
+        self.trust(&mut known, recent, &fresh, projects);
         // Another command may have seen a branch ahead of main meanwhile, so what it found counts too.
         let _held = lock::acquire(&directory, REMEMBER).ok();
         let mut remembered = Remembered::read(&path);
@@ -489,6 +568,7 @@ impl Scanner<'_> {
                 Some(ours) if ours.tip == theirs.tip => {
                     ours.had_own |= theirs.had_own;
                     merge(&mut ours.items, &theirs.items);
+                    ours.trusted.extend(theirs.trusted);
                 }
                 Some(_) => {}
                 None => drop(known.insert(name, theirs)),
@@ -511,9 +591,70 @@ impl Scanner<'_> {
             .iter_mut()
             .for_each(|(_, scans)| scans.retain(|name, _| there.contains(name.as_str())));
         remembered.shallow = shallow;
+        remembered.looked_at = refs;
         // With nowhere to keep it, as on a read-only disk, it's worked out again each time.
         let _ = save(&path, &remembered);
         Ok((remembered.by.swap_remove(0).1, unread))
+    }
+
+    /// Find out whom to believe, of what isn't known yet. `fresh`: the branches that were read just now.
+    fn trust(
+        &self,
+        known: &mut HashMap<String, Scan>,
+        recent: &[&Ref<'_>],
+        fresh: &HashSet<&str>,
+        projects: &HashSet<&str>,
+    ) {
+        let claiming = |r: &&&Ref<'_>| {
+            known
+                .get(r.name)
+                .is_some_and(|s| s.tip == r.tip && s.ahead > 0 && !s.claims.is_empty())
+        };
+        let (theirs, others): (Vec<&Ref<'_>>, Vec<&Ref<'_>>) = recent
+            .iter()
+            .filter(claiming)
+            .copied()
+            .partition(|r| projects.contains(r.name));
+        let theirs: Vec<&str> = theirs.iter().map(|r| r.name).filter(|n| fresh.contains(n)).collect();
+        let no_branches = trust::not_from_branches(self.top, &theirs);
+        for name in &no_branches {
+            known.entry(name.clone()).and_modify(|s| s.is_no_branch = true);
+        }
+        // One of the project's that turns out not to be may be here in its own right, as a stranger's.
+        let others: Vec<&str> = others.iter().map(|r| r.name).collect();
+        let others: Vec<&str> = recent
+            .iter()
+            .map(|r| r.name)
+            .filter(|n| others.contains(n) || known.get(*n).is_some_and(|s| s.is_no_branch))
+            .collect();
+        let unsettled = |known: &HashMap<String, Scan>, only: Option<&HashSet<&str>>| -> BTreeSet<Claim> {
+            let asked = others.iter().filter(|n| only.is_none_or(|only| only.contains(*n)));
+            asked
+                .filter_map(|n| known.get(*n))
+                .flat_map(Scan::unsettled)
+                .cloned()
+                .collect()
+        };
+        let settle = |known: &mut HashMap<String, Scan>, is_so: &dyn Fn(&Claim) -> bool| {
+            for name in &others {
+                if let Some(scan) = known.get_mut(*name) {
+                    let now: Vec<Claim> = scan.unsettled().filter(|c| is_so(c)).cloned().collect();
+                    scan.trusted.extend(now);
+                }
+            }
+        };
+        let local: Vec<&str> = others
+            .iter()
+            .copied()
+            .filter(|n| n.starts_with("refs/heads/"))
+            .collect();
+        let yours = trust::made_here(self.top, self.ids, &local, &unsettled(known, Some(fresh)));
+        settle(known, &|c| yours.contains(c));
+        let left = unsettled(known, None);
+        let commits: BTreeSet<&str> = left.iter().map(|c| c.commit.as_str()).collect();
+        let held: Vec<&str> = projects.iter().copied().collect();
+        let pushed = trust::pushed(self.top, &commits, &held).unwrap_or_default();
+        settle(known, &|c| pushed.contains(&c.commit));
     }
 
     /// Every commit on these branches that isn't on main: its parents, and the ids in its trailers. One
@@ -743,16 +884,33 @@ struct Reached<'c> {
     changed: BTreeSet<&'c str>,
     /// Those whose parents are all on main.
     roots: BTreeSet<String>,
+    /// Which of them say that it's for which.
+    claims: BTreeSet<Claim>,
 }
 
 fn reach<'c>(commits: &HashMap<String, Commit>, changes: &'c HashMap<String, Vec<String>>, tip: &str) -> Reached<'c> {
     let (mut seen, mut items, mut todo) = (HashSet::new(), BTreeMap::new(), vec![tip]);
     let (mut changed, mut roots, mut is_cut) = (BTreeSet::new(), BTreeSet::new(), false);
+    let (mut named, mut set) = (BTreeSet::new(), BTreeSet::new());
+    let claim = |sha: &str, item: &str| Claim {
+        commit: sha.to_owned(),
+        item: item.to_owned(),
+    };
     while let Some(sha) = todo.pop() {
         // Not there: it's on main.
         if let Some(commit) = commits.get(sha).filter(|_| seen.insert(sha)) {
             merge(&mut items, &commit.items);
-            changed.extend(changes.get(sha).into_iter().flatten().map(String::as_str));
+            named.extend(
+                commit
+                    .items
+                    .iter()
+                    .filter(|(_, acts)| **acts)
+                    .map(|(item, _)| claim(sha, item)),
+            );
+            for path in changes.get(sha).into_iter().flatten() {
+                changed.insert(path.as_str());
+                set.extend(path.rsplit('/').next().map(|file| claim(sha, file)));
+            }
             is_cut |= commit.parents.is_empty();
             if !commit.parents.iter().any(|p| commits.contains_key(p)) {
                 roots.insert(sha.to_owned());
@@ -763,12 +921,15 @@ fn reach<'c>(commits: &HashMap<String, Commit>, changes: &'c HashMap<String, Vec
     // Where history is cut off before it meets main's, some of these are main's own.
     if is_cut {
         changed.clear();
+        set.clear();
     }
+    named.append(&mut set);
     Reached {
         ahead: seen.len(),
         items,
         changed,
         roots,
+        claims: named,
     }
 }
 
@@ -783,25 +944,75 @@ fn read_ref(line: &str) -> Option<Ref<'_>> {
     })
 }
 
-fn main_ref<'r, 'g>(main: Option<&str>, refs: &'r [Ref<'g>]) -> Result<Option<&'r Ref<'g>>, BranchError> {
+/// The main branch. `main`: what the settings here call it, which may be a stranger's if their branch is what's checked
+/// out. So where the remote's default branch is known, one that isn't the project's has to be yours, or said there.
+fn main_ref<'r, 'g>(
+    main: Option<&str>,
+    refs: &'r [Ref<'g>],
+    top: &Path,
+    remotes: Option<&Remotes>,
+) -> Result<Option<&'r Ref<'g>>, BranchError> {
     let named = |name: &str| refs.iter().find(|r| r.name == name);
-    if let Some(main) = main {
-        let found = named(&format!("refs/heads/{main}")).or_else(|| named(&format!("refs/remotes/{main}")));
-        return found.map(Some).ok_or_else(|| BranchError::NoSuchMain(main.to_owned()));
-    }
+    let called = |main: &str| named(&format!("refs/heads/{main}")).or_else(|| named(&format!("refs/remotes/{main}")));
+    let by_name = |main: &str| {
+        called(main)
+            .map(Some)
+            .ok_or_else(|| BranchError::NoSuchMain(main.to_owned()))
+    };
     // What the remote calls its default branch, as of the last fetch, else a usual name.
-    let remote = named("refs/remotes/origin/HEAD").and_then(|r| named(r.symref));
-    Ok(remote.or_else(|| MAIN_NAMES.iter().find_map(|n| named(&format!("refs/heads/{n}")))))
+    let default = named("refs/remotes/origin/HEAD").and_then(|r| named(r.symref));
+    let usual = || default.or_else(|| MAIN_NAMES.iter().find_map(|n| named(&format!("refs/heads/{n}"))));
+    let Some(main) = main else {
+        return Ok(usual());
+    };
+    let Some(default) = default else {
+        return by_name(main);
+    };
+    let read;
+    let remotes = match remotes {
+        Some(remotes) => remotes,
+        None => {
+            read = Remotes::read(top);
+            &read
+        }
+    };
+    let is_projects = |r: &&Ref<'_>| [r.name, r.upstream].iter().any(|n| remotes.of(n) == Some(ORIGIN));
+    if let Some(found) = called(main).filter(is_projects) {
+        return Ok(Some(found));
+    }
+    match trust::main_by_settings(top, main, default.name) {
+        Some(main) => by_name(&main),
+        None => Ok(usual()),
+    }
+}
+
+/// The branches of the project's own remote: `origin`, and the one that main follows where that's another, as in a clone
+/// of a fork.
+fn projects<'g>(main: &Ref<'g>, refs: &[Ref<'g>], remotes: &Remotes) -> HashSet<&'g str> {
+    let local = format!("refs/heads/{}", name_of_main(main));
+    let here = refs.iter().find(|r| r.name == local);
+    let followed = [main.name, main.upstream, here.map_or("", |r| r.upstream)];
+    let mut own: HashSet<&str> = followed.iter().filter_map(|name| remotes.of(name)).collect();
+    own.insert(ORIGIN);
+    refs.iter()
+        .filter(|r| r.symref.is_empty() && remotes.of(r.name).is_some_and(|remote| own.contains(remote)))
+        .map(|r| r.name)
+        .collect()
+}
+
+/// What main is called, without its remote.
+fn name_of_main<'g>(main: &Ref<'g>) -> &'g str {
+    match main.name.strip_prefix("refs/remotes/") {
+        Some(remote) => remote.split_once('/').map_or(remote, |(_, name)| name),
+        None => short(main.name),
+    }
 }
 
 /// Every other branch: local ones, and remote ones that no local branch tracks.
 fn besides_main<'r, 'g>(main: &Ref<'g>, refs: &'r [Ref<'g>]) -> Vec<&'r Ref<'g>> {
     let tracked: HashSet<&str> = refs.iter().map(|r| r.upstream).filter(|u| !u.is_empty()).collect();
     // The local branch of the same name as main, and what it tracks, are main too.
-    let name = match main.name.strip_prefix("refs/remotes/") {
-        Some(remote) => remote.split_once('/').map_or(remote, |(_, name)| name),
-        None => short(main.name),
-    };
+    let name = name_of_main(main);
     let local = format!("refs/heads/{name}");
     // Other remotes have a main too, and one may call it something else.
     let mains: HashSet<&str> = refs.iter().map(|r| r.symref).filter(|s| !s.is_empty()).collect();

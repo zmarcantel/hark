@@ -198,7 +198,13 @@ fn badges(plan: &Plan, item: &Item, skip: &[Badge]) -> Vec<(Badge, Line)> {
             return Some(held(is_late, text));
         }
         match plan.started_on(item) {
-            [] => plan.is_ready(item).then(|| Line::styled(Style::READY, "ready")),
+            [] => {
+                let ready = plan.is_ready(item).then(|| Line::styled(Style::READY, "ready"));
+                match (ready, maybe_started_on(plan, item)) {
+                    (Some(ready), Some(maybe)) => Some(ready.and("  ").join(maybe)),
+                    (ready, maybe) => ready.or(maybe),
+                }
+            }
             on => Some(started_on(plan, item, on)),
         }
     });
@@ -255,6 +261,16 @@ pub fn started_on(plan: &Plan, item: &Item, branches: &[String]) -> Line {
         text::join(branches, ", "),
         handed.unwrap_or_default()
     ))
+}
+
+/// That branches say an item was started, though they may be anyone's. Only the first, as a stranger can make any number.
+fn maybe_started_on(plan: &Plan, item: &Item) -> Option<Line> {
+    let (first, others) = plan.maybe_started_on(item).split_first()?;
+    let more = match others.len() {
+        0 => String::new(),
+        n => format!(" and {n} more"),
+    };
+    Some(Line::dim(format!("maybe started on {first}{more}")))
 }
 
 fn handed_on(on: &HandedOn) -> String {

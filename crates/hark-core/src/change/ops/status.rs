@@ -69,7 +69,7 @@ pub(crate) fn check_free(plan: &Plan, items: &[&Item], me: Option<&Handle>) -> R
         if elsewhere.is_none() {
             elsewhere = Some(Elsewhere::read(&plan.root).map_err(EditError::Worktrees)?);
         }
-        let begun = elsewhere.as_ref().map(|e| e.begun(&plan.root, item)).transpose();
+        let begun = elsewhere.as_ref().map(|e| e.begun(plan, item)).transpose();
         if let Some(begun) = begun.map_err(EditError::Worktrees)?.flatten() {
             return Err(taken(begun.to_string()));
         }

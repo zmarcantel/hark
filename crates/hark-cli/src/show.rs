@@ -1054,6 +1054,9 @@ fn show_item(c: &mut Context, plan: &Plan, item: &Item) -> Result<()> {
             .with(Style::BOLD, &branch.name)
             .and("  ")
             .with(Style::DIM, format!("{}, {how}", branch.state(&plan.zone)));
+        if let Some(doubt) = branch.doubt(&item.id) {
+            row = row.with(Style::DIM, format!(", {doubt}"));
+        }
         if asked.iter().any(|(i, b)| i.row == item.row && *b == branch.name) {
             row = row
                 .and("  ")

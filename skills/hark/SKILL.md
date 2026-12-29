@@ -86,10 +86,10 @@ of teams. `standup` then says what each has (JSON: `by_team`, with the ids of wh
 **For a script, or to read many items at once**, `list`, `next`, `show`, `search`, `since`, `standup`, `catchup`,
 `waiting`, `forecast`, `workload`, `check`, `review`, and `new` take `--format json`. `list`, `next`, and `show` give
 each item's fields with what the views work out (`blocked_by`, `ready`, `started_on` if a branch has begun it, and then
-it isn't `ready`, `overdue`, its effective `due` and `due_from`, and `children_estimate`, its children's roll-up in
-hours, and a milestone's `elsewhere`: the same for the work it requires outside itself, never counted in the first).
-`--fields id,title,status` on `list`, `search`, `next`, or `show` keeps only those fields, and implies `--format json`:
-ask for what you need.
+it isn't `ready`, `maybe_started_on` if only a branch that may be anyone's says so, and it's no less `ready`, `overdue`,
+its effective `due` and `due_from`, and `children_estimate`, its children's roll-up in hours, and a milestone's
+`elsewhere`: the same for the work it requires outside itself, never counted in the first). `--fields id,title,status`
+on `list`, `search`, `next`, or `show` keeps only those fields, and implies `--format json`: ask for what you need.
 
 ### Queries
 

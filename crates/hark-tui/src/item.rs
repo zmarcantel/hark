@@ -123,6 +123,9 @@ impl ItemScreen {
                 line = line.with(Style::GOOD, "* ");
             }
             line = line.and(&b.name).with(Style::DIM, format!("  {}", b.state(zone)));
+            if let Some(doubt) = b.doubt(&item.id) {
+                line = line.with(Style::DIM, format!(", {doubt}"));
+            }
             if b.merged && item.is_open() {
                 line.with(Style::WARNING, "  done?")
             } else {

@@ -192,6 +192,10 @@ fn list(c: &mut Context, plan: &Plan, everything: bool) -> Result<Outcome> {
         for (item, why) in branch.items.iter().filter_map(|(id, why)| Some((plan.get(id)?, why))) {
             let row = Line::plain(format!("    {} {}  ", item.id, item.shown()))
                 .with(Style::DIM, format!("{}, {}", item.status, how(*why)));
+            let row = match branch.doubt(&item.id) {
+                Some(doubt) => row.with(Style::DIM, format!(", {doubt}")),
+                None => row,
+            };
             let asks = asked.iter().any(|(i, b)| i.row == item.row && *b == branch.name);
             let hint = if asks {
                 format!("  merged: done? {NAME} status done {}", item.id)

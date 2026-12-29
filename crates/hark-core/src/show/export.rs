@@ -88,6 +88,9 @@ pub struct ItemData<'p> {
     /// The branches it was begun on, if it's still to do here.
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     pub started_on: &'p [String],
+    /// Those that say so by the word of nobody the project trusts, if that's all there is. It's no less ready for them.
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    maybe_started_on: &'p [String],
     /// Who has it next, by the newest branch for it, where the plan here doesn't say so.
     #[serde(skip_serializing_if = "<[Handle]>::is_empty")]
     handed_on_branch: &'p [Handle],
@@ -213,6 +216,7 @@ pub fn item<'p>(plan: &'p Plan, it: &'p Item) -> ItemData<'p> {
         },
         ready: plan.is_ready(it),
         started_on: plan.started_on(it),
+        maybe_started_on: plan.maybe_started_on(it),
         handed_on_branch: plan.handed_on_branch(it).map(|on| on.to.as_slice()).unwrap_or_default(),
         impact: it.impact,
         estimate: it.estimate.as_ref().map(|e| EstimateData {

@@ -21,6 +21,7 @@ pub mod review;
 pub mod shown;
 pub mod since;
 pub mod standup;
+pub(crate) mod trust;
 pub mod waits;
 pub(crate) mod worktrees;
 
@@ -318,6 +319,8 @@ pub struct Branch {
     pub set: BTreeMap<ItemId, Status>,
     /// Of those that it leaves handed off, to whom.
     pub handed: BTreeMap<ItemId, Vec<Handle>>,
+    /// Those of its items that only someone says it's for who may be anyone: see `trust`.
+    pub doubted: BTreeSet<ItemId>,
     pub current: bool,
     /// Merged, as far as git can tell: it had commits of its own and main has them all now, or the
     /// branch it tracked was deleted, as a host does when a pull request merges, squashed or not. A new
@@ -337,13 +340,29 @@ impl Branch {
     }
 
     /// The items it has begun: what it says of each itself, by its status there, or else those it's for by name, link,
-    /// or trailer.
+    /// or trailer. Only by the word of someone the project trusts.
     pub fn begun(&self) -> impl Iterator<Item = &ItemId> {
+        self.said_begun().filter(|id| !self.doubted.contains(*id))
+    }
+
+    /// Those that it may have begun, by the word of anyone else.
+    pub fn maybe_begun(&self) -> impl Iterator<Item = &ItemId> {
+        self.said_begun().filter(|id| self.doubted.contains(*id))
+    }
+
+    fn said_begun(&self) -> impl Iterator<Item = &ItemId> {
         let is_begun = |id: &ItemId| match self.set.get(id) {
             Some(status) => status.is_begun(),
             None => !self.mentioned.contains(id),
         };
         self.items.keys().filter(move |id| self.is_under_way() && is_begun(id))
+    }
+
+    /// What's to be known of its word on an item, if it holds up nothing: it may be anyone's.
+    pub fn doubt(&self, id: &ItemId) -> Option<&'static str> {
+        self.maybe_begun()
+            .any(|i| i == id)
+            .then_some("not known to be the project's or yours")
     }
 
     /// How it stands, in a few words: `3 ahead, 2026-12-17`, or `merged, ...`.

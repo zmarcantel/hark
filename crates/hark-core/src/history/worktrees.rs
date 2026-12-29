@@ -5,18 +5,21 @@
 //! turns is one lock for the clone, held from looking at the others until one's own file is written.
 
 use std::{
-    collections::HashSet,
+    collections::{BTreeSet, HashSet},
     fmt,
     path::{Path, PathBuf},
 };
 
 use crate::{
+    config::Setting,
     format::docs::resolved,
     format::front::Field,
     format::item::Status,
     format::parse,
     git::{self, GitError},
+    history::branches,
     history::gitlog,
+    history::trust::{self, Claim},
     plan::{Item, Plan},
     storage::lock::{self, DirLock, LockError},
 };
@@ -38,6 +41,8 @@ pub struct Begun {
     pub started: Option<String>,
     pub path: PathBuf,
     pub branch: Option<String>,
+    /// Whether that's by the word of someone the project trusts: whoever works there, or see `trust`.
+    pub is_trusted: bool,
 }
 
 /// `is in progress in another worktree, /work/two (branch ana/x), since 2027-02-01`
@@ -116,11 +121,12 @@ fn standing(data: &[u8]) -> Option<(Status, Option<String>)> {
 /// Those of these items that were begun there since it and this one parted, each with how. What was so already when
 /// they did says nothing: it was here too, and has been changed since.
 fn begun_in<'p>(
-    root: &Path,
+    here: &Plan,
     plan: &Path,
     other: &Other,
     items: &[&'p Item],
 ) -> Result<Vec<(&'p Item, Begun)>, GitError> {
+    let root = here.root.as_path();
     let there: Vec<(&Item, Status, Option<String>)> = items
         .iter()
         .filter_map(|item| {
@@ -134,37 +140,60 @@ fn begun_in<'p>(
     }
     let parted = parted(root, other);
     let plan = plan.to_string_lossy().replace('\\', "/");
-    let named = |(item, ..): &(&Item, Status, Option<String>)| {
-        let gap = if plan.is_empty() { "" } else { "/" };
-        format!(
-            "{}:{plan}{gap}{}",
-            parted.as_deref().unwrap_or_default(),
-            item.place.as_str()
-        )
-    };
-    let before = if parted.is_some() {
-        let names: Vec<String> = there.iter().map(named).collect();
+    let gap = if plan.is_empty() { "" } else { "/" };
+    let path = |item: &Item| format!("{plan}{gap}{}", item.place.as_str());
+    let held_at = |commit: &str| {
+        let names: Vec<String> = there.iter().map(|(i, ..)| format!("{commit}:{}", path(i))).collect();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
-        gitlog::read_objects(&names, root)?
-    } else {
-        vec![None; there.len()]
+        gitlog::read_objects(&names, root)
     };
-    let begun = there
-        .into_iter()
-        .zip(before)
-        .filter_map(|((item, status, started), before)| {
-            let was = before.and_then(|data| standing(&data)).map(|(status, _)| status);
-            (was != Some(status)).then(|| {
+    let before = match &parted {
+        Some(parted) => held_at(parted)?,
+        None => vec![None; there.len()],
+    };
+    let committed = held_at(&other.head)?;
+    let begun = there.into_iter().zip(before.into_iter().zip(committed)).filter_map(
+        |((item, status, started), (before, committed))| {
+            let status_in = |held: Option<Vec<u8>>| Some(standing(&held?)?.0);
+            (status_in(before) != Some(status)).then(|| {
+                // What isn't committed was done here.
+                let is_trusted =
+                    status_in(committed) != Some(status) || is_known(here, parted.as_deref(), other, item, &path(item));
                 let begun = Begun {
                     status,
                     started,
                     path: other.path.clone(),
                     branch: other.branch.clone(),
+                    is_trusted,
                 };
                 (item, begun)
             })
-        });
+        },
+    );
     Ok(begun.collect())
+}
+
+/// Whether someone the project trusts committed what an item is in another worktree.
+fn is_known(plan: &Plan, parted: Option<&str>, other: &Other, item: &Item, path: &str) -> bool {
+    let root = plan.root.as_path();
+    let since = parted.map(|p| format!("^{p}"));
+    let args = ["log", "--format=%H", &other.head].into_iter().chain(since.as_deref());
+    let path = format!(":(top,literal){path}");
+    let args: Vec<&str> = args.chain(["--", &path]).collect();
+    let claims = git::output(Some(root), &args).unwrap_or_default();
+    let claims = claims.lines().map(|commit| Claim {
+        commit: commit.to_owned(),
+        item: item.place.name().to_owned(),
+    });
+    let claims: BTreeSet<Claim> = claims.collect();
+    let branch = other.branch.as_ref().map(|b| format!("refs/heads/{b}"));
+    let branch: Vec<&str> = branch.iter().map(String::as_str).collect();
+    if !trust::made_here(root, &plan.ids, &branch, &claims).is_empty() {
+        return true;
+    }
+    let commits: BTreeSet<&str> = claims.iter().map(|c| c.commit.as_str()).collect();
+    let main = plan.config.text(Setting::BranchesMain);
+    branches::any_pushed(root, main, &commits)
 }
 
 /// The last commit that both have. None if there's none, as before the first.
@@ -186,10 +215,11 @@ impl Elsewhere {
         Ok(Elsewhere { others, plan })
     }
 
-    /// Where an item was begun, if it was in one of them.
-    pub fn begun(&self, root: &Path, item: &Item) -> Result<Option<Begun>, GitError> {
+    /// Where an item was begun, if it was in one of them, by someone the project trusts.
+    pub fn begun(&self, plan: &Plan, item: &Item) -> Result<Option<Begun>, GitError> {
         for other in &self.others {
-            if let Some((_, begun)) = begun_in(root, &self.plan, other, &[item])?.pop() {
+            let begun = begun_in(plan, &self.plan, other, &[item])?.pop();
+            if let Some((_, begun)) = begun.filter(|(_, b)| b.is_trusted) {
                 return Ok(Some(begun));
             }
         }
@@ -214,7 +244,7 @@ pub(crate) fn all_begun(plan: &Plan) -> Vec<(&Item, Begun)> {
             .items()
             .filter(|i| i.status == Status::Todo && !i.is_milestone() && changed.contains(i.place.name()))
             .collect();
-        begun_in(&plan.root, &place, other, &items).ok()
+        begun_in(plan, &place, other, &items).ok()
     });
     each.into_iter().flatten().flatten().collect()
 }

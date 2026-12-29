@@ -225,7 +225,7 @@ impl ItemBranch {
 /// Branches for the item that aren't this one.
 fn others(plan: &Plan, item: &Item, name: &str, there: There) -> Vec<String> {
     let all = plan.branches().into_iter().flat_map(|b| b.for_item(&item.id));
-    let begun = all.filter(|b| b.begun().any(|i| *i == item.id));
+    let begun = all.filter(|b| b.begun().chain(b.maybe_begun()).any(|i| *i == item.id));
     let is_it = |other: &str| other == name || there == There::Pushed && other.ends_with(&format!("/{name}"));
     begun
         .filter(|b| !is_it(&b.name))

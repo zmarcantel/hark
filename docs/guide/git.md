@@ -111,6 +111,29 @@ A branch has started an item if:
 - or, if they didn't touch the status, the branch is **named** for the item, as `hark branch` names one, or **linked**
   to it with `hark branch link`, or a commit on it has a **trailer** such as `Starts:`. `Refs:` only mentions an item.
 
+### Whose branches count
+
+Anyone can write in a commit that they've started every item, under any name and email. So hark goes by where a branch
+came from. It holds up an item only if what it says of the item:
+
+- **is on a branch of the project's own remote,** where pushing takes permission. That's `origin`, and the remote that
+  your main follows if it's another, as in a clone of your fork;
+- **or was committed in this clone,** in any of its worktrees, by git's own log of what was done here. It's still yours
+  after a rebase;
+- **or is a link you made,** with `hark branch link`.
+
+Anything else is a hint, such as a pull request from a fork that you fetched to try. The item is still ready, and hark
+says `maybe started on pr-12` beside it, once however many there are, with the branches in `maybe_started_on` in JSON.
+To accept what it says, assign the item on main.
+
+That's also what becomes of a colleague's work that you fetched from their own fork, and of your own if git's log no
+longer has it: git keeps 90 days unless told otherwise, and some other programs commit without writing any.
+
+A stranger's branch may have changed the settings too. If you have one checked out, its `branches.main` counts only if
+it's a branch of `origin`, you set it yourself, or `origin`'s default branch says the same.
+
+### What else to know
+
 In the terminal UI, `b` makes a branch for the selected item and goes to it, or goes to the one it has, as
 `hark branch T00012` does: it says which branch first, and asks. What you've typed and not saved stays, but undo doesn't
 reach back to before it.
