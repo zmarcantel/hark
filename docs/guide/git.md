@@ -111,9 +111,13 @@ in JSON, with the branches in `started_on`, and in `started_by` who has it there
 Once main sets an item back to `todo`, a branch whose last commit is older no longer counts as having started it, as one
 that was squashed and never deleted. A new commit there makes it count again.
 
-The same goes for `origin/main`, if you've fetched it and not merged it yet: what it has started or finished since you
-parted isn't there to be started here. `hark next` says how far ahead it is, and the terminal UI does in its top line,
-as `main: 3 ahead, 2 items`.
+The same goes for main as others have it, if you've fetched it and not merged it yet: what it has started or finished
+since you parted isn't there to be started here. `hark next` says how far ahead it is, and the terminal UI does in its
+top line, as `main: 3 ahead, 2 items`.
+
+Main is whatever your project calls it: `branches.main` in the [settings](settings.md), or else the default branch of
+`origin`, or else a local `main`, `master`, or `trunk`. As others have it, it's the branch that yours follows, such as
+`origin/main` or `upstream/develop`. hark calls it by its own name in what it prints.
 
 If the newest branch for an item hands it to someone, main says that too: `started on ana/T00012-retry, handed to uma`.
 Uma has it in `hark next` before anything is merged, which is when a review is.
@@ -155,7 +159,7 @@ starts T00012. What hark tells Ben depends on how far that has come:
 | --- | --- |
 | only in her clone, committed or not | knows nothing of it: `next` offers him T00012, and he can start it |
 | pushed, to a branch or to main | still knows nothing |
-| fetched by Ben | says `started on origin/main by ana`, passes over it in `next --take`, and refuses to start it without `--force` |
+| fetched by Ben | says where, as `started on origin/main by ana`, passes over it in `next --take`, and refuses to start it without `--force` |
 | in the main that he has checked out | has it as in progress, with `@ana`, and refuses the same |
 
 If Ben starts it too in the first two, they find out when their work meets: git joins the two starts, and [the
