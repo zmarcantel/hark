@@ -23,8 +23,13 @@ followed as branches: Google's servers failed the 90-day limit for changes. Gerr
   files, and ref. Gerrit's documentation allows it to anyone with SSH access.
 - **The plan's files come by git,** from the refs it names. A query lists files and not what's in them.
 - **A change is one commit,** so what it changed is told from its parent.
-- **Whose it is comes from the owner's account,** matched to a username in main's `people.yml`. Anyone else's is shown
-  and holds up nothing.
+- **Whose it is comes from the owner's account,** which the server names. It's trusted if that's a username in
+  `people.yml`, as last fetched on the project's main branch, in an entry that names the service. Otherwise it's shown
+  and stops nothing.
+
+## To settle
+
+- Whether anyone but its owner can upload to a change. If so, whoever uploaded has to be in `people.yml` too.
 
 ## Out of scope
 
