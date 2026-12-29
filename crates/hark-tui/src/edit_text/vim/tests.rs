@@ -72,6 +72,8 @@ fn motions() {
         ("long line\nab\nlong line", "$ j", "long line\na|b\nlong line"),
         ("long line\nab\nlong line", "$ j j", "long line\nab\nlong lin|e"),
         ("a\nb\nc\nd", "G", "a\nb\nc\n|d"),
+        // `o` is at the other end, and goes on from the column there.
+        ("long\nab\nlong", "$ g j v j o j", "long\nab\nl|ong"),
         ("a\nb\nc\nd", "G g g", "|a\nb\nc\nd"),
         ("a\nb\nc\nd", "3 G", "a\nb\n|c\nd"),
         ("a\nb\n\nc\nd", "}", "a\nb\n|\nc\nd"),

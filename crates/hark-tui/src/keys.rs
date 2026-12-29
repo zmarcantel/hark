@@ -185,7 +185,7 @@ pub const EVERY_KEY: &[(&str, &[(Pressed, &str)])] = &[
             ),
             (
                 Pressed::For(&[Action::Edit(Edit::Undo), Action::Edit(Edit::Redo)]),
-                "undo / redo a change; on an item's page, only its own",
+                "undo / redo a change; on an item's page, only its own. Not people, git hooks, archive, or renumber",
             ),
             (
                 Pressed::For(&[Action::Edit(Edit::Body)]),

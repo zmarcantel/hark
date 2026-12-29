@@ -270,6 +270,9 @@ fn here(case: &Case) -> Option<Outcome> {
 /// Three things are meant to differ. A cut of nothing is a step to undo in vim, and isn't here. Vim tells an empty
 /// text from one whose characters have all been cut, which shows in what the clipboard has after. And undoing takes
 /// the cursor to what changed there, and here to where it was.
+///
+/// With no screen to draw, vim can keep to a column that the cursor has left, as after `gj` and then `o`. `wincol` has it
+/// look, as drawing does.
 const SCRIPT: &str = r#"
 set encoding=utf-8 nomore noautoindent nojoinspaces undolevels=1000 startofline
 set backspace=indent,eol,nostop shiftwidth=4 expandtab paragraphs= sections= nogdefault report=9999
@@ -295,6 +298,7 @@ function Try(text, commands)
     let &undolevels = &undolevels
     let [before, step] = [getline(1, '$'), undotree().seq_last]
     silent! execute 'normal! ' . command
+    call wincol()
     if undotree().seq_last > step && getline(1, '$') ==# before
       let cut_nothing = 1
     endif

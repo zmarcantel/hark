@@ -35,7 +35,7 @@ A key with a name in the last column can be [changed](#changing-them), and that'
 | `s` | status | `status` |
 | `n` | new item, under the selected one | `new` |
 | `N` | new item, at the top: under nothing | `new-top` |
-| `u` / `ctrl+r` | undo / redo a change; on an item's page, only its own | `undo`, `redo` |
+| `u` / `ctrl+r` | undo / redo a change; on an item's page, only its own. Not people, git hooks, archive, or renumber | `undo`, `redo` |
 | `e` | edit the body here, or as tui.editor says | `edit` |
 | `E` | edit the whole file in your own editor: \$VISUAL, or \$EDITOR | `external-edit` |
 | `t` | title | `title` |

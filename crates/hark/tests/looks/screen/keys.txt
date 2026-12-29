@@ -22,13 +22,13 @@
        │  s               status                                                         ▐  │
        │  n               new item, under the selected one                               ▐  │
        │  N               new item, at the top: under nothing                            ▐  │
-       │  u / ^r          undo / redo a change; on an item's page, only its own          ▐  │
+       │  u / ^r          undo / redo a change; on an item's page, only its own. Not     ▐  │
+       │                  people, git hooks, archive, or renumber                        ▐  │
        │  e               edit the body here, or as tui.editor says                      ▐  │
        │  E               edit the whole file in your own editor: $VISUAL, or $EDITOR    ▐  │
        │  t               title                                                          ▐  │
        │  x               drop, saying why                                               ▐  │
        │  X               drop, as a duplicate of another item                           ▐  │
-       │  m               move under another item                                        ▐  │
        │                                                                                    │
        │  ? or escape closes                                                                │
  ? Keys╰────────────────────────────────────────────────────────────────────────────────────╯t
@@ -58,7 +58,7 @@ iiiiiiibffcfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffccccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
-iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
+iiiiiiibfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
 iiiiiiibffcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffrffbiiiiiii
