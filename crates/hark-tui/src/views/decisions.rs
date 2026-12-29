@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use ratatui::layout::Rect;
+use ratatui::layout::{Constraint, Layout, Rect};
 
 use super::{View, holds_up, outline::nothing};
 use crate::{
@@ -17,7 +17,7 @@ use hark_core::{
     format::parse::section_of,
     plan::{Begun, Item, Row},
     show::render::{self, Badge, Beside},
-    show::style::Line,
+    show::style::{Line, Style},
 };
 
 #[derive(Default)]
@@ -62,6 +62,25 @@ impl View for Decisions {
             width: area.width.saturating_sub(1),
             ..area
         };
+        // What only branches ask is under the rest, and can only be read. Whether it's what a search is for can't be told.
+        let is_all = state.query.is_empty() && state.root.is_none();
+        let (area, below) = match state.asked.as_ref().filter(|_| is_all) {
+            Some(asked) => {
+                let high = u16::try_from(asked.questions.len() + 2).unwrap_or(u16::MAX);
+                let high = high.min(area.height / 2);
+                let [area, below] = Layout::vertical([Constraint::Fill(1), Constraint::Length(high)]).areas(area);
+                (area, Some((asked, below)))
+            }
+            None => (area, None),
+        };
+        if let Some((asked, below)) = below {
+            let (heading, rest) = render::asked_heading(asked);
+            let heading = Line::styled(Style::BOLD, heading).with(Style::DIM, rest);
+            let rows = std::iter::once(heading).chain(asked.questions.iter().map(render::elsewhere));
+            for (line, y) in rows.zip(below.y + 1..below.bottom()) {
+                canvas.line(below.x, y, below.width, line);
+            }
+        }
         self.list.draw(canvas, area, 0, true, |_, id, width| {
             let Some(decision) = plan.get(id) else {
                 return Line::default();

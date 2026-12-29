@@ -54,7 +54,7 @@ use crate::{
     history::followed::Names,
     history::gitlog::{self, RECORD, TRAILERS_FORMAT, field, ids_in, trailer_lines},
     history::trust::{self, Claim, Remotes},
-    history::{Ahead, Branch, Branches, History, How, Known},
+    history::{Ahead, Branch, Branches, History, How, Known, Made},
     storage::files,
     storage::lock,
 };
@@ -135,6 +135,7 @@ impl Remembered {
                 set: BTreeMap::new(),
                 handed: BTreeMap::new(),
                 who: BTreeMap::new(),
+                made: BTreeMap::new(),
                 roots: BTreeSet::new(),
                 claims: BTreeSet::new(),
                 trusted: BTreeSet::new(),
@@ -168,6 +169,9 @@ struct Scan {
     /// Who has each of those whose status it set.
     #[serde(default)]
     who: BTreeMap<Meant, Vec<String>>,
+    /// The items that its own commits made, by their files.
+    #[serde(default)]
+    made: BTreeMap<Meant, Made>,
     /// Those of its own commits whose parents are all on main.
     #[serde(default)]
     roots: BTreeSet<String>,
@@ -204,6 +208,8 @@ struct News {
     items: usize,
     /// How it leaves each item whose status it changed, by its file.
     left: BTreeMap<Meant, Left>,
+    #[serde(default)]
+    made: BTreeMap<Meant, Made>,
 }
 
 /// How a branch leaves an item: its status, and who it's assigned to.
@@ -360,6 +366,7 @@ impl Scanner<'_> {
             all,
             links_problem,
             unread,
+            older: others.len().saturating_sub(recent.len()),
         }))
     }
 
@@ -400,6 +407,7 @@ impl Scanner<'_> {
             commits: news.commits,
             items: news.items,
             left: left.collect(),
+            made: news.made,
         })
     }
 
@@ -413,6 +421,7 @@ impl Scanner<'_> {
             there: there.to_owned(),
             items: 0,
             left: BTreeMap::new(),
+            made: BTreeMap::new(),
         };
         // Where history is cut off, or was begun twice, there's nothing to tell what main did from.
         let Some(parted) = parted.filter(|_| news.commits > 0) else {
@@ -436,13 +445,25 @@ impl Scanner<'_> {
             .count();
         let blobs: Vec<&str> = changed.iter().flat_map(|(blobs, _)| *blobs).collect();
         let asked: Vec<&str> = blobs.iter().copied().filter(|b| !is_none(b)).collect();
-        let held: HashMap<&str, Left> = asked
+        let files = gitlog::read_objects_here(&asked, self.top).ok()?;
+        let files: HashMap<&str, Vec<u8>> = asked
             .iter()
             .copied()
-            .zip(gitlog::read_objects_here(&asked, self.top).ok()?)
-            .filter_map(|(blob, data)| Some((blob, left_in(&data?)?)))
+            .zip(files)
+            .filter_map(|(blob, data)| Some((blob, data?)))
+            .collect();
+        let held: HashMap<&str, Left> = files
+            .iter()
+            .filter_map(|(blob, data)| Some((*blob, left_in(data)?)))
             .collect();
         for ([was, now], path) in changed {
+            if let (true, Some(made), Some(file)) = (
+                is_none(was),
+                files.get(now).and_then(|d| made_in(d)),
+                path.rsplit('/').next(),
+            ) {
+                news.made.insert(file.to_owned(), made);
+            }
             let was = held.get(was).map_or(Status::Todo, |(status, _)| *status);
             if let (Some(now), Some(file)) = (held.get(now).filter(|(now, _)| *now != was), path.rsplit('/').next()) {
                 news.left.insert(file.to_owned(), now.clone());
@@ -532,6 +553,7 @@ impl Scanner<'_> {
             set,
             handed,
             who: who.collect(),
+            made: scan.made.clone(),
             current: r.head,
             merged: (scan.ahead == 0 && scan.had_own) || is_gone,
         }
@@ -564,7 +586,7 @@ impl Scanner<'_> {
             .parent()
             .and_then(|git| fs::read_to_string(git.join("shallow")).ok())
             .unwrap_or_default();
-        let salt = format!("8 {} {:?}", self.ids.prefix, self.trailers);
+        let salt = format!("9 {} {:?}", self.ids.prefix, self.trailers);
         let remembered = Remembered::read(&path);
         let mut known = remembered.scans(&salt);
         if remembered.shallow != shallow {
@@ -648,7 +670,7 @@ impl Scanner<'_> {
             let had_own = ahead > 0
                 || was.is_some_and(|w| w.had_own && self.is_still(r, &w.tip))
                 || !was_asked && self.moved(r, main_tip);
-            let left = set.remove(r.name).unwrap_or_default();
+            let (left, made) = set.remove(r.name).unwrap_or_default();
             let who = left.iter().filter(|(_, (_, who))| !who.is_empty());
             let who = who.map(|(item, (_, who))| (item.clone(), who.clone())).collect();
             let handed = left.iter().filter(|(_, (to, _))| *to == Status::HandedOff);
@@ -665,6 +687,7 @@ impl Scanner<'_> {
                     claims,
                     trusted: trusted.unwrap_or_default(),
                     who,
+                    made,
                     is_no_branch: false,
                     handed: handed.map(|(item, (_, who))| (item.clone(), who.clone())).collect(),
                     set: left.into_iter().map(|(item, (status, _))| (item, status)).collect(),
@@ -823,11 +846,11 @@ impl Scanner<'_> {
         Ok(out)
     }
 
-    /// The files whose item's status each of these branches' own commits changed. Merges aren't asked: what they bring is
+    /// The files whose item's status each of these branches' own commits changed, and those they made. Merges aren't asked: what they bring is
     /// said where it was done.
-    fn status_changes(&self, main_tip: &str, refs: &[&Ref<'_>]) -> Result<HashMap<String, Vec<String>>, GitError> {
+    fn status_changes(&self, main_tip: &str, refs: &[&Ref<'_>]) -> Result<Changes, GitError> {
         if refs.is_empty() {
-            return Ok(HashMap::new());
+            return Ok(Changes::default());
         }
         let tips: BTreeSet<&str> = refs.iter().map(|r| r.tip).collect();
         let mut input: String = tips.iter().flat_map(|t| [t, "\n"]).collect();
@@ -871,39 +894,45 @@ impl Scanner<'_> {
                 said.get(blob).copied()
             }
         };
-        let mut out: HashMap<String, Vec<String>> = HashMap::new();
+        let mut out = Changes::default();
         for (sha, [was, now], path) in changes {
+            if is_none(was) {
+                out.made.entry(sha.to_owned()).or_default().push(path.to_owned());
+            }
             if let (Some(was), Some(now)) = (status(was), status(now))
                 && was != now
             {
-                out.entry(sha.to_owned()).or_default().push(path.to_owned());
+                out.status.entry(sha.to_owned()).or_default().push(path.to_owned());
             }
         }
         Ok(out)
     }
 
-    /// The status at each branch's tip of the items whose status its own commits changed, by the branch's name.
-    fn left_with(
-        &self,
-        refs: &[&Ref<'_>],
-        reached: &[Reached],
-    ) -> Result<HashMap<String, BTreeMap<Meant, Left>>, GitError> {
+    /// At each branch's tip, the status of the items whose status its own commits changed, and the items they made, by the
+    /// branch's name.
+    fn left_with(&self, refs: &[&Ref<'_>], reached: &[Reached]) -> Result<HashMap<String, Tip>, GitError> {
         let asked: Vec<(&str, &str, String)> = refs
             .iter()
             .zip(reached)
             .flat_map(|(r, reached)| {
-                let paths = reached.changed.iter().copied();
+                let paths = reached.changed.union(&reached.made).copied();
                 paths.map(|path| (r.name, path, format!("{}:{path}", r.tip)))
             })
             .collect();
         let names: Vec<&str> = asked.iter().map(|(_, _, name)| name.as_str()).collect();
         let held = gitlog::read_objects_here(&names, self.top)?;
-        let mut out: HashMap<String, BTreeMap<Meant, Left>> = HashMap::new();
+        let mut out: HashMap<String, Tip> = HashMap::new();
+        let reached: HashMap<&str, &Reached<'_>> = refs.iter().map(|r| r.name).zip(reached).collect();
         for ((branch, path, _), data) in asked.iter().zip(held) {
-            if let (Some(left), Some(file)) = (data.and_then(|d| left_in(&d)), path.rsplit('/').next()) {
-                out.entry((*branch).to_owned())
-                    .or_default()
-                    .insert(file.to_owned(), left);
+            let (Some(data), Some(file), Some(reached)) = (data, path.rsplit('/').next(), reached.get(branch)) else {
+                continue;
+            };
+            let (left, made) = out.entry((*branch).to_owned()).or_default();
+            if let Some(now) = left_in(&data).filter(|_| reached.changed.contains(path)) {
+                left.insert(file.to_owned(), now);
+            }
+            if let Some(now) = made_in(&data).filter(|_| reached.made.contains(path)) {
+                made.insert(file.to_owned(), now);
             }
         }
         Ok(out)
@@ -991,6 +1020,29 @@ fn status_in(file: &[u8]) -> Option<Status> {
     parse::loosely(file).0.get(Field::Status)?.as_str()?.parse().ok()
 }
 
+/// An item's file, as somewhere else has it.
+fn made_in(file: &[u8]) -> Option<Made> {
+    let front = parse::loosely(file).0;
+    let text = |field: Field| front.get(field)?.as_str();
+    Some(Made {
+        title: text(Field::Title)?.to_owned(),
+        kind: text(Field::Kind)?.parse().ok()?,
+        status: text(Field::Status)?.parse().ok()?,
+        owner: text(Field::Owner).map(Into::into),
+        assignees: left_in(file)?.1.iter().map(|who| who.as_str().into()).collect(),
+    })
+}
+
+/// Which files each commit changed the status in, and which it made.
+#[derive(Default)]
+struct Changes {
+    status: HashMap<String, Vec<String>>,
+    made: HashMap<String, Vec<String>>,
+}
+
+/// How a branch leaves the items whose status it changed, and those it made.
+type Tip = (BTreeMap<Meant, Left>, BTreeMap<Meant, Made>);
+
 /// What the commits say that a tip reaches and main doesn't.
 struct Reached<'c> {
     ahead: usize,
@@ -998,16 +1050,18 @@ struct Reached<'c> {
     items: BTreeMap<Meant, bool>,
     /// The files whose item's status they changed.
     changed: BTreeSet<&'c str>,
+    /// The files they made.
+    made: BTreeSet<&'c str>,
     /// Those whose parents are all on main.
     roots: BTreeSet<String>,
     /// Which of them say that it's for which.
     claims: BTreeSet<Claim>,
 }
 
-fn reach<'c>(commits: &HashMap<String, Commit>, changes: &'c HashMap<String, Vec<String>>, tip: &str) -> Reached<'c> {
+fn reach<'c>(commits: &HashMap<String, Commit>, changes: &'c Changes, tip: &str) -> Reached<'c> {
     let (mut seen, mut items, mut todo) = (HashSet::new(), BTreeMap::new(), vec![tip]);
     let (mut changed, mut roots, mut is_cut) = (BTreeSet::new(), BTreeSet::new(), false);
-    let (mut named, mut set) = (BTreeSet::new(), BTreeSet::new());
+    let (mut named, mut set, mut made) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
     let claim = |sha: &str, item: &str| Claim {
         commit: sha.to_owned(),
         item: item.to_owned(),
@@ -1023,7 +1077,8 @@ fn reach<'c>(commits: &HashMap<String, Commit>, changes: &'c HashMap<String, Vec
                     .filter(|(_, acts)| **acts)
                     .map(|(item, _)| claim(sha, item)),
             );
-            for path in changes.get(sha).into_iter().flatten() {
+            made.extend(changes.made.get(sha).into_iter().flatten().map(String::as_str));
+            for path in changes.status.get(sha).into_iter().flatten() {
                 changed.insert(path.as_str());
                 set.extend(path.rsplit('/').next().map(|file| claim(sha, file)));
             }
@@ -1037,6 +1092,7 @@ fn reach<'c>(commits: &HashMap<String, Commit>, changes: &'c HashMap<String, Vec
     // Where history is cut off before it meets main's, some of these are main's own.
     if is_cut {
         changed.clear();
+        made.clear();
         set.clear();
     }
     named.append(&mut set);
@@ -1044,6 +1100,7 @@ fn reach<'c>(commits: &HashMap<String, Commit>, changes: &'c HashMap<String, Vec
         ahead: seen.len(),
         items,
         changed,
+        made,
         roots,
         claims: named,
     }

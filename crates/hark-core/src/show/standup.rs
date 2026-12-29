@@ -132,6 +132,18 @@ pub fn page(plan: &Plan, s: &Standup<'_>, shown: Shown, note: Option<&str>) -> P
         let all = rows.len();
         out.extend(rows.into_iter().take(cap));
         say_more(&mut out, all, cap);
+        if let Some(asked) = s.asked.as_ref().filter(|_| heading == "Decisions owed") {
+            let (heading, rest) = render::asked_heading(asked);
+            out.heading(heading, rest);
+            out.extend(
+                asked
+                    .questions
+                    .iter()
+                    .take(shown.most)
+                    .map(|q| Line::plain("    ").join(render::elsewhere(q))),
+            );
+            say_more(&mut out, asked.questions.len(), shown.most);
+        }
     }
     if let Some(of) = &s.teams {
         out.extend(render::around(&of.around));

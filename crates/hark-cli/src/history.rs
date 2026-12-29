@@ -358,6 +358,9 @@ pub(super) fn standup(c: &mut Context, args: &StandupArgs) -> Result<Outcome> {
     let mut s = Standup::new(&plan, args.start.as_deref(), who.as_deref(), &|i| {
         wanted.contains(&i.row)
     });
+    if args.query.is_some() {
+        s.asked = None; // what isn't here can't be matched
+    }
     if let Some(teams) = teams {
         s = s.of(teams, &|i| wanted.contains(&i.row));
     }

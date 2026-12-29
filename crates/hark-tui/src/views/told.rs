@@ -162,12 +162,13 @@ impl View for Told {
             Subject::Waiting => state.found_in_any_team(),
             _ => plan.items().filter(|i| state.is_found(i)).map(|i| i.row).collect(),
         };
+        let is_all = state.query.is_empty() && root.is_none();
         state.spawn(Work::Page(subject), move |plan| {
             let wanted = |i: &Item| wanted.contains(&i.row);
             let page = match subject {
                 Subject::Waiting => waiting(plan, teams.as_ref(), &wanted),
                 Subject::CatchUp => catch_up(plan, teams.as_ref(), root.as_ref()),
-                Subject::Standup => standup(plan, teams.as_ref(), &wanted),
+                Subject::Standup => standup(plan, teams.as_ref(), &wanted, is_all),
             };
             Found::Page(subject, page)
         });
@@ -305,7 +306,8 @@ fn waiting(plan: &Plan, teams: Option<&TeamsShown>, wanted: &dyn Fn(&Item) -> bo
 }
 
 /// Yours; or what the teams that are shown have, or everyone's where hark can't tell who you are.
-fn standup(plan: &Plan, teams: Option<&TeamsShown>, wanted: &dyn Fn(&Item) -> bool) -> Page {
+/// `is_all`: that nothing is left out of what's `wanted`.
+fn standup(plan: &Plan, teams: Option<&TeamsShown>, wanted: &dyn Fn(&Item) -> bool, is_all: bool) -> Page {
     let view = teams.and_then(|t| t.view(plan));
     let (who, unknown) = match plan.me() {
         _ if view.is_some() => (None, None),
@@ -313,6 +315,9 @@ fn standup(plan: &Plan, teams: Option<&TeamsShown>, wanted: &dyn Fn(&Item) -> bo
         Err(why) => (None, Some(format!("Everyone's, because {why}."))),
     };
     let mut all = Standup::new(plan, None, who.as_deref(), wanted);
+    if !is_all {
+        all.asked = None; // what isn't here can't be matched
+    }
     if let Some(view) = view {
         all = all.of(view, wanted);
     }

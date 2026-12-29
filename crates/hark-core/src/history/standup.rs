@@ -33,7 +33,7 @@ use crate::{
     history::since::{self, ChangesSince, since},
     plan::shown::{View, chosen_in},
     plan::teamwork::{Around, Untaken},
-    plan::work::Ready,
+    plan::work::{AskedOnBranches, Ready},
     plan::{Item, Plan, schedule},
     show::export,
     teams::Team,
@@ -69,6 +69,8 @@ pub struct Standup<'p> {
     pub decisions: Vec<(&'p Item, usize)>,
     /// How many of them, at the end, are there only because nobody has them.
     pub nobodys: usize,
+    /// Those that only branches ask. None for some teams: whose they are can't be told.
+    pub asked: Option<AskedOnBranches>,
     /// The soonest first.
     pub due: Vec<Promise<'p>>,
     /// Those with an event that's late, or a hold whose day to review has come.
@@ -246,6 +248,7 @@ impl<'p> Standup<'p> {
             blocked,
             decisions,
             nobodys: unowned,
+            asked: plan.asked_on_branches(who),
             due: promises(plan, &mine),
             look_again: plan
                 .in_order()
@@ -280,6 +283,7 @@ impl<'p> Standup<'p> {
         };
         Standup {
             teams: Some(teams),
+            asked: None,
             ..self
         }
     }
@@ -314,6 +318,7 @@ impl<'p> Standup<'p> {
         self.merged.truncate(most);
         self.blocked.truncate(most);
         self.decisions.truncate(most);
+        self.asked.iter_mut().for_each(|a| a.questions.truncate(most));
         self.due.truncate(most);
         self.look_again.truncate(most);
         self.up_next.truncate(most);
@@ -378,6 +383,7 @@ impl<'p> Standup<'p> {
                     holds_up: *n,
                 })
                 .collect(),
+            asked_on_branches: self.asked.as_ref(),
             due: self
                 .due
                 .iter()
@@ -443,6 +449,8 @@ pub struct StandupData<'s> {
     merged_not_done: Vec<Merged<'s>>,
     blocked: Vec<Blocked<'s>>,
     decisions: Vec<Owed<'s>>,
+    /// Those that only branches ask, and how much of them was read. They aren't among `decisions`.
+    asked_on_branches: Option<&'s AskedOnBranches>,
     due: Vec<Dated<'s>>,
     /// Those with an event that's late, or a hold whose day to review has come.
     look_again: Vec<Waits<'s>>,

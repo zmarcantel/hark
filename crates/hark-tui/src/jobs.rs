@@ -20,6 +20,7 @@ use hark_core::{
     history::{Branch, Mention, shown::Shown},
     plan::report::Report,
     plan::schedule::Schedule,
+    plan::work::AskedOnBranches,
     plan::{Begun, Plan, Row},
     show::page::Page,
 };
@@ -90,7 +91,7 @@ pub enum Found {
     },
     /// What archived files link to: each item with its places in documents.
     ArchivedLinks(Vec<(ItemId, Vec<(PathBuf, String)>)>),
-    Questions(Report),
+    Questions(Report, Option<AskedOnBranches>),
     Git {
         item: ItemId,
         refs: String,

@@ -39,7 +39,7 @@ use crate::{
     change::renumber::Stray,
     config::{Config, Env},
     format::ids::Ids,
-    format::item::{Handle, ItemId, Status},
+    format::item::{Handle, ItemId, Kind, Status},
     history::followed::Names,
     history::shown::Touched,
     plan::Overlay,
@@ -321,6 +321,8 @@ pub struct Branch {
     pub handed: BTreeMap<ItemId, Vec<Handle>>,
     /// Who has each item there, of those whose status it set.
     pub who: BTreeMap<ItemId, Vec<Handle>>,
+    /// The items that its own commits made, by their files.
+    pub made: BTreeMap<String, Made>,
     /// Those of its items that only someone says it's for who may be anyone: see `trust`.
     pub doubted: BTreeSet<ItemId>,
     pub current: bool,
@@ -394,6 +396,8 @@ pub struct Branches {
     pub links_problem: Option<String>,
     /// How many recent ones there are that haven't been read yet: a run reads only so many, the newest first.
     pub unread: usize,
+    /// How many weren't read, as nothing was committed to them for long.
+    pub older: usize,
 }
 
 impl Branches {
@@ -416,6 +420,18 @@ pub struct Ahead {
     pub items: usize,
     /// The items whose status they changed: what it is there, and who has it.
     pub left: BTreeMap<ItemId, (Status, Vec<Handle>)>,
+    /// The items they made, by their files.
+    pub made: BTreeMap<String, Made>,
+}
+
+/// An item somewhere else, as it is there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Made {
+    pub title: String,
+    pub kind: Kind,
+    pub status: Status,
+    pub owner: Option<Handle>,
+    pub assignees: Vec<Handle>,
 }
 
 /// For a plan with no history.

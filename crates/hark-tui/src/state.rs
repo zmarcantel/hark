@@ -31,6 +31,7 @@ use hark_core::{
     plan::query::{Query, QueryError},
     plan::report::{Problem, Report},
     plan::shown::View,
+    plan::work::AskedOnBranches,
     plan::{Begun, Item, Plan},
     teams::is_within,
     text,
@@ -290,6 +291,8 @@ pub struct State {
     begun: Begun,
     /// How far a remote's main was ahead then: in commits, and in items.
     pub ahead: Option<(usize, usize)>,
+    /// The questions that only branches ask, as of then.
+    pub asked: Option<AskedOnBranches>,
     pub jobs: Jobs,
     pub commits: Commits,
     pub wants: Vec<Want>,
@@ -428,6 +431,7 @@ impl State {
             questions: Report::default(),
             begun: Begun::new(),
             ahead: None,
+            asked: None,
             jobs: Jobs::default(),
             commits: Commits::default(),
             wants: Vec::new(),
@@ -746,7 +750,7 @@ impl State {
         self.spawn(Work::Questions, |plan| {
             let found = questions::report(plan);
             plan.begun_on_branches(); // which each view says of an item, and draws only once it's here
-            Found::Questions(found)
+            Found::Questions(found, plan.asked_on_branches(None))
         });
     }
 
@@ -796,8 +800,9 @@ impl State {
             // An edit here has put a newer one up meanwhile: that one, with everything read again.
             Found::Plan(_) => self.space.note_changed([String::new()]),
             Found::Hashes(found) => self.commits.learn(found),
-            Found::Questions(found) if current => {
+            Found::Questions(found, asked) if current => {
                 self.questions = found;
+                self.asked = asked;
                 let begun = self.plan().begun_on_branches().clone();
                 let is_news = begun != self.begun;
                 self.begun = begun;

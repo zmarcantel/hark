@@ -2,11 +2,14 @@
 id: T0007D
 title: Show the questions that are asked on branches
 kind: task
-status: todo
+status: done
 parent: T000B9
 labels: [feature, core]
+assignees: [zach]
 requires:
   - T0007B
+started: 2026-12-29
+finished: 2026-12-29
 ---
 
 # T0007D: Show the questions that are asked on branches

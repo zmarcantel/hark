@@ -6,11 +6,12 @@ use std::{
 };
 
 use jiff::civil::Date;
+use serde::{Serialize, Serializer};
 
 use super::{Item, Plan, Row, schedule::At};
 use crate::{
-    format::item::{Handle, Impact, ItemId, Role, Status},
-    history::{gitlog::date_of, worktrees},
+    format::item::{Handle, Impact, ItemId, Kind, Role, Status},
+    history::{Made, gitlog::date_of, worktrees},
 };
 
 /// Items that are todo in the plan here, and have been begun on branches that aren't merged, with those branches.
@@ -35,6 +36,31 @@ pub struct Started {
     pub by: Vec<Handle>,
     /// Whether it's on a remote only, and so as old as the last fetch.
     pub is_fetched: bool,
+}
+
+/// An item that isn't in the plan here, though branches have it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OnBranches {
+    pub id: ItemId,
+    #[serde(flatten)]
+    pub item: Made,
+    /// A remote's main first, if it has it.
+    pub branches: Vec<String>,
+}
+
+/// The open questions that only branches ask.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AskedOnBranches {
+    /// The day of the last fetch, if any of them is on a remote's branch.
+    #[serde(serialize_with = "said")]
+    pub fetched: Option<Date>,
+    /// How many branches weren't read, so there may be more.
+    pub branches_not_read: usize,
+    pub questions: Vec<OnBranches>,
+}
+
+fn said<S: Serializer>(day: &Option<Date>, to: S) -> Result<S::Ok, S::Error> {
+    day.map(|day| day.to_string()).serialize(to)
 }
 
 /// A hand-off that's on a branch only.
@@ -156,6 +182,55 @@ impl Plan {
     /// The day that a remote's branch was last asked for, as far as this clone knows.
     pub fn fetched_on(&self, branch: &str) -> Option<Date> {
         Some(date_of(self.history.fetched(branch)?, &self.zone))
+    }
+
+    /// The items that branches have made and that aren't here, by id. Two may have the same one. Reads git, once.
+    pub fn only_on_branches(&self) -> Vec<OnBranches> {
+        let Some(branches) = self.branches() else {
+            return Vec::new();
+        };
+        let ahead = branches.ahead.iter().map(|a| (&a.name, &a.made));
+        let others = branches.all.iter().filter(|b| b.is_under_way() && !b.current);
+        let all = ahead.chain(others.map(|b| (&b.name, &b.made)));
+        let mut out: BTreeMap<(ItemId, &str), OnBranches> = BTreeMap::new();
+        for (branch, (file, item)) in all.flat_map(|(branch, made)| made.iter().map(move |m| (branch, m))) {
+            let Some((id, _)) = self.ids.split_name(file) else {
+                continue;
+            };
+            if self.names().id_of(file).is_none() {
+                let new = || OnBranches {
+                    id: id.into(),
+                    item: item.clone(),
+                    branches: Vec::new(),
+                };
+                let it = out.entry((id.into(), file)).or_insert_with(new);
+                it.branches.push(branch.clone());
+            }
+        }
+        out.into_values().collect()
+    }
+
+    /// The open questions that only branches ask: someone's, and those that nobody has, or everyone's. None if there are
+    /// none. Reads git, once.
+    pub fn asked_on_branches(&self, who: Option<&str>) -> Option<AskedOnBranches> {
+        let is_theirs = |made: &Made| {
+            let mut have = made.owner.iter().chain(&made.assignees).peekable();
+            have.peek().is_none() || who.is_none_or(|who| have.any(|h| h.as_str() == who))
+        };
+        let mut questions = self.only_on_branches();
+        questions.retain(|q| q.item.kind == Kind::Decision && q.item.status.is_open() && is_theirs(&q.item));
+        let first = questions.iter().flat_map(|q| &q.branches);
+        let branches = self.branches().filter(|_| !questions.is_empty())?;
+        let is_remote = |name: &&String| {
+            let ahead = branches.ahead.as_ref().is_some_and(|a| a.name == **name);
+            ahead || branches.all.iter().any(|b| b.remote && b.name == **name)
+        };
+        let fetched = first.into_iter().find(is_remote).and_then(|b| self.fetched_on(b));
+        Some(AskedOnBranches {
+            fetched,
+            branches_not_read: branches.unread + branches.older,
+            questions,
+        })
     }
 
     /// Where someone else has begun an item that's still to do here, as far as this clone has it: on a remote's main, or

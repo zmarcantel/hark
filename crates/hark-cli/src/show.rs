@@ -32,6 +32,7 @@ use hark_core::{
     plan::search::{In, Words},
     plan::shown::{Chosen, SETTING, View, chosen_in},
     plan::teamwork::Around,
+    plan::work::{AskedOnBranches, OnBranches},
     plan::workload,
     plan::{Item, Plan, Row},
     show,
@@ -278,6 +279,8 @@ struct ShownArchived {
 enum ShownAny<'p> {
     Here(Box<Shown<'p>>),
     Archived(ShownArchived),
+    /// It isn't here, but on branches.
+    Elsewhere(&'p OnBranches),
 }
 
 pub(super) fn list(c: &mut Context, args: &ListArgs) -> Result<Outcome> {
@@ -569,7 +572,14 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
     let ahead = plan.branches().and_then(|b| b.ahead.as_ref());
     let fetched = ahead.and_then(|a| plan.fetched_on(&a.name));
     let mut lists = plan.work_lists(who.as_ref().or(me.as_ref()).map(Handle::as_str), begun);
-    if who.is_some() || teams.is_some() || args.query.is_some() || args.label.is_some() {
+    // Of what isn't here, only whose it is can be told.
+    let is_narrowed = teams.is_some() || args.query.is_some() || args.label.is_some();
+    let asked = if is_narrowed {
+        None
+    } else {
+        plan.asked_on_branches(who.as_deref())
+    };
+    if who.is_some() || is_narrowed {
         let query = read_query(&plan, args.query.as_deref())?;
         let wanted = matching(&plan, &query, args.label.as_deref(), |i| {
             who.as_ref().is_none_or(|w| plan.involves(i, w)) && teams.as_ref().is_none_or(|v| plan.is_of(i, &v.teams))
@@ -661,6 +671,8 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
             in_progress: Vec<Started<'p>>,
             ready: Vec<Startable<'p>>,
             decisions: Vec<Owed<'p>>,
+            /// Those that only branches ask, and how much of them was read. They aren't counted.
+            asked_on_branches: Option<&'p AskedOnBranches>,
             counts: Counts,
         }
         json_out(
@@ -723,6 +735,7 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
                         holds_up: *n,
                     })
                     .collect(),
+                asked_on_branches: asked.as_ref(),
                 counts: Counts {
                     handed_to_you: lists.handed.len(),
                     in_progress: lists.started.len(),
@@ -817,6 +830,18 @@ pub(super) fn next(c: &mut Context, args: &NextArgs) -> Result<Outcome> {
             )?;
         }
         more(c, lists.decisions.len())?;
+    }
+    if let Some(asked) = &asked {
+        let (heading, rest) = render::asked_heading(asked);
+        c.out.heading(heading, rest)?;
+        c.out.lines(
+            asked
+                .questions
+                .iter()
+                .take(cap)
+                .map(|q| Line::plain("    ").join(render::elsewhere(q))),
+        )?;
+        more(c, asked.questions.len())?;
     }
     if let Some(teams) = &teams {
         c.out.lines(render::around(&plan.around(teams)))?;
@@ -921,6 +946,12 @@ pub(super) fn workload(c: &mut Context, args: &WorkloadArgs) -> Result<Outcome> 
 pub(super) fn show(c: &mut Context, ids: &[String], format: Format, fields: &[String]) -> Result<Outcome> {
     let format = if fields.is_empty() { format } else { Format::Json };
     let plan = c.valid_plan()?;
+    let is_here = |id: &String| plan.canonical(id).is_some_and(|id| plan.get(&id).is_some());
+    let elsewhere = if ids.iter().all(is_here) {
+        Vec::new()
+    } else {
+        plan.only_on_branches()
+    };
     let mut as_json = Vec::new();
     let mut outcome = Outcome::Fine;
     for (n, typed) in ids.iter().enumerate() {
@@ -951,6 +982,18 @@ pub(super) fn show(c: &mut Context, ids: &[String], format: Format, fields: &[St
                     .line(Line::plain("    ").with(Style::DIM, format!("archived, {status}, {path}")))?;
                 c.out
                     .text(format!("    to work with it again: {NAME} unarchive {id}"))?;
+            }
+            (None, None) if elsewhere.iter().any(|e| e.id == id) => {
+                for it in elsewhere.iter().filter(|e| e.id == id) {
+                    if format == Format::Json {
+                        as_json.push(ShownAny::Elsewhere(it));
+                        continue;
+                    }
+                    c.out.text(format!("{id}  {}", it.item.title))?;
+                    let on = text::join(&it.branches, ", ");
+                    let said = format!("{}, {}, not here, only on {on}", it.item.kind, it.item.status);
+                    c.out.line(Line::plain("    ").with(Style::DIM, said))?;
+                }
             }
             (None, None) => {
                 c.err.error(format!("no item {id}"))?;
@@ -1085,6 +1128,11 @@ fn show_item(c: &mut Context, plan: &Plan, item: &Item) -> Result<()> {
         let row = Line::plain("    branch: ").with(Style::BOLD, &ahead.name);
         let said = format!("  {status} there{by}{}", fetched.unwrap_or_default());
         c.out.line(row.with(Style::DIM, said))?;
+    }
+    for other in plan.only_on_branches().iter().filter(|e| e.id == item.id) {
+        let on = text::join(&other.branches, ", ");
+        let row = Line::plain("    another item has this id on ").with(Style::BOLD, on);
+        c.out.line(row.with(Style::DIM, format!("  {}", other.item.title)))?;
     }
     for branch in branches {
         let how = branch

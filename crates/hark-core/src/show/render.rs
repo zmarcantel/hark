@@ -6,14 +6,14 @@ use jiff::civil::Date;
 use crate::{
     NAME,
     format::ids::Ids,
-    format::item::{ItemId, Status},
+    format::item::{Handle, ItemId, Status},
     format::units::WorkWeek,
     format::wait::{Wait, WaitKind},
     history::Mention,
     plan::shown::View,
     plan::teamwork::{Around, Level},
     plan::waiting::Waiting,
-    plan::work::Ready,
+    plan::work::{AskedOnBranches, OnBranches, Ready},
     plan::{HandedOn, HasBy, Item, Plan},
     show::style::{Line, Style},
     text,
@@ -275,6 +275,32 @@ fn maybe_started_on(plan: &Plan, item: &Item) -> Option<Line> {
         n => format!(" and {n} more"),
     };
     Some(Line::dim(format!("maybe started on {first}{more}")))
+}
+
+/// What heads the questions that only branches ask, and what goes after it.
+pub fn asked_heading(asked: &AskedOnBranches) -> (&'static str, String) {
+    let fetched = asked.fetched.map(|day| format!(", as of the last fetch, {day}"));
+    let unread = match asked.branches_not_read {
+        0 => String::new(),
+        1 => ", without 1 branch that wasn't read".to_owned(),
+        n => format!(", without {n} branches that weren't read"),
+    };
+    let more = format!(" ({}){}{unread}", asked.questions.len(), fetched.unwrap_or_default());
+    ("Asked on branches only", more)
+}
+
+/// An item that only branches have.
+pub fn elsewhere(it: &OnBranches) -> Line {
+    let mut who: Vec<&Handle> = it.item.owner.iter().chain(&it.item.assignees).collect();
+    who.dedup();
+    let who: String = who.iter().map(|who| format!("  @{who}")).collect();
+    let more = match it.branches.len() {
+        0 | 1 => String::new(),
+        n => format!(" and {} more", n - 1),
+    };
+    let on = it.branches.first().map(String::as_str).unwrap_or_default();
+    let row = Line::plain(format!("{}  {}{who}  ", it.id, it.item.title));
+    row.with(Style::DIM, format!("on {on}{more}"))
 }
 
 fn handed_on(on: &HandedOn) -> String {

@@ -314,7 +314,12 @@ impl History for Git {
             Timestamp::try_from(at).ok()
         });
         // A clone fetches without saying so there.
-        let logged = || self.held_here(branch).first().map(|(_, at)| *at);
+        let logged = || {
+            // And one with no log of its own has been here since then.
+            let began = || self.held_here(&format!("{}/HEAD", branch.split_once('/')?.0)).pop();
+            let (_, at) = self.held_here(branch).into_iter().next().or_else(began)?;
+            Some(at)
+        };
         places.max().or_else(logged)
     }
 

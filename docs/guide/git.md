@@ -186,8 +186,25 @@ GitHub's merge queue.
 hark keeps what it read, and reads a branch again only when it moves or main takes in some of it. The first time, with
 thousands of them, it reads the newest 5,000, says how many are left, and goes on with those the next time.
 
-So what others have to see goes on main: a question to answer, a new date, or that you've taken an item, if two people
-starting it would cost much.
+So what others have to see goes on main: a new date, or that you've taken an item, if two people starting it would cost
+much.
+
+### Questions asked on a branch
+
+A decision that someone writes on a branch isn't in main's plan until it's merged, and they may be waiting for the answer
+until then. So `hark next`, `hark standup`, and the terminal UI's decisions list the open ones under a heading of their
+own:
+
+```text
+Asked on branches only (2), as of the last fetch, 2027-02-01, without 3 branches that weren't read
+    T00031  Which database?  @ben  on origin/ben/T00030-store
+    T00031  Which cache?  on ana/T00029-cache
+```
+
+Main's own counts leave them out, and there may be more, on branches that weren't pushed, fetched, or read. Here each can
+only be read: answer it on its branch, or bring it to main. Two may have the same id, as above, until both are merged and
+[the hooks](#the-hooks) give one of them another. `hark show T00031` says which branches have it. With `--where`,
+`--label`, or `--team` they're left out, as what isn't in the plan here can't be matched.
 
 ## Merging without the hooks
 
