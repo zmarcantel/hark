@@ -110,6 +110,8 @@ jobs:
     # The same tests three years from now, so that none depends on the day it was written. Only the tests are told the
     # wrong time: the compiler hangs if it is. And only the date is wrong: with the clock that waits go by changed too,
     # a wait of a second is one of three years. Nor can the time be changed for one that waits for its terminal to close.
+    # Those that kill hark partway are left out too, as they'd hang now and then: faketime has one lock for all that a
+    # test runs, and one that's killed while it has it never lets go. None of them goes by the date.
     name: Tests, three years ahead
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -128,7 +130,10 @@ jobs:
           git config --global init.defaultBranch main
       - run: >-
           cargo nextest run --workspace --locked --no-fail-fast
-          -E 'not (test(the_screen_ends_with_its_terminal) | test(it_does_what_vim_does))'
+          -E 'not (test(the_screen_ends_with_its_terminal) | test(it_does_what_vim_does)
+          | test(one_thats_killed_leaves_nothing_behind) | test(a_change_thats_interrupted_is_whole_or_not_there)
+          | (binary(losing) & (test(thats_killed_is_whole_or_undone) | test(undoing_leaves_what_changed_since)
+          | test(a_journal_from_elsewhere_is_never_followed))))'
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: faketime --exclude-monotonic -f +1096d
 
